@@ -1,6 +1,6 @@
 <!--
   LuxDSP in C:\Program Files\LuxDSP: the tray app, the server in server\, the documents in doc\, a shortcut in the
-  Start menu and the inbound firewall rules of the three ports. No service and no automatic start: the user opens
+  Start menu and the inbound firewall rule of port 8790. No service and no automatic start: the user opens
   LuxDSP from the Start menu. The data of the user, in %LOCALAPPDATA%\LuxDSP, stays at every upgrade and at removal.
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"

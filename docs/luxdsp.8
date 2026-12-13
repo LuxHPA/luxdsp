@@ -23,6 +23,18 @@ browsers of the network reach a server that listens on
 .BR 0.0.0.0 ,
 as the packages, the Docker image, the LMS plugin and the LuxDSP app set it up.
 .PP
+A request from an address of the home network, private, loopback, link-local
+or in a /64 IPv6 prefix of the server, needs no login.
+A request from a reverse proxy of
+.B LUXDSP_TRUSTED_PROXIES
+needs a session opened with the password and the two-step verification, or
+renewed with a refresh token of 30 days; a player without one gets 401.
+Any other request gets 403: one from a public address, and one that carries
+.B X\-Forwarded\-*
+or
+.B Forwarded
+headers from a peer that is not a trusted proxy.
+.PP
 At start the server checks sox_ng2.
 When the check fails it keeps running with the audio disabled, and the web
 interface shows the reason.
@@ -37,15 +49,25 @@ Default
 .BR 127.0.0.1:8790 .
 .TP
 .B LUXDSP_ADMIN_PASSWORD
-The password of the web interface and the API, not empty.
-Unset, the web interface opens without a login.
+The password of the login through a trusted proxy, not empty, asked together
+with the code of the two-step verification set up in the web interface from
+the home network.
+Unset, or without the two-step verification, the login through the proxy is
+closed.
 .TP
-.B LUXDSP_SECURE_COOKIE
-.BR true ", " yes " or " 1
-sets the Secure attribute on the session cookie, for a server behind an HTTPS
-proxy;
-.BR false ", " no " or " 0
-(the default) does not.
+.B LUXDSP_TRUSTED_PROXIES
+The reverse proxies that reach the server from outside the home: IP addresses
+or networks such as
+.B 192.168.1.2
+or
+.BR 10.0.0.0/8 ,
+separated by commas.
+The server takes the client address and the scheme from their
+.B X\-Forwarded\-For
+and
+.B X\-Forwarded\-Proto
+headers.
+Default none.
 .TP
 .B LUXDSP_DATA_DIR
 The data directory, created at start.
@@ -100,9 +122,10 @@ heartbeat intervals to 300000 ms.
 Default 10000.
 .TP
 .B LUXDSP_EXIT_ON_STDIN_CLOSE
-With the values of
-.BR LUXDSP_SECURE_COOKIE :
-stop when standard input closes.
+.BR true ", " yes " or " 1
+stops the server when standard input closes;
+.BR false ", " no " or " 0
+does not.
 The LuxDSP app sets it on the server it starts.
 Default off.
 .TP
@@ -117,7 +140,8 @@ An invalid value of the other variables stops the start, naming the variable.
 .SH FILES
 .TP
 .IB data /luxdsp.sqlite3
-The database: settings, profiles, FIR impulses, players.
+The database: settings, profiles, FIR impulses, players, the secret of the
+two-step verification and the devices signed in from outside.
 .TP
 .IB data /sessions.json
 The sessions of the web interface, kept across restarts.
@@ -161,10 +185,12 @@ listener that cannot bind, services that do not stop in time.
 It is logged and printed on standard error as
 .BI "Error: " message .
 .SH EXAMPLES
-Serve the players of the network, with a password and a log file:
+Serve the players of the network, behind a reverse proxy on 192.168.1.2, with
+a password for the login through it and a log file:
 .PP
 .EX
-LUXDSP_BIND=0.0.0.0:8790 LUXDSP_ADMIN_PASSWORD=secret \e
+LUXDSP_BIND=0.0.0.0:8790 LUXDSP_TRUSTED_PROXIES=192.168.1.2 \e
+LUXDSP_ADMIN_PASSWORD=secret \e
 LUXDSP_DATA_DIR=/srv/luxdsp LUXDSP_LOG_FILE=/srv/luxdsp/luxdsp.log luxdsp
 .EE
 .PP

@@ -1,5 +1,5 @@
-LuxDSP listens on all the interfaces of this computer, on port 8790, without
-an admin password; /usr/local/etc/luxdsp.env sets it.
+LuxDSP listens on all the interfaces of this computer, on port 8790;
+/usr/local/etc/luxdsp.env holds its configuration.
 
 Enable the service at boot and start it:
 
