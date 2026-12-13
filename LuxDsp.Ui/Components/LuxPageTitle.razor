@@ -1,0 +1,14 @@
+@* The title of the browser tab: the title of the page, then the product *@
+<PageTitle>@L[Key] · LuxDSP</PageTitle>
+
+@code {
+    #region Properties
+
+    /// <summary>
+    /// The key of the title of the page, as <c>titles.players</c>
+    /// </summary>
+    [Parameter, EditorRequired]
+    public string Key { get; set; } = string.Empty;
+
+    #endregion
+}

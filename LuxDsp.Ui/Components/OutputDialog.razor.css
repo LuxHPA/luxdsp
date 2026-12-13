@@ -1,0 +1,5 @@
+.output-form { display: grid; gap: var(--lux-space-5); min-width: 0; }
+.output-form p { margin: 0; }
+.output-issues { margin: 0; padding-inline-start: var(--lux-space-5); color: var(--colorStatusDangerForeground1); font: var(--lux-type-caption); }
+/* A value that cannot be saved: the field stays as chosen, marked, until the user picks another. */
+.form-grid ::deep .unoffered [slot='input'], .form-grid ::deep .unoffered[slot='input'] { outline: var(--strokeWidthThin) solid var(--colorStatusDangerBorder1); outline-offset: 1px; border-radius: var(--lux-radius-xs); }

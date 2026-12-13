@@ -1,0 +1,428 @@
+@page "/settings"
+@using LuxHPA.Api.Json
+@using System.Globalization
+@implements IDisposable
+@inject LuxDspApi Api
+@inject LiveState Live
+@inject Toasts Toasts
+
+@* Two columns of cards: the source, the processing and the addresses of the players; the engines *@
+<LuxPageTitle Key="titles.settings" />
+<AppBar Title="@L["titles.settings"]" TitleId="settings-title" Menu />
+<div class="settings">
+    <section class="card" aria-labelledby="source-title">
+        <SourceSettings />
+    </section>
+
+    <section class="card" aria-labelledby="processing-title">
+        <form class="settings-form" @onsubmit="SaveProcessingAsync" novalidate>
+            <div class="card-header">
+                <h2 id="processing-title">@L["settings.processingTitle"]</h2>
+                <SaveAction Disabled="@(_saving || !Dirty || Live.Stale || _settings?.Source is null)" Dirty="Dirty" Saving="_saving" OnSave="SaveProcessingAsync" />
+            </div>
+            <div class="form-grid">
+                <FluentSelect TOption="BackendChoice"
+                              TValue="string"
+                              Label="@L["settings.backend"]"
+                              Name="backend"
+                              Items="_backendChoices"
+                              OptionValue="@(choice => choice.Value)"
+                              OptionText="@(choice => choice.Label)"
+                              OptionDisabled="@(choice => choice.Disabled)"
+                              @bind-Value="_engineBackend"
+                              @bind-Value:after="Edited" />
+                <FluentNumberInput TValue="int?"
+                                   Label="@L["settings.buffer"]"
+                                   Name="buffer"
+                                   Min="BufferMinimum"
+                                   Max="BufferMaximum"
+                                   Step="1"
+                                   Placeholder="@L["settings.bufferDefault"]"
+                                   @bind-Value="_engineBuffer"
+                                   @bind-Value:after="Edited" />
+                <FluentNumberInput TValue="int?"
+                                   Label="@L["settings.maxPipelines"]"
+                                   Name="maxPipelines"
+                                   Min="PipelinesMinimum"
+                                   Max="PipelinesMaximum"
+                                   Step="1"
+                                   @bind-Value="_maxPipelines"
+                                   @bind-Value:after="Edited" />
+                <div class="switch-row">
+                    <label for="multi-threaded">@L["settings.multiThreaded"]</label>
+                    <FluentSwitch Id="multi-threaded" Name="multiThreaded" @bind-Value="_engineMultiThreaded" @bind-Value:after="Edited" />
+                </div>
+            </div>
+            @if (!string.IsNullOrEmpty(_error))
+            {
+                <p class="field-error" role="alert">@_error</p>
+            }
+        </form>
+    </section>
+
+    <section class="card" aria-labelledby="player-title">
+        <div class="card-header"><h2 id="player-title">@L["settings.playerTitle"]</h2></div>
+        @if (!string.IsNullOrEmpty(_systemError))
+        {
+            <p class="field-error" role="alert">@_systemError</p>
+        }
+        @if (_system is not null)
+        {
+            <dl class="data-rows">
+                <div><dt>@L["settings.playerControl"]</dt><dd>@_system.PlayerControlAddress</dd></div>
+                <div><dt>@L["settings.playerAudio"]</dt><dd>@_system.PlayerAudioAddress</dd></div>
+                <div><dt>@L["settings.heartbeat"]</dt><dd>@Seconds(_system.PlayerHeartbeatMs)</dd></div>
+                <div><dt>@L["settings.timeout"]</dt><dd>@Seconds(_system.PlayerTimeoutMs)</dd></div>
+                <div><dt>@L["settings.connected"]</dt><dd>@(_connected?.ToString(CultureInfo.CurrentCulture) ?? "—")</dd></div>
+            </dl>
+        }
+    </section>
+
+    <section class="card" aria-labelledby="engine-title">
+        <EngineStatus />
+    </section>
+</div>
+
+@code {
+    #region Constants
+
+    /// <summary>
+    /// The fewest samples per processing call the server accepts
+    /// </summary>
+    private const int BufferMinimum = 32;
+
+    /// <summary>
+    /// The most samples per processing call the server accepts
+    /// </summary>
+    private const int BufferMaximum = 1 << 30;
+
+    /// <summary>
+    /// The fewest concurrent processing chains the server accepts
+    /// </summary>
+    private const int PipelinesMinimum = 1;
+
+    /// <summary>
+    /// The most concurrent processing chains the server accepts
+    /// </summary>
+    private const int PipelinesMaximum = 64;
+
+    /// <summary>
+    /// The select value of the CPU
+    /// </summary>
+    private const string CPU_VALUE = "cpu";
+
+    /// <summary>
+    /// The select value of the CPU computing in double-double
+    /// </summary>
+    private const string CPU_REFERENCE_VALUE = "cpu_reference";
+
+    /// <summary>
+    /// The start of the select value of a Vulkan profile, followed by the profile name
+    /// </summary>
+    private const string VULKAN_PREFIX = "vulkan:";
+
+    #endregion
+
+    #region Fields
+
+    /// <summary>
+    /// What the installation fixed at start; null until read
+    /// </summary>
+    private SystemInfo? _system;
+
+    /// <summary>
+    /// Why the system information could not be read
+    /// </summary>
+    private string _systemError = string.Empty;
+
+    /// <summary>
+    /// The saved settings the forms were edited from; null until read
+    /// </summary>
+    private RuntimeSettings? _settings;
+
+    /// <summary>
+    /// The settings of the live state last taken, to tell a new state by its instance
+    /// </summary>
+    private RuntimeSettings? _liveSettings;
+
+    /// <summary>
+    /// The connected players; null while the live state is stale
+    /// </summary>
+    private int? _connected;
+
+    /// <summary>
+    /// The reachability of the server last read from the live state
+    /// </summary>
+    private bool _stale = true;
+
+    /// <summary>
+    /// The draft of the most concurrent processing chains
+    /// </summary>
+    private int? _maxPipelines = 4;
+
+    /// <summary>
+    /// The draft of the engine backend, a value of <see cref="_backendChoices"/>
+    /// </summary>
+    private string _engineBackend = CPU_VALUE;
+
+    /// <summary>
+    /// The draft of the samples per processing call; null for the SoX default
+    /// </summary>
+    private int? _engineBuffer;
+
+    /// <summary>
+    /// The draft of the multi-threaded processing
+    /// </summary>
+    private bool _engineMultiThreaded;
+
+    /// <summary>
+    /// The backends offered
+    /// </summary>
+    private IReadOnlyList<BackendChoice> _backendChoices = [];
+
+    /// <summary>
+    /// The error of the processing form
+    /// </summary>
+    private string _error = string.Empty;
+
+    /// <summary>
+    /// The processing form is being saved
+    /// </summary>
+    private bool _saving;
+
+    #endregion
+
+    #region Public methods
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        this.Live.Changed -= this.OnLiveChanged;
+    }
+
+    #endregion
+
+    #region Protected methods
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
+    {
+        this.Live.Changed += this.OnLiveChanged;
+        this.ReadLive();
+        Task<RuntimeSettings> reading = this.Api.GetSettingsAsync();
+        try
+        {
+            this._system = await this.Api.GetSystemAsync();
+            this.ListBackends();
+        }
+        catch (Exception failure)
+        {
+            if (!failure.IsRequestFailure())
+                throw;
+            this._systemError = this.L.ApiErrorMessage(failure, this.L["settings.systemFailed"]);
+        }
+        try
+        {
+            this.Accept(await reading, false);
+        }
+        catch (Exception failure)
+        {
+            if (!failure.IsRequestFailure())
+                throw;
+            await this.Toasts.ErrorAsync(this.L["settings.settingsFailed"], this.L.ApiErrorMessage(failure, this.L["settings.settingsFailed"]));
+        }
+    }
+
+    #endregion
+
+    #region Private methods
+
+    /// <summary>
+    /// Draws the page again only when the settings, the number of players or the reachability changed
+    /// </summary>
+    private void OnLiveChanged()
+    {
+        _ = this.InvokeAsync(() =>
+        {
+            if (this.ReadLive())
+                this.StateHasChanged();
+        });
+    }
+
+    /// <summary>
+    /// Takes what the page shows from the live state
+    /// </summary>
+    /// <returns>Whether any of it changed</returns>
+    private bool ReadLive()
+    {
+        bool changed = false;
+        RuntimeSettings? current = this.Live.Snapshot?.Settings;
+        if (current is not null && !ReferenceEquals(current, this._liveSettings))
+        {
+            this._liveSettings = current;
+            this.Accept(current, false);
+            changed = true;
+        }
+        int? players = this.Live.Stale ? null : this.Live.Snapshot?.Players.Count;
+        if (players != this._connected || this.Live.Stale != this._stale)
+        {
+            this._connected = players;
+            this._stale = this.Live.Stale;
+            changed = true;
+        }
+        return changed;
+    }
+
+    /// <summary>
+    /// The select value of a backend
+    /// </summary>
+    /// <param name="backend">The backend</param>
+    /// <returns>One of the values of <see cref="BackendChoice"/></returns>
+    private static string BackendValue(EngineBackend backend) => backend switch
+    {
+        EngineBackend.Vulkan vulkan => VULKAN_PREFIX + SnakeCaseEnumConverter<VulkanProfile>.Name(vulkan.Profile),
+        EngineBackend.CpuReference => CPU_REFERENCE_VALUE,
+        _ => CPU_VALUE,
+    };
+
+    /// <summary>
+    /// Clears the error of the processing form on an edit
+    /// </summary>
+    private void Edited()
+    {
+        this._error = string.Empty;
+    }
+
+    /// <summary>
+    /// A duration in seconds, with one decimal
+    /// </summary>
+    /// <param name="milliseconds">The duration in milliseconds</param>
+    /// <returns>The text of the duration</returns>
+    private string Seconds(ulong milliseconds) => this.L["settings.seconds", this.Formats.NumberLabel(milliseconds / 1000d, 1)];
+
+    /// <summary>
+    /// CPU, the CPU reference and the Vulkan profiles; a backend that failed its check stays listed, disabled unless it is the saved one
+    /// </summary>
+    private void ListBackends()
+    {
+        string saved = this._settings is not null ? BackendValue(this._settings.Engine.Backend) : CPU_VALUE;
+        List<BackendChoice> choices = new List<BackendChoice> { new BackendChoice(CPU_VALUE, this.L["settings.cpu"], false) };
+        string reference = this.L["settings.cpu_reference"].Value;
+        if (this._system?.Engine.CpuReferenceProblem is null)
+        {
+            choices.Add(new BackendChoice(CPU_REFERENCE_VALUE, reference, false));
+        }
+        else
+        {
+            choices.Add(new BackendChoice(CPU_REFERENCE_VALUE, this.L["output.unavailable", reference], saved != CPU_REFERENCE_VALUE));
+        }
+        foreach (VulkanProfileCheck check in this._system?.Vulkan.Profiles ?? [])
+        {
+            string name = SnakeCaseEnumConverter<VulkanProfile>.Name(check.Profile);
+            string value = VULKAN_PREFIX + name;
+            LocalizedString profile = this.L["settings.vulkanProfiles." + name];
+            string label = $"Vulkan · {(profile.ResourceNotFound ? name : profile.Value)}";
+            choices.Add(new BackendChoice(value, check.Available ? label : this.L["output.unavailable", label], !check.Available && value != saved));
+        }
+        this._backendChoices = choices;
+    }
+
+    /// <summary>
+    /// Saves the processing form, after checking the buffer size and the limit of the chains; a save carries the source,
+    /// so none is possible before a source is saved
+    /// </summary>
+    private async Task SaveProcessingAsync()
+    {
+        if (this._settings?.Source is null || !this.Dirty || this._saving)
+            return;
+        if (this._engineBuffer < BufferMinimum || this._engineBuffer > BufferMaximum)
+        {
+            this._error = this.L["settings.bufferInvalid", BufferMinimum, BufferMaximum];
+            return;
+        }
+        if (this._maxPipelines is null || this._maxPipelines < PipelinesMinimum || this._maxPipelines > PipelinesMaximum)
+        {
+            this._error = this.L["settings.maxPipelinesInvalid", PipelinesMinimum, PipelinesMaximum];
+            return;
+        }
+
+        int separator = this._engineBackend.IndexOf(':');
+        EngineBackend backend;
+        if (this._engineBackend == CPU_REFERENCE_VALUE)
+        {
+            backend = new EngineBackend.CpuReference();
+        }
+        else if (separator < 0)
+        {
+            backend = new EngineBackend.Cpu();
+        }
+        else
+        {
+            backend = new EngineBackend.Vulkan(Enum.Parse<VulkanProfile>(this._engineBackend.Substring(separator + 1), ignoreCase: true));
+        }
+        EngineSettings engine = new EngineSettings { MultiThreaded = this._engineMultiThreaded, BufferSamples = (uint?)this._engineBuffer, Backend = backend };
+        this._saving = true;
+        this._error = string.Empty;
+        try
+        {
+            RuntimeSettings saved = await this.Api.UpdateSettingsAsync(new SettingsUpdate(this._settings.Revision, this._settings.Source.Unchanged(), (ulong)this._maxPipelines.Value, engine));
+            this._saving = false;
+            this.Accept(saved, true);
+            await this.Toasts.SuccessAsync(this.L["settings.processingSaved"]);
+        }
+        catch (Exception failure)
+        {
+            if (!failure.IsRequestFailure())
+                throw;
+            this._saving = false;
+            await this.Toasts.ErrorAsync(this.L["settings.processingFailed"], this.L.ApiErrorMessage(failure, string.Empty));
+        }
+    }
+
+    /// <summary>
+    /// Takes saved settings: each form follows them unless it holds a draft and <paramref name="overwrite"/> is false
+    /// </summary>
+    /// <param name="saved">The saved settings</param>
+    /// <param name="overwrite">Whether the forms drop their drafts</param>
+    private void Accept(RuntimeSettings saved, bool overwrite)
+    {
+        bool keepDraft = !overwrite && this.Dirty;
+        this._settings = saved;
+        if (!keepDraft)
+        {
+            this._maxPipelines = (int)saved.MaxPipelines;
+            this._engineBackend = BackendValue(saved.Engine.Backend);
+            this._engineBuffer = (int?)saved.Engine.BufferSamples;
+            this._engineMultiThreaded = saved.Engine.MultiThreaded;
+        }
+        this.ListBackends();
+    }
+
+    #endregion
+
+    #region Properties
+
+    /// <summary>
+    /// The processing form differs from the saved settings
+    /// </summary>
+    private bool Dirty =>
+        this._settings?.Engine is EngineSettings engine
+        && (this._maxPipelines != (int)this._settings.MaxPipelines
+            || this._engineBackend != BackendValue(engine.Backend)
+            || this._engineBuffer != (int?)engine.BufferSamples
+            || this._engineMultiThreaded != engine.MultiThreaded);
+
+    #endregion
+
+    #region Nested classes
+
+    /// <summary>
+    /// A choice of the engine: <c>cpu</c>, <c>cpu_reference</c> or <c>vulkan:&lt;profile&gt;</c>
+    /// </summary>
+    /// <param name="Value">The select value</param>
+    /// <param name="Label">The text shown</param>
+    /// <param name="Disabled">The backend failed its check and is not the saved one</param>
+    private sealed record BackendChoice(string Value, string Label, bool Disabled);
+
+    #endregion
+}

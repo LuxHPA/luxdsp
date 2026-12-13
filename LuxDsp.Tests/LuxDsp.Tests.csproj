@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\LuxDsp.Engine\LuxDsp.Engine.csproj" />
+    <ProjectReference Include="..\LuxDsp.Sources.Lms\LuxDsp.Sources.Lms.csproj" />
+    <ProjectReference Include="..\LuxDsp.Sources.Roon\LuxDsp.Sources.Roon.csproj" />
+    <ProjectReference Include="..\LuxDsp.Transports.SlimProto\LuxDsp.Transports.SlimProto.csproj" />
+  </ItemGroup>
+
+</Project>

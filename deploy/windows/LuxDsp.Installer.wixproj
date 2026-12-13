@@ -1,0 +1,13 @@
+<!--
+  The LuxDSP installer. deploy/windows/build-msi.ps1 builds it for x64 and ARM64 with the version of the release
+  and the folder of the files to install, which holds tray\, server\ and doc\.
+-->
+<Project Sdk="WixToolset.Sdk/6.0.2">
+  <PropertyGroup>
+    <OutputName>luxdsp</OutputName>
+    <DefineConstants>Version=$(ProductVersion);Payload=$(Payload)</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="WixToolset.Firewall.wixext" Version="6.0.2" />
+  </ItemGroup>
+</Project>

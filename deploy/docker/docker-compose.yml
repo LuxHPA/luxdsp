@@ -1,0 +1,11 @@
+# LuxDSP on the host network: it reaches the music server, LMS or Roon, on this
+# host or on the local network, and players on the local network reach LuxDSP.
+services:
+  luxdsp:
+    image: ghcr.io/luxhpa/luxdsp:latest
+    container_name: luxdsp
+    restart: unless-stopped
+    user: "1000:1000"
+    network_mode: host
+    volumes:
+      - /path/to/luxdsp:/data:rw

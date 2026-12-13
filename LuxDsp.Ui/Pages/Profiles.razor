@@ -1,0 +1,479 @@
+@page "/profiles"
+@using System.Buffers
+@using System.Text
+@using System.Text.Json
+@using System.Text.RegularExpressions
+@implements IDisposable
+@inject LuxDspApi Api
+@inject LiveState Live
+@inject ProfileDraft Drafts
+@inject IFileSaver Files
+@inject Toasts Toasts
+@inject NavigationManager Navigation
+@inject PageScript Script
+@inject Embedding Embedding
+
+@* The saved profiles as a list: a row opens the editor, its menu duplicates, exports or deletes; the bar creates and imports *@
+<LuxPageTitle Key="titles.profiles" />
+<AppBar Title="@L["titles.profiles"]" TitleId="profiles-title" Menu>
+    <Actions>
+        <label class="icon-action" title="@Embedding.Tooltip(L["profiles.import"])">
+            <FluentIcon Value="@s_importIcon" aria-hidden="true" />
+            <InputFile id="@_importInputId" class="visually-hidden" accept=".json,application/json" aria-label="@L["profiles.import"]" OnChange="ChooseImportAsync" />
+        </label>
+        <IconButton Icon="@s_addIcon" Label="@L["profiles.create"]" OnClick="CreateAsync" />
+    </Actions>
+</AppBar>
+
+@if (!string.IsNullOrEmpty(_pageError))
+{
+    <div class="page-error">
+        <FluentMessageBar Layout="MessageBarLayout.MultiLine" Intent="MessageBarIntent.Error" role="alert">
+            <ChildContent>@_pageError</ChildContent>
+            <ActionsTemplate><FluentButton Type="ButtonType.Button" Size="ButtonSize.Small" OnClick="LoadAsync">@L["common.retry"]</FluentButton></ActionsTemplate>
+        </FluentMessageBar>
+    </div>
+}
+
+@if (_loading)
+{
+    <FluentSpinner Size="SpinnerSize.Small" aria-label="@L["profiles.loading"]" />
+}
+else if (_profiles.Count == 0)
+{
+    <div class="empty-state">
+        <FluentButton Type="ButtonType.Button" Appearance="ButtonAppearance.Primary" OnClick="CreateAsync">@L["profiles.create"]</FluentButton>
+    </div>
+}
+else
+{
+    <ul class="list card profile-list" aria-labelledby="profiles-title">
+        @foreach (ProfileListing profile in _profiles)
+        {
+            string menuId = $"profile-menu-{profile.Id}";
+            bool assigned = profile.Players.Count > 0;
+            <li @key="profile.Id" class="list-row selectable">
+                <a class="row-link" href="@($"profiles/{Uri.EscapeDataString(profile.Id)}")">
+                    <span class="list-text">
+                        <span class="list-headline">@profile.Document.Name</span>
+                        <span class="list-supporting numeric">@(profile.Document.Elements.Count == 1 ? L["editor.filterCountOne"] : L["editor.filtersCount", profile.Document.Elements.Count])@(assigned ? " · " + string.Join(", ", profile.Players.Select(player => player.Name)) : null) · @Formats.DateTimeLabel(profile.UpdatedAt)</span>
+                    </span>
+                </a>
+                <FluentButton Id="@menuId"
+                              Appearance="ButtonAppearance.Subtle"
+                              Type="ButtonType.Button"
+                              IconOnly
+                              IconStart="@s_moreIcon"
+                              aria-label="@L["profiles.actionsOf", profile.Document.Name]" />
+                <FluentMenu Trigger="@menuId">
+                    <FluentMenuList>
+                        <FluentMenuItem OnClick="@(() => DuplicateAsync(profile))">@L["profiles.duplicate"]</FluentMenuItem>
+                        <FluentMenuItem OnClick="@(() => ExportAsync(profile))">@L["profiles.export"]</FluentMenuItem>
+                        <FluentDivider role="separator" />
+                        <FluentMenuItem Class="danger-item" Disabled="@Live.Stale" OnClick="@(() => AskDeleteAsync(profile))">@L["common.delete"]</FluentMenuItem>
+                    </FluentMenuList>
+                </FluentMenu>
+            </li>
+        }
+    </ul>
+}
+
+<FluentDialog @ref="_importDialog" Modal="false" Class="confirm-dialog" aria-labelledby="import-title" OnStateChange="ImportStateChanged">
+    <FluentDialogBody>
+        <TitleTemplate><h2 id="import-title">@L["profiles.importTitle"]</h2></TitleTemplate>
+        <ChildContent>
+            <div class="stack">
+                @if (_importing)
+                {
+                    <FluentSpinner Size="SpinnerSize.Small" aria-label="@L["profiles.reading"]" />
+                }
+                @if (!string.IsNullOrEmpty(_importError))
+                {
+                    <p class="field-error" role="alert">@_importError</p>
+                }
+                @if (_preview is ProfileImportPreview current)
+                {
+                    <dl class="data-rows">
+                        <div><dt>@L["profiles.name"]</dt><dd>@(string.IsNullOrEmpty(current.Document.Name) ? "—" : current.Document.Name)</dd></div>
+                        <div><dt>@L["editor.headroom"]</dt><dd>@(current.Document.AutoHeadroom ? L["editor.autoHeadroomShort"] : Formats.DbLabel(current.Document.HeadroomDb, 15))</dd></div>
+                        <div><dt>@L["profiles.filters"]</dt><dd>@current.Document.Elements.Count</dd></div>
+                    </dl>
+                    @if (current.Validation is ImportValidation.Invalid invalid)
+                    {
+                        <FluentMessageBar Layout="MessageBarLayout.MultiLine" Intent="MessageBarIntent.Warning">@L["profiles.invalid", L.ErrorText(invalid.Error.Code, invalid.Error.Params)]</FluentMessageBar>
+                    }
+                }
+            </div>
+        </ChildContent>
+        <ActionTemplate>
+            <FluentButton Type="ButtonType.Button" Appearance="ButtonAppearance.Subtle" OnClick="@(() => _importDialog!.HideAsync())">@L["common.cancel"]</FluentButton>
+            <FluentButton Type="ButtonType.Button" Appearance="ButtonAppearance.Subtle" Class="text-action" Disabled="@(_preview is null)" OnClick="OpenImportAsync">@L["profiles.openInEditor"]</FluentButton>
+        </ActionTemplate>
+    </FluentDialogBody>
+</FluentDialog>
+
+<ConfirmDialog @ref="_newDialog"
+               Title="@L["profiles.newTitle"]"
+               CancelLabel="@L["common.cancel"]"
+               ConfirmLabel="@L["profiles.newConfirm"]"
+               ConfirmDisabled="@string.IsNullOrWhiteSpace(_newName)"
+               Confirmed="ConfirmNewAsync"
+               Closed="@(() => _newName = string.Empty)">
+    <FluentTextInput Label="@L["profiles.name"]" AutoComplete="off" Autofocus Immediate @bind-Value="_newName" />
+</ConfirmDialog>
+
+<ConfirmDialog @ref="_deleteDialog"
+               Title="@L["profiles.deleteTitle", _deleteTarget?.Document.Name ?? string.Empty]"
+               Text="@DeleteText"
+               CancelLabel="@L["common.cancel"]"
+               ConfirmLabel="@(_deleting ? L["profiles.deleting"] : L["common.delete"])"
+               ConfirmDisabled="@(_deleting || Live.Stale)"
+               Danger
+               Confirmed="ConfirmDeleteAsync"
+               Closed="@(() => _deleteTarget = null)" />
+
+@code {
+    #region Constants
+
+    /// <summary>
+    /// The largest profile document the server reads: room for the indented export of any profile a save accepts
+    /// </summary>
+    private const long MaximumImportBytes = 5 * 1024 * 1024;
+
+    #endregion
+
+    #region Static fields
+
+    /// <summary>
+    /// The icon of the creation
+    /// </summary>
+    private static readonly Icon s_addIcon = new Icons.Regular.Size24.Add();
+
+    /// <summary>
+    /// The icon of the import
+    /// </summary>
+    private static readonly Icon s_importIcon = new Icons.Regular.Size24.ArrowUpload();
+
+    /// <summary>
+    /// The icon of the menu of a profile
+    /// </summary>
+    private static readonly Icon s_moreIcon = new Icons.Regular.Size24.MoreVertical();
+
+    /// <summary>
+    /// The characters a file name cannot hold on the common file systems
+    /// </summary>
+    private static readonly Regex s_fileNameUnsafe = new Regex(@"[\\/:*?""<>|]+");
+
+    #endregion
+
+    #region Fields
+
+    /// <summary>
+    /// The id of the file input of the import, cleared after every choice so the same file can be chosen again
+    /// </summary>
+    private readonly string _importInputId = Identifier.NewId();
+
+    /// <summary>
+    /// The dialog that previews an import
+    /// </summary>
+    private FluentDialog? _importDialog;
+
+    /// <summary>
+    /// The dialog that confirms a deletion
+    /// </summary>
+    private ConfirmDialog? _deleteDialog;
+
+    /// <summary>
+    /// The dialog that asks the name of a new profile
+    /// </summary>
+    private ConfirmDialog? _newDialog;
+
+    /// <summary>
+    /// The name typed for a new profile
+    /// </summary>
+    private string _newName = string.Empty;
+
+    /// <summary>
+    /// The saved profiles
+    /// </summary>
+    private List<ProfileListing> _profiles = [];
+
+    /// <summary>
+    /// The profiles are being read
+    /// </summary>
+    private bool _loading = true;
+
+    /// <summary>
+    /// Why the profiles could not be read
+    /// </summary>
+    private string _pageError = string.Empty;
+
+    /// <summary>
+    /// The server's preview of the file to import; null before it is read
+    /// </summary>
+    private ProfileImportPreview? _preview;
+
+    /// <summary>
+    /// Why the file to import could not be read
+    /// </summary>
+    private string _importError = string.Empty;
+
+    /// <summary>
+    /// The file to import is being read
+    /// </summary>
+    private bool _importing;
+
+    /// <summary>
+    /// The profile the deletion dialog asks about
+    /// </summary>
+    private ProfileListing? _deleteTarget;
+
+    /// <summary>
+    /// The deletion is in flight
+    /// </summary>
+    private bool _deleting;
+
+    #endregion
+
+    #region Public methods
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        this.Live.Changed -= this.Refresh;
+    }
+
+    #endregion
+
+    #region Protected methods
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
+    {
+        this.Live.Changed += this.Refresh;
+        await this.LoadAsync();
+    }
+
+    #endregion
+
+    #region Private methods
+
+    /// <summary>
+    /// Draws the page again on a change of the live state
+    /// </summary>
+    private void Refresh()
+    {
+        _ = this.InvokeAsync(this.StateHasChanged);
+    }
+
+    /// <summary>
+    /// Reads the saved profiles
+    /// </summary>
+    private async Task LoadAsync()
+    {
+        this._loading = true;
+        this._pageError = string.Empty;
+        try
+        {
+            this._profiles = await this.Api.GetProfilesAsync();
+        }
+        catch (Exception failure)
+        {
+            if (!failure.IsRequestFailure())
+                throw;
+            this._pageError = this.L.ApiErrorMessage(failure, this.L["profiles.readFailed"]);
+        }
+        this._loading = false;
+    }
+
+    /// <summary>
+    /// Opens a new or imported profile unsaved in the editor
+    /// </summary>
+    /// <param name="document">The profile to edit</param>
+    private async Task OpenUnsavedAsync(ProfileDocument document)
+    {
+        await this.Drafts.StoreAsync(new ProfileEditorDraft("new", document, null, JsonSerializer.Serialize(ProfileEditor.EmptyDocument(string.Empty), UiJson.Info<ProfileDocument>()), true));
+        this.Navigation.NavigateTo("profiles/new");
+    }
+
+    /// <summary>
+    /// Asks the name of a new profile
+    /// </summary>
+    private Task CreateAsync() => this._newDialog!.ShowAsync();
+
+    /// <summary>
+    /// Opens the editor on a new profile with the name typed, in place of the kept draft
+    /// </summary>
+    private async Task ConfirmNewAsync()
+    {
+        string name = this._newName.Trim();
+        await this._newDialog!.HideAsync();
+        await this.OpenUnsavedAsync(ProfileEditor.EmptyDocument(name));
+    }
+
+    /// <summary>
+    /// Opens a copy of a profile unsaved in the editor, its name cut to the length the server accepts
+    /// </summary>
+    /// <param name="profile">The profile</param>
+    private async Task DuplicateAsync(ProfileListing profile)
+    {
+        try
+        {
+            ProfileCatalog catalog = await this.Api.GetProfileCatalogAsync();
+            string name = this.L["profiles.copyOf", profile.Document.Name].Value;
+            if (name.Length > catalog.Limits.MaximumNameCharacters)
+                name = name.Substring(0, catalog.Limits.MaximumNameCharacters);
+            await this.OpenUnsavedAsync(profile.Document with { Name = name });
+        }
+        catch (Exception failure)
+        {
+            if (!failure.IsRequestFailure())
+                throw;
+            await this.Toasts.ErrorAsync(this.L["profiles.duplicateFailed"], this.L.ApiErrorMessage(failure, this.L["profiles.duplicateFailed"]));
+        }
+    }
+
+    /// <summary>
+    /// Saves the exported document of a profile as an indented JSON file named after the profile
+    /// </summary>
+    /// <param name="profile">The profile</param>
+    private async Task ExportAsync(ProfileListing profile)
+    {
+        try
+        {
+            ProfileDocument document = await this.Api.ExportProfileAsync(profile.Id);
+            string name = s_fileNameUnsafe.Replace(profile.Document.Name, "_");
+            ArrayBufferWriter<byte> json = new ArrayBufferWriter<byte>();
+            using (Utf8JsonWriter writer = new Utf8JsonWriter(json, new JsonWriterOptions { Indented = true, IndentSize = 2 }))
+            {
+                JsonSerializer.Serialize(writer, document, UiJson.Info<ProfileDocument>());
+            }
+            if (string.IsNullOrEmpty(name))
+                name = "profile";
+            await this.Files.SaveJsonAsync($"{name}.json", Encoding.UTF8.GetString(json.WrittenSpan));
+        }
+        catch (Exception failure)
+        {
+            if (!failure.IsRequestFailure())
+                throw;
+            await this.Toasts.ErrorAsync(this.L["profiles.exportFailed"], this.L.ApiErrorMessage(failure, this.L["profiles.exportFailed"]));
+        }
+    }
+
+    /// <summary>
+    /// Reads the chosen file and shows the server's preview of its import
+    /// </summary>
+    /// <param name="change">The file chosen</param>
+    private async Task ChooseImportAsync(InputFileChangeEventArgs change)
+    {
+        await this.Script.ClearFileInputAsync(this._importInputId);
+        IBrowserFile file = change.File;
+        this._preview = null;
+        this._importError = string.Empty;
+        await this._importDialog!.ShowAsync();
+        if (file.Size == 0 || file.Size > MaximumImportBytes)
+        {
+            this._importError = this.L["profiles.fileInvalid", file.Name];
+            return;
+        }
+        this._importing = true;
+        this.StateHasChanged();
+        try
+        {
+            string text;
+            using (StreamReader reader = new StreamReader(file.OpenReadStream(MaximumImportBytes)))
+            {
+                text = await reader.ReadToEndAsync();
+            }
+            this._preview = await this.Api.PreviewProfileImportAsync(text);
+        }
+        catch (Exception failure)
+        {
+            if (!failure.IsRequestFailure() && failure is not IOException)
+                throw;
+            this._importError = this.L.ApiErrorMessage(failure, this.L["profiles.notAProfile", file.Name]);
+        }
+        this._importing = false;
+    }
+
+    /// <summary>
+    /// Opens the previewed profile unsaved in the editor
+    /// </summary>
+    private async Task OpenImportAsync()
+    {
+        ProfileImportPreview? current = this._preview;
+        if (current is null)
+            return;
+        await this._importDialog!.HideAsync();
+        await this.OpenUnsavedAsync(current.Document);
+    }
+
+    /// <summary>
+    /// Drops the preview when the import dialog closes
+    /// </summary>
+    /// <param name="change">The change of the state of the dialog</param>
+    private void ImportStateChanged(DialogEventArgs change)
+    {
+        if (change.State != DialogState.Closed)
+            return;
+        this._preview = null;
+        this._importError = string.Empty;
+    }
+
+    /// <summary>
+    /// Asks to confirm the deletion of a profile
+    /// </summary>
+    /// <param name="profile">The profile</param>
+    private async Task AskDeleteAsync(ProfileListing profile)
+    {
+        this._deleteTarget = profile;
+        await this._deleteDialog!.ShowAsync();
+    }
+
+    /// <summary>
+    /// Deletes the profile the dialog asked about
+    /// </summary>
+    private async Task ConfirmDeleteAsync()
+    {
+        // The dialog clears the target when it closes
+        ProfileListing? target = this._deleteTarget;
+        if (target is null || this._deleting)
+            return;
+        this._deleting = true;
+        try
+        {
+            await this.Api.DeleteProfileAsync(target.Id);
+            this._deleting = false;
+            await this._deleteDialog!.HideAsync();
+            this._profiles.RemoveAll(profile => profile.Id == target.Id);
+            await this.Toasts.SuccessAsync(this.L["profiles.deleted", target.Document.Name]);
+        }
+        catch (Exception failure)
+        {
+            if (!failure.IsRequestFailure())
+                throw;
+            this._deleting = false;
+            await this.Toasts.ErrorAsync(this.L["profiles.deleteFailed"], this.L.ApiErrorMessage(failure, this.L["profiles.deleteFailed"]));
+        }
+    }
+
+    #endregion
+
+    #region Properties
+
+    /// <summary>
+    /// The text of the deletion dialog, with the players of an assigned profile
+    /// </summary>
+    private string DeleteText
+    {
+        get
+        {
+            ProfileListing? target = this._deleteTarget;
+            if (target is null || target.Players.Count == 0)
+                return this.L["profiles.deleteHelp"];
+            return $"{this.L["profiles.deleteHelp"]} {this.L["profiles.deleteAssigned", string.Join(", ", target.Players.Select(player => player.Name))]}";
+        }
+    }
+
+    #endregion
+}

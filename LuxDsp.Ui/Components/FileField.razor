@@ -1,0 +1,71 @@
+@inject PageScript Script
+
+@* A form field that chooses one or more files with a button and lists the names chosen *@
+<div class="file-field">
+    <FluentLabel>@Label</FluentLabel>
+    <div class="choice">
+        <label class="file-button">
+            @L["impulses.chooseFiles"]
+            <InputFile id="@_inputId"
+                       class="visually-hidden"
+                       multiple
+                       accept="@Accept"
+                       OnChange="ChooseAsync" />
+        </label>
+        <span class="names">@(Files.Count > 0 ? string.Join(", ", Files.Select(file => file.Name)) : L["impulses.noFileChosen"])</span>
+    </div>
+</div>
+
+@code {
+    #region Fields
+
+    /// <summary>
+    /// The id of the file input, which is cleared after each choice so the same files can be chosen again
+    /// </summary>
+    private readonly string _inputId = Identifier.NewId();
+
+    #endregion
+
+    #region Private methods
+
+    /// <summary>
+    /// Raises <see cref="FilesChanged"/> with the files of a choice
+    /// </summary>
+    /// <param name="change">The choice</param>
+    private async Task ChooseAsync(InputFileChangeEventArgs change)
+    {
+        await this.Script.ClearFileInputAsync(this._inputId);
+        await this.FilesChanged.InvokeAsync(change.GetMultipleFiles(change.FileCount));
+    }
+
+    #endregion
+
+    #region Properties
+
+    /// <summary>
+    /// The label of the field
+    /// </summary>
+    [Parameter, EditorRequired]
+    public string Label { get; set; } = string.Empty;
+
+    /// <summary>
+    /// The file types offered, as the <c>accept</c> attribute of a file input
+    /// </summary>
+    [Parameter]
+    public string? Accept { get; set; }
+
+    /// <summary>
+    /// The files chosen. A caller reads each with <see cref="IBrowserFile.OpenReadStream"/> and the size limit of its
+    /// import as <c>maxAllowedSize</c>: the default limit is 500 KB
+    /// </summary>
+    [Parameter]
+    public IReadOnlyList<IBrowserFile> Files { get; set; } = [];
+
+    /// <summary>
+    /// Raised with the files of each choice
+    /// </summary>
+    [Parameter]
+    public EventCallback<IReadOnlyList<IBrowserFile>> FilesChanged { get; set; }
+
+    #endregion
+}

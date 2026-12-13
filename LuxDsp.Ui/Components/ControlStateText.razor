@@ -1,0 +1,25 @@
+@* The state of the control of the music server, a status dot and its label; nothing without a control *@
+@if (State != ControlState.None)
+{
+    <span class="control-state" role="status">
+        <i class="status-dot @Tone" aria-hidden="true"></i>
+        <span>@L["control.state." + LuxHPA.Api.Json.SnakeCaseEnumConverter<ControlState>.Name(State)]</span>
+    </span>
+}
+
+@code {
+    #region Properties
+
+    /// <summary>
+    /// The state
+    /// </summary>
+    [Parameter]
+    public ControlState State { get; set; }
+
+    /// <summary>
+    /// The tone of the dot: good when connected, a fault otherwise
+    /// </summary>
+    private string Tone => this.State == ControlState.Connected ? "ok" : "bad";
+
+    #endregion
+}

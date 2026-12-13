@@ -1,0 +1,40 @@
+@* The destinations of the main navigation: a row in the top bar, a tab bar at the bottom on phones *@
+<nav class="main-nav" aria-label="@L["shell.navigation"]">
+    @foreach (Destination destination in s_destinations)
+    {
+        <NavLink class="nav-item" href="@destination.Path" ActiveClass="active">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="@destination.Icon" /></svg>
+            <span>@L["titles." + destination.Title]</span>
+        </NavLink>
+    }
+</nav>
+
+@code {
+    #region Static fields
+
+    /// <summary>
+    /// The destinations of the navigation, in the order shown
+    /// </summary>
+    private static readonly Destination[] s_destinations =
+    [
+        new Destination("players", "players", "M8 3h8a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM12 11a3 3 0 1 0 0 6 3 3 0 1 0 0-6ZM12 6.5v.5"),
+        new Destination("profiles", "profiles", "M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4"),
+        new Destination("impulses", "impulses", "M3 15h7.5L12 4l1.5 11H21M3 20h18"),
+        new Destination("settings", "settings", "M12 9a3 3 0 1 0 0 6 3 3 0 1 0 0-6ZM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"),
+        new Destination("diagnostics", "diagnostics", "M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM7 13h2l2-4 2 6 2-2h2"),
+    ];
+
+    #endregion
+
+    #region Nested classes
+
+    /// <summary>
+    /// A destination of the navigation
+    /// </summary>
+    /// <param name="Path">Its address</param>
+    /// <param name="Title">The key of its title under <c>titles</c></param>
+    /// <param name="Icon">The outline of its icon</param>
+    private sealed record Destination(string Path, string Title, string Icon);
+
+    #endregion
+}

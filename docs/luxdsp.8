@@ -1,0 +1,195 @@
+.TH LUXDSP 8 "December 13, 2026" "LuxHPA" "LuxHPA Manual"
+.SH NAME
+luxdsp \- audio server of LuxHPA
+.SH SYNOPSIS
+.B luxdsp
+.SH DESCRIPTION
+.B luxdsp
+receives the tracks of a music server, Lyrion Music Server (LMS) or Roon,
+converts and filters them with sox_ng2 on the CPU or on a Vulkan device, and
+sends them, bit-perfect, to the players that connect to it.
+.PP
+The server takes no options: the environment sets the listeners, the paths and
+the log; everything else is set from its web interface and kept in the data
+directory.
+It listens on three TCP ports:
+.TP
+8790
+The web interface and the HTTP API.
+.TP
+8791
+The control connections of the players.
+.TP
+8792
+The audio connections of the players.
+.PP
+By default the three are on the loopback interface; the players and the
+browsers of the network reach a server that listens on
+.BR 0.0.0.0 ,
+as the packages, the Docker image, the LMS plugin and the LuxDSP app set it up.
+.PP
+At start the server checks sox_ng2.
+When the check fails it keeps running with the audio disabled, and the web
+interface shows the reason.
+.SH ENVIRONMENT
+.TP
+.B LUXDSP_BIND
+The address of the web interface and the HTTP API, as
+.IR ipv4 : port
+or
+.RI [ ipv6 ]: port .
+Default
+.BR 127.0.0.1:8790 .
+.TP
+.B LUXDSP_PLAYER_CONTROL_BIND
+The address of the control connections of the players.
+Default
+.BR 127.0.0.1:8791 .
+.TP
+.B LUXDSP_PLAYER_AUDIO_BIND
+The address of the audio connections of the players.
+Default
+.BR 127.0.0.1:8792 .
+The three addresses differ.
+.TP
+.B LUXDSP_ADMIN_PASSWORD
+The password of the web interface and the API, not empty.
+Unset, the web interface opens without a login.
+.TP
+.B LUXDSP_SECURE_COOKIE
+.BR true ", " yes " or " 1
+sets the Secure attribute on the session cookie, for a server behind an HTTPS
+proxy;
+.BR false ", " no " or " 0
+(the default) does not.
+.TP
+.B LUXDSP_DATA_DIR
+The data directory, created at start.
+Default
+.B data
+in the working directory.
+.TP
+.B LUXDSP_SOX_PATH
+The sox_ng2 executable.
+Default
+.B sox_ng2
+.RB ( sox_ng2.exe
+on Windows) next to
+.BR luxdsp .
+.TP
+.B LUXDSP_LOG_FILE
+A file the log is appended to, besides standard output.
+Past 5 MiB it becomes
+.IR file .1,
+replacing the previous one.
+A file that does not open is logged and left out.
+.TP
+.B LUXDSP_LOG_LEVEL
+The log filter, comma-separated directives
+.IR level ,
+.IR target = level
+or
+.IR target ,
+such as
+.B info
+or
+.BR luxdsp=debug,info .
+The levels are
+.BR off ", " error ", " warn ", " info ", " debug " and " trace ;
+a target is a prefix of the log category, and the longest matching target
+decides.
+A bare level leaves the .NET libraries at
+.BR error .
+Directives that do not parse are ignored.
+Set, it overrides the level chosen in the web interface; unset, that level
+applies, and
+.B error
+until one is chosen.
+.TP
+.B LUXDSP_PLAYER_HEARTBEAT_INTERVAL_MS
+The interval between two heartbeats of a player, 250 to 60000 ms.
+Default 2000.
+.TP
+.B LUXDSP_PLAYER_TIMEOUT_MS
+The time without a heartbeat after which a player is lost, from three
+heartbeat intervals to 300000 ms.
+Default 10000.
+.TP
+.B LUXDSP_EXIT_ON_STDIN_CLOSE
+With the values of
+.BR LUXDSP_SECURE_COOKIE :
+stop when standard input closes.
+The LuxDSP app sets it on the server it starts.
+Default off.
+.TP
+.B DOTNET_BUNDLE_EXTRACT_BASE_DIR
+Where the executable extracts its native libraries at its first start; default
+.I \(ti/.net
+.RI ( %TEMP%\e.net
+on Windows).
+A user without a writable home sets it.
+.PP
+An invalid value of the other variables stops the start, naming the variable.
+.SH FILES
+.TP
+.IB data /luxdsp.sqlite3
+The database: settings, profiles, FIR impulses, players.
+.TP
+.IB data /sessions.json
+The sessions of the web interface, kept across restarts.
+.TP
+.IB data /fir-impulses/
+The coefficient files of the FIR impulses.
+.TP
+.IB data /images/
+The cache of the images of the music server.
+.TP
+.I /etc/luxdsp/luxdsp.env
+The environment of the systemd service
+.BR luxdsp ,
+from the deb and rpm packages, which enable and start it; data in
+.IR /var/lib/luxdsp .
+.TP
+.I /usr/local/etc/luxdsp.env
+The environment of the rc.d service
+.BR luxdsp ,
+from the FreeBSD package; data in
+.IR /var/db/luxdsp .
+.TP
+.I %LOCALAPPDATA%\eLuxDSP
+.TQ
+.I \(ti/Library/Application Support/LuxDSP
+The data and the log
+.I luxdsp.log
+of the LuxDSP app on Windows and on macOS.
+.SH EXIT STATUS
+.TP
+0
+The server stopped in order, on SIGINT, SIGTERM or SIGQUIT (Ctrl+C or
+Ctrl+Break on Windows), or when standard input closed with
+.BR LUXDSP_EXIT_ON_STDIN_CLOSE .
+It closes the web interface and the connections and ends its sox_ng2
+processes.
+.TP
+1
+An error: an invalid environment, an unusable data directory or database, a
+listener that cannot bind, services that do not stop in time.
+It is logged and printed on standard error as
+.BI "Error: " message .
+.SH EXAMPLES
+Serve the players of the network, with a password and a log file:
+.PP
+.EX
+LUXDSP_BIND=0.0.0.0:8790 LUXDSP_PLAYER_CONTROL_BIND=0.0.0.0:8791 \e
+LUXDSP_PLAYER_AUDIO_BIND=0.0.0.0:8792 LUXDSP_ADMIN_PASSWORD=secret \e
+LUXDSP_DATA_DIR=/srv/luxdsp LUXDSP_LOG_FILE=/srv/luxdsp/luxdsp.log luxdsp
+.EE
+.PP
+Start the service at boot on FreeBSD:
+.PP
+.EX
+sysrc luxdsp_enable=YES
+service luxdsp start
+.EE
+.SH SEE ALSO
+.BR luxplayer (1)

@@ -1,0 +1,61 @@
+@*
+    The control of Roon: the profile the library, the searches and the plays use, chosen among those read from the Core
+    on the host of the source
+*@
+<div class="address-row">
+    <FluentSelect TOption="RoonProfile"
+                  TValue="string"
+                  Label="@L["source.roonProfile"]"
+                  Name="roonProfile"
+                  Items="Profiles"
+                  OptionValue="@(profile => profile.Id)"
+                  OptionText="@(profile => profile.Name)"
+                  Placeholder="@L["source.roonProfileChoose"]"
+                  Value="@(Profiles.Any(profile => profile.Id == ProfileId) ? ProfileId : null)"
+                  ValueChanged="@((string? id) => ProfileIdChanged.InvokeAsync(id ?? string.Empty))" />
+    <FluentButton Type="ButtonType.Button" Appearance="ButtonAppearance.Subtle" Disabled="@(Reading || !CanRead)" OnClick="OnRead">
+        @(Reading ? L["source.roonProfilesReading"] : L["source.roonProfilesRead"])
+    </FluentButton>
+</div>
+
+@code {
+    #region Properties
+
+    /// <summary>
+    /// The id of the profile chosen, empty when none is
+    /// </summary>
+    [Parameter]
+    public string ProfileId { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Raised with the id of the profile chosen
+    /// </summary>
+    [Parameter]
+    public EventCallback<string> ProfileIdChanged { get; set; }
+
+    /// <summary>
+    /// The profiles read from the Core on the host of the source
+    /// </summary>
+    [Parameter]
+    public IReadOnlyList<RoonProfile> Profiles { get; set; } = [];
+
+    /// <summary>
+    /// A read of the profiles is in flight
+    /// </summary>
+    [Parameter]
+    public bool Reading { get; set; }
+
+    /// <summary>
+    /// The form names a host to read the profiles from
+    /// </summary>
+    [Parameter]
+    public bool CanRead { get; set; }
+
+    /// <summary>
+    /// Reads the profiles of the Core
+    /// </summary>
+    [Parameter]
+    public EventCallback OnRead { get; set; }
+
+    #endregion
+}

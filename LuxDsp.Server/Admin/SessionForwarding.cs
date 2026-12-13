@@ -1,0 +1,42 @@
+namespace LuxDsp.Server.Admin;
+
+/// <summary>
+/// Sends the requests of the pages to the API with the session of their circuit
+/// </summary>
+public sealed class SessionForwarding : DelegatingHandler
+{
+    #region Fields
+
+    /// <summary>
+    /// The session of the circuit
+    /// </summary>
+    private readonly CircuitSession _session;
+
+    #endregion
+
+    #region Constructor
+
+    /// <summary>
+    /// Creates the handler of a circuit
+    /// </summary>
+    /// <param name="session">The session of the circuit</param>
+    public SessionForwarding(CircuitSession session)
+    {
+        this._session = session;
+    }
+
+    #endregion
+
+    #region Protected methods
+
+    /// <inheritdoc/>
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        string? cookie = await this._session.CookieAsync();
+        if (cookie is not null)
+            request.Headers.Add("Cookie", cookie);
+        return await base.SendAsync(request, cancellationToken);
+    }
+
+    #endregion
+}

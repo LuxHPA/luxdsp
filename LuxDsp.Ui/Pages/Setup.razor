@@ -1,0 +1,217 @@
+@page "/setup"
+@attribute [PageAccess(PageAccess.Setup)]
+@implements IDisposable
+@inject LuxDspApi Api
+@inject AuthState Auth
+@inject LiveState Live
+@inject Toasts Toasts
+@inject NavigationManager Navigation
+
+@* The first-start procedure: each step opens once the previous one checks out *@
+<LuxPageTitle Key="titles.setup" />
+<AppBar Title="@L["setup.title"]" TitleId="setup-title" Menu>
+    <Tabs>
+        <ol class="steps" aria-label="@L["setup.stepsLabel"]">
+            @for (int index = 0; index < s_steps.Length; index++)
+            {
+                bool current = index == _step;
+                <li class="@StepClass(index)" aria-current="@(current ? "step" : null)">
+                    <span class="number">@(index + 1)</span>@L["setup.steps." + s_steps[index]]
+                </li>
+            }
+        </ol>
+    </Tabs>
+    <Actions>
+        <div class="setup-language"><LanguageSelector /></div>
+    </Actions>
+</AppBar>
+
+<section class="card wizard" aria-labelledby="setup-title">
+    @switch (_step)
+    {
+        case 0:
+            <SourceSettings ReadyChanged="@(ready => _sourceReady = ready)" />
+            break;
+        case 1:
+            <EngineStatus ReadyChanged="@(ready => _engineReady = ready)" />
+            break;
+        default:
+            <div class="card-header"><h2>@L["setup.steps.player"]</h2></div>
+            <dl class="data-rows">
+                @if (_system is not null)
+                {
+                    <div><dt>@L["setup.controlAddress"]</dt><dd>@_system.PlayerControlAddress</dd></div>
+                }
+                <div>
+                    <dt>@L["setup.players"]</dt>
+                    <dd>
+                        @if (Players.Count > 0)
+                        {
+                            @string.Join(" · ", Players.Select(player => player.Name))
+                        }
+                        else
+                        {
+                            <span class="waiting"><FluentSpinner Size="SpinnerSize.Tiny" aria-hidden="true" />@L["setup.waiting"]</span>
+                        }
+                    </dd>
+                </div>
+            </dl>
+            break;
+    }
+
+    <div class="wizard-actions">
+        @if (_step > 0)
+        {
+            <FluentButton Type="ButtonType.Button" Appearance="ButtonAppearance.Subtle" OnClick="@(() => _step--)">@L["setup.back"]</FluentButton>
+        }
+        @if (_step < s_steps.Length - 1)
+        {
+            <FluentButton Type="ButtonType.Button" Appearance="ButtonAppearance.Primary" Disabled="@(!CanAdvance)" OnClick="@(() => { if (CanAdvance) _step++; })">@L["setup.next"]</FluentButton>
+        }
+        else
+        {
+            <FluentButton Type="ButtonType.Button" Appearance="ButtonAppearance.Primary" Disabled="@(!CanAdvance || _submitting)" OnClick="FinishAsync">
+                @(_submitting ? L["setup.finishing"] : L["setup.finish"])
+            </FluentButton>
+        }
+    </div>
+</section>
+
+@code {
+    #region Static fields
+
+    /// <summary>
+    /// The steps, by the key of their title under <c>setup.steps</c>
+    /// </summary>
+    private static readonly string[] s_steps = ["source", "engine", "player"];
+
+    #endregion
+
+    #region Fields
+
+    /// <summary>
+    /// The position of the step shown
+    /// </summary>
+    private int _step;
+
+    /// <summary>
+    /// The source checks out
+    /// </summary>
+    private bool _sourceReady;
+
+    /// <summary>
+    /// The engine checks out
+    /// </summary>
+    private bool _engineReady;
+
+    /// <summary>
+    /// The completion is in flight
+    /// </summary>
+    private bool _submitting;
+
+    /// <summary>
+    /// What the installation fixed at start; null until read or when the read failed
+    /// </summary>
+    private SystemInfo? _system;
+
+    #endregion
+
+    #region Public methods
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        this.Live.Changed -= this.Refresh;
+    }
+
+    #endregion
+
+    #region Protected methods
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
+    {
+        this.Live.Changed += this.Refresh;
+        try
+        {
+            this._system = await this.Api.GetSystemAsync();
+        }
+        catch (Exception failure)
+        {
+            if (!failure.IsRequestFailure())
+                throw;
+            // The step shows the players without the address they connect to
+        }
+    }
+
+    #endregion
+
+    #region Private methods
+
+    /// <summary>
+    /// Draws the page again on a change of the live state
+    /// </summary>
+    private void Refresh()
+    {
+        _ = this.InvokeAsync(this.StateHasChanged);
+    }
+
+    /// <summary>
+    /// The class of a step in the list of the steps
+    /// </summary>
+    /// <param name="index">The position of the step</param>
+    /// <returns><c>current</c> for the step shown, <c>done</c> for the ones before it, null for the ones after</returns>
+    private string? StepClass(int index)
+    {
+        if (index == this._step)
+            return "current";
+        if (index < this._step)
+            return "done";
+        return null;
+    }
+
+    /// <summary>
+    /// Completes the first-start procedure and opens the players
+    /// </summary>
+    private async Task FinishAsync()
+    {
+        if (!this.CanAdvance || this._submitting)
+            return;
+        this._submitting = true;
+        try
+        {
+            await this.Api.CompleteWizardAsync();
+            this._submitting = false;
+            this.Auth.CompleteWizard();
+            this.Navigation.NavigateTo("players");
+        }
+        catch (Exception failure)
+        {
+            if (!failure.IsRequestFailure())
+                throw;
+            this._submitting = false;
+            await this.Toasts.ErrorAsync(this.L["setup.finishFailed"], this.L.ApiErrorMessage(failure, this.L["setup.finishFailed"]));
+        }
+    }
+
+    #endregion
+
+    #region Properties
+
+    /// <summary>
+    /// The connected players, none while the live state is stale
+    /// </summary>
+    private IReadOnlyList<PlayerStatus> Players => this.Live.Stale ? [] : this.Live.Snapshot?.Players ?? [];
+
+    /// <summary>
+    /// The current step checks out and the next one can open
+    /// </summary>
+    private bool CanAdvance => this._step switch
+    {
+        0 => this._sourceReady,
+        1 => this._engineReady,
+        _ => this.Players.Count > 0,
+    };
+
+    #endregion
+}

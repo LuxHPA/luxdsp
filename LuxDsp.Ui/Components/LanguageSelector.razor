@@ -1,0 +1,14 @@
+@inject IUiLanguage Language
+@inject LanguageChoice Choice
+
+@* The choice of the interface language, kept by the host *@
+<FluentSelect @key="Choice.Count"
+              TOption="UiLanguage"
+              TValue="string"
+              Class="language-selector"
+              Items="UiLanguages.All"
+              OptionValue="@(language => language.Code)"
+              OptionText="@(language => language.Name)"
+              Value="@Language.Current"
+              ValueChanged="@(code => Choice.ChooseAsync(code ?? UiLanguages.Default))"
+              AriaLabel="@L["shell.language"]" />

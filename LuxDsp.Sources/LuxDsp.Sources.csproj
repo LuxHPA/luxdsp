@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\luxprotocol\LuxHPA.Protocol\LuxHPA.Protocol.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,58 @@
+@inject Embedding Embedding
+
+@* The save of an editing screen: a floppy-disk icon at the end of the app bar, a spinner while it saves *@
+@if (Saving)
+{
+    <span class="save-action saving" role="status" aria-label="@L["common.saving"]"><FluentSpinner Size="SpinnerSize.Tiny" /></span>
+}
+else
+{
+    <FluentButton Class="@(Dirty ? "save-action dirty" : "save-action")"
+                  Appearance="ButtonAppearance.Subtle"
+                  Type="ButtonType.Button"
+                  IconOnly
+                  IconStart="@s_saveIcon"
+                  Tooltip="@Embedding.Tooltip(L["common.save"])"
+                  aria-label="@L["common.save"]"
+                  Disabled="@Disabled"
+                  OnClick="@(() => OnSave.InvokeAsync())" />
+}
+
+@code {
+    #region Static fields
+
+    /// <summary>
+    /// The floppy-disk icon
+    /// </summary>
+    private static readonly Icon s_saveIcon = new Icons.Regular.Size24.Save();
+
+    #endregion
+
+    #region Properties
+
+    /// <summary>
+    /// The save cannot run, as with nothing to save
+    /// </summary>
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    /// <summary>
+    /// There are unsaved changes: the icon carries a dot
+    /// </summary>
+    [Parameter]
+    public bool Dirty { get; set; }
+
+    /// <summary>
+    /// The save is running
+    /// </summary>
+    [Parameter]
+    public bool Saving { get; set; }
+
+    /// <summary>
+    /// Saves
+    /// </summary>
+    [Parameter]
+    public EventCallback OnSave { get; set; }
+
+    #endregion
+}

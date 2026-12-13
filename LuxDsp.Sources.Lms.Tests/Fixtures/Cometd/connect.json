@@ -1,0 +1,12 @@
+[
+  {
+    "timestamp": "Fri, 04 Dec 2026 23:14:15 GMT",
+    "advice": {
+      "interval": 5000
+    },
+    "channel": "/meta/connect",
+    "id": "2",
+    "successful": true,
+    "clientId": "1a2b3c4d"
+  }
+]

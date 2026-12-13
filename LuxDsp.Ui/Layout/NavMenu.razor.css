@@ -1,0 +1,56 @@
+/* The destinations: a row of subtle buttons in the top bar. */
+.main-nav { display: flex; align-items: center; gap: var(--spacingHorizontalXXS); flex: 1; min-width: 0; }
+.main-nav ::deep .nav-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacingHorizontalSNudge);
+  height: 32px;
+  padding: 0 var(--spacingHorizontalS);
+  color: var(--colorNeutralForeground2);
+  font-weight: var(--fontWeightSemibold);
+  white-space: nowrap;
+  text-decoration: none;
+  border-radius: var(--borderRadiusMedium);
+}
+.main-nav ::deep svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.6; }
+@media (hover: hover) { .main-nav ::deep .nav-item:hover { color: var(--colorNeutralForeground2Hover); background: var(--colorSubtleBackgroundHover); } }
+.main-nav ::deep .nav-item:active { background: var(--colorSubtleBackgroundPressed); }
+.main-nav ::deep .nav-item.active { color: var(--colorBrandForeground1); background: var(--colorBrandBackground2); }
+
+/* A desktop narrower than the labels: the destinations show their icons, the labels stay for assistive technologies. */
+@media (min-width: 641px) and (max-width: 959px) {
+  .main-nav ::deep .nav-item span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+
+/* Phones: the navigation bar of M3 at the bottom, the active destination marked by a pill behind its icon. */
+@media (max-width: 640px) {
+  .main-nav {
+    position: fixed;
+    inset-inline: 0;
+    bottom: 0;
+    z-index: 3;
+    gap: 0;
+    padding-bottom: env(safe-area-inset-bottom);
+    background: var(--colorNeutralBackground1);
+    border-top: 1px solid var(--colorNeutralStroke2);
+  }
+  /* Each destination grows from its own label, so the longest one still fits on the narrowest phones. */
+  .main-nav ::deep .nav-item {
+    flex: 1 1 auto;
+    flex-direction: column;
+    justify-content: center;
+    gap: var(--lux-space-1);
+    min-width: 0;
+    height: var(--lux-tab-bar-height);
+    padding: 0;
+    font: var(--lux-type-caption);
+    font-weight: 500;
+    border-radius: 0;
+    background: none;
+  }
+  .main-nav ::deep .nav-item span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; hyphens: none; }
+  .main-nav ::deep svg { box-sizing: content-box; width: 24px; height: 24px; padding: var(--lux-space-1) var(--lux-space-4); border-radius: 16px; }
+  .main-nav ::deep .nav-item:active { background: none; }
+  .main-nav ::deep .nav-item.active { color: var(--colorNeutralForeground1); font-weight: 600; background: none; }
+  .main-nav ::deep .nav-item.active svg { color: var(--colorBrandForeground1); background: var(--colorBrandBackground2); }
+}

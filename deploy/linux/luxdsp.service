@@ -1,0 +1,23 @@
+[Unit]
+Description=LuxDSP server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=luxdsp
+Group=luxdsp
+WorkingDirectory=/opt/luxdsp
+EnvironmentFile=/etc/luxdsp/luxdsp.env
+ExecStart=/opt/luxdsp/luxdsp
+Restart=on-failure
+RestartSec=5s
+StateDirectory=luxdsp
+StateDirectoryMode=0750
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/luxdsp
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

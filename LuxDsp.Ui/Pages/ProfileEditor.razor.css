@@ -1,0 +1,82 @@
+.workspace { display: block; min-width: 0; }
+
+/* The element's own bar exists only on a phone, when the element has its own screen. */
+.workspace ::deep .detail-bar { display: none; }
+.workspace-notices { display: grid; gap: var(--lux-space-2); margin-block-end: var(--lux-space-2); }
+.workspace-notices ::deep fluent-message-bar { min-height: 0; padding-block: var(--lux-space-1); font: var(--lux-type-caption); }
+
+/*
+    The chain beside the element open in it, both as tall as the window under the header: the list scrolls within its
+    card, the response of the element takes the height the fields leave.
+*/
+.chain-grid {
+  --lux-editor-top: calc(var(--lux-top-bar-height) + var(--lux-app-bar));
+  display: grid;
+  grid-template-columns: minmax(18rem, 22rem) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--lux-space-4);
+}
+.chain-panel {
+  position: sticky;
+  top: var(--lux-editor-top);
+  max-block-size: calc(100dvh - var(--lux-editor-top) - var(--lux-space-4));
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.effect-list { margin: 0; padding: 0; list-style: none; }
+.effect-list > .list-row { padding-inline-start: var(--lux-space-2); border-top: 1px solid var(--colorNeutralStroke3); }
+.chain-panel ::deep .filter-enabled { flex: none; }
+.chain-panel ::deep .row-button .list-text { padding-block: var(--lux-space-2); }
+
+/* The element: its type, name, state and actions on one row, its values on the next, then its response. */
+.inspector { display: grid; gap: var(--lux-space-3); min-width: 0; padding-block: var(--lux-space-3); }
+.inspector-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--lux-space-2) var(--lux-space-4); min-width: 0; }
+.inspector-row > h2 { flex: none; }
+.inspector-row.fields { align-items: flex-end; }
+.inspector-row > .card-actions { margin-inline-start: auto; }
+.inspector-row ::deep .inspector-name { flex: 0 1 18rem; }
+.inspector ::deep .value-field { max-width: 20rem; }
+/* The response fills the height left in the window; its heading is for assistive technologies only. */
+.response-panel {
+  --lux-graph-height: max(240px, calc(100dvh - 20.5rem));
+  display: grid;
+  gap: var(--lux-space-1);
+  padding-block-start: var(--lux-space-2);
+  border-block-start: 1px solid var(--colorNeutralStroke2);
+}
+.workspace ::deep .rate-field { width: 13rem; }
+/* The dropdown keeps its own least width, so the field wraps instead of overflowing. */
+.workspace ::deep .rate-field fluent-dropdown { min-width: 160px; }
+/* In the toolbar of a graph the rate keeps its label beside it, on the row of the other controls. */
+.response-panel ::deep .rate-field, .response-page ::deep .rate-field { width: auto; flex: none; }
+.response-panel ::deep .rate-field, .response-page ::deep .rate-field { grid-template-columns: auto auto; }
+/* On a phone the rate in the corner of a graph is an icon with its menu */
+.rate-menu { display: none; }
+.response-page { --lux-graph-height: max(260px, calc(100dvh - 16rem)); display: grid; gap: var(--lux-space-1); padding-block: var(--lux-space-3); }
+
+@media (max-width: 1024px) and (min-width: 641px) {
+  .chain-grid { grid-template-columns: minmax(16rem, 20rem) minmax(0, 1fr); }
+}
+
+/* Phones: the chain and the element are two screens, each with its own bar. */
+@media (max-width: 640px) {
+  .chain-grid { --lux-editor-top: 0px; grid-template-columns: minmax(0, 1fr); }
+  .chain-panel { position: static; max-block-size: none; overflow: visible; }
+  .detail-open .chain-panel, .workspace:not(.detail-open) .inspector { display: none; }
+  .detail-open ::deep .list-bar { display: none; }
+  .detail-open ::deep .detail-bar { display: flex; }
+  /* The element's bar names it and holds its actions. */
+  .inspector-row > h2, .inspector-row > .card-actions { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .inspector-row ::deep .inspector-name { flex: 1 1 10rem; }
+  .inspector { padding: 0; background: none; border: 0; }
+  /* The list opens its elements; it marks none of them. */
+  .chain-panel .list-row.selected { background: none; }
+  .chain-panel .list-row.selected::before { content: none; }
+  .workspace ::deep .rate-field { width: auto; flex: 1 1 auto; }
+  /* The graph comes first: on a phone its gestures are the main way to edit; the fields follow it */
+  .inspector { gap: var(--lux-space-3); }
+  .response-panel { --lux-graph-height: max(240px, calc(100dvh - 27rem)); order: -1; padding-block-start: 0; border-block-start: 0; }
+  .response-page { --lux-graph-height: max(260px, calc(100dvh - 15.5rem)); padding: 0; background: none; border: 0; }
+  .response-panel ::deep .rate-field, .response-page ::deep .rate-field { display: none; }
+  .rate-menu { display: block; }
+}

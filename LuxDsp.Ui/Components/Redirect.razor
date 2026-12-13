@@ -1,0 +1,23 @@
+@inject NavigationManager Navigation
+
+@code {
+    #region Protected methods
+
+    /// <inheritdoc />
+    protected override void OnParametersSet()
+    {
+        this.Navigation.NavigateTo(this.To, replace: true);
+    }
+
+    #endregion
+
+    #region Properties
+
+    /// <summary>
+    /// The address to go to, relative to the base of the interface
+    /// </summary>
+    [Parameter, EditorRequired]
+    public string To { get; set; } = string.Empty;
+
+    #endregion
+}

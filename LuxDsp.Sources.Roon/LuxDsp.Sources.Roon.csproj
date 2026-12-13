@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="LuxDsp.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.13" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\LuxDsp.Control\LuxDsp.Control.csproj" />
+    <ProjectReference Include="..\LuxDsp.Transports.SlimProto\LuxDsp.Transports.SlimProto.csproj" />
+    <ProjectReference Include="..\..\luxroonbroker\LuxHPA.RoonBroker\LuxHPA.RoonBroker.csproj" />
+  </ItemGroup>
+</Project>

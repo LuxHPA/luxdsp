@@ -1,0 +1,7 @@
+@* The dialog the framework shows while the connection of the pages to LuxDSP is down; the host renders it outside the interactive pages *@
+<script type="module" src="@Assets["_content/LuxDsp.Ui/Components/ReconnectModal.razor.js"]"></script>
+<dialog id="components-reconnect-modal" data-nosnippet>
+    <p class="reconnecting" role="status">@L["shell.reconnecting"]</p>
+    <p class="disconnected" role="alert">@L["shell.disconnected"]</p>
+    <button id="components-reconnect-button" class="disconnected" type="button">@L["common.retry"]</button>
+</dialog>

@@ -1,0 +1,469 @@
+/*
+    The design language of the pages, described in the UI design page of the manual (ui_design): Material 3 metrics
+    drawn with the Fluent components and the Fluent colours of theme.css. Every size of a page or component comes from
+    these tokens.
+*/
+:root {
+  color-scheme: light dark;
+
+  /* Spacing, on the 4 px grid. */
+  --lux-space-1: 4px;
+  --lux-space-2: 8px;
+  --lux-space-3: 12px;
+  --lux-space-4: 16px;
+  --lux-space-5: 24px;
+  --lux-space-6: 32px;
+
+  /* Type scale: M3 sizes and line heights, Fluent weights. */
+  --lux-type-title: 600 22px/28px var(--fontFamilyBase);
+  --lux-type-section: 600 16px/24px var(--fontFamilyBase);
+  --lux-type-body: 400 14px/20px var(--fontFamilyBase);
+  --lux-type-label: 600 14px/20px var(--fontFamilyBase);
+  --lux-type-caption: 400 12px/16px var(--fontFamilyBase);
+
+  /* Shape. */
+  --lux-radius-xs: 4px;
+  --lux-radius-s: 8px;
+  --lux-radius-m: 12px;
+  --lux-radius-xl: 28px;
+
+  /* Sizes. */
+  --lux-touch: 40px;
+  --lux-field: 32px;
+  --lux-app-bar: 56px;
+  --lux-row-1: 48px;
+  --lux-row-2: 60px;
+  --lux-chip: 24px;
+  --lux-page-margin: var(--lux-space-5);
+  --lux-top-bar-height: 56px;
+  --lux-tab-bar-height: 64px;
+
+  /* Muted states: a dot in the status colour beside a neutral label. */
+  --lux-chip-bg: var(--colorNeutralBackground3);
+  --lux-chip-fg: var(--colorNeutralForeground2);
+  --lux-ok: var(--colorStatusSuccessForeground1);
+  --lux-warn: var(--colorStatusWarningForeground1);
+  --lux-bad: var(--colorStatusDangerForeground1);
+}
+
+/* Phones: M3 compact window, 48 px touch targets, the app bar and the list rows of M3. */
+@media (max-width: 640px) {
+  :root {
+    --lux-touch: 48px;
+    --lux-field: 48px;
+    --lux-app-bar: 64px;
+    --lux-row-1: 56px;
+    --lux-row-2: 72px;
+    --lux-page-margin: var(--lux-space-4);
+  }
+}
+
+* { box-sizing: border-box; }
+
+html, body { min-width: 320px; margin: 0; background: var(--colorNeutralBackground2); }
+/* What the page brings into view on focus stops under the navigation and the sticky app bar. */
+html { scroll-padding-block-start: calc(var(--lux-top-bar-height) + var(--lux-app-bar)); }
+
+body { color: var(--colorNeutralForeground1); font: var(--lux-type-body); }
+
+h1, h2, h3, h4, p { margin: 0; }
+h1 { font: var(--lux-type-title); }
+h2, h3, .section-title { font: var(--lux-type-section); }
+h4 { font: var(--lux-type-label); }
+p { color: var(--colorNeutralForeground2); }
+a { color: var(--colorBrandForegroundLink); }
+a:hover { color: var(--colorBrandForegroundLinkHover); }
+code { font-family: var(--fontFamilyMonospace); font-size: 12px; overflow-wrap: anywhere; }
+.numeric { font-variant-numeric: tabular-nums; }
+
+:focus-visible:not(fluent-dropdown > [slot='control'], fluent-option) {
+  outline: 2px solid var(--colorStrokeFocus2);
+  outline-offset: 2px;
+}
+/* A heading receives focus only to bring the reader to the panel it opens. */
+:is(h1, h2, h3)[tabindex='-1']:focus-visible { outline: none; }
+
+/* An element with `hidden` stays hidden whatever display its own rules give it. */
+[hidden] { display: none !important; }
+
+/* ---- Top app bar ---- */
+
+/*
+    Desktop: the one header row of the page under the navigation, sticky with it; the content starts right under it.
+    No screen stacks a second bar or a band of tabs under it: the sections of a screen are tabs within this row.
+*/
+.app-bar {
+  position: sticky;
+  top: var(--lux-top-bar-height);
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: var(--lux-space-1);
+  min-height: var(--lux-app-bar);
+  margin-block-end: 0;
+  background: var(--colorNeutralBackground2);
+}
+.app-bar-title { flex: 1 1 0; min-width: 0; display: flex; align-items: center; }
+.app-bar-title h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-bar-back { margin-inline-start: calc(-1 * var(--lux-space-2)); }
+.app-bar-actions { display: flex; align-items: center; gap: var(--lux-space-1); flex: none; margin-inline-start: auto; }
+/* The sections of the screen follow the title; the title then takes only the room it needs. */
+.app-bar-tabs { flex: none; min-width: 0; margin-inline-start: var(--lux-space-4); }
+.app-bar:has(.app-bar-tabs) .app-bar-title { flex: 0 1 28rem; }
+.app-bar-tabs .fluent-tabs { width: auto; }
+/* The sections are the screen itself: the panels of the tabs stay empty, and the selected tab is marked on the bar's lower edge. */
+.app-bar-tabs .fluent-tab-panel { display: none; }
+/* The tabs share the line of the title field: both are of the touch height, centred in the bar. */
+.app-bar-tabs { display: flex; align-items: center; }
+.app-bar-tabs fluent-tab { min-height: var(--lux-touch); }
+.app-bar .shell-menu { display: none; }
+/* A title that edits a name: the field reads as the title until it is used. */
+.app-bar .title-input { width: min(100%, 32rem); }
+.app-bar .title-input fluent-text-input::part(root) { height: var(--lux-touch); background: transparent; border-color: transparent; border-bottom-color: var(--colorNeutralStroke1); border-radius: 0; padding-inline: 0; }
+.app-bar .title-input fluent-text-input::part(control) { font: var(--lux-type-title); text-overflow: ellipsis; }
+.app-bar .title-input fluent-text-input:hover::part(root) { border-bottom-color: var(--colorNeutralStroke1Hover); }
+
+/* The save of an editing screen. */
+.save-action.saving { display: inline-grid; place-items: center; width: var(--lux-touch); height: var(--lux-touch); }
+.save-action.dirty:not([disabled]) { color: var(--colorBrandForeground1); }
+
+/* An action of the bar that picks a file: a label around the hidden file input, drawn as an icon button. */
+.icon-action { display: inline-grid; place-items: center; flex: none; width: var(--lux-touch); height: var(--lux-touch); border-radius: var(--lux-radius-s); color: var(--colorNeutralForeground2); cursor: pointer; }
+.icon-action:hover { background: var(--colorSubtleBackgroundHover); }
+.icon-action:has(input:focus-visible) { outline: 2px solid var(--colorStrokeFocus2); }
+.icon-action svg { width: 24px; height: 24px; }
+
+/* Filter chips: checkboxes drawn as M3 filter chips, the chosen ones tinted with their check. */
+.filter-chips fluent-field { min-height: var(--lux-field); align-content: center; padding-inline: var(--lux-space-2) var(--lux-space-3); border: 1px solid var(--colorNeutralStroke1); border-radius: var(--lux-radius-s); white-space: nowrap; }
+.filter-chips fluent-field:has(fluent-checkbox:state(checked)) { background: var(--colorBrandBackground2); border-color: var(--colorBrandStroke2); }
+
+/* Icon buttons: square targets of the touch size. */
+fluent-button[icon-only] { min-width: var(--lux-touch); min-height: var(--lux-touch); }
+fluent-button[icon-only] svg { width: 24px; height: 24px; }
+
+@media (max-width: 640px) {
+  /* The only bar at the top of a phone screen, edge to edge. */
+  .app-bar {
+    top: 0;
+    flex-wrap: wrap;
+    margin-inline: calc(-1 * var(--lux-page-margin));
+    margin-block-end: var(--lux-space-3);
+    padding-inline: var(--lux-space-1);
+    background: var(--colorNeutralBackground1);
+    border-bottom: 1px solid var(--colorNeutralStroke2);
+  }
+  .app-bar-back { margin-inline-start: 0; }
+  .app-bar-title { padding-inline-start: var(--lux-space-3); }
+  .app-bar-back + .app-bar-title { padding-inline-start: var(--lux-space-1); }
+  .app-bar .shell-menu { display: flex; align-items: center; }
+  .app-bar .title-input { width: 100%; }
+  .app-bar:has(.app-bar-tabs) { row-gap: 0; margin-block-end: var(--lux-space-1); }
+  .app-bar:has(.app-bar-tabs) .app-bar-title { flex: 1 1 0; }
+  .app-bar > :not(.app-bar-tabs) { min-height: var(--lux-app-bar); }
+  /* The sections take a row of their own under the title, edge to edge. */
+  .app-bar-tabs { order: 1; flex: 1 0 100%; margin: 0 calc(-1 * var(--lux-space-1)); }
+  .app-bar-tabs .fluent-tabs { width: 100%; }
+  .app-bar-tabs fluent-tab { flex: 1; justify-content: center; min-height: var(--lux-touch); }
+}
+
+/* ---- Cards, sections, grids ---- */
+
+.card {
+  min-width: 0;
+  padding: var(--lux-space-4);
+  background: var(--colorNeutralBackground1);
+  border: 1px solid var(--colorNeutralStroke2);
+  border-radius: var(--lux-radius-m);
+}
+/* The cards share the width of the page, as the lists under them do, as many per row as fit. */
+.card-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: var(--lux-space-5); align-items: stretch; }
+.card-header { display: flex; align-items: center; gap: var(--lux-space-2); min-height: var(--lux-touch); margin-block: calc(-1 * var(--lux-space-1)); }
+.card-header > h2, .card-header > h3 { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card-actions { display: flex; align-items: center; gap: 0; flex: none; margin-inline-end: calc(-1 * var(--lux-space-2)); }
+.page-section { display: grid; gap: var(--lux-space-3); margin-block-start: var(--lux-space-6); }
+.empty-state { padding: var(--lux-space-6) var(--lux-space-4); color: var(--colorNeutralForeground3); text-align: center; }
+
+@media (max-width: 640px) {
+  .card-grid { gap: var(--lux-space-4); }
+  .page-section { margin-block-start: var(--lux-space-5); }
+}
+
+/* ---- Lists ---- */
+
+.list { display: grid; margin: 0; padding: 0; list-style: none; }
+.list.card { padding: 0; overflow: hidden; }
+.list-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--lux-space-2);
+  min-height: var(--lux-row-2);
+  padding-inline: var(--lux-space-4) var(--lux-space-2);
+  border-top: 1px solid var(--colorNeutralStroke3);
+}
+.list-row:first-child { border-top: 0; }
+.list-text { display: grid; flex: 1 1 auto; min-width: 0; text-align: start; }
+.list-headline { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--lux-type-label); color: var(--colorNeutralForeground1); }
+.list-supporting { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--lux-type-caption); color: var(--colorNeutralForeground3); }
+/* A row that opens something: the whole row is the button. */
+.list-row > .row-button { flex: 1 1 auto; align-self: stretch; min-width: 0; height: auto; min-height: var(--lux-row-2); margin-block: -1px; padding: 0; justify-content: flex-start; border: 0; border-radius: 0; font: var(--lux-type-label); }
+.list-row > .row-button::part(content) { display: flex; width: 100%; min-width: 0; }
+/* A row that opens a page: the whole row is the link. */
+.list-row > .row-link { display: flex; flex: 1 1 auto; align-self: stretch; align-items: center; min-width: 0; min-height: var(--lux-row-2); color: inherit; text-decoration: none; }
+.list-row > .row-link:focus-visible { outline: 2px solid var(--colorStrokeFocus2); outline-offset: -2px; }
+.list-row.selectable:hover { background: var(--colorSubtleBackgroundHover); }
+.list-row.selected, .list-row.selected:hover { background: var(--colorSubtleBackgroundSelected); }
+.list-row.selected::before { content: ''; position: absolute; inset-block: var(--lux-space-2); inset-inline-start: 0; width: 3px; border-radius: 0 3px 3px 0; background: var(--colorBrandBackground); }
+.list-row.bypassed .list-text { opacity: .6; }
+.list-row .add-row { color: var(--colorBrandForeground1); }
+
+@media (max-width: 640px) {
+  .list-headline { font: var(--lux-type-section); }
+  /* The data of a row wraps rather than being cut. */
+  .list-supporting { white-space: normal; }
+  /* A list is edge to edge on the surface of the screen: no card around it, only the dividers between its rows. */
+  .list.card { margin-inline: calc(-1 * var(--lux-page-margin)); background: none; border: 0; border-radius: 0; }
+}
+
+/* ---- Chips and states ---- */
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--lux-space-1);
+  height: var(--lux-chip);
+  padding-inline: var(--lux-space-2);
+  border-radius: var(--lux-radius-s);
+  background: var(--lux-chip-bg);
+  color: var(--lux-chip-fg);
+  font: var(--lux-type-caption);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.status-dot { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--colorNeutralForeground4); }
+.status-dot.ok { background: var(--lux-ok); }
+.status-dot.warn { background: var(--lux-warn); }
+.status-dot.bad { background: var(--lux-bad); }
+
+/* ---- Forms ---- */
+
+/* Fields: the label above, the control as wide as the field. */
+fluent-field { display: grid; min-width: 0; }
+fluent-field > [slot='input'] { justify-self: stretch; min-width: 0; }
+fluent-field > [slot='label'] { font: var(--lux-type-caption); color: var(--colorNeutralForeground2); }
+fluent-field[label-position='after'] > [slot='input'] { justify-self: start; }
+/* A control with its label after it takes the whole height of the field: the message row stays empty unless there is a message, so the control centres with what sits beside the field. */
+fluent-field[label-position='after'] { grid-template-rows: 1fr auto; }
+/* A radio group adds no margin of its own and no gap for its empty label and message rows. */
+fluent-radio-group { margin: 0; }
+fluent-field:has(> fluent-radio-group) { row-gap: 0; }
+fluent-field[label-position='before'] { grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: var(--lux-space-2); }
+fluent-field[label-position='before'] > [slot='label'] { white-space: nowrap; }
+fluent-text-input, fluent-dropdown { width: 100%; min-width: 0; }
+fluent-text-input::part(root) { height: var(--lux-field); }
+/* The chosen value stays on one line, cut with an ellipsis. */
+fluent-dropdown > [slot='control'] { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: var(--lux-space-3) var(--lux-space-4); }
+.form-grid > .switch-row, .form-grid > .facts, .form-grid > .wide { grid-column: 1 / -1; }
+.form-sections { display: grid; gap: var(--lux-space-5); }
+.form-section { display: grid; gap: var(--lux-space-3); min-width: 0; }
+/* A boolean: the switch right after its label, both centred on the row; the field of the switch adds no box of its own. */
+.switch-row { display: flex; align-items: center; gap: var(--lux-space-2); min-height: var(--lux-touch); }
+.switch-row > label { font: var(--lux-type-body); color: var(--colorNeutralForeground1); }
+.switch-row > fluent-field { display: contents; }
+/* Dark: the track of a switch that is on takes a saturated teal, so the state reads at a glance. */
+body[data-theme="dark"] fluent-switch { --colorCompoundBrandBackground: #3fb8b2; --colorCompoundBrandBackgroundHover: #5cc5c0; --colorCompoundBrandBackgroundPressed: #2a9e98; }
+/* An expandable group of fields, flat: a row with a chevron. */
+.disclosure fluent-accordion-item::part(heading) { min-height: var(--lux-touch); padding-inline: 0; }
+.disclosure fluent-accordion-item::part(button) { padding-inline: 0; font: var(--lux-type-label); }
+.disclosure fluent-accordion-item { max-width: none; }
+.disclosure fluent-accordion-item::part(content) { margin-inline: 0; padding-block-end: var(--lux-space-2); }
+
+@media (max-width: 640px) {
+  .form-grid { grid-template-columns: minmax(0, 1fr); }
+  /* The padding of the dropdown's own box gives the touch height: its value and chevron stay one centred row. */
+  fluent-dropdown { --spacingVerticalSNudge: 13px; }
+}
+
+/* ---- Selects and menus fit the viewport ---- */
+
+fluent-listbox[popover] { max-inline-size: calc(100vw - 2 * var(--lux-space-4)); max-block-size: calc(100dvh - 2 * var(--lux-space-4)); border-radius: var(--lux-radius-xs); }
+fluent-option { white-space: normal; }
+/* A select shows its focus ring only for the keyboard: Fluent draws it on any focus, a tap included. */
+fluent-dropdown:not(:has(> :focus-visible)) { --colorStrokeFocus1: transparent; --colorStrokeFocus2: transparent; }
+fluent-menu-list[popover] { max-inline-size: calc(100vw - 2 * var(--lux-space-4)); max-block-size: calc(100dvh - 2 * var(--lux-space-4)); overflow-y: auto; }
+fluent-menu-item.danger-item:not([disabled]) { color: var(--colorStatusDangerForeground1); }
+
+/* Phones: the options of a select rise as a bottom sheet over the screen, as wide as it, with rows of 48 px. */
+@media (max-width: 640px) {
+  fluent-listbox[popover]:popover-open {
+    position: fixed;
+    inset: auto 0 0 0;
+    width: 100%;
+    min-inline-size: 0;
+    max-inline-size: none;
+    max-block-size: 70dvh;
+    margin: 0;
+    padding: var(--lux-space-2) 0 calc(var(--lux-space-2) + env(safe-area-inset-bottom));
+    border-radius: var(--lux-radius-xl) var(--lux-radius-xl) 0 0;
+    box-shadow: 0 -8px 32px rgb(0 0 0 / 28%);
+    position-try-fallbacks: none;
+  }
+  fluent-listbox[popover] fluent-option { min-height: var(--lux-touch); padding-inline: var(--lux-space-4); }
+  /* Switches and checkboxes keep their drawn size; a transparent box around them makes the 48 px target. */
+  fluent-switch, fluent-checkbox { position: relative; contain: none; }
+  fluent-switch::after, fluent-checkbox::after { content: ''; position: absolute; inset: -14px -4px; }
+  fluent-checkbox::after { inset: -14px; }
+  fluent-menu-item { min-height: var(--lux-touch); }
+}
+
+/* ---- Dialogs ---- */
+
+/* Dialogs: the width of the content, within the viewport; a dialog sets its own with `--lux-dialog-width`. */
+fluent-dialog[fuib]:not([size])::part(dialog) { width: calc(100% - 2 * var(--lux-space-4)); max-width: var(--lux-dialog-width, 600px); border-radius: var(--lux-radius-xl); }
+fluent-dialog-body > [slot='title'] { overflow-wrap: anywhere; }
+/* The sticky title stays above the dropdowns, which raise their own control, when the content scrolls under it. */
+fluent-dialog-body::part(title) { z-index: 2; }
+
+/* A screen in a dialog (settings, information): the app bar is its header, it has no footer. */
+.screen-dialog fluent-dialog-body { padding-block-start: 0; }
+.screen-dialog fluent-dialog-body::part(title) { padding-block: 0; margin-block-start: 0; }
+.screen-dialog fluent-dialog-body::part(actions) { display: none; }
+.screen-dialog [slot='title'] { flex: 1 1 auto; min-width: 0; }
+/* Desktop: a screen in a dialog opens at the top, under the navigation, as a page would, and scrolls within the window. */
+fluent-dialog.screen-dialog::part(dialog) { margin-block: var(--lux-top-bar-height) auto; max-height: calc(100dvh - var(--lux-top-bar-height) - var(--lux-space-4)); }
+.app-bar.in-dialog { position: static; margin: 0; padding-block: var(--lux-space-2); background: transparent; border: 0; }
+.app-bar.in-dialog h1 { font: var(--lux-type-title); }
+/* A confirmation: its title in the title type, its two text buttons side by side at the end, on phones too. */
+.confirm-dialog [slot='title'], .confirm-dialog [slot='title'] > :is(h2, h3) { font: var(--lux-type-title); }
+.confirm-dialog fluent-dialog-body::part(actions) { display: flex; flex-direction: row; justify-content: flex-end; gap: var(--lux-space-2); }
+/* Fluent stacks the action buttons in narrow dialogs with !important; a confirmation keeps them on one row. */
+.confirm-dialog fluent-dialog-body[fuib] > div[slot='action'] { flex-direction: row !important; }
+
+@media (max-width: 640px) {
+  /* Dialogs fill the screen; short confirmations (`confirm-dialog`) stay centred. */
+  fluent-dialog[fuib]:not(.confirm-dialog)::part(dialog) { width: 100%; max-width: none; height: 100dvh; max-height: none; border-radius: 0; }
+  fluent-dialog:not(.confirm-dialog) fluent-dialog-body { min-height: 100dvh; padding-inline: var(--lux-space-4); }
+  fluent-dialog.screen-dialog::part(dialog) { margin-block: 0; }
+  .screen-dialog fluent-dialog-body { padding-block-end: var(--lux-space-6); }
+  .screen-dialog fluent-dialog-body::part(title) { margin-inline: calc(-1 * var(--lux-space-4)); padding-inline: var(--lux-space-1); background: var(--colorNeutralBackground1); border-bottom: 1px solid var(--colorNeutralStroke2); }
+  .app-bar.in-dialog { min-height: var(--lux-app-bar); padding-block: 0; }
+}
+
+/* A label drawn as a Fluent button that opens the file input it holds; the input, visually hidden, keeps the keyboard focus. */
+.file-button {
+  position: relative; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; vertical-align: middle;
+  min-width: 96px; min-height: 32px; padding: 0 var(--spacingHorizontalM);
+  background-color: var(--colorNeutralBackground1); color: var(--colorNeutralForeground1);
+  border: var(--strokeWidthThin) solid var(--colorNeutralStroke1); border-radius: var(--borderRadiusMedium);
+  font-family: var(--fontFamilyBase); font-size: var(--fontSizeBase300); font-weight: var(--fontWeightSemibold); line-height: var(--lineHeightBase300);
+  cursor: pointer; user-select: none;
+  transition-property: background, border, color; transition-duration: var(--durationFaster); transition-timing-function: var(--curveEasyEase);
+}
+.file-button:hover { background-color: var(--colorNeutralBackground1Hover); color: var(--colorNeutralForeground1Hover); border-color: var(--colorNeutralStroke1Hover); }
+.file-button:hover:active { background-color: var(--colorNeutralBackground1Pressed); color: var(--colorNeutralForeground1Pressed); border-color: var(--colorNeutralStroke1Pressed); }
+.file-button:has(:focus-visible) { border-color: var(--colorTransparentStroke); outline: var(--strokeWidthThick) solid var(--colorTransparentStroke); box-shadow: var(--shadow4), 0 0 0 2px var(--colorStrokeFocus2); }
+.file-button:has(:disabled), .file-button:has(:disabled):hover, .file-button:has(:disabled):hover:active { background-color: var(--colorNeutralBackgroundDisabled); color: var(--colorNeutralForegroundDisabled); border-color: var(--colorNeutralStrokeDisabled); cursor: not-allowed; }
+@media screen and (prefers-reduced-motion: reduce) { .file-button { transition-duration: 0.01ms; } }
+
+.stack { display: grid; gap: var(--spacingVerticalS); min-width: 0; }
+
+.field-help, .muted { margin: 0; color: var(--colorNeutralForeground3); font-size: var(--fontSizeBase200); font-weight: var(--fontWeightRegular); }
+.field-error { margin: 0; color: var(--colorStatusDangerForeground1); font-size: var(--fontSizeBase200); }
+/* Fields side by side in equal columns, their labels on one line; one field per row on phones. */
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacingHorizontalS); }
+fluent-message-bar { overflow-wrap: anywhere; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* The icon of an action that deletes, in the danger colour while it can be used. */
+fluent-button.delete-action:not([disabled]) { color: var(--colorStatusDangerForeground1); }
+/* The text buttons at the end of a dialog: the action in the brand colour, a destroying one in the danger colour (M3). */
+fluent-button.text-action { color: var(--colorBrandForeground1); font: var(--lux-type-label); }
+fluent-button.text-action.danger-text { color: var(--colorStatusDangerForeground1); }
+fluent-button.text-action[disabled] { color: var(--colorNeutralForegroundDisabled); }
+
+
+/* Facts shown as label and value. */
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: var(--spacingVerticalS) var(--spacingHorizontalM); margin: 0; }
+.facts > div { min-width: 0; }
+.facts .wide { grid-column: 1 / -1; }
+.facts dt { color: var(--colorNeutralForeground3); font-size: var(--fontSizeBase200); line-height: var(--lineHeightBase200); }
+.facts dd { margin: 0; overflow-wrap: anywhere; }
+/* Facts in two columns: the labels as wide as the longest, the values lined up beside them. */
+.facts.aligned { grid-template-columns: max-content minmax(0, 1fr); gap: var(--spacingVerticalXXS) var(--spacingHorizontalM); }
+.facts.aligned > div { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; }
+
+/*
+    Technical data as rows: the label at the start, the value beside it in the same column on every row, a divider
+    between rows; a group of rows has a caption title.
+*/
+.data-rows { display: grid; grid-template-columns: 14rem minmax(0, 1fr); margin: 0; font: var(--lux-type-body); }
+.data-rows > div { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; column-gap: var(--lux-space-4); align-items: baseline; padding-block: var(--lux-space-2); border-top: 1px solid var(--colorNeutralStroke3); }
+.data-rows > div:first-child { border-top: 0; }
+.data-rows dt { color: var(--colorNeutralForeground3); }
+.data-rows dd { margin: 0; min-width: 0; overflow-wrap: anywhere; white-space: pre-line; font-variant-numeric: tabular-nums; color: var(--colorNeutralForeground1); }
+.data-rows-title { margin: var(--lux-space-2) 0 0; font: var(--lux-type-caption); font-weight: 600; color: var(--colorNeutralForeground2); }
+.data-state { display: grid; gap: 2px; }
+.data-state > span:first-child { display: inline-flex; align-items: center; gap: var(--lux-space-2); }
+.data-reason, .data-list { font: var(--lux-type-caption); color: var(--colorNeutralForeground3); }
+@media (max-width: 640px) {
+  .data-rows { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+}
+
+/* Repeated rows: tables with the look of the Fluent 2 data grid. */
+.data-table { width: 100%; border-collapse: collapse; table-layout: auto; }
+.data-table th {
+  height: 36px;
+  color: var(--colorNeutralForeground1);
+  font-size: var(--fontSizeBase300);
+  font-weight: var(--fontWeightSemibold);
+  line-height: var(--lineHeightBase300);
+  text-align: start;
+}
+.data-table th, .data-table td {
+  padding: var(--spacingVerticalXS) var(--spacingHorizontalS);
+  border-bottom: 1px solid var(--colorNeutralStroke2);
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+.data-table td { height: 40px; color: var(--colorNeutralForeground1); }
+.data-table th { overflow-wrap: normal; }
+.data-table tbody tr:hover { background: var(--colorSubtleBackgroundHover); }
+/* The empty state is a sentence of the interface, also in tables drawn in the log font. */
+.data-table .no-data td { font: var(--lux-type-body); color: var(--colorNeutralForeground3); }
+/* The rows of a log table are grids of their own. */
+.log-table, .log-table > thead, .log-table > tbody { display: block; }
+.log-table > thead { position: sticky; top: 0; z-index: 1; background: var(--colorNeutralBackground1); }
+
+/* The language selector takes the width of the longest language. */
+:is(.language-selector, .theme-selector) fluent-dropdown { width: auto; min-width: 8rem; }
+
+/* Phones. */
+@media (max-width: 640px) {
+  /* The page scrolls between the app bar and the tab bar. */
+  html { scroll-padding-block: var(--lux-top-bar-height) calc(var(--lux-tab-bar-height) + env(safe-area-inset-bottom)); }
+  /* A text field with the focus has the keyboard open: the tab bar gives way, so it does not cover the field. */
+  body:has(:is(input, textarea, fluent-text-input, fluent-textarea):focus-within) .main-nav { display: none; }
+  /* Toasts span the width below the app bar. */
+  fluent-toast-b { --toast-width: calc(100vw - 32px); }
+  fluent-toast-b::part(dialog) { margin-block-start: var(--lux-top-bar-height); }
+  /* The touch targets of a toast reach into its padding, so the toast keeps its height. */
+  fluent-toast-b > fluent-button[slot='action'] { margin-block: -12px; margin-inline-end: -12px; }
+  fluent-toast-b > [slot='footer'] fluent-link { margin-block: -12px; }
+
+  /* Touch targets. */
+  fluent-button, fluent-toggle-button { min-height: var(--lux-touch); }
+  fluent-link:not([inline]) { display: inline-flex; align-items: center; min-height: var(--lux-touch); }
+  fluent-checkbox { --size: 20px; }
+  fluent-field[label-position='after'] { min-height: var(--lux-touch); align-items: center; }
+
+  /* A table becomes a list: each row a block with its values on one line. */
+  .data-table, .data-table tbody { display: block; }
+  .data-table thead { display: none; }
+  .data-table tbody tr { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacingVerticalXXS) var(--spacingHorizontalS); min-height: 56px; padding: var(--spacingVerticalS) 0; border-bottom: 1px solid var(--colorNeutralStroke2); }
+  .data-table td { display: block; height: auto; padding: 0; border: 0; color: var(--colorNeutralForeground2); font-size: var(--fontSizeBase200); line-height: var(--lineHeightBase200); }
+  .data-table td:has(+ td)::after { content: '·'; margin-inline-start: var(--spacingHorizontalS); color: var(--colorNeutralForeground3); }
+  .data-table .no-data td { flex: 1 0 100%; }
+}
+
+/* The line under the selected tab stacks within its tab list, under the bar at the top of the page. */
+fluent-tablist { isolation: isolate; }

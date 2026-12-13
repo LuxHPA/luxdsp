@@ -1,0 +1,62 @@
+.empty { margin: 0; }
+.icon { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+
+/* The problems of the whole path, then where it starts and ends. */
+.overall { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacingHorizontalS); margin-block-end: var(--spacingVerticalL); }
+.overall ::deep fluent-badge { font-weight: var(--fontWeightSemibold); }
+.overall ::deep fluent-badge > span { display: inline-flex; align-items: center; gap: var(--spacingHorizontalXS); }
+.route { color: var(--colorNeutralForeground3); font-size: var(--fontSizeBase200); font-variant-numeric: tabular-nums; }
+
+/* One row per step: an icon on a rail, the step and its fact, the live values, the details on demand. */
+.flow { margin: 0; padding: 0; list-style: none; }
+.step { position: relative; }
+.step::before, .band::before { position: absolute; inset-block: 0; inset-inline-start: 15px; width: 2px; content: ''; background: var(--colorNeutralStroke2); }
+.flow > .step:first-child::before { inset-block-start: 20px; }
+.flow > .step:last-child::before { inset-block-end: calc(100% - 20px); }
+.row {
+  position: relative; display: grid; grid-template-columns: 32px minmax(0, 1fr) auto 32px; grid-template-areas: 'node main chips toggle';
+  align-items: center; column-gap: var(--spacingHorizontalM); min-height: 40px; padding-block: 2px;
+}
+.node {
+  grid-area: node; display: grid; place-items: center; width: 32px; height: 32px; color: var(--colorNeutralForeground2);
+  background: var(--colorNeutralBackground1); border: 2px solid var(--colorNeutralStroke1); border-radius: var(--borderRadiusCircular);
+}
+.node.problem { color: var(--colorStatusDangerForeground1); background: var(--colorStatusDangerBackground1); border-color: var(--colorStatusDangerBorder2); }
+.main { grid-area: main; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--spacingHorizontalS); min-width: 0; }
+.title { font-weight: var(--fontWeightSemibold); }
+.fact { color: var(--colorNeutralForeground3); font-size: var(--fontSizeBase200); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.chips { grid-area: chips; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--spacingHorizontalXS); }
+.chips ::deep fluent-badge { font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* The badge puts its content in a span of its own: the icon or the pulse sit beside the text there. */
+.chips ::deep fluent-badge > span { display: inline-flex; align-items: center; gap: var(--spacingHorizontalXXS); }
+.chips ::deep fluent-badge[color='danger'] { font-weight: var(--fontWeightSemibold); }
+.chips .icon { width: 12px; height: 12px; }
+.pulse { width: 6px; height: 6px; background: var(--colorBrandForeground1); border-radius: var(--borderRadiusCircular); animation: pulse 1.2s infinite; }
+@keyframes pulse { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .pulse { animation: none; } }
+.row ::deep .toggle { grid-area: toggle; }
+.row ::deep .toggle svg { transition: transform .15s; }
+.open > .row ::deep .toggle svg { transform: rotate(180deg); }
+
+/* The SoX chain: one band around the steps it runs, its engine and measurements in the heading. */
+.band { position: relative; margin-block: var(--spacingVerticalXS); padding-block-end: var(--spacingVerticalXS); background: var(--colorNeutralBackground2); border: 1px solid var(--colorNeutralStroke2); border-radius: var(--borderRadiusLarge); }
+.band::before { inset-inline-start: 14px; }
+.band > .row { padding-block-start: var(--spacingVerticalXS); }
+.band .flow > .step:first-child::before { inset-block-start: 0; }
+.band .flow > .step:last-child::before { inset-block-end: 0; }
+.band > .row, .band .row { margin-inline-start: -1px; padding-inline-end: var(--spacingHorizontalXS); }
+.node.engine { width: 24px; height: 24px; margin-inline-start: 4px; border: 0; background: var(--colorNeutralBackground3); }
+.engine-title { color: var(--colorNeutralForeground3); font-size: var(--fontSizeBase200); font-weight: var(--fontWeightSemibold); letter-spacing: .04em; text-transform: uppercase; }
+
+/* Details: the parameters and the SoX command, under the row. */
+.details { margin: 0 var(--spacingHorizontalS) var(--spacingVerticalS) 44px; padding: var(--spacingVerticalS) var(--spacingHorizontalM); background: var(--colorNeutralBackground3); border-radius: var(--borderRadiusMedium); }
+.details .data-rows { font: var(--lux-type-caption); }
+.details code { display: block; color: var(--colorNeutralForeground2); }
+.data-rows + code { margin-block-start: var(--spacingVerticalS); }
+
+/* Phones: the live values go under the step, and the toggle gets the width of a touch target. */
+@media (max-width: 640px) {
+  .row { grid-template-columns: 32px minmax(0, 1fr) 44px; grid-template-areas: 'node main toggle' '. chips chips'; row-gap: var(--spacingVerticalXS); }
+  .chips { justify-content: flex-start; }
+  .chips:empty { display: none; }
+}

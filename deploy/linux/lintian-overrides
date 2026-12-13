@@ -1,0 +1,8 @@
+# The program, self-contained, lives in /opt/luxdsp with sox_ng2 and the files of its interface.
+luxdsp: dir-or-file-in-opt *
+# The .NET runtime inside luxdsp and the sox_ng2 release carry their libraries statically.
+luxdsp: embedded-library *
+# sox_ng2 is the binary of the official release, shipped as it is.
+luxdsp: unstripped-binary-or-object [opt/luxdsp/sox_ng2]
+# The changes of each version are in the notes of its release on GitHub.
+luxdsp: no-changelog *

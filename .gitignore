@@ -1,0 +1,13 @@
+/.env
+/data/
+
+__pycache__/
+
+# .NET build output
+bin/
+obj/
+
+# Local overrides of the library locations
+
+# Local publish output
+/publish/

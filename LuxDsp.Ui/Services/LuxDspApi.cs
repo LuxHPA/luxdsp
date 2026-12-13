@@ -1,0 +1,508 @@
+using LuxHPA.Api;
+using LuxHPA.Api.Json;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+
+namespace LuxDsp.Ui.Services;
+
+/// <summary>
+/// Client of the server API, except the session (<see cref="AuthState"/>). Requests carry the session cookie the
+/// host's <see cref="HttpClient"/> keeps; those that change state also send the CSRF token. An answer that refuses
+/// the session ends it in <see cref="AuthState"/>, which brings the pages back to the login. A failed request throws
+/// <see cref="ApiException"/>, also for an answer that is not the expected model, or <see cref="HttpRequestException"/>
+/// when the server is out of reach
+/// </summary>
+public sealed class LuxDspApi
+{
+    #region Fields
+
+    /// <summary>
+    /// The client of the server API, with its cookies
+    /// </summary>
+    private readonly HttpClient _http;
+
+    /// <summary>
+    /// The session, which carries the CSRF token and ends when the server refuses it
+    /// </summary>
+    private readonly AuthState _auth;
+
+    /// <summary>
+    /// The read of the profile catalog, kept once it succeeds
+    /// </summary>
+    private Task<ProfileCatalog>? _catalog;
+
+    /// <summary>
+    /// The read of the system information, kept once it succeeds
+    /// </summary>
+    private Task<SystemInfo>? _system;
+
+    /// <summary>
+    /// The read of the settings in flight, shared by the calls made meanwhile
+    /// </summary>
+    private Task<RuntimeSettings>? _settingsReading;
+
+    #endregion
+
+    #region Constructor
+
+    /// <summary>
+    /// Builds the client
+    /// </summary>
+    /// <param name="http">The client of the server API, with its cookies</param>
+    /// <param name="auth">The session</param>
+    public LuxDspApi(HttpClient http, AuthState auth)
+    {
+        this._http = http;
+        this._auth = auth;
+    }
+
+    #endregion
+
+    #region Public methods
+
+    /// <summary>
+    /// The public health check
+    /// </summary>
+    /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>Whether the audio engine is ready</returns>
+    public Task<HealthResponse> GetHealthAsync(CancellationToken cancellationToken = default) =>
+        this.SendAsync<HealthResponse>(HttpMethod.Get, "api/health", null, cancellationToken);
+
+    /// <summary>
+    /// What the installation fixed at start; it does not change while the server runs, so it is read once successfully
+    /// </summary>
+    /// <returns>Version, listeners, timeouts and engines</returns>
+    public Task<SystemInfo> GetSystemAsync()
+    {
+        return this.ReadOnceAsync(ref this._system, "api/system");
+    }
+
+    /// <summary>
+    /// Checks both engines again
+    /// </summary>
+    /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>The new check</returns>
+    public Task<EngineCheck> VerifyEngineAsync(CancellationToken cancellationToken = default) =>
+        this.SendAsync<EngineCheck>(HttpMethod.Post, "api/engine/verify", EmptyObject, cancellationToken);
+
+    /// <summary>
+    /// Checks that the server reaches a music source
+    /// </summary>
+    /// <param name="host">The host of the source, a name or an IP address</param>
+    /// <param name="port">The port of its stream</param>
+    /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>The result of the check</returns>
+    public Task<SourceCheck> CheckSourceAsync(string host, ushort port, CancellationToken cancellationToken = default) =>
+        this.SendAsync<SourceCheck>(HttpMethod.Post, "api/settings/source-check", Json(new SourceCheckRequest(host, port)), cancellationToken);
+
+    /// <summary>
+    /// Reads the profiles of a Roon Core
+    /// </summary>
+    /// <param name="host">The host of the Core</param>
+    /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>The profiles</returns>
+    public Task<List<RoonProfile>> GetRoonProfilesAsync(string host, CancellationToken cancellationToken = default) =>
+        this.SendAsync<List<RoonProfile>>(HttpMethod.Post, "api/settings/roon-profiles", Json(new RoonProfilesRequest(host)), cancellationToken);
+
+    /// <summary>
+    /// Records that the first-start procedure has been completed
+    /// </summary>
+    /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>A task that completes with the request</returns>
+    public Task CompleteWizardAsync(CancellationToken cancellationToken = default) =>
+        this.SendAsync(HttpMethod.Put, "api/setup/wizard", EmptyObject, cancellationToken);
+
+    /// <summary>
+    /// The connected players
+    /// </summary>
+    /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>The players</returns>
+    public Task<List<PlayerStatus>> GetPlayersAsync(CancellationToken cancellationToken = default) =>
+        this.SendAsync<List<PlayerStatus>>(HttpMethod.Get, "api/players", null, cancellationToken);
+
+    /// <summary>
+    /// The FIR impulses of the library
+    /// </summary>
+    /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>The impulses</returns>
+    public Task<List<FirImpulse>> GetImpulsesAsync(CancellationToken cancellationToken = default) =>
+        this.SendAsync<List<FirImpulse>>(HttpMethod.Get, "api/fir-impulses", null, cancellationToken);
+
+    /// <summary>
+    /// Imports a file as a new impulse
+    /// </summary>
+    /// <param name="name">The name of the impulse</param>
+    /// <param name="file">The file</param>
+    /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>The impulse</returns>
+    public Task<FirImpulse> CreateImpulseAsync(string name, ImpulseFile file, CancellationToken cancellationToken = default) =>
+        this.SendAsync<FirImpulse>(HttpMethod.Post, $"api/fir-impulses?{file.Query}&name={Uri.EscapeDataString(name)}", file.Content(), cancellationToken);
+
+    /// <summary>
+    /// Imports a file as further variants of an impulse
+    /// </summary>
+    /// <param name="id">The impulse</param>
+    /// <param name="file">The file</param>
+    /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>The impulse with its variants</returns>
+    public Task<FirImpulse> AddImpulseVariantAsync(string id, ImpulseFile file, CancellationToken cancellationToken = default) =>
+        this.SendAsync<FirImpulse>(HttpMethod.Post, $"api/fir-impulses/{Uri.EscapeDataString(id)}/variants?{file.Query}", file.Content(), cancellationToken);
+
+    /// <summary>
+    /// Changes fields of an impulse
+    /// </summary>
+    /// <param name="id">The impulse</param>
+    /// <param name="change">The fields to change</param>
+    /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>The impulse</returns>
+    public Task<FirImpulse> UpdateImpulseAsync(string id, ImpulseUpdate change, CancellationToken cancellationToken = default) =>
+        this.SendAsync<FirImpulse>(HttpMethod.Patch, $"api/fir-impulses/{Uri.EscapeDataString(id)}", Json(change), cancellationToken);
+
+    /// <summary>
+    /// Deletes an impulse with its variants
+    /// </summary>
+    /// <param name="id">The impulse</param>
+    /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>A task that completes with the request</returns>
+    public Task DeleteImpulseAsync(string id, CancellationToken cancellationToken = default) =>
+        this.SendAsync(HttpMethod.Delete, $"api/fir-impulses/{Uri.EscapeDataString(id)}", null, cancellationToken);
+
+    /// <summary>
+    /// Deletes a variant of an impulse
+    /// </summary>
+    /// <param name="id">The impulse</param>
+    /// <param name="sampleRateHz">The rate of the variant</param>
+    /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>A task that completes with the request</returns>
+    public Task DeleteImpulseVariantAsync(string id, uint sampleRateHz, CancellationToken cancellationToken = default) =>
+        this.SendAsync(HttpMethod.Delete, $"api/fir-impulses/{Uri.EscapeDataString(id)}/variants/{sampleRateHz}", null, cancellationToken);
+
+    /// <summary>
+    /// The reference rates the impulse has no variant for
+    /// </summary>
+    /// <param name="id">The impulse</param>
+    /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>The rates</returns>
+    public Task<SampleRates> GetMissingRatesAsync(string id, CancellationToken cancellationToken = default) =>
+        this.SendAsync<SampleRates>(HttpMethod.Get, $"api/fir-impulses/{Uri.EscapeDataString(id)}/missing-rates", null, cancellationToken);
+
+    /// <summary>
+    /// Resamples the impulse to the given rates
+    /// </summary>
+    /// <param name="id">The impulse</param>
+    /// <param name="rates">The rates of the new variants</param>
+    /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>The impulse with the new variants</returns>
+    public Task<FirImpulse> GenerateVariantsAsync(string id, SampleRates rates, CancellationToken cancellationToken = default) =>
+        this.SendAsync<FirImpulse>(HttpMethod.Post, $"api/fir-impulses/{Uri.EscapeDataString(id)}/generate", Json(rates), cancellationToken);
+
+    /// <summary>
+    /// The frequency response of a variant
+    /// </summary>
+    /// <param name="id">The impulse</param>
+    /// <param name="sampleRateHz">The rate of the variant</param>
+    /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>The response</returns>
+    public Task<VariantResponse> GetVariantResponseAsync(string id, uint sampleRateHz, CancellationToken cancellationToken = default) =>
+        this.SendAsync<VariantResponse>(HttpMethod.Get, $"api/fir-impulses/{Uri.EscapeDataString(id)}/variants/{sampleRateHz}/response", null, cancellationToken);
+
+    /// <summary>
+    /// The runtime settings; the calls made while a read is in flight share it
+    /// </summary>
+    /// <returns>The settings</returns>
+    public Task<RuntimeSettings> GetSettingsAsync()
+    {
+        if (this._settingsReading is null || this._settingsReading.IsCompleted)
+            this._settingsReading = this.SendAsync<RuntimeSettings>(HttpMethod.Get, "api/settings", null, CancellationToken.None);
+        return this._settingsReading;
+    }
+
+    /// <summary>
+    /// Saves the runtime settings
+    /// </summary>
+    /// <param name="settings">The settings, with the revision they were edited from</param>
+    /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>The saved settings</returns>
+    public Task<RuntimeSettings> UpdateSettingsAsync(SettingsUpdate settings, CancellationToken cancellationToken = default) =>
+        this.SendAsync<RuntimeSettings>(HttpMethod.Put, "api/settings", Json(settings), cancellationToken);
+
+    /// <summary>
+    /// The players the server keeps, connected or not
+    /// </summary>
+    /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>The players</returns>
+    public Task<List<RegisteredPlayer>> GetRegisteredPlayersAsync(CancellationToken cancellationToken = default) =>
+        this.SendAsync<List<RegisteredPlayer>>(HttpMethod.Get, "api/registered-players", null, cancellationToken);
+
+    /// <summary>
+    /// Removes a player that is not connected, with its settings
+    /// </summary>
+    /// <param name="playerId">The player</param>
+    /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>A task that completes with the request</returns>
+    public Task ForgetPlayerAsync(string playerId, CancellationToken cancellationToken = default) =>
+        this.SendAsync(HttpMethod.Delete, $"api/players/{Uri.EscapeDataString(playerId)}", null, cancellationToken);
+
+    /// <summary>
+    /// Assigns a profile to a player, or clears the assignment
+    /// </summary>
+    /// <param name="playerId">The player</param>
+    /// <param name="profileId">The profile, or <see langword="null"/></param>
+    /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>The assignment</returns>
+    public Task<ProfileAssignmentResponse> AssignProfileAsync(string playerId, string? profileId, CancellationToken cancellationToken = default) =>
+        this.SendAsync<ProfileAssignmentResponse>(HttpMethod.Put, $"api/players/{Uri.EscapeDataString(playerId)}/profile", Json(new AssignmentRequest(profileId)), cancellationToken);
+
+    /// <summary>
+    /// The saved conversion of a player and its options
+    /// </summary>
+    /// <param name="playerId">The player</param>
+    /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>The conversion</returns>
+    public Task<ConversionView> GetConversionAsync(string playerId, CancellationToken cancellationToken = default) =>
+        this.SendAsync<ConversionView>(HttpMethod.Get, $"api/players/{Uri.EscapeDataString(playerId)}/conversion", null, cancellationToken);
+
+    /// <summary>
+    /// Checks a conversion against the player without saving it
+    /// </summary>
+    /// <param name="playerId">The player</param>
+    /// <param name="conversion">The conversion</param>
+    /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>The conversion with its issues</returns>
+    public Task<ConversionView> CheckConversionAsync(string playerId, PlayerConversion conversion, CancellationToken cancellationToken = default) =>
+        this.SendAsync<ConversionView>(HttpMethod.Post, $"api/players/{Uri.EscapeDataString(playerId)}/conversion/check", Json(conversion), cancellationToken);
+
+    /// <summary>
+    /// Saves the conversion of a player
+    /// </summary>
+    /// <param name="playerId">The player</param>
+    /// <param name="conversion">The conversion</param>
+    /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>The saved conversion</returns>
+    public Task<ConversionView> SaveConversionAsync(string playerId, PlayerConversion conversion, CancellationToken cancellationToken = default) =>
+        this.SendAsync<ConversionView>(HttpMethod.Put, $"api/players/{Uri.EscapeDataString(playerId)}/conversion", Json(conversion), cancellationToken);
+
+    /// <summary>
+    /// Server log lines after the <paramref name="after"/> sequence, the oldest of them or with
+    /// <paramref name="newest"/> the newest; <c>0</c> starts from the oldest line kept
+    /// </summary>
+    /// <param name="after">The sequence the lines follow</param>
+    /// <param name="limit">At most this many lines</param>
+    /// <param name="level">Only lines at this level or above</param>
+    /// <param name="player">Only lines of this player</param>
+    /// <param name="newest">The newest lines instead of the oldest</param>
+    /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>The lines</returns>
+    public Task<ServerLogPage> GetServerLogsAsync(string after, int limit, ServerLogLevel? level = null, string? player = null, bool newest = false, CancellationToken cancellationToken = default)
+    {
+        string query = $"after={Uri.EscapeDataString(after)}&limit={limit}";
+        if (level.HasValue)
+            query += $"&level={SnakeCaseEnumConverter<ServerLogLevel>.Name(level.Value)}";
+        if (!string.IsNullOrEmpty(player))
+            query += $"&player={Uri.EscapeDataString(player)}";
+        if (newest)
+            query += "&newest=true";
+        return this.SendAsync<ServerLogPage>(HttpMethod.Get, $"api/logs?{query}", null, cancellationToken);
+    }
+
+    /// <summary>
+    /// The level of the server log
+    /// </summary>
+    /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>The level, absent when set at the start of the server</returns>
+    public Task<LogLevelView> GetServerLogLevelAsync(CancellationToken cancellationToken = default) =>
+        this.SendAsync<LogLevelView>(HttpMethod.Get, "api/log-level", null, cancellationToken);
+
+    /// <summary>
+    /// Sets the level of the server log
+    /// </summary>
+    /// <param name="level">The level</param>
+    /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>The level set</returns>
+    public Task<LogLevelView> SetServerLogLevelAsync(ServerLogLevel level, CancellationToken cancellationToken = default) =>
+        this.SendAsync<LogLevelView>(HttpMethod.Put, "api/log-level", Json(new LogLevelChange(level)), cancellationToken);
+
+    /// <summary>
+    /// A page of a player's log lines after a sequence
+    /// </summary>
+    /// <param name="playerId">The player</param>
+    /// <param name="after">The sequence the lines follow</param>
+    /// <param name="limit">At most this many lines</param>
+    /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>The lines</returns>
+    public Task<PlayerLogPage> GetPlayerLogsAsync(string playerId, string after, int limit, CancellationToken cancellationToken = default) =>
+        this.SendAsync<PlayerLogPage>(HttpMethod.Get, $"api/players/{Uri.EscapeDataString(playerId)}/logs?after={Uri.EscapeDataString(after)}&limit={limit}", null, cancellationToken);
+
+    /// <summary>
+    /// Sets the log level of a player
+    /// </summary>
+    /// <param name="playerId">The player</param>
+    /// <param name="level">The level</param>
+    /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>The level the player applied</returns>
+    public Task<PlayerLogLevelView> SetPlayerLogLevelAsync(string playerId, PlayerLogLevel level, CancellationToken cancellationToken = default) =>
+        this.SendAsync<PlayerLogLevelView>(HttpMethod.Put, $"api/players/{Uri.EscapeDataString(playerId)}/log-level", Json(new PlayerLogLevelChange(level)), cancellationToken);
+
+    /// <summary>
+    /// The catalog of the profile elements; it is fixed while the server runs, so it is read once successfully
+    /// </summary>
+    /// <returns>The catalog</returns>
+    public Task<ProfileCatalog> GetProfileCatalogAsync()
+    {
+        return this.ReadOnceAsync(ref this._catalog, "api/profiles/catalog");
+    }
+
+    /// <summary>
+    /// The saved profiles with their players
+    /// </summary>
+    /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>The profiles</returns>
+    public Task<List<ProfileListing>> GetProfilesAsync(CancellationToken cancellationToken = default) =>
+        this.SendAsync<List<ProfileListing>>(HttpMethod.Get, "api/profiles", null, cancellationToken);
+
+    /// <summary>
+    /// A saved profile
+    /// </summary>
+    /// <param name="id">The profile</param>
+    /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>The profile</returns>
+    public Task<AudioProfile> GetProfileAsync(string id, CancellationToken cancellationToken = default) =>
+        this.SendAsync<AudioProfile>(HttpMethod.Get, $"api/profiles/{Uri.EscapeDataString(id)}", null, cancellationToken);
+
+    /// <summary>
+    /// The document of a profile as a file to export
+    /// </summary>
+    /// <param name="id">The profile</param>
+    /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>The document</returns>
+    public Task<ProfileDocument> ExportProfileAsync(string id, CancellationToken cancellationToken = default) =>
+        this.SendAsync<ProfileDocument>(HttpMethod.Get, $"api/profiles/{Uri.EscapeDataString(id)}/export", null, cancellationToken);
+
+    /// <summary>
+    /// Deletes a profile
+    /// </summary>
+    /// <param name="id">The profile</param>
+    /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>A task that completes with the request</returns>
+    public Task DeleteProfileAsync(string id, CancellationToken cancellationToken = default) =>
+        this.SendAsync(HttpMethod.Delete, $"api/profiles/{Uri.EscapeDataString(id)}", null, cancellationToken);
+
+    /// <summary>
+    /// Creates a profile when <paramref name="profile"/> is <see langword="null"/>, otherwise updates it at its current revision
+    /// </summary>
+    /// <param name="document">The document</param>
+    /// <param name="profile">The saved profile the document was edited from</param>
+    /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>The saved profile</returns>
+    public Task<AudioProfile> SaveProfileAsync(ProfileDocument document, AudioProfile? profile, CancellationToken cancellationToken = default) =>
+        profile is null
+            ? this.SendAsync<AudioProfile>(HttpMethod.Post, "api/profiles", Json(document), cancellationToken)
+            : this.SendAsync<AudioProfile>(HttpMethod.Put, $"api/profiles/{Uri.EscapeDataString(profile.Id)}", Json(new ProfileUpdate(profile.Revision, document)), cancellationToken);
+
+    /// <summary>
+    /// Reads a profile file without saving it
+    /// </summary>
+    /// <param name="json">The text of the file</param>
+    /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>The document and whether it would save</returns>
+    public Task<ProfileImportPreview> PreviewProfileImportAsync(string json, CancellationToken cancellationToken = default) =>
+        this.SendAsync<ProfileImportPreview>(HttpMethod.Post, "api/profiles/import-preview", new StringContent(json, new MediaTypeHeaderValue("application/json")), cancellationToken);
+
+    /// <summary>
+    /// Computes the frequency response of a document, or of one of its elements
+    /// </summary>
+    /// <param name="request">The document, what the response covers, the id of the request and the analysis rate</param>
+    /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>The response</returns>
+    public Task<ProfileResponse> GetProfileResponseAsync(ResponseRequest request, CancellationToken cancellationToken = default) =>
+        this.SendAsync<ProfileResponse>(HttpMethod.Post, "api/profiles/response", Json(request), cancellationToken);
+
+    #endregion
+
+    #region Private methods
+
+    /// <summary>
+    /// The JSON body of a model
+    /// </summary>
+    /// <typeparam name="T">The type of the model</typeparam>
+    /// <param name="value">The model</param>
+    /// <returns>The body</returns>
+    private static JsonContent Json<T>(T value) => JsonContent.Create(value, UiJson.Info<T>());
+
+    /// <summary>
+    /// A read of a value fixed while the server runs, kept in <paramref name="cache"/> once started; a read that failed
+    /// is not kept, so the next call reads again
+    /// </summary>
+    /// <typeparam name="T">The model of the answer</typeparam>
+    /// <param name="cache">The field that keeps the read</param>
+    /// <param name="uri">The address of the value</param>
+    /// <returns>The read</returns>
+    private Task<T> ReadOnceAsync<T>(ref Task<T>? cache, string uri)
+    {
+        if (cache is null || cache.IsFaulted || cache.IsCanceled)
+            cache = this.SendAsync<T>(HttpMethod.Get, uri, null, CancellationToken.None);
+        return cache;
+    }
+
+    /// <summary>
+    /// Sends a request and reads the model of its answer
+    /// </summary>
+    /// <typeparam name="T">The model of the answer</typeparam>
+    /// <param name="method">The HTTP method</param>
+    /// <param name="uri">The address, relative to the server API</param>
+    /// <param name="content">The body, or <see langword="null"/></param>
+    /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>The model of the answer</returns>
+    private async Task<T> SendAsync<T>(HttpMethod method, string uri, HttpContent? content, CancellationToken cancellationToken)
+    {
+        using HttpResponseMessage response = await this.SendCoreAsync(method, uri, content, cancellationToken);
+        return await ApiException.ReadAsync<T>(response, cancellationToken);
+    }
+
+    /// <summary>
+    /// Sends a request whose answer has no body to read
+    /// </summary>
+    /// <param name="method">The HTTP method</param>
+    /// <param name="uri">The address, relative to the server API</param>
+    /// <param name="content">The body, or <see langword="null"/></param>
+    /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>A task that completes with the request</returns>
+    private async Task SendAsync(HttpMethod method, string uri, HttpContent? content, CancellationToken cancellationToken)
+    {
+        using HttpResponseMessage response = await this.SendCoreAsync(method, uri, content, cancellationToken);
+        await ApiException.EnsureSuccessAsync(response, cancellationToken);
+    }
+
+    /// <summary>
+    /// Sends a request with the CSRF token when it changes state, and ends the session the server refused
+    /// </summary>
+    /// <param name="method">The HTTP method</param>
+    /// <param name="uri">The address, relative to the server API</param>
+    /// <param name="content">The body, or <see langword="null"/></param>
+    /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>The answer, which the caller disposes</returns>
+    private async Task<HttpResponseMessage> SendCoreAsync(HttpMethod method, string uri, HttpContent? content, CancellationToken cancellationToken)
+    {
+        using HttpRequestMessage request = new HttpRequestMessage(method, uri) { Content = content };
+        string? token = this._auth.CsrfToken;
+        if (method != HttpMethod.Get && method != HttpMethod.Head && token is not null)
+            request.Headers.Add("X-CSRF-Token", token);
+
+        HttpResponseMessage response = await this._http.SendAsync(request, cancellationToken);
+        if (response.StatusCode == HttpStatusCode.Unauthorized)
+            this._auth.ClearSession();
+        return response;
+    }
+
+    #endregion
+
+    #region Properties
+
+    /// <summary>
+    /// The body <c>{}</c> of the requests that change state without data
+    /// </summary>
+    private static StringContent EmptyObject => new StringContent("{}", new MediaTypeHeaderValue("application/json"));
+
+    #endregion
+}

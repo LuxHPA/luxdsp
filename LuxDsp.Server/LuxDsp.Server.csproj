@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <AssemblyName>luxdsp</AssemblyName>
+    <RootNamespace>LuxDsp.Server</RootNamespace>
+    <!-- The pages run in the server, in English and Italian: they format with the culture data of the system. -->
+    <InvariantGlobalization>false</InvariantGlobalization>
+  </PropertyGroup>
+  <!--
+    A publish for a platform is one executable, its native libraries included, next to the files of the interface;
+    the documentation files of the libraries and the IIS web.config stay out of it.
+  -->
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
+    <IsTransformWebConfigDisabled>true</IsTransformWebConfigDisabled>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Konscious.Security.Cryptography.Argon2" Version="1.3.1" />
+    <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="10.0.16" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\LuxDsp.Engine\LuxDsp.Engine.csproj" />
+    <ProjectReference Include="..\LuxDsp.Sources.Lms\LuxDsp.Sources.Lms.csproj" />
+    <ProjectReference Include="..\LuxDsp.Sources.Roon\LuxDsp.Sources.Roon.csproj" />
+    <ProjectReference Include="..\LuxDsp.Transports.SlimProto\LuxDsp.Transports.SlimProto.csproj" />
+    <ProjectReference Include="..\..\luxprotocol\LuxHPA.Protocol\LuxHPA.Protocol.csproj" />
+    <ProjectReference Include="..\LuxDsp.Ui\LuxDsp.Ui.csproj" />
+    <ProjectReference Include="..\..\luxapi\LuxHPA.Api\LuxHPA.Api.csproj" />
+  </ItemGroup>
+</Project>

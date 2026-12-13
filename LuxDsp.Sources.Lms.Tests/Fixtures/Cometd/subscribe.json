@@ -1,0 +1,27 @@
+[
+  {
+    "subscription": "/1a2b3c4d/**",
+    "clientId": "1a2b3c4d",
+    "id": "4",
+    "successful": true,
+    "channel": "/meta/subscribe"
+  },
+  {
+    "channel": "/slim/subscribe",
+    "successful": true,
+    "id": "5",
+    "clientId": "1a2b3c4d"
+  },
+  {
+    "id": "6",
+    "successful": true,
+    "channel": "/slim/subscribe",
+    "clientId": "1a2b3c4d"
+  },
+  {
+    "successful": true,
+    "id": "7",
+    "channel": "/slim/subscribe",
+    "clientId": "1a2b3c4d"
+  }
+]

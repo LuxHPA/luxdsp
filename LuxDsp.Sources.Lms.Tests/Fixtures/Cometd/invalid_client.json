@@ -1,0 +1,14 @@
+[
+  {
+    "clientId": null,
+    "id": "9",
+    "successful": false,
+    "error": "invalid clientId",
+    "channel": "/meta/connect",
+    "advice": {
+      "interval": 0,
+      "reconnect": "handshake"
+    },
+    "timestamp": "Fri, 04 Dec 2026 23:14:32 GMT"
+  }
+]

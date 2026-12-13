@@ -1,0 +1,886 @@
+using LuxDsp.Sources;
+using LuxHPA.Protocol.Framing;
+using LuxHPA.Protocol.Messages;
+
+namespace LuxDsp.Engine.Players;
+
+/// <summary>
+/// Why a <see cref="PlayerHandle"/> operation failed
+/// </summary>
+internal enum HandleError
+{
+    /// <summary>
+    /// The player's connections are gone
+    /// </summary>
+    Disconnected,
+
+    /// <summary>
+    /// The track the operation belonged to was cancelled
+    /// </summary>
+    Cancelled,
+
+    /// <summary>
+    /// The subscription fell behind the player's messages and lost some
+    /// </summary>
+    EventLagged,
+
+    /// <summary>
+    /// The bounded queue towards the player is full
+    /// </summary>
+    QueueFull,
+
+    /// <summary>
+    /// The message belongs to another session
+    /// </summary>
+    WrongSession,
+
+    /// <summary>
+    /// The epoch is not the current one
+    /// </summary>
+    StaleEpoch,
+
+    /// <summary>
+    /// The command is not outstanding
+    /// </summary>
+    StaleCommand,
+
+    /// <summary>
+    /// The audio block does not follow the previous one
+    /// </summary>
+    WrongSequence,
+
+    /// <summary>
+    /// The audio block does not start where the previous one ended
+    /// </summary>
+    WrongPosition,
+
+    /// <summary>
+    /// The format is not the prepared one, or the player does not declare it
+    /// </summary>
+    InvalidFormat,
+
+    /// <summary>
+    /// The audio data does not fit the format or the player's payload limit
+    /// </summary>
+    InvalidPayload,
+
+    /// <summary>
+    /// The player has not granted the credit the audio needs
+    /// </summary>
+    NoCredit,
+
+    /// <summary>
+    /// The operation does not fit the state of the epoch
+    /// </summary>
+    InvalidState,
+
+    /// <summary>
+    /// A counter would overflow
+    /// </summary>
+    Overflow,
+
+    /// <summary>
+    /// The player could not prepare the epoch
+    /// </summary>
+    PrepareFailed,
+
+    /// <summary>
+    /// The player reported a fatal error in the epoch
+    /// </summary>
+    RemoteError,
+}
+
+/// <summary>
+/// A failed <see cref="PlayerHandle"/> operation
+/// </summary>
+internal sealed class PlayerHandleException : Exception
+{
+    #region Constructor
+
+    /// <summary>
+    /// A failure of kind <paramref name="error"/> described by <paramref name="message"/>
+    /// </summary>
+    /// <param name="error">What failed</param>
+    /// <param name="message">The description</param>
+    private PlayerHandleException(HandleError error, string message)
+        : base(message)
+    {
+        this.Error = error;
+    }
+
+    #endregion
+
+    #region Public methods
+
+    /// <summary>
+    /// A failure without details
+    /// </summary>
+    /// <param name="error">What failed</param>
+    public static PlayerHandleException Of(HandleError error) => new PlayerHandleException(error, error.ToString());
+
+    /// <summary>
+    /// The subscription lost <paramref name="count"/> messages
+    /// </summary>
+    /// <param name="count">The messages lost</param>
+    public static PlayerHandleException EventLagged(ulong count) =>
+        new PlayerHandleException(HandleError.EventLagged, $"EventLagged count={count}");
+
+    /// <summary>
+    /// The player answered <c>PrepareFailed</c>
+    /// </summary>
+    /// <param name="code">The code of the failure</param>
+    /// <param name="message">The reason the player gave</param>
+    public static PlayerHandleException PrepareFailed(ErrorCode code, string message) =>
+        new PlayerHandleException(HandleError.PrepareFailed, $"PrepareFailed code={code} message={message}");
+
+    /// <summary>
+    /// The player reported a fatal <c>Error</c>
+    /// </summary>
+    /// <param name="code">The code of the error</param>
+    /// <param name="message">The reason the player gave</param>
+    public static PlayerHandleException RemoteError(ErrorCode code, string message) =>
+        new PlayerHandleException(HandleError.RemoteError, $"RemoteError code={code} message={message}");
+
+    #endregion
+
+    #region Properties
+
+    /// <summary>
+    /// What failed
+    /// </summary>
+    public HandleError Error { get; }
+
+    #endregion
+}
+
+/// <summary>
+/// A block of audio for <see cref="PlayerHandle.SendAudioAsync"/>
+/// </summary>
+/// <param name="Epoch">The epoch it belongs to</param>
+/// <param name="Sequence">Its place among the blocks of the epoch</param>
+/// <param name="Position">The unit of the epoch it starts at</param>
+/// <param name="Units">The units it holds</param>
+/// <param name="Data">
+/// The audio, rented from <see cref="System.Buffers.ArrayPool{T}.Shared"/>: the send takes it over and returns it
+/// </param>
+/// <param name="Length">The bytes of <paramref name="Data"/> that hold the audio</param>
+internal readonly record struct AudioBlock(WireU64 Epoch, WireU64 Sequence, WireU64 Position, uint Units, byte[] Data, int Length);
+
+/// <summary>
+/// A level a player took on its device that the source does not hold yet, as the gains of the source for its neutral
+/// volume
+/// </summary>
+/// <param name="Left">The left gain in Q16.16</param>
+/// <param name="Right">The right gain in Q16.16</param>
+/// <param name="NeutralVolume">
+/// The neutral volume the player reported in this connection; <see langword="null"/> for gains kept from an earlier
+/// connection, which may be above the level the device holds now
+/// </param>
+internal readonly record struct PendingVolume(int Left, int Right, int? NeutralVolume);
+
+/// <summary>
+/// Which terminal command ends an epoch
+/// </summary>
+internal enum TerminalKind
+{
+    /// <summary>
+    /// <c>Flush</c>, confirmed by <c>Flushed</c>
+    /// </summary>
+    Flush,
+
+    /// <summary>
+    /// <c>Stop</c>, confirmed by <c>Stopped</c>
+    /// </summary>
+    Stop,
+}
+
+/// <summary>
+/// The outbound state of the current epoch
+/// </summary>
+internal sealed class EpochState
+{
+    /// <summary>
+    /// The epoch
+    /// </summary>
+    public required ulong Epoch { get; init; }
+
+    /// <summary>
+    /// The format of its <c>Prepare</c>
+    /// </summary>
+    public required AudioFormat Format { get; init; }
+
+    /// <summary>
+    /// The latency of its <c>Prepare</c>
+    /// </summary>
+    public required ulong LatencyUnits { get; init; }
+
+    /// <summary>
+    /// The player answered <c>Prepared</c>
+    /// </summary>
+    public bool Prepared { get; set; }
+
+    /// <summary>
+    /// The sequence of the next audio block
+    /// </summary>
+    public ulong NextSequence { get; set; }
+
+    /// <summary>
+    /// The position of the next audio block
+    /// </summary>
+    public required ulong NextPosition { get; set; }
+
+    /// <summary>
+    /// The bytes the player has granted
+    /// </summary>
+    public ulong TotalGranted { get; set; }
+
+    /// <summary>
+    /// The bytes of audio queued
+    /// </summary>
+    public ulong TotalSent { get; set; }
+
+    /// <summary>
+    /// <c>EndOfStream</c> was sent
+    /// </summary>
+    public bool Ended { get; set; }
+}
+
+/// <summary>
+/// A command sent with a command id, until its final <c>ControlResult</c>
+/// </summary>
+/// <param name="Epoch">The epoch it was sent in</param>
+/// <param name="CommandId">Its id</param>
+/// <param name="Applied">The player reported it applied</param>
+internal sealed record OutstandingControl(ulong Epoch, ulong CommandId, bool Applied);
+
+/// <summary>
+/// A message kept by <see cref="RecentMessages"/>, with its arrival number
+/// </summary>
+/// <param name="Sequence">The arrival number</param>
+/// <param name="Message">The message</param>
+internal sealed record RecentMessage(ulong Sequence, ControlMessage Message);
+
+/// <summary>
+/// A <c>Flush</c> or <c>Stop</c> sent and not yet confirmed
+/// </summary>
+/// <param name="Epoch">The epoch it ends</param>
+/// <param name="Kind">The terminal command</param>
+internal sealed record PendingTerminal(ulong Epoch, TerminalKind Kind);
+
+/// <summary>
+/// The change to the flow a validated command makes once sent
+/// </summary>
+internal abstract record FlowAction
+{
+    /// <summary>
+    /// No change
+    /// </summary>
+    public sealed record None : FlowAction
+    {
+        /// <summary>
+        /// The single instance
+        /// </summary>
+        public static None Instance { get; } = new None();
+    }
+
+    /// <summary>
+    /// Opens the epoch
+    /// </summary>
+    /// <param name="State">The new epoch</param>
+    public sealed record Prepare(EpochState State) : FlowAction;
+
+    /// <summary>
+    /// Ends the epoch and waits for the player's <c>Flushed</c> or <c>Stopped</c>
+    /// </summary>
+    /// <param name="Epoch">The epoch ended</param>
+    /// <param name="Kind">The terminal command</param>
+    public sealed record Invalidate(ulong Epoch, TerminalKind Kind) : FlowAction;
+
+    /// <summary>
+    /// Marks the end of the epoch's audio
+    /// </summary>
+    public sealed record End : FlowAction;
+
+    /// <summary>
+    /// Records an outstanding command
+    /// </summary>
+    /// <param name="Outstanding">The command</param>
+    public sealed record Control(OutstandingControl Outstanding) : FlowAction;
+}
+
+/// <summary>
+/// The latest messages of each kind that change what the playback waits for, in arrival order: what a subscriber
+/// that lagged needs to catch up
+/// </summary>
+internal sealed class RecentMessages
+{
+    #region Fields
+
+    /// <summary>
+    /// The last control results and terminal receipts, as many as the control queue holds
+    /// </summary>
+    private readonly Queue<RecentMessage> _receipts = new Queue<RecentMessage>(SendFlow.ControlQueue);
+
+    /// <summary>
+    /// The arrival number of the last message recorded
+    /// </summary>
+    private ulong _sequence;
+
+    /// <summary>
+    /// The last playback status
+    /// </summary>
+    private RecentMessage? _status;
+
+    #endregion
+
+    #region Public methods
+
+    /// <summary>
+    /// Records <paramref name="message"/> if it is of a kind kept
+    /// </summary>
+    /// <param name="message">A message the flow has applied</param>
+    public void Record(ControlMessage message)
+    {
+        this._sequence++;
+        switch (message)
+        {
+            case ControlMessage.PlaybackStatus:
+                this._status = new RecentMessage(this._sequence, message);
+                break;
+            case ControlMessage.DeviceVolumeChanged:
+                this.DeviceVolume = new RecentMessage(this._sequence, message);
+                break;
+            case ControlMessage.Flushed:
+            case ControlMessage.Stopped:
+            case ControlMessage.ControlResult:
+                if (this._receipts.Count == SendFlow.ControlQueue)
+                    this._receipts.Dequeue();
+                this._receipts.Enqueue(new RecentMessage(this._sequence, message));
+                break;
+        }
+    }
+
+    /// <summary>
+    /// The kept messages in arrival order
+    /// </summary>
+    public List<ControlMessage> Snapshot()
+    {
+        List<RecentMessage> recent = new List<RecentMessage>(this._receipts.Count + 2);
+        if (this._status is not null)
+            recent.Add(this._status);
+        if (this.DeviceVolume is not null)
+            recent.Add(this.DeviceVolume);
+        recent.AddRange(this._receipts);
+        recent.Sort((left, right) => left.Sequence.CompareTo(right.Sequence));
+        return recent.ConvertAll(entry => entry.Message);
+    }
+
+    #endregion
+
+    #region Properties
+
+    /// <summary>
+    /// The last device volume, until the source holds it
+    /// </summary>
+    public RecentMessage? DeviceVolume { get; set; }
+
+    #endregion
+}
+
+/// <summary>
+/// The outbound flow of a session: the epoch the player is in, its credit and the commands awaiting a result. Every
+/// member runs under the lock of the instance.
+/// </summary>
+internal sealed class SendFlow
+{
+    #region Constants
+
+    /// <summary>
+    /// Control messages queued towards a player, and commands outstanding at once
+    /// </summary>
+    public const int ControlQueue = 64;
+
+    #endregion
+
+    #region Fields
+
+    /// <summary>
+    /// The session of the flow
+    /// </summary>
+    private readonly SessionId _session;
+
+    /// <summary>
+    /// The commands awaiting their final <c>ControlResult</c>, by command id
+    /// </summary>
+    private readonly Dictionary<ulong, OutstandingControl> _outstandingControls = [];
+
+    /// <summary>
+    /// A Flush or Stop sent and not yet confirmed
+    /// </summary>
+    private PendingTerminal? _pendingTerminal;
+
+    /// <summary>
+    /// The id of the last command sent with a command id
+    /// </summary>
+    private ulong _lastCommandId;
+
+    #endregion
+
+    #region Constructor
+
+    /// <summary>
+    /// Starts the flow of <paramref name="session"/> with no epoch
+    /// </summary>
+    /// <param name="session">The session of the flow</param>
+    /// <param name="capabilities">The formats the player accepts</param>
+    /// <param name="clock">The model of the player's clock</param>
+    public SendFlow(SessionId session, Capabilities capabilities, PlayerClock clock)
+    {
+        this._session = session;
+        this.Capabilities = capabilities;
+        this.Clock = clock;
+    }
+
+    #endregion
+
+    #region Public methods
+
+    /// <summary>
+    /// The id of the next command of <paramref name="epoch"/> acknowledged with <c>ControlResult</c>
+    /// </summary>
+    /// <param name="epoch">The epoch of the command</param>
+    /// <param name="commandId">The id of the command</param>
+    /// <returns>Why the command cannot be sent</returns>
+    public HandleError? NextCommandId(WireU64 epoch, out WireU64 commandId)
+    {
+        commandId = default;
+        EpochState? state = this.CurrentEpoch(epoch);
+        if (state is null)
+            return HandleError.StaleEpoch;
+        if (!state.Prepared)
+            return HandleError.InvalidState;
+        if (this._outstandingControls.Count >= ControlQueue)
+            return HandleError.QueueFull;
+        if (this._lastCommandId == ulong.MaxValue)
+            return HandleError.Overflow;
+        commandId = this._lastCommandId + 1;
+        return null;
+    }
+
+    /// <summary>
+    /// Applies a <c>ControlResult</c> to its outstanding command
+    /// </summary>
+    /// <param name="epoch">The epoch of the command</param>
+    /// <param name="commandId">The id of the command</param>
+    /// <param name="phase">What the player did with it</param>
+    /// <returns>Why the result does not apply</returns>
+    public HandleError? AcceptControlResult(WireU64 epoch, WireU64 commandId, ControlPhase phase)
+    {
+        if (!this.AcceptsAnyEpoch(epoch))
+            return HandleError.StaleEpoch;
+        if (!this._outstandingControls.TryGetValue(commandId.Value, out OutstandingControl? control) || control.Epoch != epoch.Value)
+            return HandleError.StaleCommand;
+        switch (phase)
+        {
+            case ControlPhase.Applied when !control.Applied:
+                this._outstandingControls[commandId.Value] = control with { Applied = true };
+                return null;
+            case ControlPhase.Completed when control.Applied:
+            case ControlPhase.Superseded when control.Applied:
+            case ControlPhase.Rejected when !control.Applied:
+                this._outstandingControls.Remove(commandId.Value);
+                return null;
+            default:
+                return HandleError.InvalidState;
+        }
+    }
+
+    /// <summary>
+    /// Whether queued audio of <paramref name="epoch"/> may still be written
+    /// </summary>
+    /// <param name="epoch">The epoch of the audio</param>
+    public bool AcceptsQueuedEpoch(WireU64 epoch) => this.Epoch is not null && this.Epoch.Prepared && this.Epoch.Epoch == epoch.Value;
+
+    /// <summary>
+    /// Whether a status of <paramref name="epoch"/> applies: it is the current epoch
+    /// </summary>
+    /// <param name="epoch">The epoch of the status</param>
+    public bool AcceptsStatusEpoch(WireU64 epoch) => this.Epoch is not null && this.Epoch.Epoch == epoch.Value;
+
+    /// <summary>
+    /// Whether <paramref name="epoch"/> is the current epoch, or the one a Flush or Stop is ending
+    /// </summary>
+    /// <param name="epoch">The epoch of the message</param>
+    public bool AcceptsAnyEpoch(WireU64 epoch) =>
+        this.AcceptsStatusEpoch(epoch) || (this._pendingTerminal is not null && this._pendingTerminal.Epoch == epoch.Value);
+
+    /// <summary>
+    /// Completes the pending terminal command if it is <paramref name="kind"/> of <paramref name="epoch"/>
+    /// </summary>
+    /// <param name="epoch">The epoch the receipt names</param>
+    /// <param name="kind">The terminal command the receipt confirms</param>
+    /// <returns>Whether the receipt completed the pending command</returns>
+    public bool CompleteTerminal(ulong epoch, TerminalKind kind)
+    {
+        if (this._pendingTerminal != new PendingTerminal(epoch, kind))
+            return false;
+        this._pendingTerminal = null;
+        foreach (KeyValuePair<ulong, OutstandingControl> outstanding in this._outstandingControls)
+        {
+            if (outstanding.Value.Epoch == epoch)
+                this._outstandingControls.Remove(outstanding.Key);
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Applies <c>Prepared</c>: once, in the format and latency of the <c>Prepare</c>, still declared
+    /// </summary>
+    /// <param name="epoch">The epoch prepared</param>
+    /// <param name="format">The format the player prepared</param>
+    /// <param name="latencyUnits">The latency the player prepared</param>
+    /// <returns>Why the receipt does not apply</returns>
+    public HandleError? AcceptPrepared(WireU64 epoch, AudioFormat format, WireU64 latencyUnits)
+    {
+        bool supported = this.Declares(format);
+        EpochState? state = this.CurrentEpoch(epoch);
+        if (state is null)
+            return HandleError.StaleEpoch;
+        if (state.Prepared)
+            return HandleError.InvalidState;
+        if (state.Format != format || state.LatencyUnits != latencyUnits.Value || !supported)
+            return HandleError.InvalidFormat;
+        state.Prepared = true;
+        return null;
+    }
+
+    /// <summary>
+    /// Applies <c>PrepareFailed</c>: the epoch is released, its number stays used
+    /// </summary>
+    /// <param name="epoch">The epoch that failed</param>
+    /// <returns>Why the receipt does not apply</returns>
+    public HandleError? FailPrepare(WireU64 epoch)
+    {
+        EpochState? state = this.CurrentEpoch(epoch);
+        if (state is null)
+            return HandleError.StaleEpoch;
+        if (state.Prepared)
+            return HandleError.InvalidState;
+        this.Epoch = null;
+        return null;
+    }
+
+    /// <summary>
+    /// Applies <c>Credit</c>: the total granted never goes back, nor below what was sent
+    /// </summary>
+    /// <param name="epoch">The epoch of the credit</param>
+    /// <param name="total">The bytes granted since the start of the epoch</param>
+    /// <returns>Why the credit does not apply</returns>
+    public HandleError? GrantCredit(WireU64 epoch, WireU64 total)
+    {
+        EpochState? state = this.CurrentEpoch(epoch);
+        if (state is null)
+            return HandleError.StaleEpoch;
+        if (!state.Prepared)
+            return HandleError.InvalidState;
+        if (total.Value < state.TotalGranted || total.Value < state.TotalSent)
+            return HandleError.NoCredit;
+        state.TotalGranted = total.Value;
+        return null;
+    }
+
+    /// <summary>
+    /// Whether the player has granted credit up to <paramref name="requiredTotal"/>
+    /// </summary>
+    /// <param name="epoch">The epoch of the audio</param>
+    /// <param name="requiredTotal">The bytes the audio needs granted since the start of the epoch</param>
+    /// <param name="granted">The player has granted them</param>
+    /// <returns>Why the credit cannot be checked</returns>
+    public HandleError? HasCredit(WireU64 epoch, WireU64 requiredTotal, out bool granted)
+    {
+        granted = false;
+        EpochState? state = this.CurrentEpoch(epoch);
+        if (state is null)
+            return HandleError.StaleEpoch;
+        if (!state.Prepared)
+            return HandleError.InvalidState;
+        granted = state.TotalGranted >= requiredTotal.Value;
+        return null;
+    }
+
+    /// <summary>
+    /// Checks a command against the flow and returns the change it makes once sent
+    /// </summary>
+    /// <param name="session">The session the command is sent on</param>
+    /// <param name="message">The command</param>
+    /// <param name="action">The change the command makes once sent</param>
+    /// <returns>Why the command cannot be sent</returns>
+    public HandleError? ValidateCommand(SessionId session, ControlMessage message, out FlowAction action)
+    {
+        action = FlowAction.None.Instance;
+        if (session != this._session || PlayerMessages.SessionOf(message) != this._session)
+            return HandleError.WrongSession;
+        EpochState? state;
+        switch (message)
+        {
+            case ControlMessage.Prepare prepare:
+                if (!this.Declares(prepare.Format))
+                    return HandleError.InvalidFormat;
+                if (prepare.Epoch.Value <= this.LastEpoch)
+                    return HandleError.StaleEpoch;
+                if (this._pendingTerminal is not null || this.Epoch is not null)
+                    return HandleError.InvalidState;
+                action = new FlowAction.Prepare(new EpochState
+                {
+                    Epoch = prepare.Epoch.Value,
+                    Format = prepare.Format,
+                    LatencyUnits = prepare.LatencyUnits.Value,
+                    NextPosition = prepare.StartPosition.Value,
+                });
+                return null;
+            case ControlMessage.EndOfStream end:
+                state = this.CurrentEpoch(end.Epoch);
+                if (state is null)
+                    return HandleError.StaleEpoch;
+                if (!state.Prepared || state.Ended || state.NextSequence != end.NextSequence.Value || state.NextPosition != end.EndPosition.Value)
+                    return HandleError.InvalidState;
+                action = new FlowAction.End();
+                return null;
+            case ControlMessage.Flush flush:
+                if (this.CurrentEpoch(flush.Epoch) is null)
+                    return HandleError.StaleEpoch;
+                action = new FlowAction.Invalidate(flush.Epoch.Value, TerminalKind.Flush);
+                return null;
+            case ControlMessage.Stop stop:
+                if (this.CurrentEpoch(stop.Epoch) is null)
+                    return HandleError.StaleEpoch;
+                action = new FlowAction.Invalidate(stop.Epoch.Value, TerminalKind.Stop);
+                return null;
+            case ControlMessage.Start:
+            case ControlMessage.Pause:
+            case ControlMessage.Resume:
+            case ControlMessage.Volume:
+                WireU64 commandEpoch = message switch
+                {
+                    ControlMessage.Start start => start.Epoch,
+                    ControlMessage.Pause pause => pause.Epoch,
+                    ControlMessage.Resume resume => resume.Epoch,
+                    _ => ((ControlMessage.Volume)message).Epoch,
+                };
+                state = this.CurrentEpoch(commandEpoch);
+                if (state is null)
+                    return HandleError.StaleEpoch;
+                return state.Prepared ? null : HandleError.InvalidState;
+            case ControlMessage.PauseFor pauseFor:
+                return this.ValidateFiniteControl(pauseFor.Epoch, pauseFor.CommandId, out action);
+            case ControlMessage.Skip skip:
+                return this.ValidateFiniteControl(skip.Epoch, skip.CommandId, out action);
+            case ControlMessage.ResumeAt resumeAt:
+                return this.ValidateFiniteControl(resumeAt.Epoch, resumeAt.CommandId, out action);
+            case ControlMessage.MusicServerVolume:
+                return null;
+            default:
+                return HandleError.InvalidState;
+        }
+    }
+
+    /// <summary>
+    /// Applies the change of a command that has been queued
+    /// </summary>
+    /// <param name="action">The change validated with the command</param>
+    public void Apply(FlowAction action)
+    {
+        switch (action)
+        {
+            case FlowAction.Prepare prepare:
+                this.LastEpoch = prepare.State.Epoch;
+                this.Epoch = prepare.State;
+                this._pendingTerminal = null;
+                break;
+            case FlowAction.Invalidate invalidate:
+                this.Epoch = null;
+                this._pendingTerminal = new PendingTerminal(invalidate.Epoch, invalidate.Kind);
+                break;
+            case FlowAction.End:
+                this.Epoch?.Ended = true;
+                break;
+            case FlowAction.Control control:
+                this._lastCommandId = control.Outstanding.CommandId;
+                this._outstandingControls[control.Outstanding.CommandId] = control.Outstanding;
+                break;
+        }
+    }
+
+    /// <summary>
+    /// Checks an audio block against the epoch and its credit, and returns its header
+    /// </summary>
+    /// <param name="block">The block</param>
+    /// <param name="header">The header of the block</param>
+    /// <returns>Why the block cannot be sent</returns>
+    public HandleError? ValidateAudio(in AudioBlock block, out AudioHeader header)
+    {
+        header = default;
+        EpochState? state = this.CurrentEpoch(block.Epoch);
+        if (state is null)
+            return HandleError.StaleEpoch;
+        if (!state.Prepared)
+            return HandleError.InvalidState;
+        if (!this.Declares(state.Format))
+            return HandleError.InvalidFormat;
+        if (state.Ended)
+            return HandleError.InvalidState;
+        if (block.Sequence.Value != state.NextSequence)
+            return HandleError.WrongSequence;
+        if (block.Position.Value != state.NextPosition)
+            return HandleError.WrongPosition;
+        if ((ulong)block.Length > this.Capabilities.MaxAudioPayload
+            || state.Format.DataLengthForUnits(block.Units, out long expected) is not null
+            || expected != block.Length)
+        {
+            return HandleError.InvalidPayload;
+        }
+        if (state.NextSequence == ulong.MaxValue
+            || state.NextPosition > ulong.MaxValue - block.Units
+            || state.TotalSent > ulong.MaxValue - (ulong)block.Length)
+        {
+            return HandleError.Overflow;
+        }
+        if (state.TotalSent + (ulong)block.Length > state.TotalGranted)
+            return HandleError.NoCredit;
+        header = new AudioHeader(this._session, block.Epoch, block.Sequence, block.Position, block.Units);
+        return null;
+    }
+
+    /// <summary>
+    /// Advances the epoch past a validated block
+    /// </summary>
+    /// <param name="header">The header of the block</param>
+    /// <returns>Why the block cannot be counted</returns>
+    public HandleError? CommitAudio(in AudioHeader header)
+    {
+        EpochState? state = this.CurrentEpoch(header.Epoch);
+        if (state is null)
+            return HandleError.StaleEpoch;
+        if (state.Format.DataLengthForUnits(header.Units, out long length) is not null)
+            return HandleError.InvalidPayload;
+        if (state.NextSequence == ulong.MaxValue
+            || state.NextPosition > ulong.MaxValue - header.Units
+            || state.TotalSent > ulong.MaxValue - (ulong)length)
+        {
+            return HandleError.Overflow;
+        }
+        state.NextSequence++;
+        state.NextPosition += header.Units;
+        state.TotalSent += (ulong)length;
+        return null;
+    }
+
+    /// <summary>
+    /// The current epoch if it is <paramref name="epoch"/>, otherwise <see langword="null"/>
+    /// </summary>
+    /// <param name="epoch">The epoch</param>
+    public EpochState? CurrentEpoch(WireU64 epoch)
+    {
+        if (this.Epoch is null || this.Epoch.Epoch != epoch.Value)
+            return null;
+        return this.Epoch;
+    }
+
+    #endregion
+
+    #region Private methods
+
+    /// <summary>
+    /// Checks a command the player acknowledges with <c>ControlResult</c>: in a prepared epoch, with the next command
+    /// id, while the outstanding commands leave room
+    /// </summary>
+    /// <param name="epoch">The epoch of the command</param>
+    /// <param name="commandId">The id of the command</param>
+    /// <param name="action">Records the command as outstanding once sent</param>
+    /// <returns>Why the command cannot be sent</returns>
+    private HandleError? ValidateFiniteControl(WireU64 epoch, WireU64 commandId, out FlowAction action)
+    {
+        action = FlowAction.None.Instance;
+        EpochState? state = this.CurrentEpoch(epoch);
+        if (state is null)
+            return HandleError.StaleEpoch;
+        ulong nextCommandId = this._lastCommandId == ulong.MaxValue ? ulong.MaxValue : this._lastCommandId + 1;
+        if (!state.Prepared
+            || commandId.Value != nextCommandId
+            || this._outstandingControls.ContainsKey(commandId.Value)
+            || this._outstandingControls.Count >= ControlQueue)
+        {
+            return HandleError.InvalidState;
+        }
+        action = new FlowAction.Control(new OutstandingControl(epoch.Value, commandId.Value, false));
+        return null;
+    }
+
+    /// <summary>
+    /// Whether the player declares <paramref name="format"/> now
+    /// </summary>
+    /// <param name="format">The format</param>
+    private bool Declares(AudioFormat format)
+    {
+        ValueList<AudioFormat> formats = this.Capabilities.Formats;
+        for (int index = 0; index < formats.Count; index++)
+        {
+            if (formats[index] == format)
+                return true;
+        }
+        return false;
+    }
+
+    #endregion
+
+    #region Properties
+
+    /// <summary>
+    /// The lock every access to the flow takes
+    /// </summary>
+    public Lock Gate { get; } = new Lock();
+
+    /// <summary>
+    /// The formats the player accepts now
+    /// </summary>
+    public Capabilities Capabilities { get; set; }
+
+    /// <summary>
+    /// The last epoch prepared
+    /// </summary>
+    public ulong LastEpoch { get; private set; }
+
+    /// <summary>
+    /// The current epoch
+    /// </summary>
+    public EpochState? Epoch { get; private set; }
+
+    /// <summary>
+    /// The model of the player's clock
+    /// </summary>
+    public PlayerClock Clock { get; }
+
+    /// <summary>
+    /// What a subscriber that lagged needs to catch up
+    /// </summary>
+    public RecentMessages Recent { get; } = new RecentMessages();
+
+    /// <summary>
+    /// The level the player last took on its device, until the source holds it
+    /// </summary>
+    public PendingVolume? PendingVolume { get; set; }
+
+    /// <summary>
+    /// The volume curve of the source the levels of the player go back to, which gives their gains;
+    /// <see langword="null"/> while no music server is configured
+    /// </summary>
+    public required VolumeCurve? VolumeCurve { get; set; }
+
+    /// <summary>
+    /// Held while a change of <see cref="PendingVolume"/> is stored, so the stored gains change in the same order as
+    /// the memory
+    /// </summary>
+    public SemaphoreSlim VolumeWrites { get; } = new SemaphoreSlim(1, 1);
+
+    #endregion
+}

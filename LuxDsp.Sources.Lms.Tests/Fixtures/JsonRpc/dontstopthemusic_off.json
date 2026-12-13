@@ -1,0 +1,15 @@
+{
+  "id": 1,
+  "result": {
+    "_p2": "0"
+  },
+  "method": "slim.request",
+  "params": [
+    "02:00:00:00:00:01",
+    [
+      "playerpref",
+      "plugin.dontstopthemusic:provider",
+      "?"
+    ]
+  ]
+}

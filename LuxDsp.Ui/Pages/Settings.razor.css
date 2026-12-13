@@ -1,0 +1,8 @@
+/* The cards flow in balanced columns, as many as fit; one on phones. */
+.settings { columns: 28rem 4; column-gap: var(--lux-space-5); }
+.settings > .card { break-inside: avoid; margin-block-end: var(--lux-space-5); }
+.settings-form { display: grid; gap: var(--lux-space-3); }
+@media (max-width: 640px) {
+  .settings { column-gap: var(--lux-space-4); }
+  .settings > .card { margin-block-end: var(--lux-space-4); }
+}

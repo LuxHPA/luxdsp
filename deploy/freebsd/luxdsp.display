@@ -1,0 +1,10 @@
+LuxDSP listens on all the interfaces of this computer, on ports 8790, 8791
+and 8792, without an admin password; /usr/local/etc/luxdsp.env sets them.
+
+Enable the service at boot and start it:
+
+  sysrc luxdsp_enable=YES
+  service luxdsp start
+
+Then open http://<computer>:8790 in a browser. After an upgrade,
+service luxdsp restart runs the new version.

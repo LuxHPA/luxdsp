@@ -1,0 +1,1937 @@
+@page "/profiles/{Id}"
+@using LuxHPA.Api.Json
+@using System.Globalization
+@using System.Net
+@using System.Text.Json
+@implements IDisposable
+@inject LuxDspApi Api
+@inject LiveState Live
+@inject ProfileDraft Drafts
+@inject Toasts Toasts
+@inject NavigationManager Navigation
+@inject PageScript Script
+@inject Embedding Embedding
+
+@* Edits a profile: the chain of elements, the headroom and the frequency response, computed by the server *@
+<LuxPageTitle Key="titles.profile" />
+<NavigationLock OnBeforeInternalNavigation="BeforeNavigationAsync" />
+<section class="workspace @(_detailOpen ? "detail-open" : null)" aria-label="@L["editor.workspace"]">
+    @{
+        ProfileElement? selectedElement = _section == EditorSection.Chain ? SelectedModule : null;
+        int selectedIndex = selectedElement is null ? -1 : IndexOf(selectedElement.Id);
+    }
+    <AppBar Class="list-bar" Back="@(() => Navigation.NavigateTo("profiles"))" BackLabel="@L["editor.back"]">
+        <TitleContent>
+            <FluentTextInput Class="title-input"
+                             aria-label="@L["editor.name"]"
+                             MaxLength="@_catalog?.Limits.MaximumNameCharacters"
+                             Placeholder="@L["editor.namePlaceholder"]"
+                             AutoComplete="off"
+                             Immediate
+                             Value="@_document.Name"
+                             ValueChanged="@(name => EditAsync(_document with { Name = name ?? string.Empty }, false))" />
+        </TitleContent>
+        <Tabs>
+            <FluentTabs Class="editor-tabs"
+                        aria-label="@L["editor.sections"]"
+                        ActiveTabId="@(EditorOpen ? CHAIN_TAB : RESPONSE_TAB)"
+                        ActiveTabIdChanged="TabChangedAsync">
+                <FluentTab Id="@CHAIN_TAB" Header="@L["editor.chain"]" aria-controls="profile-dsp" @onclick="@(() => SetSectionAsync(EditorSection.Chain))" />
+                <FluentTab Id="@RESPONSE_TAB" Header="@L["editor.response"]" aria-controls="profile-response" />
+            </FluentTabs>
+        </Tabs>
+        <Actions>
+            <SaveAction Disabled="@(_loading || _stale || (!_dirty && _profile is not null))" Dirty="_dirty" Saving="_saving" OnSave="SaveAsync" />
+        </Actions>
+    </AppBar>
+    @* On a phone the element has its own screen, with its own bar *@
+    <AppBar Class="detail-bar"
+            Title="@DetailTitle(selectedElement)"
+            Back="CloseDetailAsync"
+            BackLabel="@L["editor.backToFilters"]">
+        <Actions>
+            @if (selectedElement is EqElement)
+            {
+                <IconButton Icon="@s_addIcon" Label="@L["editor.addBand"]" Disabled="@(!CanAddElement)" OnClick="AddEqBandAsync" />
+            }
+            @if (selectedElement is not null)
+            {
+                <IconButton Icon="@s_deleteIcon" Danger Label="@L["editor.removeFilter"]" OnClick="@(() => RemoveModuleAsync(selectedIndex))" />
+            }
+            <SaveAction Disabled="@(_loading || _stale || (!_dirty && _profile is not null))" Dirty="_dirty" Saving="_saving" OnSave="SaveAsync" />
+        </Actions>
+    </AppBar>
+    @* The errors of the page, its save and its analyses, compact at the top; a retry only where it can change the outcome *@
+    @if (!string.IsNullOrEmpty(_pageError) || !string.IsNullOrEmpty(_saveError) || !string.IsNullOrEmpty(_graphError) || (_document.AutoHeadroom && !string.IsNullOrEmpty(_headroomError)))
+    {
+        <div class="workspace-notices">
+            @if (!string.IsNullOrEmpty(_pageError))
+            {
+                <FluentMessageBar Intent="MessageBarIntent.Error" role="alert">
+                    <ChildContent>@_pageError</ChildContent>
+                    <ActionsTemplate>
+                        @if (_pageRetry)
+                        {
+                            <FluentButton Type="ButtonType.Button" Size="ButtonSize.Small" OnClick="@(() => LoadAsync(true))">@L["common.retry"]</FluentButton>
+                        }
+                    </ActionsTemplate>
+                </FluentMessageBar>
+            }
+            @if (!string.IsNullOrEmpty(_saveError))
+            {
+                <FluentMessageBar Intent="MessageBarIntent.Error" role="alert">@_saveError</FluentMessageBar>
+            }
+            @if (!string.IsNullOrEmpty(_graphError))
+            {
+                <FluentMessageBar Intent="MessageBarIntent.Error" role="alert">
+                    <ChildContent>@_graphError</ChildContent>
+                    <ActionsTemplate>
+                        @if (_graphRetry)
+                        {
+                            <FluentButton Type="ButtonType.Button" Size="ButtonSize.Small" OnClick="@(() => ScheduleGraph())">@L["common.retry"]</FluentButton>
+                        }
+                    </ActionsTemplate>
+                </FluentMessageBar>
+            }
+            @if (_document.AutoHeadroom && !string.IsNullOrEmpty(_headroomError) && _headroomError != _graphError)
+            {
+                <FluentMessageBar Intent="MessageBarIntent.Error" role="alert">
+                    <ChildContent>@_headroomError</ChildContent>
+                    <ActionsTemplate>
+                        @if (_headroomRetry)
+                        {
+                            <FluentButton Type="ButtonType.Button" Size="ButtonSize.Small" OnClick="RefreshHeadroom">@L["common.retry"]</FluentButton>
+                        }
+                    </ActionsTemplate>
+                </FluentMessageBar>
+            }
+        </div>
+    }
+
+    <section id="profile-dsp" hidden="@(!EditorOpen)" aria-label="@L["editor.chain"]">
+        <div class="chain-grid">
+            <div class="chain-panel card list" role="group" aria-label="@L["editor.chainElements"]">
+                @{ bool headroomSelected = _section == EditorSection.Headroom; }
+                <div class="list-row selectable @(headroomSelected ? "selected" : null)">
+                    <FluentButton @ref="_headroomButton"
+                                  Id="headroom-button"
+                                  Class="row-button"
+                                  Type="ButtonType.Button"
+                                  Appearance="ButtonAppearance.Transparent"
+                                  aria-pressed="@(headroomSelected ? "true" : "false")"
+                                  aria-controls="headroom-settings"
+                                  OnClick="@(() => SetSectionAsync(EditorSection.Headroom))">
+                        <span class="list-text">
+                            <span class="list-headline">@L["editor.headroom"]</span>
+                            <span class="list-supporting numeric">
+                                @HeadroomSummary
+                            </span>
+                        </span>
+                    </FluentButton>
+                </div>
+                <ol @ref="_effectList" class="effect-list" aria-label="@(_document.Elements.Count == 1 ? L["editor.filterCountOne"] : L["editor.filtersCount", _document.Elements.Count])">
+                    @for (int position = 0; position < _document.Elements.Count; position++)
+                    {
+                        int index = position;
+                        ProfileElement module = _document.Elements[index];
+                        bool isSelected = _section == EditorSection.Chain && module.Id == _selectedModuleId;
+                        string label = FilterName(module);
+                        string menuId = $"filter-menu-{module.Id}";
+                        <li @key="module.Id" class="list-row selectable @(isSelected ? "selected" : null) @(module.Bypass ? "bypassed" : null)">
+                            <FluentSwitch Class="filter-enabled"
+                                          AriaLabel="@L["editor.filterActive", index + 1, label]"
+                                          Tooltip="@Embedding.Tooltip(module.Bypass ? L["editor.enableFilter"] : L["editor.bypassFilter"])"
+                                          Value="@(!module.Bypass)"
+                                          ValueChanged="@(enabled => SetFilterEnabledAsync(module, enabled))" />
+                            <FluentButton @ref="_selectButtons[module.Id]"
+                                          Id="@($"filter-select-{module.Id}")"
+                                          Class="row-button"
+                                          Type="ButtonType.Button"
+                                          Appearance="ButtonAppearance.Transparent"
+                                          aria-pressed="@(isSelected ? "true" : "false")"
+                                          OnClick="@(() => SelectModuleAsync(module.Id))">
+                                <span class="list-text">
+                                    <span class="list-headline" title="@Embedding.Tooltip(label)">@label</span>
+                                    <span class="list-supporting numeric">@ElementSummary(module)</span>
+                                </span>
+                            </FluentButton>
+                            <FluentButton Id="@menuId"
+                                          Appearance="ButtonAppearance.Subtle"
+                                          Type="ButtonType.Button"
+                                          IconOnly
+                                          IconStart="@s_moreIcon"
+                                          aria-label="@L["editor.filterActionsOf", index + 1, label]" />
+                            <FluentMenu Trigger="@menuId">
+                                <FluentMenuList>
+                                    <FluentMenuItem Disabled="@(index == 0)" OnClick="@(() => MoveModuleAsync(index, -1))">@L["editor.moveUp"]</FluentMenuItem>
+                                    <FluentMenuItem Disabled="@(index == _document.Elements.Count - 1)" OnClick="@(() => MoveModuleAsync(index, 1))">@L["editor.moveDown"]</FluentMenuItem>
+                                    <FluentDivider role="separator" />
+                                    <FluentMenuItem Class="danger-item" OnClick="@(() => RemoveModuleAsync(index))">@L["editor.removeFilter"]</FluentMenuItem>
+                                </FluentMenuList>
+                            </FluentMenu>
+                        </li>
+                    }
+                </ol>
+                <div class="list-row">
+                    <FluentButton Class="row-button add-row"
+                                  Type="ButtonType.Button"
+                                  Appearance="ButtonAppearance.Transparent"
+                                  IconStart="@s_addIcon"
+                                  aria-haspopup="dialog"
+                                  Disabled="@(!CanAddElement)"
+                                  OnClick="@(() => _pickerDialog!.ShowAsync())">@L["editor.addFilter"]</FluentButton>
+                </div>
+            </div>
+            @if (_section == EditorSection.Headroom)
+            {
+                <section id="headroom-settings" class="inspector card" aria-labelledby="headroom-title">
+                    <div class="inspector-row">
+                        <h2 @ref="_inspectorTitle" id="headroom-title" tabindex="-1">@L["editor.headroom"]</h2>
+                        <div class="switch-row">
+                            <label for="auto-headroom">@L["editor.autoHeadroom"]</label>
+                            <FluentSwitch Id="auto-headroom"
+                                          Value="@_document.AutoHeadroom"
+                                          ValueChanged="@(automatic => EditAsync(_document with { AutoHeadroom = automatic }, true))" />
+                        </div>
+                    </div>
+                    <div class="inspector-row fields">
+                        @if (_document.AutoHeadroom)
+                        {
+                            <dl class="facts aligned">
+                                <div>
+                                    <dt>@L["editor.computedHeadroom"]</dt>
+                                    <dd class="numeric">@ComputedHeadroomLabel</dd>
+                                </div>
+                            </dl>
+                            @RateField(true, false)
+                        }
+                        else
+                        {
+                            <FluentNumberInput TValue="double"
+                                               Class="value-field"
+                                               Label="@L["editor.preGain"]"
+                                               Step="0.1"
+                                               Min="@(_catalog?.HeadroomDb.Minimum ?? double.MinValue)"
+                                               Max="@(_catalog?.HeadroomDb.Maximum ?? double.MaxValue)"
+                                               @attributes="AudioModule.InvalidState(AudioModule.OutOfRange(_document.HeadroomDb, _catalog?.HeadroomDb))"
+                                               Value="@_document.HeadroomDb"
+                                               ValueChanged="@(value => EditAsync(_document with { HeadroomDb = value }, true))" />
+                        }
+                    </div>
+                </section>
+            }
+            else if (selectedElement is ProfileElement selected)
+            {
+                <section class="inspector card" aria-label="@L["editor.filterSettings"]">
+                    <div class="inspector-row">
+                        <h2 @ref="_inspectorTitle" tabindex="-1">@L["elements.names." + TypeName(selected)]</h2>
+                        <FluentTextInput Class="inspector-name"
+                                         aria-label="@L["editor.filterName"]"
+                                         Placeholder="@L["editor.filterName"]"
+                                         MaxLength="@_catalog?.Limits.MaximumNameCharacters"
+                                         Immediate
+                                         Value="@selected.Name"
+                                         ValueChanged="@(name => ReplaceElementAsync(selected with { Name = name ?? string.Empty }, false))" />
+                        <div class="switch-row">
+                            <label for="filter-active">@L["editor.active"]</label>
+                            <FluentSwitch Id="filter-active"
+                                          Value="@(!selected.Bypass)"
+                                          ValueChanged="@(enabled => SetFilterEnabledAsync(selected, enabled))" />
+                        </div>
+                        <div class="card-actions">
+                            @if (selected is EqElement)
+                            {
+                                <IconButton Icon="@s_addIcon" Label="@L["editor.addBand"]" Disabled="@(!CanAddElement)" OnClick="AddEqBandAsync" />
+                            }
+                            <IconButton Icon="@s_deleteIcon" Danger Label="@L["editor.removeFilter"]" OnClick="@(() => RemoveModuleAsync(selectedIndex))" />
+                        </div>
+                    </div>
+                    @if (_catalog is not null)
+                    {
+                        <AudioModule Element="selected"
+                                     Impulses="_impulses"
+                                     Catalog="_catalog"
+                                     Changed="@(element => ReplaceElementAsync(element, true))"
+                                     ImpulsesChange="ImpulsesChanged"
+                                     VariantRateChange="SelectFirVariant" />
+                    }
+                    @if (HasResponse(selected))
+                    {
+                        <section class="response-panel" aria-labelledby="filter-response-title">
+                            <ResponseGraph Response="_graphResponse"
+                                           Pending="_graphStale"
+                                           Bands="_graphBands"
+                                           ActiveBandId="@_selectedModuleId"
+                                           BandSelected="SelectGraphBandAsync"
+                                           BandChange="MoveBandAsync"
+                                           BandQChange="ChangeBandQAsync"
+                                           Knots="@(selected is FirfitElement curve ? curve.Knots : [])"
+                                           KnotChange="MoveKnotAsync">
+                                <h3 id="filter-response-title" class="visually-hidden">@(_graphBands.Count > 1 ? L["editor.bandsResponse"] : L["editor.filterResponse"])</h3>
+                                @if (selected is FirElement)
+                                {
+                                    <span class="muted">@L["editor.variantAt", Formats.RateLabel(ModuleAnalysisRate(selected))]</span>
+                                }
+                                else
+                                {
+                                    @RateField(false, true)
+                                    @RateMenu(false)
+                                }
+                            </ResponseGraph>
+                            @if (selected is FirElement fir && SelectedFirVariant(fir) is null)
+                            {
+                                <FluentMessageBar Layout="MessageBarLayout.MultiLine" Intent="MessageBarIntent.Info">@L["editor.pickImpulse"]</FluentMessageBar>
+                            }
+                            else
+                            {
+                                @GraphState
+                            }
+                        </section>
+                    }
+                </section>
+            }
+        </div>
+    </section>
+
+    <section id="profile-response" class="response-page card" hidden="@(_section != EditorSection.Response)" aria-labelledby="profile-response-title">
+        @if (_section == EditorSection.Response)
+        {
+            <ResponseGraph Response="_graphResponse" Pending="_graphStale">
+                <h2 id="profile-response-title" class="visually-hidden">@L["editor.response"]</h2>
+                @RateField(true, true)
+                @RateMenu(true)
+            </ResponseGraph>
+            @GraphState
+        }
+    </section>
+</section>
+
+<FluentDialog @ref="_pickerDialog" Modal="false" Class="screen-dialog picker-dialog" Style="--lux-dialog-width: 360px" aria-labelledby="filter-picker-title">
+    <FluentDialogBody>
+        <TitleTemplate>
+            <AppBar Class="in-dialog" Title="@L["editor.addFilter"]" TitleId="filter-picker-title" Back="@(() => _pickerDialog!.HideAsync())" BackLabel="@L["common.close"]" />
+        </TitleTemplate>
+        <ChildContent>
+            <div class="list">
+                @foreach (string type in s_elementTypes)
+                {
+                    <div @key="type" class="list-row selectable">
+                        <FluentButton Class="row-button" Appearance="ButtonAppearance.Transparent" Type="ButtonType.Button" Autofocus="@(type == s_elementTypes[0])" OnClick="@(() => PickAsync(type))"><span class="list-text"><span class="list-headline">@L["elements.names." + type]</span></span></FluentButton>
+                    </div>
+                }
+            </div>
+        </ChildContent>
+    </FluentDialogBody>
+</FluentDialog>
+
+<ConfirmDialog @ref="_confirmDialog"
+               Title="@L["common.unsavedChangesTitle"]"
+               Text="@L["common.unsavedChangesText"]"
+               CancelLabel="@L["common.keep"]"
+               ConfirmLabel="@L["common.discard"]"
+               Confirmed="@(() => AnswerAsync(true))"
+               Closed="KeptAsync" />
+
+@code {
+    #region Constants
+
+    /// <summary>
+    /// Id of the tab of the chain
+    /// </summary>
+    private const string CHAIN_TAB = "editor-tab-chain";
+
+    /// <summary>
+    /// Id of the tab of the response
+    /// </summary>
+    private const string RESPONSE_TAB = "editor-tab-response";
+
+    /// <summary>
+    /// Query parameter of the element's screen on a phone
+    /// </summary>
+    private const string DETAIL_PARAMETER = "detail";
+
+    /// <summary>
+    /// Value of <see cref="DETAIL_PARAMETER"/> for the headroom's screen
+    /// </summary>
+    private const string HEADROOM_DETAIL = "headroom";
+
+    /// <summary>
+    /// Key of a profile not saved yet
+    /// </summary>
+    private const string NEW_KEY = "new";
+
+    /// <summary>
+    /// The viewport where the chain and the element are two screens, each with its own address
+    /// </summary>
+    private const string PHONE_MEDIA = "(max-width: 640px)";
+
+    /// <summary>
+    /// Analysis rate until one is picked, and of a FIR without variants
+    /// </summary>
+    private const uint DEFAULT_ANALYSIS_RATE = 48000;
+
+    /// <summary>
+    /// Time the edits get to settle before a request to the server
+    /// </summary>
+    private const int SETTLE_DELAY_MS = 200;
+
+    #endregion
+
+    #region Static fields
+
+    /// <summary>
+    /// The type tokens of the elements the picker offers, in the order shown
+    /// </summary>
+    private static readonly string[] s_elementTypes = ["eq", "fir", "firfit", "biquad", "gain", "delay", "crossfeed"];
+
+    /// <summary>
+    /// The analysis rates to choose from
+    /// </summary>
+    private static readonly uint[] s_referenceRates = [44100, 48000, 88200, 96000, 176400, 192000, 352800, 384000, 705600, 768000];
+
+    /// <summary>
+    /// The icon of an addition
+    /// </summary>
+    private static readonly Icon s_addIcon = new Icons.Regular.Size24.Add();
+
+    /// <summary>
+    /// The icon of the menu of a filter
+    /// </summary>
+    private static readonly Icon s_moreIcon = new Icons.Regular.Size24.MoreVertical();
+
+    /// <summary>
+    /// The icon of a removal
+    /// </summary>
+    private static readonly Icon s_deleteIcon = new Icons.Regular.Size24.Delete();
+
+    /// <summary>
+    /// The icon of the analysis rate
+    /// </summary>
+    private static readonly Icon s_rateIcon = new Icons.Regular.Size24.Gauge();
+
+    #endregion
+
+    #region Fields
+
+    /// <summary>
+    /// The select buttons of the rows of the chain, by the id of their filter
+    /// </summary>
+    private readonly Dictionary<string, FluentButton> _selectButtons = [];
+
+    /// <summary>
+    /// The button of the headroom row
+    /// </summary>
+    private FluentButton? _headroomButton;
+
+    /// <summary>
+    /// The title of the inspector, focused when the element's screen opens
+    /// </summary>
+    private ElementReference _inspectorTitle;
+
+    /// <summary>
+    /// The list of the chain, scrolled to show a filter
+    /// </summary>
+    private ElementReference _effectList;
+
+    /// <summary>
+    /// The dialog that picks the filter to add
+    /// </summary>
+    private FluentDialog? _pickerDialog;
+
+    /// <summary>
+    /// The dialog that confirms discarding the unsaved changes
+    /// </summary>
+    private ConfirmDialog? _confirmDialog;
+
+    /// <summary>
+    /// Where the focus goes after the next render
+    /// </summary>
+    private Func<Task>? _focusAfterRender;
+
+    /// <summary>
+    /// The filter the chain scrolls to after the next render, and the buttons of the row that take the focus
+    /// </summary>
+    private Reveal? _revealAfterRender;
+
+    /// <summary>
+    /// The live state is stale: the profile cannot be saved
+    /// </summary>
+    private bool _stale;
+
+    /// <summary>
+    /// <see cref="NEW_KEY"/> for a profile not saved yet, otherwise the id of the profile
+    /// </summary>
+    private string _key = NEW_KEY;
+
+    /// <summary>
+    /// The impulses of the FIR library
+    /// </summary>
+    private List<FirImpulse> _impulses = [];
+
+    /// <summary>
+    /// What the server accepts in a document; null until read
+    /// </summary>
+    private ProfileCatalog? _catalog;
+
+    /// <summary>
+    /// The document being edited
+    /// </summary>
+    private ProfileDocument _document = EmptyDocument(string.Empty);
+
+    /// <summary>
+    /// The saved profile; null for a profile not saved yet
+    /// </summary>
+    private AudioProfile? _profile;
+
+    /// <summary>
+    /// The signature of the document as last saved
+    /// </summary>
+    private string _baseline = string.Empty;
+
+    /// <summary>
+    /// The document differs from <see cref="_baseline"/>; worked out at every change
+    /// </summary>
+    private bool _dirty;
+
+    /// <summary>
+    /// The run of consecutive EQ elements around the selected one, shown together in the graph
+    /// </summary>
+    private List<EqElement> _graphBands = [];
+
+    /// <summary>
+    /// The page is being read
+    /// </summary>
+    private bool _loading;
+
+    /// <summary>
+    /// The profile is being saved
+    /// </summary>
+    private bool _saving;
+
+    /// <summary>
+    /// Why the page could not be read
+    /// </summary>
+    private string _pageError = string.Empty;
+
+    /// <summary>
+    /// Loading the page again can succeed: the failure was of the network or of the server
+    /// </summary>
+    private bool _pageRetry;
+
+    /// <summary>
+    /// Why the profile cannot be saved as it is
+    /// </summary>
+    private string _saveError = string.Empty;
+
+    /// <summary>
+    /// The section shown
+    /// </summary>
+    private EditorSection _section = EditorSection.Chain;
+
+    /// <summary>
+    /// The id of the selected filter; empty for none
+    /// </summary>
+    private string _selectedModuleId = string.Empty;
+
+    /// <summary>
+    /// On a phone the chain and the element open in it are two screens: true while the element is shown
+    /// </summary>
+    private bool _detailOpen;
+
+    /// <summary>
+    /// The element's screen of the address, <see cref="HEADROOM_DETAIL"/> or the id of the filter, as last followed
+    /// </summary>
+    private string? _followedDetail;
+
+    /// <summary>
+    /// The entry of the chain is the one behind the element's screen in the history
+    /// </summary>
+    private bool _chainBehind;
+
+    /// <summary>
+    /// The rate of the FIR variant shown; null for the first variant
+    /// </summary>
+    private uint? _firVariantRate;
+
+    /// <summary>
+    /// The analysis rate of the graph of a single element or EQ group
+    /// </summary>
+    private uint _graphAnalysisRate = DEFAULT_ANALYSIS_RATE;
+
+    /// <summary>
+    /// The graph request is in flight
+    /// </summary>
+    private bool _graphBusy;
+
+    /// <summary>
+    /// The graph shows the previous response while the new one is computed
+    /// </summary>
+    private bool _graphStale;
+
+    /// <summary>
+    /// Why the response could not be computed
+    /// </summary>
+    private string _graphError = string.Empty;
+
+    /// <summary>
+    /// Asking the graph again can succeed: the failure was of the network or of the server
+    /// </summary>
+    private bool _graphRetry;
+
+    /// <summary>
+    /// The response the graph shows; null for none
+    /// </summary>
+    private ResponseGraphData? _graphResponse;
+
+    /// <summary>
+    /// The analysis rate of the whole chain: response and automatic headroom
+    /// </summary>
+    private uint _profileAnalysisRate = DEFAULT_ANALYSIS_RATE;
+
+    /// <summary>
+    /// The headroom the server computes for the chain at <see cref="_profileAnalysisRate"/>, with automatic headroom
+    /// </summary>
+    private double? _computedHeadroom;
+
+    /// <summary>
+    /// The headroom request is in flight
+    /// </summary>
+    private bool _headroomBusy;
+
+    /// <summary>
+    /// Why the automatic headroom could not be computed
+    /// </summary>
+    private string _headroomError = string.Empty;
+
+    /// <summary>
+    /// Asking the headroom again can succeed: the failure was of the network or of the server
+    /// </summary>
+    private bool _headroomRetry;
+
+    /// <summary>
+    /// The pending answer of the discard confirmation
+    /// </summary>
+    private TaskCompletionSource<bool>? _confirmation;
+
+    /// <summary>
+    /// Counts the edits, to tell whether the document changed during a save
+    /// </summary>
+    private long _revision;
+
+    /// <summary>
+    /// False once the editor leaves for good: the draft is not kept
+    /// </summary>
+    private bool _preserveDraft = true;
+
+    /// <summary>
+    /// Signing out left the editor: until it goes, it keeps no draft and lets every navigation through
+    /// </summary>
+    private bool _signedOut;
+
+    /// <summary>
+    /// Cancels the pending graph request
+    /// </summary>
+    private CancellationTokenSource? _graphRequest;
+
+    /// <summary>
+    /// Cancels the pending headroom request
+    /// </summary>
+    private CancellationTokenSource? _headroomRequest;
+
+    /// <summary>
+    /// Identifies the latest graph request: answers to older ones are ignored
+    /// </summary>
+    private long _graphRequestVersion;
+
+    #endregion
+
+    #region Public methods
+
+    /// <summary>
+    /// A profile without elements, as a new profile starts
+    /// </summary>
+    /// <param name="name">The name of the profile</param>
+    /// <returns>The document</returns>
+    public static ProfileDocument EmptyDocument(string name) => new ProfileDocument("luxhpa-dsp-profile", 1, name, false, 0, []);
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        this.Live.Changed -= this.LiveChanged;
+        if (this.Drafts.EditorLeave == this.SignOutAsync)
+            this.Drafts.EditorLeave = null;
+        // The requests are dropped with their sources: an edit that arrives after the editor closed finds none to cancel
+        this._graphRequest?.Cancel();
+        this._graphRequest?.Dispose();
+        this._graphRequest = null;
+        this._headroomRequest?.Cancel();
+        this._headroomRequest?.Dispose();
+        this._headroomRequest = null;
+        this._confirmation?.TrySetResult(false);
+        if (this._preserveDraft)
+            this.Drafts.Keep(new ProfileEditorDraft(this._key, this._document, this._profile, this._baseline, this.Signature() != this._baseline));
+    }
+
+    #endregion
+
+    #region Protected methods
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
+    {
+        this._stale = this.Live.Stale;
+        this.Live.Changed += this.LiveChanged;
+        this.Drafts.EditorLeave = this.SignOutAsync;
+        this._key = this.Id;
+        ProfileEditorDraft? draft = this.Drafts.Read(this._key);
+        if (draft is not null)
+        {
+            this._document = draft.Document;
+            this._profile = draft.Profile;
+            this._baseline = draft.Baseline;
+            this._dirty = this.Signature() != this._baseline;
+            this.ChooseInitialModule();
+        }
+        await this.LoadAsync(draft is null);
+    }
+
+    /// <inheritdoc />
+    protected override void OnParametersSet()
+    {
+        // Back and forward move between the chain and the element
+        if (!this._loading && this._catalog is not null && this.Detail != this._followedDetail)
+        {
+            // An element's screen reached from the chain, opened or moved forward to, has the chain behind it
+            this._chainBehind |= this.Detail is not null && this._followedDetail is null;
+            this.FollowDetail(this.Detail);
+        }
+    }
+
+    /// <inheritdoc />
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // The rows of removed filters leave their buttons behind
+        if (this._selectButtons.Count > this._document.Elements.Count)
+        {
+            foreach (KeyValuePair<string, FluentButton> row in this._selectButtons)
+            {
+                if (this.IndexOf(row.Key) < 0)
+                    this._selectButtons.Remove(row.Key);
+            }
+        }
+        if (this._revealAfterRender is not null)
+        {
+            Reveal reveal = this._revealAfterRender;
+            this._revealAfterRender = null;
+            int row = this.IndexOf(reveal.Id);
+            if (row >= 0)
+                await this.Script.RevealChildAsync(this._effectList, row);
+            if (reveal.Focus is not null && reveal.Focus.TryGetValue(reveal.Id, out FluentButton? button))
+                await button.FocusAsync();
+        }
+        if (this._focusAfterRender is Func<Task> focus)
+        {
+            this._focusAfterRender = null;
+            await focus();
+        }
+    }
+
+    #endregion
+
+    #region Private methods
+
+    /// <summary>
+    /// Save follows the live state as it turns stale or fresh
+    /// </summary>
+    private void LiveChanged()
+    {
+        if (this.Live.Stale != this._stale)
+        {
+            this._stale = this.Live.Stale;
+            _ = this.InvokeAsync(this.StateHasChanged);
+        }
+    }
+
+    /// <summary>
+    /// The type token of an element, as the catalog and the resources name it
+    /// </summary>
+    /// <param name="element">The element</param>
+    /// <returns>The type token</returns>
+    private static string TypeName(ProfileElement element) => element switch
+    {
+        EqElement => "eq",
+        FirElement => "fir",
+        GainElement => "gain",
+        DelayElement => "delay",
+        FirfitElement => "firfit",
+        BiquadElement => "biquad",
+        _ => "crossfeed",
+    };
+
+    /// <summary>
+    /// Whether the element has a frequency response of its own to show
+    /// </summary>
+    /// <param name="element">The element</param>
+    /// <returns>True for EQ, FIR, FIR fit and biquad elements</returns>
+    private static bool HasResponse(ProfileElement element) => element is EqElement || element is FirElement || element is FirfitElement || element is BiquadElement;
+
+    /// <summary>
+    /// The name the user gave the filter, or the name of its type
+    /// </summary>
+    /// <param name="module">The filter</param>
+    /// <returns>The name shown</returns>
+    private string FilterName(ProfileElement module) => !string.IsNullOrEmpty(module.Name) ? module.Name : this.L["elements.names." + TypeName(module)];
+
+    /// <summary>
+    /// The values of an element as its row shows them, as <c>Peak · 48 Hz · -5.5 dB · Q 6 · R</c>
+    /// </summary>
+    /// <param name="module">The element</param>
+    /// <returns>The values joined by a dot</returns>
+    private string ElementSummary(ProfileElement module)
+    {
+        List<string> parts = new List<string>();
+        Channels? channels = null;
+        switch (module)
+        {
+            case EqElement eq:
+                parts.Add(this.L["elements.shapes." + SnakeCaseEnumConverter<EqShape>.Name(eq.Shape)]);
+                parts.Add($"{this.Formats.NumberLabel(eq.FrequencyHz)} Hz");
+                if (eq.GainDb is double gain)
+                    parts.Add(this.Formats.DbLabel(gain));
+                parts.Add($"Q {this.Formats.NumberLabel(eq.Q, 2)}");
+                channels = eq.Channels;
+                break;
+            case FirElement fir:
+                parts.Add(this._impulses.Find(impulse => impulse.Id == fir.ImpulseId)?.Name ?? "—");
+                break;
+            case GainElement gainElement:
+                parts.Add(this.Formats.DbLabel(gainElement.GainDb));
+                channels = gainElement.Channels;
+                break;
+            case DelayElement delay:
+                parts.Add($"{this.Formats.NumberLabel(delay.DelayMs, 2)} ms");
+                channels = delay.Channels;
+                break;
+            case CrossfeedElement crossfeed:
+                parts.Add(this.L["elements.presets." + SnakeCaseEnumConverter<CrossfeedPreset>.Name(crossfeed.Preset)]);
+                parts.Add($"{this.Formats.NumberLabel(crossfeed.CutoffHz)} Hz");
+                parts.Add(this.Formats.DbLabel(crossfeed.FeedDb));
+                break;
+            case FirfitElement curve:
+                parts.Add(curve.Knots.Count == 1 ? this.L["editor.knotOne"] : this.L["editor.knots", curve.Knots.Count]);
+                break;
+            case BiquadElement biquad:
+                channels = biquad.Channels;
+                break;
+        }
+        if (channels?.List is IReadOnlyList<ushort> list)
+        {
+            List<string> names = new List<string>();
+            foreach (ushort channel in list)
+            {
+                switch (channel)
+                {
+                    case 1:
+                        names.Add("L");
+                        break;
+                    case 2:
+                        names.Add("R");
+                        break;
+                    default:
+                        names.Add(channel.ToString(CultureInfo.CurrentCulture));
+                        break;
+                }
+            }
+            parts.Add(string.Join(" ", names));
+        }
+        return string.Join(" · ", parts);
+    }
+
+    /// <summary>
+    /// The position of an element in the chain
+    /// </summary>
+    /// <param name="id">The id of the element</param>
+    /// <returns>The index, or -1 when the chain does not hold it</returns>
+    private int IndexOf(string id)
+    {
+        for (int index = 0; index < this._document.Elements.Count; index++)
+        {
+            if (this._document.Elements[index].Id == id)
+                return index;
+        }
+        return -1;
+    }
+
+    /// <summary>
+    /// An element of the chain
+    /// </summary>
+    /// <param name="id">The id of the element</param>
+    /// <returns>The element, or null when the chain does not hold it</returns>
+    private ProfileElement? ElementById(string id)
+    {
+        int index = this.IndexOf(id);
+        return index >= 0 ? this._document.Elements[index] : null;
+    }
+
+    /// <summary>
+    /// The title of the bar of the element's screen on a phone
+    /// </summary>
+    /// <param name="selected">The selected element of the chain, or null</param>
+    /// <returns>The headroom, the name of the type of the element, or nothing</returns>
+    private string DetailTitle(ProfileElement? selected)
+    {
+        if (this._section == EditorSection.Headroom)
+            return this.L["editor.headroom"];
+        if (selected is not null)
+            return this.L["elements.names." + TypeName(selected)];
+        return string.Empty;
+    }
+
+    /// <summary>
+    /// The name the analysis is asked under: the whole document is validated, so an unnamed draft takes a placeholder name
+    /// </summary>
+    /// <returns>The trimmed name of the profile, or the placeholder</returns>
+    private string AnalysisName()
+    {
+        string trimmed = this._document.Name.Trim();
+        return !string.IsNullOrEmpty(trimmed) ? trimmed : this.L["editor.draftName"].Value;
+    }
+
+    /// <summary>
+    /// The selector of the analysis rate
+    /// </summary>
+    /// <param name="profileScope">True for the rate of the whole chain, false for the rate of the element's graph</param>
+    /// <param name="inToolbar">True in the toolbar of a graph, with the label beside the field</param>
+    /// <returns>The selector</returns>
+    private RenderFragment RateField(bool profileScope, bool inToolbar) =>
+        @<FluentSelect TOption="uint"
+                       TValue="uint"
+                       Class="rate-field"
+                       Label="@L["editor.analysisRate"]"
+                       LabelPosition="@(inToolbar ? LabelPosition.Before : LabelPosition.Above)"
+                       Items="@s_referenceRates"
+                       OptionText="@(rate => Formats.RateLabel(rate))"
+                       Value="@(profileScope ? _profileAnalysisRate : _graphAnalysisRate)"
+                       ValueChanged="@(profileScope ? ProfileRateChanged : GraphRateChanged)" />;
+
+    /// <summary>
+    /// The analysis rate as an icon with its menu, in place of the selector in the corner of a graph on a phone
+    /// </summary>
+    /// <param name="profileScope">True for the rate of the whole chain, false for the rate of the element's graph</param>
+    /// <returns>The button and its menu</returns>
+    private RenderFragment RateMenu(bool profileScope) =>
+        @<div class="rate-menu">
+            <FluentButton Id="@(profileScope ? "profile-rate-menu" : "element-rate-menu")"
+                          Type="ButtonType.Button"
+                          Appearance="ButtonAppearance.Subtle"
+                          IconOnly
+                          IconStart="@s_rateIcon"
+                          aria-label="@(L["editor.analysisRate"] + " " + Formats.RateLabel(profileScope ? _profileAnalysisRate : _graphAnalysisRate))" />
+            <FluentMenu Trigger="@(profileScope ? "profile-rate-menu" : "element-rate-menu")">
+                <FluentMenuList>
+                    @foreach (uint rate in s_referenceRates)
+                    {
+                        <FluentMenuItem @key="rate"
+                                        Role="MenuItemRole.Radio"
+                                        Checked="@(rate == (profileScope ? _profileAnalysisRate : _graphAnalysisRate))"
+                                        CheckedChanged="@((bool? isChecked) => { if (isChecked != true) return; if (profileScope) ProfileRateChanged(rate); else GraphRateChanged(rate); })">@Formats.RateLabel(rate)</FluentMenuItem>
+                    }
+                </FluentMenuList>
+            </FluentMenu>
+        </div>;
+
+    /// <summary>
+    /// Reads the impulses, the catalog and, with <paramref name="withProfile"/>, the saved profile
+    /// </summary>
+    /// <param name="withProfile">True to read the saved profile too, false to keep the document of the draft</param>
+    private async Task LoadAsync(bool withProfile)
+    {
+        this._loading = true;
+        this._pageError = string.Empty;
+        Task<AudioProfile>? reading = withProfile && this._key != NEW_KEY ? this.Api.GetProfileAsync(this._key) : null;
+        Task<List<FirImpulse>> library = this.Api.GetImpulsesAsync();
+        Task<ProfileCatalog> accepted = this.Api.GetProfileCatalogAsync();
+        try
+        {
+            // Waiting for all the reads together observes the failure of each, whichever fails first
+            await Task.WhenAll(reading is null ? [library, accepted] : [library, accepted, reading]);
+            this._impulses = library.Result;
+            this._catalog = accepted.Result;
+            if (reading is not null)
+            {
+                await this.AcceptAsync(reading.Result, false);
+            }
+            else if (withProfile)
+            {
+                this._baseline = this.Signature();
+            }
+        }
+        catch (Exception failure)
+        {
+            if (!failure.IsRequestFailure())
+                throw;
+            this._loading = false;
+            this._pageRetry = failure.IsRetryable();
+            if (reading is null || library.IsFaulted || accepted.IsFaulted)
+            {
+                this._pageError = this.L.ApiErrorMessage(failure, this.L["editor.dataFailed"]);
+            }
+            else if (failure is ApiException api && api.Status == HttpStatusCode.NotFound)
+            {
+                this._pageError = this.L["editor.notFound"];
+            }
+            else
+            {
+                this._pageError = this.L.ApiErrorMessage(failure, this.L["editor.readFailed"]);
+            }
+            return;
+        }
+        this._loading = false;
+        this.ChooseInitialModule();
+        this.FollowDetail(this.Detail);
+        this.ScheduleGraph();
+        this.RefreshHeadroom();
+    }
+
+    /// <summary>
+    /// The library changed from inside the editor: an impulse was imported or completed
+    /// </summary>
+    /// <param name="library">The impulses of the library</param>
+    private void ImpulsesChanged(IReadOnlyList<FirImpulse> library)
+    {
+        this._impulses = [.. library];
+        this.ScheduleGraph();
+    }
+
+    /// <summary>
+    /// Follows an edit of the document: graph bands, response and headroom, and the draft
+    /// </summary>
+    /// <param name="audio">True when the edit changes the sound, so the response and the headroom are computed again</param>
+    private async Task ChangedAsync(bool audio)
+    {
+        this._revision++;
+        this._saveError = string.Empty;
+        this.UpdateGraphBands();
+        if (audio)
+        {
+            this.ScheduleGraph(true);
+            this.RefreshHeadroom();
+        }
+        await this.StoreAsync();
+    }
+
+    /// <summary>
+    /// Replaces the document with an edited one
+    /// </summary>
+    /// <param name="edited">The edited document</param>
+    /// <param name="audio">True when the edit changes the sound</param>
+    private Task EditAsync(ProfileDocument edited, bool audio)
+    {
+        this._document = edited;
+        return this.ChangedAsync(audio);
+    }
+
+    /// <summary>
+    /// Replaces an element of the chain with its edited version, matched by id
+    /// </summary>
+    /// <param name="element">The edited element</param>
+    /// <param name="audio">True when the edit changes the sound</param>
+    private Task ReplaceElementAsync(ProfileElement element, bool audio) =>
+        this.EditAsync(this._document with { Elements = this._document.Elements.Select(module => module.Id == element.Id ? element : module).ToList() }, audio);
+
+    /// <summary>
+    /// Takes a profile as saved on the server as the document and the baseline
+    /// </summary>
+    /// <param name="saved">The saved profile</param>
+    /// <param name="keepWorkspace">True to keep the selected element, false to select the first one</param>
+    private async Task AcceptAsync(AudioProfile saved, bool keepWorkspace)
+    {
+        string moduleId = keepWorkspace ? this._selectedModuleId : string.Empty;
+        this._revision++;
+        this.InvalidateGraph();
+        this._profile = saved;
+        this._document = saved.Document;
+        this.FocusModule(this.ElementById(moduleId) ?? this._document.Elements.FirstOrDefault());
+        this._baseline = this.Signature();
+        await this.StoreAsync();
+        this.ScheduleGraph();
+        this.RefreshHeadroom();
+    }
+
+    /// <summary>
+    /// The chain tab also covers the headroom: it moves to the chain only on a click, or from the response
+    /// </summary>
+    /// <param name="tab">The id of the tab activated</param>
+    private Task TabChangedAsync(string? tab)
+    {
+        if (tab == RESPONSE_TAB)
+            return this.SetSectionAsync(EditorSection.Response);
+        if (tab == CHAIN_TAB && !this.EditorOpen)
+            return this.SetSectionAsync(EditorSection.Chain);
+        return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Shows a section of the editor
+    /// </summary>
+    /// <param name="next">The section</param>
+    private async Task SetSectionAsync(EditorSection next)
+    {
+        if (next == EditorSection.Headroom)
+        {
+            await this.OpenDetailAsync(HEADROOM_DETAIL);
+        }
+        else if (this._detailOpen)
+        {
+            await this.CloseDetailAsync();
+        }
+        if (this._section != next)
+        {
+            this._section = next;
+            this.UpdateGraphBands();
+            this.ScheduleGraph();
+        }
+    }
+
+    /// <summary>
+    /// Opens a filter of the chain in the inspector
+    /// </summary>
+    /// <param name="id">The id of the filter</param>
+    private async Task SelectModuleAsync(string id)
+    {
+        if (this.ElementById(id) is not ProfileElement module)
+            return;
+        await this.OpenDetailAsync(module.Id);
+        if (this._section == EditorSection.Chain && this._selectedModuleId == module.Id)
+            return;
+        bool sameEqGroup = this._graphBands.Any(band => band.Id == module.Id);
+        if (this._selectedModuleId != module.Id)
+            this.FocusModule(module);
+        this._section = EditorSection.Chain;
+        this.UpdateGraphBands();
+        if (!sameEqGroup)
+            this.ScheduleGraph();
+    }
+
+    /// <summary>
+    /// Bypasses a filter or puts it back in the chain
+    /// </summary>
+    /// <param name="module">The filter</param>
+    /// <param name="enabled">True to process the filter, false to bypass it</param>
+    private async Task SetFilterEnabledAsync(ProfileElement module, bool enabled)
+    {
+        ProfileElement? current = this.ElementById(module.Id);
+        if (current is null || current.Bypass == !enabled)
+            return;
+        await this.ReplaceElementAsync(current with { Bypass = !enabled }, true);
+    }
+
+    /// <summary>
+    /// Adds an EQ band after the EQ group of the selected element
+    /// </summary>
+    private Task AddEqBandAsync() => this._graphBands.Count > 0 ? this.AddModuleAsync("eq", this._graphBands[this._graphBands.Count - 1].Id) : Task.CompletedTask;
+
+    /// <summary>
+    /// Adds the filter picked in the dialog at the end of the chain
+    /// </summary>
+    /// <param name="type">The type token of the filter</param>
+    private async Task PickAsync(string type)
+    {
+        await this._pickerDialog!.HideAsync();
+        await this.AddModuleAsync(type, null);
+    }
+
+    /// <summary>
+    /// Adds a filter to the chain and selects it
+    /// </summary>
+    /// <param name="type">The type token of the filter</param>
+    /// <param name="insertAfter">The id of the element the filter follows; null to add it at the end</param>
+    private async Task AddModuleAsync(string type, string? insertAfter)
+    {
+        if (this._catalog is null || !this.CanAddElement)
+            return;
+        int index = insertAfter is null ? this._document.Elements.Count : this.IndexOf(insertAfter) + 1;
+        ProfileElement module = AudioModule.Create(type, this._catalog, this.L["elements.names." + type]);
+        List<ProfileElement> elements = this._document.Elements.ToList();
+        elements.Insert(index, module);
+        this._document = this._document with { Elements = elements };
+        this._section = EditorSection.Chain;
+        this.FocusModule(module);
+        await this.OpenDetailAsync(module.Id);
+        this.InvalidateGraph();
+        await this.ChangedAsync(true);
+        this._revealAfterRender = new Reveal(module.Id, null);
+    }
+
+    /// <summary>
+    /// Removes a filter from the chain; the focus goes to the selected filter, the next one when the removed filter was selected
+    /// </summary>
+    /// <param name="index">The position of the filter</param>
+    private async Task RemoveModuleAsync(int index)
+    {
+        if (index < 0 || index >= this._document.Elements.Count)
+            return;
+        List<ProfileElement> elements = this._document.Elements.ToList();
+        ProfileElement removed = elements[index];
+        elements.RemoveAt(index);
+        this._document = this._document with { Elements = elements };
+        if (removed.Id == this._selectedModuleId)
+            this.FocusModule(elements.Count > 0 ? elements[Math.Min(index, elements.Count - 1)] : null);
+        this.InvalidateGraph();
+        await this.ChangedAsync(true);
+        this._revealAfterRender = new Reveal(this._selectedModuleId, this._selectButtons);
+        // On a phone the screen of the filter removed closes, back to the chain
+        if (this._detailOpen)
+            await this.CloseDetailAsync();
+    }
+
+    /// <summary>
+    /// Moves a filter one position up or down the chain
+    /// </summary>
+    /// <param name="index">The position of the filter</param>
+    /// <param name="direction">-1 to move it up, 1 to move it down</param>
+    private async Task MoveModuleAsync(int index, int direction)
+    {
+        int destination = index + direction;
+        if (index < 0 || index >= this._document.Elements.Count || destination < 0 || destination >= this._document.Elements.Count)
+            return;
+        List<ProfileElement> elements = this._document.Elements.ToList();
+        ProfileElement module = elements[index];
+        elements.RemoveAt(index);
+        elements.Insert(destination, module);
+        this._document = this._document with { Elements = elements };
+        this.InvalidateGraph();
+        await this.ChangedAsync(true);
+        this._revealAfterRender = new Reveal(module.Id, this._selectButtons);
+    }
+
+    /// <summary>
+    /// On a phone, gives the element its own screen and address: a new entry from the chain, the same entry within the element
+    /// </summary>
+    /// <param name="target"><see cref="HEADROOM_DETAIL"/> or the id of the filter</param>
+    private async Task OpenDetailAsync(string target)
+    {
+        if (!await this.Script.MatchesMediaAsync(PHONE_MEDIA))
+            return;
+        if (!this._detailOpen)
+            this._chainBehind = true;
+        this.Navigation.NavigateTo(this.Navigation.GetUriWithQueryParameter(DETAIL_PARAMETER, target), replace: this._detailOpen);
+    }
+
+    /// <summary>
+    /// Goes back from the element to the chain: to the entry of the chain when it is the one behind
+    /// </summary>
+    private async Task CloseDetailAsync()
+    {
+        if (this._chainBehind)
+        {
+            await this.Script.BackAsync();
+        }
+        else
+        {
+            this.Navigation.NavigateTo(this.Navigation.GetUriWithQueryParameter(DETAIL_PARAMETER, (string?)null), replace: true);
+        }
+    }
+
+    /// <summary>
+    /// Shows the screen of the address: the element with the focus on its title, or the chain with the focus on the element left
+    /// </summary>
+    /// <param name="target"><see cref="HEADROOM_DETAIL"/>, the id of the filter, or null for the chain</param>
+    private void FollowDetail(string? target)
+    {
+        this._followedDetail = target;
+        ProfileElement? module = target is not null && target != HEADROOM_DETAIL ? this.ElementById(target) : null;
+        if (target is not null && target != HEADROOM_DETAIL && module is null)
+        {
+            // The filter of the address was removed from the chain
+            this.Navigation.NavigateTo(this.Navigation.GetUriWithQueryParameter(DETAIL_PARAMETER, (string?)null), replace: true);
+            return;
+        }
+        if (target is null)
+        {
+            if (!this._detailOpen)
+                return;
+            this._detailOpen = false;
+            this._chainBehind = false;
+            if (this._section == EditorSection.Headroom)
+            {
+                this._focusAfterRender = async () => await this._headroomButton!.FocusAsync();
+            }
+            else
+            {
+                this._revealAfterRender = new Reveal(this._selectedModuleId, this._selectButtons);
+            }
+            return;
+        }
+        if (module is not null)
+        {
+            bool sameEqGroup = this._section == EditorSection.Chain && this._graphBands.Any(band => band.Id == module.Id);
+            if (this._selectedModuleId != module.Id)
+                this.FocusModule(module);
+            if (this._section != EditorSection.Chain)
+            {
+                this._section = EditorSection.Chain;
+                this.UpdateGraphBands();
+                this.ScheduleGraph();
+            }
+            else if (!sameEqGroup)
+            {
+                this.ScheduleGraph();
+            }
+        }
+        else if (this._section != EditorSection.Headroom)
+        {
+            this._section = EditorSection.Headroom;
+            this.UpdateGraphBands();
+            this.ScheduleGraph();
+        }
+        if (this._detailOpen)
+            return;
+        this._detailOpen = true;
+        this._focusAfterRender = async () => await this._inspectorTitle.FocusAsync();
+    }
+
+    /// <summary>
+    /// Saves the profile on the server; edits made during the save stay unsaved
+    /// </summary>
+    private async Task SaveAsync()
+    {
+        if (this._saving)
+            return;
+        string name = this._document.Name.Trim();
+        if (string.IsNullOrEmpty(name))
+        {
+            this._saveError = this.L["editor.nameRequired"];
+            return;
+        }
+        if (this._catalog is not null && this._document.Elements.FirstOrDefault(element => !AudioModule.IsValid(element, this._catalog)) is ProfileElement invalid)
+        {
+            this._saveError = this.L["editor.invalidValues", this.FilterName(invalid)];
+            await this.SelectModuleAsync(invalid.Id);
+            return;
+        }
+        this._saving = true;
+        this._saveError = string.Empty;
+        long savedRevision = this._revision;
+        string savedBaseline = this.Signature();
+        bool created = this._profile is null;
+        try
+        {
+            AudioProfile saved = await this.Api.SaveProfileAsync(this._document with { Name = name }, this._profile);
+            this._saving = false;
+            bool unchanged = savedRevision == this._revision;
+            if (unchanged)
+            {
+                await this.AcceptAsync(saved, true);
+            }
+            else
+            {
+                this._profile = saved;
+                this._baseline = savedBaseline;
+            }
+            await this.Toasts.SuccessAsync(unchanged ? this.L["editor.savedApplied"] : this.L["editor.savedPending"]);
+            if (created)
+            {
+                // The editor of a saved profile lives at its own address
+                this._key = saved.Id;
+                this.Navigation.NavigateTo($"profiles/{Uri.EscapeDataString(saved.Id)}{new Uri(this.Navigation.Uri).Query}", replace: true);
+            }
+            await this.StoreAsync();
+        }
+        catch (Exception failure)
+        {
+            if (!failure.IsRequestFailure())
+                throw;
+            this._saving = false;
+            ToastAction? reload = null;
+            if (failure is ApiException api && api.Status == HttpStatusCode.Conflict)
+                reload = new ToastAction(this.L["editor.reloadSaved"], this.ReloadConflictAsync);
+            await this.Toasts.ErrorAsync(this.L["editor.saveFailed"], this.L.ApiErrorMessage(failure, this.L["editor.saveFailed"]), reload);
+        }
+    }
+
+    /// <summary>
+    /// After a save conflict, replaces the document with the profile saved on the server
+    /// </summary>
+    private async Task ReloadConflictAsync()
+    {
+        if (this._profile is null || !await this.DiscardAllowedAsync())
+            return;
+        try
+        {
+            AudioProfile saved = await this.Api.GetProfileAsync(this._profile.Id);
+            this._saveError = string.Empty;
+            await this.AcceptAsync(saved, false);
+        }
+        catch (Exception failure)
+        {
+            if (!failure.IsRequestFailure())
+                throw;
+            await this.Toasts.ErrorAsync(this.L["editor.dataFailed"], this.L.ApiErrorMessage(failure, this.L["editor.dataFailed"]));
+        }
+        await this.InvokeAsync(this.StateHasChanged);
+    }
+
+    /// <summary>
+    /// Allows leaving the editor; unsaved changes are kept for the FIR library and otherwise discarded after a confirmation
+    /// </summary>
+    /// <param name="context">The navigation</param>
+    private async Task BeforeNavigationAsync(LocationChangingContext context)
+    {
+        if (this._signedOut)
+            return;
+        if (this._saving)
+        {
+            context.PreventNavigation();
+            await this.Toasts.InfoAsync(this.L["editor.waitSave"]);
+            return;
+        }
+        string path = this.Navigation.ToBaseRelativePath(this.Navigation.ToAbsoluteUri(context.TargetLocation).AbsoluteUri).Split('?', '#')[0];
+        // The first save moves the editor to the address of the saved profile
+        if (path == $"profiles/{Uri.EscapeDataString(this._key)}")
+            return;
+        if (path == "impulses")
+        {
+            await this.StoreAsync();
+            return;
+        }
+        if (!await this.LeaveAsync())
+            context.PreventNavigation();
+    }
+
+    /// <summary>
+    /// Allows leaving the editor after the confirmation that discards unsaved changes; once left, the draft is dropped and nothing more is asked
+    /// </summary>
+    /// <returns>True when the editor may be left</returns>
+    private async Task<bool> LeaveAsync()
+    {
+        if (!await this.DiscardAllowedAsync())
+            return false;
+        this._dirty = false;
+        this._preserveDraft = false;
+        await this.Drafts.ClearAsync();
+        return true;
+    }
+
+    /// <summary>
+    /// Allows signing out as leaving the editor, after the same confirmation
+    /// </summary>
+    /// <returns>True when signing out may go on</returns>
+    private async Task<bool> SignOutAsync()
+    {
+        this._signedOut = await this.LeaveAsync();
+        return this._signedOut;
+    }
+
+    /// <summary>
+    /// Asks to discard the unsaved changes, if any
+    /// </summary>
+    /// <returns>True when there is nothing to discard or the user discards it</returns>
+    private async Task<bool> DiscardAllowedAsync()
+    {
+        if (this._saving)
+        {
+            await this.Toasts.InfoAsync(this.L["editor.waitSave"]);
+            return false;
+        }
+        if (!this._dirty)
+            return true;
+        if (this._confirmation is not null)
+            return false;
+        this._confirmation = new TaskCompletionSource<bool>();
+        Task<bool> answer = this._confirmation.Task;
+        await this._confirmDialog!.ShowAsync();
+        return await answer;
+    }
+
+    /// <summary>
+    /// Closes the confirmation with the answer of the user
+    /// </summary>
+    /// <param name="discard">True to discard the unsaved changes</param>
+    private async Task AnswerAsync(bool discard)
+    {
+        TaskCompletionSource<bool>? pending = this._confirmation;
+        this._confirmation = null;
+        await this._confirmDialog!.HideAsync();
+        pending?.TrySetResult(discard);
+    }
+
+    /// <summary>
+    /// Closing the confirmation otherwise than by discarding, with Escape or the keep button, keeps the changes
+    /// </summary>
+    private async Task KeptAsync()
+    {
+        if (this._confirmation is not null)
+            await this.AnswerAsync(false);
+    }
+
+    /// <summary>
+    /// Works out the EQ group of the selected element; a new list on every call, so the graph sees the bands edited
+    /// </summary>
+    private void UpdateGraphBands()
+    {
+        IReadOnlyList<ProfileElement> modules = this._document.Elements;
+        int index = this._section == EditorSection.Chain ? this.IndexOf(this._selectedModuleId) : -1;
+        if (index < 0 || modules[index] is not EqElement)
+        {
+            this._graphBands = [];
+            return;
+        }
+        int start = index;
+        int end = index + 1;
+        while (start > 0 && modules[start - 1] is EqElement)
+            start--;
+        while (end < modules.Count && modules[end] is EqElement)
+            end++;
+        List<EqElement> bands = new List<EqElement>(end - start);
+        for (int position = start; position < end; position++)
+            bands.Add((EqElement)modules[position]);
+        this._graphBands = bands;
+    }
+
+    /// <summary>
+    /// Selects the band picked on the graph
+    /// </summary>
+    /// <param name="id">The id of the band</param>
+    private async Task SelectGraphBandAsync(string id)
+    {
+        if (this._selectedModuleId == id || this._graphBands.FirstOrDefault(module => module.Id == id) is not EqElement band)
+            return;
+        this.FocusModule(band);
+        if (this._detailOpen)
+            await this.OpenDetailAsync(id);
+        this._revealAfterRender = new Reveal(id, null);
+    }
+
+    /// <summary>
+    /// Moves a band to where it was dragged on the graph, with the gain within the accepted range
+    /// </summary>
+    /// <param name="value">The band and its new frequency and gain</param>
+    private async Task MoveBandAsync(ResponseGraphBandChange value)
+    {
+        if (this._graphBands.FirstOrDefault(module => module.Id == value.Id) is not EqElement band || this._catalog is null)
+            return;
+        ValueRange range = this._catalog.Elements.First(entry => entry.Type == "eq").GainDb!;
+        double? gain = band.GainDb is null ? null : Math.Clamp(value.GainDb, range.Minimum, range.Maximum);
+        if (value.FrequencyHz == band.FrequencyHz && gain == band.GainDb)
+            return;
+        await this.ReplaceElementAsync(band with { FrequencyHz = value.FrequencyHz, GainDb = gain }, true);
+    }
+
+    /// <summary>
+    /// Sets the Q of a band changed on the graph, within the accepted range
+    /// </summary>
+    /// <param name="value">The band and its new Q</param>
+    private async Task ChangeBandQAsync(ResponseGraphBandQChange value)
+    {
+        if (this._graphBands.FirstOrDefault(module => module.Id == value.Id) is not EqElement band || this._catalog is null)
+            return;
+        ValueRange range = this._catalog.Elements.First(entry => entry.Type == "eq").Q!;
+        double q = Math.Clamp(value.Q, range.Minimum, range.Maximum);
+        if (q == band.Q)
+            return;
+        await this.ReplaceElementAsync(band with { Q = q }, true);
+    }
+
+    /// <summary>
+    /// Moves a knot of the curve shown to where it was dragged; the knots stay in frequency order
+    /// </summary>
+    /// <param name="value">The knot and its new frequency and gain</param>
+    private async Task MoveKnotAsync(ResponseGraphKnotChange value)
+    {
+        if (this.SelectedModule is not FirfitElement curve || value.Index < 0 || value.Index >= curve.Knots.Count)
+            return;
+        List<FirfitKnot> moved = new List<FirfitKnot>(curve.Knots);
+        moved[value.Index] = new FirfitKnot(value.FrequencyHz, value.GainDb);
+        List<FirfitKnot> knots = moved.OrderBy(knot => knot.FrequencyHz).ToList();
+        if (knots.SequenceEqual(curve.Knots))
+            return;
+        await this.ReplaceElementAsync(curve with { Knots = knots }, true);
+    }
+
+    /// <summary>
+    /// Drops the pending graph request and its error
+    /// </summary>
+    /// <param name="clear">True to drop the response shown too, false to keep it as stale</param>
+    private void InvalidateGraph(bool clear = true)
+    {
+        this._graphRequestVersion++;
+        this._graphRequest?.Cancel();
+        this._graphRequest?.Dispose();
+        this._graphRequest = null;
+        if (clear)
+            this._graphResponse = null;
+        this._graphStale = !clear && this._graphResponse is not null;
+        this._graphBusy = false;
+        this._graphError = string.Empty;
+        this._graphRetry = false;
+    }
+
+    /// <summary>
+    /// The analysis rate of an element's graph: a FIR is analysed at the rate of its variant shown
+    /// </summary>
+    /// <param name="module">The element</param>
+    /// <returns>The rate, in Hz</returns>
+    private uint ModuleAnalysisRate(ProfileElement module) =>
+        module is FirElement fir ? this.SelectedFirVariant(fir)?.SampleRateHz ?? DEFAULT_ANALYSIS_RATE : this._graphAnalysisRate;
+
+    /// <summary>
+    /// The variant of a FIR's impulse shown: the one at <see cref="_firVariantRate"/>, otherwise the first
+    /// </summary>
+    /// <param name="element">The FIR</param>
+    /// <returns>The variant, or null when the impulse is missing or has no variants</returns>
+    private FirVariant? SelectedFirVariant(FirElement element)
+    {
+        foreach (FirImpulse impulse in this._impulses)
+        {
+            if (impulse.Id != element.ImpulseId)
+                continue;
+            foreach (FirVariant variant in impulse.Variants)
+            {
+                if (variant.SampleRateHz == this._firVariantRate)
+                    return variant;
+            }
+            return impulse.Variants.Count > 0 ? impulse.Variants[0] : null;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Shows the FIR variant picked in the inspector
+    /// </summary>
+    /// <param name="rate">The rate of the variant</param>
+    private void SelectFirVariant(uint? rate)
+    {
+        if (this._firVariantRate == rate)
+            return;
+        this._firVariantRate = rate;
+        this.ScheduleGraph();
+    }
+
+    /// <summary>
+    /// Selects an element of the chain
+    /// </summary>
+    /// <param name="module">The element, or null for none</param>
+    private void FocusModule(ProfileElement? module)
+    {
+        this._selectedModuleId = module?.Id ?? string.Empty;
+        this._firVariantRate = null;
+        if (module is FirElement fir)
+            this._firVariantRate = this.SelectedFirVariant(fir)?.SampleRateHz;
+        this.UpdateGraphBands();
+    }
+
+    /// <summary>
+    /// Selects the first element when the selected one is not in the chain
+    /// </summary>
+    private void ChooseInitialModule()
+    {
+        if (this.SelectedModule is null)
+            this.FocusModule(this._document.Elements.FirstOrDefault());
+    }
+
+    /// <summary>
+    /// Changes the analysis rate of the element's graph
+    /// </summary>
+    /// <param name="rate">The rate, in Hz</param>
+    private void GraphRateChanged(uint rate)
+    {
+        this._graphAnalysisRate = rate;
+        this.ScheduleGraph();
+    }
+
+    /// <summary>
+    /// Changes the analysis rate of the whole chain
+    /// </summary>
+    /// <param name="rate">The rate, in Hz</param>
+    private void ProfileRateChanged(uint rate)
+    {
+        this._profileAnalysisRate = rate;
+        this.ScheduleGraph();
+        this.RefreshHeadroom();
+    }
+
+    /// <summary>
+    /// Asks the server for the response shown: the selected element or its EQ group, or the whole chain
+    /// </summary>
+    /// <param name="retainCurrent">True to keep the response shown as stale until the new one arrives</param>
+    private void ScheduleGraph(bool retainCurrent = false)
+    {
+        ProfileElement? module = this._section == EditorSection.Chain ? this.SelectedModule : null;
+        string name = this.AnalysisName();
+        uint rate;
+        ResponseScope scope;
+        ProfileDocument analysed;
+        if (module is not null && HasResponse(module))
+        {
+            rate = this.ModuleAnalysisRate(module);
+            // Unfinished elements outside the selected element or its contiguous EQ group stay out of the analysis
+            if (this._graphBands.Count > 1)
+            {
+                if (this._catalog is not null && !this._graphBands.All(band => AudioModule.IsValid(band, this._catalog)))
+                {
+                    this.InvalidateGraph();
+                    return;
+                }
+                analysed = EmptyDocument(name) with { Elements = [.. this._graphBands] };
+                scope = new ResponseScope.Chain();
+            }
+            else
+            {
+                if ((module is FirElement fir && this.SelectedFirVariant(fir) is null) || (this._catalog is not null && !AudioModule.IsValid(module, this._catalog)))
+                {
+                    this.InvalidateGraph();
+                    return;
+                }
+                analysed = EmptyDocument(name) with { Elements = [module] };
+                scope = new ResponseScope.Element(module.Id);
+            }
+        }
+        else if (this._section == EditorSection.Response)
+        {
+            if (this.FirWithoutImpulse)
+            {
+                this.InvalidateGraph();
+                this._graphError = this.L["editor.firWithoutImpulse"];
+                return;
+            }
+            if (!this.ChainValid)
+            {
+                this.InvalidateGraph();
+                return;
+            }
+            rate = this._profileAnalysisRate;
+            analysed = this._document with { Name = name };
+            scope = new ResponseScope.Chain();
+        }
+        else
+        {
+            this.InvalidateGraph();
+            return;
+        }
+        this.InvalidateGraph(!retainCurrent);
+        ResponseRequest request = new ResponseRequest(Guid.NewGuid().ToString(), analysed, scope, rate);
+        long version = this._graphRequestVersion;
+        CancellationTokenSource cancel = new CancellationTokenSource();
+        CancellationToken token = cancel.Token;
+        this._graphRequest = cancel;
+        this._graphBusy = true;
+        // The request waits for the edits to settle: every change in the meantime replaces it
+        _ = this.InvokeAsync(async () =>
+        {
+            try
+            {
+                await Task.Delay(SETTLE_DELAY_MS, token);
+                ProfileResponse response = await this.Api.GetProfileResponseAsync(request, token);
+                if (version != this._graphRequestVersion || response.RequestId != request.RequestId)
+                    return;
+                this._graphBusy = false;
+                this._graphStale = false;
+                this._graphResponse = new ResponseGraphData(response);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch (Exception failure)
+            {
+                if (!failure.IsRequestFailure())
+                    throw;
+                if (version != this._graphRequestVersion)
+                    return;
+                this._graphBusy = false;
+                this._graphResponse = null;
+                this._graphStale = false;
+                this._graphError = this.L.ApiErrorMessage(failure, this.L["editor.responseFailed"]);
+                this._graphRetry = failure.IsRetryable();
+            }
+            this.StateHasChanged();
+        });
+    }
+
+    /// <summary>
+    /// Asks the server for the automatic headroom of the chain; with a manual headroom there is nothing to ask
+    /// </summary>
+    private void RefreshHeadroom()
+    {
+        this._headroomRequest?.Cancel();
+        this._headroomRequest?.Dispose();
+        this._headroomRequest = null;
+        this._headroomError = string.Empty;
+        this._headroomRetry = false;
+        if (!this._document.AutoHeadroom || this.FirWithoutImpulse || !this.ChainValid)
+        {
+            this._computedHeadroom = null;
+            this._headroomBusy = false;
+            if (this._document.AutoHeadroom && this.FirWithoutImpulse)
+                this._headroomError = this.L["editor.firWithoutImpulse"];
+            return;
+        }
+        ResponseRequest request = new ResponseRequest(Guid.NewGuid().ToString(), this._document with { Name = this.AnalysisName() }, new ResponseScope.Chain(), this._profileAnalysisRate);
+        CancellationTokenSource cancel = new CancellationTokenSource();
+        CancellationToken token = cancel.Token;
+        this._headroomRequest = cancel;
+        this._headroomBusy = true;
+        _ = this.InvokeAsync(async () =>
+        {
+            try
+            {
+                await Task.Delay(SETTLE_DELAY_MS, token);
+                ProfileResponse response = await this.Api.GetProfileResponseAsync(request, token);
+                if (response.RequestId != request.RequestId)
+                    return;
+                this._headroomBusy = false;
+                this._computedHeadroom = response.HeadroomDb;
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch (Exception failure)
+            {
+                if (!failure.IsRequestFailure())
+                    throw;
+                this._headroomBusy = false;
+                this._computedHeadroom = null;
+                this._headroomError = this.L.ApiErrorMessage(failure, this.L["editor.responseFailed"]);
+                this._headroomRetry = failure.IsRetryable();
+            }
+            this.StateHasChanged();
+        });
+    }
+
+    /// <summary>
+    /// The document serialized, to compare it with <see cref="_baseline"/>
+    /// </summary>
+    /// <returns>The JSON of the document</returns>
+    private string Signature() => JsonSerializer.Serialize(this._document, UiJson.Info<ProfileDocument>());
+
+    /// <summary>
+    /// Works out whether the document is unsaved and stores the draft
+    /// </summary>
+    private async Task StoreAsync()
+    {
+        this._dirty = this.Signature() != this._baseline;
+        if (!this._signedOut)
+            await this.Drafts.StoreAsync(new ProfileEditorDraft(this._key, this._document, this._profile, this._baseline, this._dirty));
+    }
+
+    #endregion
+
+    #region Properties
+
+    /// <summary>
+    /// The id of the profile, or <see cref="NEW_KEY"/> for a profile not saved yet
+    /// </summary>
+    [Parameter]
+    public string Id { get; set; } = NEW_KEY;
+
+    /// <summary>
+    /// On a phone, the element's screen: <see cref="HEADROOM_DETAIL"/> or the id of the filter
+    /// </summary>
+    [SupplyParameterFromQuery(Name = DETAIL_PARAMETER)]
+    public string? Detail { get; set; }
+
+    /// <summary>
+    /// The chain tab is active: the chain or the headroom is shown
+    /// </summary>
+    private bool EditorOpen => this._section == EditorSection.Chain || this._section == EditorSection.Headroom;
+
+    /// <summary>
+    /// The chain has room for one more element
+    /// </summary>
+    private bool CanAddElement => this._catalog is not null && this._document.Elements.Count < this._catalog.Limits.MaximumElements;
+
+    /// <summary>
+    /// The selected element; null when the chain does not hold it
+    /// </summary>
+    private ProfileElement? SelectedModule => this.ElementById(this._selectedModuleId);
+
+    /// <summary>
+    /// The chain holds a FIR element without its impulse, so the server cannot compute its response
+    /// </summary>
+    private bool FirWithoutImpulse => this._document.Elements.Any(element => element is FirElement fir && string.IsNullOrEmpty(fir.ImpulseId));
+
+    /// <summary>
+    /// Every value of the chain is one the server accepts, so its response can be asked
+    /// </summary>
+    private bool ChainValid =>
+        this._catalog is null
+        || (this._document.Elements.All(element => AudioModule.IsValid(element, this._catalog))
+            && (this._document.AutoHeadroom || !AudioModule.OutOfRange(this._document.HeadroomDb, this._catalog.HeadroomDb)));
+
+    /// <summary>
+    /// The headroom as its row in the chain shows it: the computed one with automatic headroom, otherwise the gain set
+    /// </summary>
+    private string HeadroomSummary
+    {
+        get
+        {
+            if (!this._document.AutoHeadroom)
+                return this.Formats.DbLabel(this._document.HeadroomDb);
+            if (this._computedHeadroom.HasValue)
+                return $"{this.L["editor.autoHeadroomShort"]} · {this.Formats.DbLabel(this._computedHeadroom.Value, 2)}";
+            return this.L["editor.autoHeadroomShort"];
+        }
+    }
+
+    /// <summary>
+    /// The automatic headroom the server computed, or whether it is being computed
+    /// </summary>
+    private string ComputedHeadroomLabel
+    {
+        get
+        {
+            if (this._computedHeadroom.HasValue)
+                return this.Formats.DbLabel(this._computedHeadroom.Value, 2);
+            if (this._headroomBusy)
+                return this.L["editor.computing"];
+            return "—";
+        }
+    }
+
+    /// <summary>
+    /// The progress of the graph request
+    /// </summary>
+    private RenderFragment GraphState =>
+        @<text>
+            @if (_graphBusy && _graphResponse is null)
+            {
+                <FluentMessageBar Layout="MessageBarLayout.MultiLine" Intent="MessageBarIntent.Info" role="status">@L["editor.computing"]</FluentMessageBar>
+            }
+        </text>;
+
+    #endregion
+
+    #region Nested classes
+
+    /// <summary>
+    /// The filter the chain scrolls to after a render
+    /// </summary>
+    /// <param name="Id">The id of the filter</param>
+    /// <param name="Focus">The buttons of the rows, to focus the filter's; null to leave the focus</param>
+    private sealed record Reveal(string Id, Dictionary<string, FluentButton>? Focus);
+
+    /// <summary>
+    /// The sections of the editor
+    /// </summary>
+    private enum EditorSection
+    {
+        /// <summary>
+        /// The chain with the selected filter
+        /// </summary>
+        Chain,
+
+        /// <summary>
+        /// The chain with the headroom
+        /// </summary>
+        Headroom,
+
+        /// <summary>
+        /// The response of the whole chain
+        /// </summary>
+        Response,
+    }
+
+    #endregion
+}

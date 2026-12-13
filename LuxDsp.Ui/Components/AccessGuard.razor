@@ -1,0 +1,127 @@
+@using System.Reflection
+@implements IDisposable
+@inject AuthState Auth
+@inject NavigationManager Navigation
+
+@* Restores the session at every navigation, then shows the page or sends the user where its access says *@
+@if (_shown is not null)
+{
+    <RouteView RouteData="_shown" DefaultLayout="typeof(MainLayout)" />
+}
+else if (Auth.Initializing)
+{
+    <main class="boot-screen" aria-live="polite">
+        <img class="brand-mark" src="_content/LuxDsp.Ui/logo-56.png" srcset="_content/LuxDsp.Ui/logo-56.png 1x, _content/LuxDsp.Ui/logo-112.png 2x, _content/LuxDsp.Ui/logo-168.png 3x" width="56" height="56" alt="" />
+        <FluentSpinner aria-label="@L["shell.starting"]" />
+    </main>
+}
+
+@code {
+    #region Fields
+
+    /// <summary>
+    /// The page being shown, null while the session is restored or the user is sent elsewhere
+    /// </summary>
+    private RouteData? _shown;
+
+    #endregion
+
+    #region Public methods
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        this.Auth.Changed -= this.OnAuthChanged;
+    }
+
+    #endregion
+
+    #region Protected methods
+
+    /// <inheritdoc />
+    protected override void OnInitialized()
+    {
+        this.Auth.Changed += this.OnAuthChanged;
+    }
+
+    /// <inheritdoc />
+    protected override async Task OnParametersSetAsync()
+    {
+        await this.Auth.EnsureAuthenticatedAsync();
+        this.Admit();
+    }
+
+    #endregion
+
+    #region Private methods
+
+    /// <summary>
+    /// A session that ends sends the pages behind the login to it
+    /// </summary>
+    private void OnAuthChanged()
+    {
+        if (this.Auth.Authenticated)
+            return;
+        _ = this.InvokeAsync(() =>
+        {
+            this.Admit();
+            this.StateHasChanged();
+        });
+    }
+
+    /// <summary>
+    /// Shows the matched page, or goes where its access sends the user
+    /// </summary>
+    private void Admit()
+    {
+        PageAccess access = this.RouteData.PageType.GetCustomAttribute<PageAccessAttribute>()?.Access ?? PageAccess.Session;
+        string? destination = null;
+        if (access == PageAccess.Session)
+        {
+            if (!this.Auth.Authenticated)
+            {
+                destination = "login?returnUrl=" + Uri.EscapeDataString("/" + this.Navigation.ToBaseRelativePath(this.Navigation.Uri));
+            }
+            else if (this.Auth.WizardRequired)
+            {
+                destination = "setup";
+            }
+        }
+        else if (access == PageAccess.Setup)
+        {
+            if (!this.Auth.Authenticated)
+            {
+                destination = "login";
+            }
+            else if (!this.Auth.WizardRequired)
+            {
+                destination = "players";
+            }
+        }
+        else if (access == PageAccess.SignedOut && this.Auth.Authenticated)
+        {
+            destination = this.Auth.WizardRequired ? "setup" : "players";
+        }
+
+        if (destination is null)
+        {
+            this._shown = this.RouteData;
+        }
+        else
+        {
+            this.Navigation.NavigateTo(destination, replace: true);
+        }
+    }
+
+    #endregion
+
+    #region Properties
+
+    /// <summary>
+    /// The page the router matched
+    /// </summary>
+    [Parameter, EditorRequired]
+    public RouteData RouteData { get; set; } = default!;
+
+    #endregion
+}

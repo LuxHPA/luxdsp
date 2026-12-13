@@ -1,0 +1,312 @@
+@inherits StaleAwareComponent
+@using System.Globalization
+@inject LuxDspApi Api
+@inject Toasts Toasts
+@inject NavigationManager Navigation
+
+@* The FIR element: the impulse it uses, its variants, and an import into the library *@
+<section class="fir" aria-label="@L["impulses.convolution"]">
+    <div class="fir-heading">
+        <FluentSelect TOption="FirImpulse"
+                      TValue="string"
+                      Class="fir-impulse-field"
+                      Label="@L["impulses.impulse"]"
+                      Items="@Impulses"
+                      OptionValue="@(item => item.Id)"
+                      OptionText="@(item => item.Name)"
+                      Placeholder="@(!string.IsNullOrEmpty(Element.ImpulseId) && _impulse is null ? L["impulses.impulseUnavailable"] : L["impulses.chooseImpulse"])"
+                      Value="@(_impulse?.Id)"
+                      ValueChanged="SelectImpulseAsync" />
+        <FluentButton Type="ButtonType.Button"
+                      Appearance="ButtonAppearance.Subtle"
+                      Class="text-action"
+                      aria-expanded="@(_importOpen ? "true" : "false")"
+                      aria-controls="fir-import"
+                      OnClick="@(() => _importOpen = !_importOpen)">@L["impulses.importIntoLibrary"]</FluentButton>
+        <FluentButton Type="ButtonType.Button"
+                      Appearance="ButtonAppearance.Subtle"
+                      Class="text-action"
+                      OnClick="@(() => Navigation.NavigateTo("impulses"))">@L["impulses.openLibrary"]</FluentButton>
+    </div>
+
+    @if (_importOpen)
+    {
+        <form id="fir-import" class="fir-import" @onsubmit="ImportAsync" novalidate>
+            <FileField Label="@L["impulses.file"]"
+                       Accept="@ImpulseFile.Accept"
+                       Files="@_import.Files"
+                       FilesChanged="ChooseFiles" />
+            <FluentTextInput Label="@L["impulses.name"]" Name="importName" MaxLength="128" @bind-Value="_importName" />
+            @if (_import.Format == ImpulseFileFormat.Text)
+            {
+                <FluentNumberInput TValue="uint?" Label="@L["impulses.coefficientRate"]" Name="textRate" Min="8000" Max="768000" @bind-Value="_textRate" />
+            }
+            @if (!string.IsNullOrEmpty(_importError))
+            {
+                <p class="field-error" role="alert">@_importError</p>
+            }
+            <div class="actions">
+                <FluentButton Type="ButtonType.Submit" Appearance="ButtonAppearance.Primary" Size="ButtonSize.Small" Disabled="@(_importing || Live.Stale)">
+                    @(_importing ? L["impulses.importing"] : L["impulses.importAndUse"])
+                </FluentButton>
+            </div>
+        </form>
+    }
+    @if (_impulse is FirImpulse current)
+    {
+        <dl class="data-rows">
+            <div><dt>@L["impulses.channelMap"]</dt><dd>@string.Join(" · ", current.ChannelMap.Select((role, index) => $"{index + 1}: {ImpulseImport.RoleLabel(L, role)}"))</dd></div>
+        </dl>
+        <h4 class="data-rows-title">@L["impulses.variants"]</h4>
+        <FluentRadioGroup TValue="uint"
+                          Class="fir-rates"
+                          Orientation="Orientation.Horizontal"
+                          Wrap
+                          AriaLabel="@L["impulses.variants"]"
+                          Value="@(SelectedVariant?.SampleRateHz ?? 0)"
+                          ValueChanged="SelectVariantAsync">
+            @foreach (FirVariant variant in current.Variants)
+            {
+                <FluentRadio @key="variant.SampleRateHz" TValue="uint" Value="@variant.SampleRateHz">
+                    <LabelTemplate>
+                        <span class="fir-rate-label">
+                            <strong>@Formats.RateLabel(variant.SampleRateHz)</strong>
+                            <small>@(variant.Origin is FirVariantOrigin.Generated ? L["impulses.generated"] : L["impulses.uploadedShort"])</small>
+                        </span>
+                    </LabelTemplate>
+                </FluentRadio>
+            }
+        </FluentRadioGroup>
+        <MissingVariants Impulse="current" Generated="VariantsGeneratedAsync" />
+    }
+</section>
+
+@code {
+    #region Fields
+
+    /// <summary>
+    /// The files chosen to import
+    /// </summary>
+    private ImpulseImport _import = new ImpulseImport([]);
+
+    /// <summary>
+    /// The import form is shown
+    /// </summary>
+    private bool _importOpen;
+
+    /// <summary>
+    /// The name the imported impulse takes
+    /// </summary>
+    private string _importName = string.Empty;
+
+    /// <summary>
+    /// The rate of the coefficients of a text file
+    /// </summary>
+    private uint? _textRate = 48000;
+
+    /// <summary>
+    /// An import is in flight
+    /// </summary>
+    private bool _importing;
+
+    /// <summary>
+    /// Why the files cannot be imported
+    /// </summary>
+    private string _importError = string.Empty;
+
+    /// <summary>
+    /// The rate of the variant chosen in the list; null for the first one
+    /// </summary>
+    private uint? _selectedRate;
+
+    /// <summary>
+    /// The element the form was last set for
+    /// </summary>
+    private string _elementId = string.Empty;
+
+    /// <summary>
+    /// The impulse of the element, null when the library has none with its id
+    /// </summary>
+    private FirImpulse? _impulse;
+
+    #endregion
+
+    #region Protected methods
+
+    /// <inheritdoc />
+    protected override void OnParametersSet()
+    {
+        this._impulse = this.Impulses.FirstOrDefault(impulse => impulse.Id == this.Element.ImpulseId);
+        if (this.Element.Id == this._elementId)
+            return;
+
+        this._elementId = this.Element.Id;
+        this._selectedRate = null;
+        this._importOpen = false;
+        this._importError = string.Empty;
+    }
+
+    #endregion
+
+    #region Private methods
+
+    /// <summary>
+    /// Uses another impulse of the library for the element
+    /// </summary>
+    /// <param name="id">The id of the impulse</param>
+    private async Task SelectImpulseAsync(string? id)
+    {
+        if (id is null || id == this.Element.ImpulseId)
+            return;
+
+        this._selectedRate = null;
+        await this.VariantRateChange.InvokeAsync(this.Impulses.FirstOrDefault(impulse => impulse.Id == id)?.Variants.FirstOrDefault()?.SampleRateHz);
+        await this.Changed.InvokeAsync(this.Element with { ImpulseId = id });
+    }
+
+    /// <summary>
+    /// Shows the response of another variant of the impulse
+    /// </summary>
+    /// <param name="rate">The rate of the variant</param>
+    private async Task SelectVariantAsync(uint rate)
+    {
+        FirVariant? variant = this._impulse?.Variants.FirstOrDefault(item => item.SampleRateHz == rate);
+        if (variant is null || variant == this.SelectedVariant)
+            return;
+
+        this._selectedRate = variant.SampleRateHz;
+        await this.VariantRateChange.InvokeAsync(variant.SampleRateHz);
+    }
+
+    /// <summary>
+    /// Takes the files of a choice, and their name as the default name of the impulse
+    /// </summary>
+    /// <param name="files">The files chosen</param>
+    private void ChooseFiles(IReadOnlyList<IBrowserFile> files)
+    {
+        this._import = new ImpulseImport(files);
+        this._importError = string.Empty;
+        if (string.IsNullOrWhiteSpace(this._importName) && files.Count > 0)
+            this._importName = this._import.DefaultName;
+    }
+
+    /// <summary>
+    /// Imports the files into the library and uses the new impulse here
+    /// </summary>
+    private async Task ImportAsync()
+    {
+        if (this._importing)
+            return;
+
+        string? problem;
+        if (string.IsNullOrWhiteSpace(this._importName))
+        {
+            problem = this.L["impulses.nameMissing"];
+        }
+        else if (this._import.Files.Count == 0)
+        {
+            problem = this.L["impulses.filesMissing"];
+        }
+        else
+        {
+            problem = this._import.Error(this.L);
+        }
+        if (problem is not null)
+        {
+            this._importError = problem;
+            return;
+        }
+
+        this._importing = true;
+        this._importError = string.Empty;
+        try
+        {
+            FirImpulse impulse = await this._import.ImportAsync(this.Api, this._importName.Trim(), this._textRate);
+            this._importing = false;
+            this._importOpen = false;
+            this._importName = string.Empty;
+            this._import = new ImpulseImport([]);
+            List<FirImpulse> library = this.Impulses.Where(item => item.Id != impulse.Id).Append(impulse)
+                .OrderBy(item => item.Name, StringComparer.Create(CultureInfo.CurrentCulture, false))
+                .ToList();
+            await this.ImpulsesChange.InvokeAsync(library);
+            this._selectedRate = null;
+            await this.VariantRateChange.InvokeAsync(impulse.Variants.FirstOrDefault()?.SampleRateHz);
+            await this.Changed.InvokeAsync(this.Element with { ImpulseId = impulse.Id });
+        }
+        catch (ImpulseImportException failure)
+        {
+            this._importing = false;
+            await this.Toasts.ErrorAsync(this.L["impulses.importFailed"], ImpulseImport.LibraryError(this.L, failure, this.L["impulses.importFailed"]));
+
+            // A partial import still created the impulse: the library is read again
+            try
+            {
+                await this.ImpulsesChange.InvokeAsync(await this.Api.GetImpulsesAsync());
+            }
+            catch (Exception reading)
+            {
+                if (!reading.IsRequestFailure())
+                    throw;
+                // The library keeps the impulses already shown
+            }
+        }
+    }
+
+    /// <summary>
+    /// Hands the updated impulse to the editor; the variant shown in the graph stays selected
+    /// </summary>
+    /// <param name="impulse">The impulse with its new variants</param>
+    private Task VariantsGeneratedAsync(FirImpulse impulse)
+    {
+        return this.ImpulsesChange.InvokeAsync(this.Impulses.Select(item => item.Id == impulse.Id ? impulse : item).ToList());
+    }
+
+    #endregion
+
+    #region Properties
+
+    /// <summary>
+    /// The FIR element
+    /// </summary>
+    [Parameter, EditorRequired]
+    public FirElement Element { get; set; } = default!;
+
+    /// <summary>
+    /// The impulses of the library
+    /// </summary>
+    [Parameter]
+    public IReadOnlyList<FirImpulse> Impulses { get; set; } = [];
+
+    /// <summary>
+    /// Raised with the element after a change
+    /// </summary>
+    [Parameter]
+    public EventCallback<ProfileElement> Changed { get; set; }
+
+    /// <summary>
+    /// Raised with the library after an import or a generation
+    /// </summary>
+    [Parameter]
+    public EventCallback<IReadOnlyList<FirImpulse>> ImpulsesChange { get; set; }
+
+    /// <summary>
+    /// Raised with the rate of the variant whose response the editor shows
+    /// </summary>
+    [Parameter]
+    public EventCallback<uint?> VariantRateChange { get; set; }
+
+    /// <summary>
+    /// The variant chosen in the list, the first one when none is chosen or the chosen one is gone
+    /// </summary>
+    private FirVariant? SelectedVariant
+    {
+        get
+        {
+            IReadOnlyList<FirVariant> variants = this._impulse?.Variants ?? [];
+            return variants.FirstOrDefault(variant => variant.SampleRateHz == this._selectedRate) ?? variants.FirstOrDefault();
+        }
+    }
+
+    #endregion
+}

@@ -1,0 +1,140 @@
+PLUGIN_LUXDSP
+	EN	LuxDSP
+	IT	LuxDSP
+
+PLUGIN_LUXDSP_DESC
+	EN	Conversion rules for LuxPlayer, and LuxDSP running alongside LMS.
+	IT	Regole di conversione per LuxPlayer e LuxDSP in esecuzione insieme a LMS.
+
+PLUGIN_LUXDSP_RULES
+	EN	Conversion rules
+	IT	Regole di conversione
+
+PLUGIN_LUXDSP_RULES_ACTIVE
+	EN	The conversion rules for LuxPlayer are active.
+	IT	Le regole di conversione per LuxPlayer sono attive.
+
+PLUGIN_LUXDSP_SERVER
+	EN	LuxDSP
+	IT	LuxDSP
+
+PLUGIN_LUXDSP_SERVER_DESC
+	EN	LuxDSP is downloaded from its releases for this system, together with SoX and the web interface.
+	IT	LuxDSP viene scaricato dalle sue release per questo sistema, insieme a SoX e all'interfaccia web.
+
+PLUGIN_LUXDSP_UNSUPPORTED
+	EN	LuxDSP is not available for this system.
+	IT	Per questo sistema LuxDSP non è disponibile.
+
+PLUGIN_LUXDSP_NOT_INSTALLED
+	EN	Not installed
+	IT	Non installato
+
+PLUGIN_LUXDSP_INSTALL
+	EN	Install
+	IT	Installa
+
+PLUGIN_LUXDSP_VERSION
+	EN	Version
+	IT	Versione
+
+PLUGIN_LUXDSP_UPDATE_AVAILABLE
+	EN	Available:
+	IT	Disponibile:
+
+PLUGIN_LUXDSP_UPDATE
+	EN	Update
+	IT	Aggiorna
+
+PLUGIN_LUXDSP_UP_TO_DATE
+	EN	Up to date
+	IT	Aggiornato
+
+PLUGIN_LUXDSP_CHECK_UPDATE
+	EN	Check for updates
+	IT	Cerca aggiornamenti
+
+PLUGIN_LUXDSP_TASK_CHECKING
+	EN	Looking for the latest version…
+	IT	Ricerca dell'ultima versione…
+
+PLUGIN_LUXDSP_TASK_DOWNLOADING
+	EN	Downloading…
+	IT	Download in corso…
+
+PLUGIN_LUXDSP_TASK_INSTALLING
+	EN	Installing…
+	IT	Installazione in corso…
+
+PLUGIN_LUXDSP_ERROR_LATEST
+	EN	Unable to read the latest version
+	IT	Impossibile leggere l'ultima versione
+
+PLUGIN_LUXDSP_ERROR_DOWNLOAD
+	EN	Download failed
+	IT	Download non riuscito
+
+PLUGIN_LUXDSP_ERROR_CHECKSUM
+	EN	The downloaded file does not match its checksum
+	IT	Il file scaricato non corrisponde alla sua impronta
+
+PLUGIN_LUXDSP_ERROR_EXTRACT
+	EN	Installation failed
+	IT	Installazione non riuscita
+
+PLUGIN_LUXDSP_ERROR_START
+	EN	Unable to start LuxDSP
+	IT	Impossibile avviare LuxDSP
+
+PLUGIN_LUXDSP_AUTORUN
+	EN	Start with LMS
+	IT	Avvio con LMS
+
+PLUGIN_LUXDSP_AUTORUN_DESC
+	EN	Start LuxDSP when LMS starts.
+	IT	Avvia LuxDSP all'avvio di LMS.
+
+PLUGIN_LUXDSP_AUTORUN_LABEL
+	EN	Start LuxDSP with LMS
+	IT	Avvia LuxDSP con LMS
+
+PLUGIN_LUXDSP_STATUS
+	EN	Status
+	IT	Stato
+
+PLUGIN_LUXDSP_STATUS_DESC
+	EN	LuxDSP runs as long as LMS runs, and is restarted if it stops unexpectedly.
+	IT	LuxDSP resta in esecuzione finché è in esecuzione LMS e viene riavviato se si ferma in modo inatteso.
+
+PLUGIN_LUXDSP_RUNNING
+	EN	Running
+	IT	In esecuzione
+
+PLUGIN_LUXDSP_STOPPED
+	EN	Stopped
+	IT	Fermo
+
+PLUGIN_LUXDSP_NOT_RESPONDING
+	EN	not responding
+	IT	non risponde
+
+PLUGIN_LUXDSP_AUDIO_READY
+	EN	audio ready
+	IT	audio pronto
+
+PLUGIN_LUXDSP_AUDIO_NOT_READY
+	EN	audio not ready, see the LuxDSP interface
+	IT	audio non pronto, vedi l'interfaccia di LuxDSP
+
+PLUGIN_LUXDSP_START
+	EN	Start
+	IT	Avvia
+
+PLUGIN_LUXDSP_STOP
+	EN	Stop
+	IT	Ferma
+
+PLUGIN_LUXDSP_OPEN_UI
+	EN	Open the LuxDSP interface
+	IT	Apri l'interfaccia di LuxDSP
+

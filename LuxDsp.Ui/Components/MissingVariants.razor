@@ -1,0 +1,188 @@
+@inherits StaleAwareComponent
+@inject LuxDspApi Api
+@inject Toasts Toasts
+
+@* The reference rates an impulse lacks, and the generation of the chosen ones *@
+<div class="missing-variants">
+    @if (!string.IsNullOrEmpty(_error))
+    {
+        <p class="field-error" role="alert">@_error</p>
+    }
+    @if (_missing is null)
+    {
+        @if (string.IsNullOrEmpty(_error))
+        {
+            <p class="field-help">@L["impulses.checkingMissing"]</p>
+        }
+    }
+    else if (_missing.Count > 0)
+    {
+        <fieldset class="missing" disabled="@_busy">
+            <legend class="data-rows-title">@L["impulses.missing"]</legend>
+            <div class="rates filter-chips">
+                @foreach (uint rate in _missing)
+                {
+                    <FluentCheckbox @key="rate"
+                                    Label="@Formats.RateLabel(rate)"
+                                    LabelPosition="LabelPosition.After"
+                                    Disabled="@_busy"
+                                    Value="@_chosen.Contains(rate)"
+                                    ValueChanged="@(selected => Toggle(rate, selected))" />
+                }
+                <FluentButton Type="ButtonType.Button"
+                              Appearance="ButtonAppearance.Subtle"
+                              Class="text-action"
+                              Disabled="@(_busy || _chosen.Count == 0 || Live.Stale)"
+                              OnClick="GenerateAsync">
+                    @GenerateLabel
+                </FluentButton>
+            </div>
+        </fieldset>
+    }
+    else
+    {
+        <p class="field-help">@L["impulses.complete"]</p>
+    }
+</div>
+
+@code {
+    #region Fields
+
+    /// <summary>
+    /// The reference rates the impulse lacks; null until they are read
+    /// </summary>
+    private IReadOnlyList<uint>? _missing;
+
+    /// <summary>
+    /// The rates chosen for the generation
+    /// </summary>
+    private HashSet<uint> _chosen = [];
+
+    /// <summary>
+    /// A generation is in flight
+    /// </summary>
+    private bool _busy;
+
+    /// <summary>
+    /// Why the missing rates could not be read
+    /// </summary>
+    private string _error = string.Empty;
+
+    /// <summary>
+    /// The impulse and variants the missing rates were read for
+    /// </summary>
+    private string _loadedFor = string.Empty;
+
+    #endregion
+
+    #region Protected methods
+
+    /// <inheritdoc />
+    protected override async Task OnParametersSetAsync()
+    {
+        // The missing rates depend only on the variants, so a rename does not read them again
+        string key = $"{this.Impulse.Id}:{string.Join(',', this.Impulse.Variants.Select(variant => variant.SampleRateHz))}";
+        if (key == this._loadedFor)
+            return;
+
+        this._loadedFor = key;
+        this._missing = null;
+        this._error = string.Empty;
+        string id = this.Impulse.Id;
+        try
+        {
+            SampleRates rates = await this.Api.GetMissingRatesAsync(id);
+            if (id == this.Impulse.Id)
+            {
+                this._missing = rates.SampleRatesHz;
+                this._chosen = [.. rates.SampleRatesHz];
+            }
+        }
+        catch (Exception failure)
+        {
+            if (!failure.IsRequestFailure())
+                throw;
+            if (id == this.Impulse.Id)
+                this._error = ImpulseImport.LibraryError(this.L, failure, this.L["impulses.missingFailed"]);
+        }
+    }
+
+    #endregion
+
+    #region Private methods
+
+    /// <summary>
+    /// Adds a rate to the generation or removes it
+    /// </summary>
+    /// <param name="rate">The rate</param>
+    /// <param name="selected">The rate is chosen</param>
+    private void Toggle(uint rate, bool selected)
+    {
+        if (selected)
+        {
+            this._chosen.Add(rate);
+        }
+        else
+        {
+            this._chosen.Remove(rate);
+        }
+    }
+
+    /// <summary>
+    /// Generates the variants at the rates chosen
+    /// </summary>
+    private async Task GenerateAsync()
+    {
+        List<uint> rates = (this._missing ?? []).Where(this._chosen.Contains).ToList();
+        if (rates.Count == 0 || this._busy)
+            return;
+
+        this._busy = true;
+        try
+        {
+            FirImpulse impulse = await this.Api.GenerateVariantsAsync(this.Impulse.Id, new SampleRates(rates));
+            this._busy = false;
+            await this.Toasts.SuccessAsync(this.L["impulses.variantsGenerated"]);
+            await this.Generated.InvokeAsync(impulse);
+        }
+        catch (Exception failure)
+        {
+            if (!failure.IsRequestFailure())
+                throw;
+            this._busy = false;
+            await this.Toasts.ErrorAsync(this.L["impulses.generateFailed"], ImpulseImport.LibraryError(this.L, failure, this.L["impulses.generateFailed"]));
+        }
+    }
+
+    #endregion
+
+    #region Properties
+
+    /// <summary>
+    /// The impulse
+    /// </summary>
+    [Parameter, EditorRequired]
+    public FirImpulse Impulse { get; set; } = default!;
+
+    /// <summary>
+    /// Raised with the impulse and its new variants after a generation
+    /// </summary>
+    [Parameter]
+    public EventCallback<FirImpulse> Generated { get; set; }
+
+    /// <summary>
+    /// The text of the generation button: the count of the rates chosen, or that the generation is running
+    /// </summary>
+    private string GenerateLabel
+    {
+        get
+        {
+            if (this._busy)
+                return this.L["impulses.generating"];
+            string key = this._chosen.Count == 1 ? "impulses.generate.one" : "impulses.generate.other";
+            return this.L[key, this._chosen.Count];
+        }
+    }
+
+    #endregion
+}

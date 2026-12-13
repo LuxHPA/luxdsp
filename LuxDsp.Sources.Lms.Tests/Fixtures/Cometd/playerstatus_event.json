@@ -1,0 +1,50 @@
+[
+  {
+    "id": "7",
+    "ext": {
+      "priority": ""
+    },
+    "channel": "/1a2b3c4d/slim/playerstatus/02:00:00:00:00:01",
+    "data": {
+      "playlist_tracks": 3,
+      "use_volume_control": 1,
+      "mixer volume": 35,
+      "randomplay": 0,
+      "waitingToPlay": 1,
+      "player_name": "Studio",
+      "playlist_cur_index": "1",
+      "playlist mode": "off",
+      "signalstrength": 0,
+      "power": 1,
+      "rate": 1,
+      "playlist_loop": [
+        {
+          "playlist index": 1,
+          "id": 5,
+          "title": "Mareggiata",
+          "artist": "Città Aperta",
+          "coverid": "a1669444",
+          "duration": 24.5,
+          "album": "Porto",
+          "album_id": "3",
+          "artist_id": "4",
+          "tracknum": "2",
+          "url": "file:///music/Citta%20Aperta/Porto/02%20Mareggiata.flac",
+          "remote": "0",
+          "year": "2021"
+        }
+      ],
+      "digital_volume_control": 1,
+      "seq_no": 0,
+      "playlist shuffle": 1,
+      "playlist repeat": 2,
+      "player_connected": 1,
+      "player_ip": "192.168.1.50:41234",
+      "mode": "play",
+      "can_seek": 1,
+      "time": 0,
+      "playlist_timestamp": 1796426023.46259,
+      "duration": 24.5
+    }
+  }
+]

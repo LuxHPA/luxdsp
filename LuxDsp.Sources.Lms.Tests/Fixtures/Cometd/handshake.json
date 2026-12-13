@@ -1,0 +1,18 @@
+[
+  {
+    "advice": {
+      "reconnect": "retry",
+      "interval": 0,
+      "timeout": 60000
+    },
+    "id": "1",
+    "successful": true,
+    "supportedConnectionTypes": [
+      "long-polling",
+      "streaming"
+    ],
+    "channel": "/meta/handshake",
+    "clientId": "1a2b3c4d",
+    "version": "1.0"
+  }
+]

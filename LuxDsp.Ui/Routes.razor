@@ -1,0 +1,44 @@
+@inject Embedding Embedding
+@inject IThemeService Themes
+@inject ThemeChoice ThemeChoice
+
+@* The pages of the interface, each behind the access its PageAccessAttribute declares; an address without a page leads to the players *@
+<Router AppAssembly="typeof(Routes).Assembly" NotFoundPage="typeof(Pages.Root)">
+    <Found Context="route">
+        <AccessGuard RouteData="route" />
+    </Found>
+</Router>
+<FluentProviders />
+
+@code {
+    #region Protected methods
+
+    /// <inheritdoc />
+    protected override void OnInitialized()
+    {
+        this.Embedding.Start(this.Embedded);
+    }
+
+    /// <inheritdoc />
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        await this.Embedding.ApplyThemeAsync(this.Themes);
+        if (!this.Embedding.Embedded)
+            await this.ThemeChoice.LoadAsync();
+    }
+
+    #endregion
+
+    #region Properties
+
+    /// <summary>
+    /// The value of <see cref="Embedding.Parameter"/> the pages start with: the theme of LuxDroid, or none in a browser
+    /// </summary>
+    [Parameter]
+    public string? Embedded { get; set; }
+
+    #endregion
+}

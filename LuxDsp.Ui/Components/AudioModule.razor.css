@@ -1,0 +1,36 @@
+/* The channels and the values of an element on one line, each with its label above. */
+.module-fields { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--lux-space-3) var(--lux-space-4); min-width: 0; }
+.module-fields > ::deep .fir { flex: 1 0 100%; }
+.disabled-fields { opacity: .7; }
+/* The chips stand where the control of a field stands: as tall, and above the gap Fluent leaves under it. */
+.channels { display: flex; flex-wrap: wrap; align-items: center; gap: var(--lux-space-2); min-width: 0; margin: 0; padding: 0 0 var(--spacingVerticalXXS); border: 0; }
+.channels legend { float: left; width: 100%; padding: 0; font: var(--lux-type-caption); color: var(--colorNeutralForeground2); }
+.eq-fields { flex: 1 1 30rem; display: grid; grid-template-columns: minmax(8rem, 1.4fr) repeat(3, minmax(5rem, 1fr)); gap: var(--lux-space-3) var(--lux-space-2); align-items: end; }
+.crossfeed-fields { flex: 1 1 30rem; display: grid; grid-template-columns: minmax(8rem, 1.4fr) repeat(2, minmax(6rem, 1fr)); gap: var(--lux-space-3) var(--lux-space-2); align-items: end; }
+.module-fields > ::deep .value-field { flex: 0 1 13rem; }
+/* The knots of a curve: one row each, the frequency and the gain side by side. */
+.knots { flex: 1 1 100%; display: grid; justify-items: start; gap: var(--spacingVerticalXS); }
+.knot-table { border-collapse: collapse; }
+.knot-table th { padding: 0 var(--spacingHorizontalS) var(--spacingVerticalXXS) 0; text-align: start; font-weight: var(--fontWeightRegular); }
+.knot-table td { padding: 0 var(--spacingHorizontalS) var(--spacingVerticalXS) 0; vertical-align: top; }
+.knot-table ::deep fluent-field { width: 10rem; }
+/* The coefficients: the numerator on one row, the denominator on the next, each under its name. */
+.biquad-fields { flex: 1 1 100%; display: grid; grid-template-columns: repeat(3, minmax(6rem, 10rem)); gap: var(--spacingVerticalXS) var(--spacingHorizontalS); align-items: start; }
+.biquad-row-label { grid-column: 1 / -1; margin-block-start: var(--spacingVerticalXS); font-weight: var(--fontWeightSemibold); }
+@media (max-width: 640px) {
+  .module-fields > ::deep * { flex-basis: 100%; }
+  .crossfeed-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* A band in two dense rows: its shape beside the channels, then its frequency, Q and gain */
+  .module-fields:has(> .eq-fields) { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--lux-space-3) var(--lux-space-2); }
+  .module-fields:has(> .eq-fields) > .channels { grid-row: 1; grid-column: 4 / -1; align-self: end; }
+  .module-fields:has(> .eq-fields) > .channels legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .eq-fields { display: contents; }
+  .eq-fields > ::deep * { grid-column: span 2; }
+  .eq-fields > ::deep :first-child { grid-row: 1; grid-column: 1 / 4; }
+  .channels { flex-wrap: nowrap; column-gap: var(--lux-space-2); }
+  .channels legend { width: auto; margin-inline-end: var(--lux-space-2); }
+  .crossfeed-fields > ::deep :first-child { grid-column: 1 / -1; }
+  .knot-table { width: 100%; }
+  .knot-table ::deep fluent-field { width: 100%; }
+  .biquad-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

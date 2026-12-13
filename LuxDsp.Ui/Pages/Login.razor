@@ -1,0 +1,152 @@
+@page "/login"
+@attribute [PageAccess(PageAccess.SignedOut)]
+@inject AuthState Auth
+@inject NavigationManager Navigation
+
+<LuxPageTitle Key="titles.login" />
+<section class="auth-page" aria-labelledby="login-title">
+    <div class="language">
+        <LanguageSelector />
+    </div>
+    <div class="auth-card">
+        <div class="auth-brand">
+            <img src="_content/LuxDsp.Ui/logo-64.png" srcset="_content/LuxDsp.Ui/logo-64.png 1x, _content/LuxDsp.Ui/logo-96.png 2x" width="48" height="48" alt="" />
+            <span>LuxDSP</span>
+        </div>
+        <h1 id="login-title">@L["login.title"]</h1>
+        <form method="post" @onsubmit="SubmitAsync" novalidate>
+            <FluentTextInput Label="@L["common.password"]"
+                             Name="password"
+                             TextInputType="TextInputType.Password"
+                             AutoComplete="current-password"
+                             Required="true"
+                             MessageState="MessageState.Error"
+                             MessageCondition="@(_ => Invalid)"
+                             Autofocus
+                             Immediate
+                             @bind-Value="_password"
+                             OnFocusOut="@(() => _touched = true)"
+                             aria-invalid="@(Invalid ? "true" : null)"
+                             aria-describedby="@DescribedBy">
+                <MessageTemplate><span id="password-error" role="alert">@L["login.passwordRequired"]</span></MessageTemplate>
+            </FluentTextInput>
+            @if (_errorMessage is not null)
+            {
+                <FluentMessageBar Id="login-error" Intent="MessageBarIntent.Error" role="alert">@_errorMessage</FluentMessageBar>
+            }
+            <FluentButton Appearance="ButtonAppearance.Primary" Type="ButtonType.Submit" Disabled="@_submitting">
+                @(_submitting ? L["login.submitting"] : L["login.submit"])
+            </FluentButton>
+        </form>
+    </div>
+</section>
+
+@code {
+    #region Fields
+
+    /// <summary>
+    /// The password typed
+    /// </summary>
+    private string? _password = string.Empty;
+
+    /// <summary>
+    /// The password field was left or submitted
+    /// </summary>
+    private bool _touched;
+
+    /// <summary>
+    /// The login is in flight
+    /// </summary>
+    private bool _submitting;
+
+    /// <summary>
+    /// Why the last login failed; null when it did not
+    /// </summary>
+    private string? _errorMessage;
+
+    #endregion
+
+    #region Private methods
+
+    /// <summary>
+    /// Signs in and opens the setup, the requested page or the players
+    /// </summary>
+    private async Task SubmitAsync()
+    {
+        this._touched = true;
+        if (string.IsNullOrEmpty(this._password) || this._submitting)
+            return;
+        this._submitting = true;
+        this._errorMessage = null;
+        try
+        {
+            await this.Auth.LoginAsync(this._password);
+            this._password = string.Empty;
+            // An address with a second slash or a backslash after the first leaves the interface. The pages start
+            // again with the session the browser now keeps.
+            string? returnUrl = this.ReturnUrl;
+            string destination;
+            if (this.Auth.WizardRequired)
+            {
+                destination = "setup";
+            }
+            else if (returnUrl is not null && returnUrl.Length > 1 && returnUrl[0] == '/' && returnUrl[1] != '/' && returnUrl[1] != '\\')
+            {
+                destination = returnUrl.Substring(1);
+            }
+            else
+            {
+                destination = "players";
+            }
+            this.Navigation.NavigateTo(destination, forceLoad: true);
+        }
+        catch (Exception failure)
+        {
+            if (!failure.IsRequestFailure())
+                throw;
+            if (failure.ApiErrorCode() == "wrong_password")
+            {
+                this._errorMessage = this.L["login.wrongPassword"];
+            }
+            else
+            {
+                this._errorMessage = this.L.ApiErrorMessage(failure, this.L["login.failed"]);
+            }
+            this._password = string.Empty;
+            this._touched = true;
+            this._submitting = false;
+        }
+    }
+
+    #endregion
+
+    #region Properties
+
+    /// <summary>
+    /// The page to open after the login: an address of this interface, starting with one slash
+    /// </summary>
+    [SupplyParameterFromQuery]
+    public string? ReturnUrl { get; set; }
+
+    /// <summary>
+    /// The password field was left or submitted empty
+    /// </summary>
+    private bool Invalid => this._touched && string.IsNullOrEmpty(this._password);
+
+    /// <summary>
+    /// The id of the message that describes the password field: the login error, else the missing password; null for none
+    /// </summary>
+    private string? DescribedBy
+    {
+        get
+        {
+            if (this._errorMessage is not null)
+                return "login-error";
+            if (this.Invalid)
+                return "password-error";
+            return null;
+        }
+    }
+
+    #endregion
+}

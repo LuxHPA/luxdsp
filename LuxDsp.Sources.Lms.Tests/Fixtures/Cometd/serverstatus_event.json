@@ -1,0 +1,60 @@
+[
+  {
+    "channel": "/1a2b3c4d/slim/serverstatus",
+    "ext": {
+      "priority": ""
+    },
+    "id": "5",
+    "data": {
+      "version": "9.1.2",
+      "uuid": "00000000-0000-4000-8000-000000000000",
+      "info total artists": 2,
+      "ip": "192.168.1.10",
+      "info total albums": 2,
+      "lastscan": "1796425999",
+      "newversion": "A new version of Lyrion Music Server is available.",
+      "httpport": "9000",
+      "other player count": 0,
+      "info total duration": 63.9,
+      "info total genres": 2,
+      "info total songs": 3,
+      "player count": 2,
+      "players_loop": [
+        {
+          "model": "squeezelite",
+          "isplaying": 0,
+          "canpoweroff": 1,
+          "displaytype": "none",
+          "modelname": "SqueezeLite",
+          "uuid": null,
+          "isplayer": 1,
+          "ip": "192.168.1.51:39811",
+          "power": 1,
+          "connected": 1,
+          "firmware": 0,
+          "name": "Cucina",
+          "seq_no": 0,
+          "playerindex": "0",
+          "playerid": "02:00:00:00:00:02"
+        },
+        {
+          "canpoweroff": 1,
+          "model": "squeezelite",
+          "isplaying": 1,
+          "uuid": null,
+          "ip": "192.168.1.50:41234",
+          "isplayer": 1,
+          "power": 1,
+          "displaytype": "none",
+          "modelname": "SqueezeLite",
+          "name": "Studio",
+          "firmware": 0,
+          "connected": 1,
+          "playerid": "02:00:00:00:00:01",
+          "seq_no": 0,
+          "playerindex": 1
+        }
+      ]
+    }
+  }
+]

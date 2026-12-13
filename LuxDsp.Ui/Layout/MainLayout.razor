@@ -1,0 +1,131 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject AuthState Auth
+@inject LiveState Live
+@inject Embedding Embedding
+@inject ProfileDraft Drafts
+@inject NavigationManager Navigation
+
+@* The shell: the top bar with the navigation while a session exists, then the current page *@
+<div class="shell">
+    @if (Auth.Authenticated && !Auth.WizardRequired)
+    {
+        <header class="topbar">
+            <a class="brand" href="players" aria-label="@L["shell.home"]">
+                <img class="brand-mark" src="_content/LuxDsp.Ui/logo-32.png" srcset="_content/LuxDsp.Ui/logo-32.png 1x, _content/LuxDsp.Ui/logo-64.png 2x, _content/LuxDsp.Ui/logo-96.png 3x" width="32" height="32" alt="" />
+                <span class="brand-text">LuxDSP</span>
+            </a>
+            <NavMenu />
+            <span class="sync-status" aria-live="polite">
+                @if (_shownStale)
+                {
+                    <FluentBadge Appearance="BadgeAppearance.Tint" Color="BadgeColor.Warning">@L["shell.reconnecting"]</FluentBadge>
+                }
+            </span>
+            @* Inside LuxDroid the language is the one of the phone, the theme and the session the ones of the app *@
+            @if (!Embedding.Embedded)
+            {
+                <div class="wide-only">
+                    <LanguageSelector />
+                </div>
+                <div class="wide-only">
+                    <ThemeSelector />
+                </div>
+                @if (Auth.LoginRequired)
+                {
+                    <div class="wide-only">
+                        <FluentButton Class="sign-out" Appearance="ButtonAppearance.Subtle" Type="ButtonType.Button" OnClick="@(() => Auth.SignOutAsync(Drafts))">
+                            <svg slot="start" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="@SIGN_OUT_ICON" /></svg>
+                            @L["shell.signOut"]
+                        </FluentButton>
+                    </div>
+                }
+                @* Narrower desktops: the language, the theme and the sign out in one menu *@
+                <div class="narrow-only">
+                    <ShellMenu />
+                </div>
+            }
+        </header>
+    }
+    <main class="page-content">
+        @Body
+    </main>
+</div>
+
+@code {
+    #region Constants
+
+    /// <summary>
+    /// The outline of the sign out icon
+    /// </summary>
+    private const string SIGN_OUT_ICON = "M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4M15 8l4 4-4 4M19 12H9";
+
+    #endregion
+
+    #region Fields
+
+    /// <summary>
+    /// Whether the top bar shows the live state as stale
+    /// </summary>
+    private bool _shownStale;
+
+    #endregion
+
+    #region Public methods
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        this.Auth.Changed -= this.Refresh;
+        this.Live.Changed -= this.OnLiveChanged;
+    }
+
+    #endregion
+
+    #region Protected methods
+
+    /// <inheritdoc />
+    protected override void OnInitialized()
+    {
+        this._shownStale = this.Live.Stale;
+        this.Auth.Changed += this.Refresh;
+        this.Live.Changed += this.OnLiveChanged;
+    }
+
+    /// <inheritdoc />
+    protected override void OnAfterRender(bool firstRender)
+    {
+        // The host kept the language of the reload the pages started from; the router runs now, so the address drops it
+        if (firstRender)
+            UiLanguages.ClearChosen(this.Navigation);
+    }
+
+    #endregion
+
+    #region Private methods
+
+    /// <summary>
+    /// Draws the shell again after the session changed
+    /// </summary>
+    private void Refresh()
+    {
+        _ = this.InvokeAsync(this.StateHasChanged);
+    }
+
+    /// <summary>
+    /// Draws the shell, and with it the page, again only when the live state turns stale or fresh: the page follows the rest itself
+    /// </summary>
+    private void OnLiveChanged()
+    {
+        _ = this.InvokeAsync(() =>
+        {
+            if (this.Live.Stale == this._shownStale)
+                return;
+
+            this._shownStale = this.Live.Stale;
+            this.StateHasChanged();
+        });
+    }
+
+    #endregion
+}

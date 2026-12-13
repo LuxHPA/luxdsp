@@ -1,0 +1,1581 @@
+using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Logging;
+using LuxDsp.Engine.Conversion;
+using LuxDsp.Engine.SignalPath;
+using LuxDsp.Sources;
+using LuxHPA.Protocol.Identity;
+using LuxHPA.Protocol.Messages;
+using System.Diagnostics.CodeAnalysis;
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Threading.Channels;
+
+namespace LuxDsp.Engine.Players;
+
+/// <summary>
+/// What a player declares in its <c>Hello</c>, and where it connects from
+/// </summary>
+/// <param name="PlayerId">The player id</param>
+/// <param name="Name">The player name</param>
+/// <param name="Info">The player information</param>
+/// <param name="Capabilities">The formats it accepts</param>
+/// <param name="PlayerJiffies">Its clock when it sent <c>Hello</c></param>
+/// <param name="ControlAddress">The address of the control connection, as text</param>
+internal sealed record HelloData(string PlayerId, string Name, PlayerInfo Info, Capabilities Capabilities, uint PlayerJiffies, string ControlAddress);
+
+/// <summary>
+/// What the control connection of a newly registered player needs
+/// </summary>
+/// <param name="PlayerId">The player id</param>
+/// <param name="Generation">Distinguishes this connection from earlier ones of the same player</param>
+/// <param name="Session">The session of the connection</param>
+/// <param name="AudioToken">The token the audio connection presents</param>
+/// <param name="Cancel">Fires when the player is removed</param>
+/// <param name="Ready">Completes once the audio connection is attached</param>
+/// <param name="Control">The queue towards the player</param>
+/// <param name="Outbound">The same queue, as the control writer reads it</param>
+internal sealed record ControlLease(
+    string PlayerId,
+    ulong Generation,
+    SessionId Session,
+    AudioToken AudioToken,
+    CancellationToken Cancel,
+    Task Ready,
+    ChannelWriter<ControlMessage> Control,
+    ChannelReader<ControlMessage> Outbound);
+
+/// <summary>
+/// What the audio connection of a player needs once attached
+/// </summary>
+/// <param name="PlayerId">The player id</param>
+/// <param name="Generation">Distinguishes this connection from earlier ones of the same player</param>
+/// <param name="Cancel">Fires when the player is removed</param>
+/// <param name="Flow">The outbound flow, which decides whether queued audio is still current</param>
+internal sealed record AudioLease(string PlayerId, ulong Generation, CancellationToken Cancel, SendFlow Flow);
+
+/// <summary>
+/// Why a player could not register
+/// </summary>
+internal sealed class RegistrationException : Exception
+{
+    #region Constants
+
+    /// <summary>
+    /// The reason sent to the player when the registry cannot serve it for a while
+    /// </summary>
+    private const string Unavailable = "player registration is temporarily unavailable";
+
+    #endregion
+
+    #region Constructor
+
+    /// <summary>
+    /// Creates the exception
+    /// </summary>
+    /// <param name="code">The code sent to the player in <c>Reject</c></param>
+    /// <param name="clientMessage">The reason sent to the player in <c>Reject</c></param>
+    /// <param name="message">The message for the log</param>
+    /// <param name="inner">The failure that caused it</param>
+    private RegistrationException(RejectCode code, string clientMessage, string message, Exception? inner = null)
+        : base(message, inner)
+    {
+        this.Code = code;
+        this.ClientMessage = clientMessage;
+    }
+
+    #endregion
+
+    #region Public methods
+
+    /// <summary>
+    /// The player id already has an active connection
+    /// </summary>
+    public static RegistrationException Duplicate() => new RegistrationException(
+        RejectCode.DuplicatePlayerId,
+        "player id already has an active connection",
+        "player id already has an active connection");
+
+    /// <summary>
+    /// The MAC derived from the player id belongs to another id
+    /// </summary>
+    public static RegistrationException Collision() => new RegistrationException(
+        RejectCode.IdentityCollision,
+        "player id collides with a registered identity",
+        "player id maps to an identity owned by another id");
+
+    /// <summary>
+    /// The registry holds as many players as it takes
+    /// </summary>
+    public static RegistrationException Full() =>
+        new RegistrationException(RejectCode.ServerBusy, "player registry capacity is exhausted", "player registry is full");
+
+    /// <summary>
+    /// No connection generation is left
+    /// </summary>
+    public static RegistrationException GenerationExhausted() =>
+        new RegistrationException(RejectCode.ServerBusy, Unavailable, "connection generation is exhausted");
+
+    /// <summary>
+    /// The database failed
+    /// </summary>
+    /// <param name="error">The failure of the database</param>
+    public static RegistrationException Storage(Exception error) =>
+        new RegistrationException(RejectCode.ServerBusy, Unavailable, $"player registry storage failed: {error.Message}", error);
+
+    /// <summary>
+    /// The operating system gave no random bytes
+    /// </summary>
+    public static RegistrationException Random() =>
+        new RegistrationException(RejectCode.ServerBusy, Unavailable, "operating-system randomness is unavailable");
+
+    #endregion
+
+    #region Properties
+
+    /// <summary>
+    /// The code sent to the player in <c>Reject</c>
+    /// </summary>
+    public RejectCode Code { get; }
+
+    /// <summary>
+    /// The reason sent to the player in <c>Reject</c>
+    /// </summary>
+    public string ClientMessage { get; }
+
+    #endregion
+}
+
+/// <summary>
+/// Why an audio connection could not be attached
+/// </summary>
+internal enum AttachError
+{
+    /// <summary>
+    /// The token belongs to no pending session
+    /// </summary>
+    InvalidToken,
+
+    /// <summary>
+    /// A queue towards the player is full
+    /// </summary>
+    QueueFull,
+}
+
+/// <summary>
+/// What the control connection does after a player message
+/// </summary>
+internal enum InboundDisposition
+{
+    /// <summary>
+    /// The message was applied
+    /// </summary>
+    Keep,
+
+    /// <summary>
+    /// The message refers to an epoch or command that is no longer current
+    /// </summary>
+    IgnoredStale,
+
+    /// <summary>
+    /// The player is gone, or reported a fatal error
+    /// </summary>
+    Disconnect,
+
+    /// <summary>
+    /// The message breaks the state of the session
+    /// </summary>
+    ProtocolViolation,
+}
+
+/// <summary>
+/// The underruns a player reported for an epoch
+/// </summary>
+/// <param name="Epoch">The epoch</param>
+/// <param name="Count">The underruns the player counted in it</param>
+internal sealed record ReportedUnderruns(ulong Epoch, ulong Count);
+
+/// <summary>
+/// The registry of the connected players: their registration, the state the API shows, and the outbound flow of each
+/// session. Their identity and settings live in <see cref="PlayerStore"/>.
+/// </summary>
+public sealed partial class PlayerRegistry
+{
+    #region Constants
+
+    /// <summary>
+    /// Players registered on control and still waiting for their audio connection
+    /// </summary>
+    private const int MaxPending = 64;
+
+    /// <summary>
+    /// Players connected at the same time, pending ones included
+    /// </summary>
+    private const int MaxActive = 128;
+
+    /// <summary>
+    /// Log requests awaiting their reply, per player
+    /// </summary>
+    private const int MaxLogExchanges = 4;
+
+    /// <summary>
+    /// Random session ids drawn before a registration gives up on a free one
+    /// </summary>
+    private const int SessionIdAttempts = 8;
+
+    /// <summary>
+    /// Players refused for their protocol version that the registry keeps, the most recent ones
+    /// </summary>
+    private const int MaxRejected = 32;
+
+    #endregion
+
+    #region Static fields
+
+    /// <summary>
+    /// How long a log request waits for its reply
+    /// </summary>
+    private static readonly TimeSpan s_logExchangeTimeout = TimeSpan.FromSeconds(5);
+
+    #endregion
+
+    #region Fields
+
+    /// <summary>
+    /// The identity and the settings of the registered players
+    /// </summary>
+    private readonly PlayerStore _store;
+
+    /// <summary>
+    /// The volume curve of the source in force, <see langword="null"/> without one
+    /// </summary>
+    private readonly Func<VolumeCurve?> _volumeCurve;
+
+    /// <summary>
+    /// The log of the registry and of the players' handles
+    /// </summary>
+    private readonly ILogger _logger;
+
+    /// <summary>
+    /// Keeps registrations, and removals of registered players, one at a time
+    /// </summary>
+    private readonly SemaphoreSlim _registration = new SemaphoreSlim(1, 1);
+
+    /// <summary>
+    /// The lock of the state below; a flow lock is taken only inside it
+    /// </summary>
+    private readonly Lock _state = new Lock();
+
+    /// <summary>
+    /// The registered connections, by player id
+    /// </summary>
+    private readonly Dictionary<string, Entry> _byPlayer = new Dictionary<string, Entry>(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The player id of each session
+    /// </summary>
+    private readonly Dictionary<SessionId, string> _bySession = [];
+
+    /// <summary>
+    /// The players refused for their protocol version, the most recent first, until each connects
+    /// </summary>
+    private readonly List<RejectedPlayer> _rejected = new List<RejectedPlayer>();
+
+    /// <summary>
+    /// Marked when the signal path or the playback state of a player changes, and when a player is refused for its
+    /// protocol version
+    /// </summary>
+    private readonly Watch<ulong> _changes = new Watch<ulong>(0);
+
+    /// <summary>
+    /// The generation of the next registered connection
+    /// </summary>
+    private ulong _nextGeneration = 1;
+
+    /// <summary>
+    /// The revision of the set of active players
+    /// </summary>
+    private ulong _lifecycleRevision;
+
+    /// <summary>
+    /// Changes with every profile change and every lifecycle change, since the profile list shows the players each
+    /// profile is assigned to
+    /// </summary>
+    private ulong _profilesRevision;
+
+    #endregion
+
+    #region Constructor
+
+    /// <summary>
+    /// Creates the registry
+    /// </summary>
+    /// <param name="database">The database of the registered players</param>
+    /// <param name="volumeCurve">
+    /// The volume curve of the source in force, which a player registered takes until its actor gives it the curve of the
+    /// source it joins; <see langword="null"/> while no music server is configured
+    /// </param>
+    /// <param name="logger">The log of the registry and of the players' handles</param>
+    public PlayerRegistry(Database database, Func<VolumeCurve?> volumeCurve, ILogger logger)
+    {
+        this._store = new PlayerStore(database);
+        this._volumeCurve = volumeCurve;
+        this._logger = logger;
+    }
+
+    #endregion
+
+    #region Public methods
+
+    /// <summary>
+    /// Waits until <see cref="PresenceVersion"/> moves past <paramref name="seen"/>
+    /// </summary>
+    /// <param name="seen">The presence version the caller holds</param>
+    /// <param name="cancellation">Cancels the wait</param>
+    public async Task WaitForPresenceChangeAsync(ulong seen, CancellationToken cancellation)
+    {
+        while (true)
+        {
+            ulong lifecycle = this.Lifecycle.Current.Version;
+            ulong changes = this._changes.Current.Version;
+            if (lifecycle + changes != seen)
+                return;
+            await Task.WhenAny(this.Lifecycle.ChangedSince(lifecycle), this._changes.ChangedSince(changes)).WaitAsync(cancellation);
+        }
+    }
+
+    /// <summary>
+    /// Records a profile creation or a new revision of a profile, or its removal with <see langword="null"/>, for the
+    /// players it is assigned to
+    /// </summary>
+    /// <param name="profileId">The profile</param>
+    /// <param name="revision">Its new revision; <see langword="null"/> when it is removed</param>
+    public void NotifyProfileChanged(string profileId, long? revision)
+    {
+        lock (this._state)
+        {
+            if (this._profilesRevision != ulong.MaxValue)
+                this._profilesRevision++;
+            bool changed = false;
+            foreach (Entry entry in this._byPlayer.Values)
+            {
+                ProfileAssignment? assigned = entry.Profile;
+                if (assigned is null || assigned.Id != profileId)
+                    continue;
+                if (!revision.HasValue)
+                {
+                    changed = true;
+                }
+                else if (revision.Value > assigned.Revision)
+                {
+                    entry.Profile = assigned with { Revision = revision.Value };
+                    entry.ProfileApplied = false;
+                    changed = true;
+                }
+            }
+            if (changed)
+            {
+                LogProfileRevisionChanged(this._logger, profileId, revision);
+                this.PublishLifecycle();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Assigns a profile, or removes it with <see langword="null"/>. Returns the assigned revision and whether the
+    /// player is connected, or why the assignment failed.
+    /// </summary>
+    /// <param name="playerId">The player</param>
+    /// <param name="profileId">The profile; <see langword="null"/> removes the assigned one</param>
+    /// <param name="cancellation">Cancels the assignment</param>
+    /// <exception cref="SqliteException">The database failed</exception>
+    public async Task<AssignmentResult> AssignProfileAsync(
+        string playerId,
+        string? profileId,
+        CancellationToken cancellation)
+    {
+        StoredAssignment stored = await this._store.AssignProfileAsync(playerId, profileId, cancellation);
+        if (stored.Error is not null)
+            return new AssignmentResult(null, false, stored.Error);
+        ProfileAssignment? profile = stored.Profile;
+        lock (this._state)
+        {
+            if (!this._byPlayer.TryGetValue(playerId, out Entry? entry))
+                return new AssignmentResult(profile?.Revision, false, null);
+            entry.Profile = profile;
+            entry.ProfileApplied = false;
+            this.PublishLifecycle();
+            return new AssignmentResult(profile?.Revision, true, null);
+        }
+    }
+
+    /// <summary>
+    /// The saved conversion and profile of a registered player, with the capabilities it declares when connected;
+    /// <see langword="null"/> when the player is not registered
+    /// </summary>
+    /// <param name="playerId">The player</param>
+    /// <param name="cancellation">Cancels the read</param>
+    /// <exception cref="SqliteException">The database failed</exception>
+    /// <exception cref="JsonException">The stored conversion is invalid</exception>
+    public async Task<ConversionContext?> ConversionContextAsync(string playerId, CancellationToken cancellation)
+    {
+        StoredSettings? settings = await this._store.SettingsAsync(playerId, cancellation);
+        if (settings is null)
+            return null;
+        lock (this._state)
+        {
+            if (!this._byPlayer.TryGetValue(playerId, out Entry? entry) || !entry.Active)
+                return new ConversionContext(settings.Conversion, settings.ProfileId, null, null);
+            return new ConversionContext(settings.Conversion, settings.ProfileId, entry.Capabilities, Conversions.DsdCauseOf(entry.Info, entry.Capabilities));
+        }
+    }
+
+    /// <summary>
+    /// Saves the conversion; a connected player uses it from the next track
+    /// </summary>
+    /// <param name="playerId">The player</param>
+    /// <param name="conversion">The conversion to save</param>
+    /// <param name="cancellation">Cancels the save</param>
+    /// <exception cref="SqliteException">The database failed</exception>
+    /// <exception cref="InvalidOperationException">The player is not registered</exception>
+    public async Task SetConversionAsync(string playerId, PlayerConversion conversion, CancellationToken cancellation)
+    {
+        if (!await this._store.SetConversionAsync(playerId, conversion, cancellation))
+            throw new InvalidOperationException("player not found");
+        lock (this._state)
+        {
+            if (this._byPlayer.TryGetValue(playerId, out Entry? entry))
+            {
+                entry.Conversion = conversion;
+                entry.ProfileApplied = false;
+                this.PublishLifecycle();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Every registered player, connected or not, by name
+    /// </summary>
+    /// <param name="cancellation">Cancels the read</param>
+    /// <exception cref="SqliteException">The database failed</exception>
+    public Task<List<RegisteredPlayer>> RegisteredAsync(CancellationToken cancellation) => this._store.ListAsync(cancellation);
+
+    /// <summary>
+    /// Removes a player that is not connected, with its identity and its settings: it registers again as new when it
+    /// connects. Returns why it could not.
+    /// </summary>
+    /// <param name="playerId">The player</param>
+    /// <param name="cancellation">Cancels the removal</param>
+    /// <exception cref="SqliteException">The database failed</exception>
+    public async Task<ForgetError?> ForgetAsync(string playerId, CancellationToken cancellation)
+    {
+        // No registration persists the row between the check and the removal
+        await this._registration.WaitAsync(cancellation);
+        try
+        {
+            lock (this._state)
+            {
+                if (this._byPlayer.ContainsKey(playerId))
+                    return ForgetError.Connected;
+            }
+            if (!await this._store.DeleteAsync(playerId, cancellation))
+                return ForgetError.NotFound;
+            return null;
+        }
+        finally
+        {
+            this._registration.Release();
+        }
+    }
+
+    /// <summary>
+    /// The active players as the API shows them, sorted by id, with the conversion checked for the chains on
+    /// <paramref name="backend"/>
+    /// </summary>
+    /// <param name="backend">The SoX build the chains run on</param>
+    /// <param name="vulkan">The Vulkan engine of the chains</param>
+    public List<PlayerPresence> Snapshot(Backend backend, VulkanEngine vulkan)
+    {
+        ChainBackend chainBackend = ChainBackend.For(backend, vulkan);
+        List<PlayerPresence> players = new List<PlayerPresence>();
+        lock (this._state)
+        {
+            foreach (Entry entry in this._byPlayer.Values)
+            {
+                if (entry.Active)
+                    players.Add(PresenceOf(entry, chainBackend));
+            }
+        }
+        players.Sort((left, right) => string.CompareOrdinal(left.Id, right.Id));
+        return players;
+    }
+
+    /// <summary>
+    /// The players refused for their protocol version that have not connected since, the most recent first
+    /// </summary>
+    public List<RejectedPlayer> Rejected()
+    {
+        lock (this._state)
+        {
+            return new List<RejectedPlayer>(this._rejected);
+        }
+    }
+
+    /// <summary>
+    /// Sends a log request outside the epoch flow and waits for its correlated reply
+    /// </summary>
+    /// <param name="playerId">The player</param>
+    /// <param name="query">The request</param>
+    /// <param name="cancellation">Cancels the wait for the reply</param>
+    public async Task<LogExchangeResult> ExchangeLogsAsync(string playerId, LogQuery query, CancellationToken cancellation)
+    {
+        TaskCompletionSource<LogReply> reply;
+        ulong generation;
+        ulong requestId;
+        lock (this._state)
+        {
+            if (!this._byPlayer.TryGetValue(playerId, out Entry? entry) || !entry.Active)
+                return new LogExchangeResult(null, LogExchangeError.NotConnected);
+            if (entry.LogExchanges.Count >= MaxLogExchanges)
+                return new LogExchangeResult(null, LogExchangeError.Busy);
+            requestId = ++entry.LastLogRequest;
+            ControlMessage message;
+            switch (query)
+            {
+                case LogQuery.Lines lines:
+                    message = new ControlMessage.LogRequest
+                    {
+                        Session = entry.Session,
+                        RequestId = new WireU64(requestId),
+                        AfterSequence = new WireU64(lines.AfterSequence),
+                        MaxLines = lines.MaxLines,
+                    };
+                    break;
+                case LogQuery.Level level:
+                    message = new ControlMessage.SetLogLevel
+                    {
+                        Session = entry.Session,
+                        RequestId = new WireU64(requestId),
+                        Level = level.Value,
+                    };
+                    break;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(query));
+            }
+            if (!entry.Control.Writer.TryWrite(message))
+                return new LogExchangeResult(null, LogExchangeError.Busy);
+            reply = new TaskCompletionSource<LogReply>(TaskCreationOptions.RunContinuationsAsynchronously);
+            entry.LogExchanges.Add(requestId, reply);
+            generation = entry.Generation;
+        }
+        try
+        {
+            return new LogExchangeResult(await reply.Task.WaitAsync(s_logExchangeTimeout, cancellation), null);
+        }
+        catch (TimeoutException)
+        {
+            return new LogExchangeResult(null, LogExchangeError.Timeout);
+        }
+        catch (OperationCanceledException)
+        {
+            if (cancellation.IsCancellationRequested)
+                throw;
+            // The player disconnected before answering
+            return new LogExchangeResult(null, LogExchangeError.NotConnected);
+        }
+        finally
+        {
+            if (!reply.Task.IsCompletedSuccessfully)
+            {
+                lock (this._state)
+                {
+                    if (this._byPlayer.TryGetValue(playerId, out Entry? entry) && entry.Generation == generation)
+                        entry.LogExchanges.Remove(requestId);
+                }
+            }
+        }
+    }
+
+    #endregion
+
+    #region Internal methods
+
+    /// <summary>
+    /// Records whether a player waits for a free pipeline
+    /// </summary>
+    /// <param name="playerId">The player</param>
+    /// <param name="generation">The connection the state belongs to</param>
+    /// <param name="waiting">The player waits</param>
+    internal void SetCapacityWait(string playerId, ulong generation, bool waiting)
+    {
+        lock (this._state)
+        {
+            if (this._byPlayer.TryGetValue(playerId, out Entry? entry) && entry.Generation == generation)
+                entry.CapacityWait = waiting;
+        }
+    }
+
+    /// <summary>
+    /// Records the state of the session with the player's music server
+    /// </summary>
+    /// <param name="playerId">The player</param>
+    /// <param name="generation">The connection the state belongs to</param>
+    /// <param name="connected">The session is open</param>
+    /// <param name="error">Why it is not</param>
+    internal void SetSourceStatus(string playerId, ulong generation, bool connected, string? error)
+    {
+        lock (this._state)
+        {
+            if (this._byPlayer.TryGetValue(playerId, out Entry? entry) && entry.Generation == generation)
+            {
+                entry.SourceConnected = connected;
+                entry.SourceError = error;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Records why the source did not take the volume set on the player's device, or <see langword="null"/> once it
+    /// took one
+    /// </summary>
+    /// <param name="playerId">The player</param>
+    /// <param name="generation">The connection the state belongs to</param>
+    /// <param name="error">The code of why the source did not take it</param>
+    internal void SetVolumeError(string playerId, ulong generation, string? error)
+    {
+        lock (this._state)
+        {
+            if (this._byPlayer.TryGetValue(playerId, out Entry? entry) && entry.Generation == generation)
+                entry.VolumeError = error;
+        }
+    }
+
+    /// <summary>
+    /// Forgets the device gains of the player once the source holds them; newer device gains are kept. The stored
+    /// gains follow: no newer device volume is stored or published before the forgotten one is cleared.
+    /// </summary>
+    /// <param name="active">The player</param>
+    /// <param name="left">The left gain the source holds</param>
+    /// <param name="right">The right gain the source holds</param>
+    internal async Task ClearDeviceVolumeAsync(ActivePlayer active, int left, int right)
+    {
+        SemaphoreSlim writes = active.Handle.VolumeWrites;
+        await writes.WaitAsync();
+        try
+        {
+            if (active.Handle.ForgetDeviceVolume(left, right))
+                await this.PersistPendingVolumeAsync(active.Id, null, null);
+        }
+        finally
+        {
+            writes.Release();
+        }
+    }
+
+    /// <summary>
+    /// Records the playback status of a player, with the underruns it reported for an epoch, when it reported them
+    /// </summary>
+    /// <param name="playerId">The player</param>
+    /// <param name="generation">The connection the status belongs to</param>
+    /// <param name="status">The status</param>
+    /// <param name="reportedUnderruns">The epoch and the underruns the player counted in it</param>
+    internal void SetPlaybackStatus(string playerId, ulong generation, PlaybackPresence status, ReportedUnderruns? reportedUnderruns)
+    {
+        lock (this._state)
+        {
+            if (!this._byPlayer.TryGetValue(playerId, out Entry? entry) || entry.Generation != generation)
+                return;
+            // A stopped player has no path to show
+            if (status.State == PlaybackState.Idle || status.State == PlaybackState.Ended || status.State == PlaybackState.Failed)
+                entry.SignalPath = null;
+            Issue.ExplainDsd(status.Issues, Conversions.DsdCauseOf(entry.Info, entry.Capabilities));
+            if (reportedUnderruns is not null)
+            {
+                if (entry.UnderrunEpoch != reportedUnderruns.Epoch)
+                {
+                    entry.EarlierUnderruns += entry.CurrentUnderruns;
+                    entry.UnderrunEpoch = reportedUnderruns.Epoch;
+                }
+                entry.CurrentUnderruns = reportedUnderruns.Count;
+            }
+            if (entry.Playback is null || entry.Playback.State != status.State)
+                this._changes.Publish(0);
+            entry.Playback = status with { Underruns = entry.EarlierUnderruns + entry.CurrentUnderruns };
+        }
+    }
+
+    /// <summary>
+    /// What a track of the player needs from its settings; <see langword="null"/> when that connection is gone
+    /// </summary>
+    /// <param name="playerId">The player</param>
+    /// <param name="generation">The connection of the track</param>
+    internal TrackSetup? TrackSetup(string playerId, ulong generation)
+    {
+        lock (this._state)
+        {
+            if (!this._byPlayer.TryGetValue(playerId, out Entry? entry) || entry.Generation != generation)
+                return null;
+            return new TrackSetup(entry.Profile, entry.Conversion);
+        }
+    }
+
+    /// <summary>
+    /// Records the path of a prepared track. A track prepared with a profile revision that has since been replaced
+    /// does not count as applied. The path of the player follows from what it declared for that epoch.
+    /// </summary>
+    /// <param name="playerId">The player</param>
+    /// <param name="generation">The connection of the track</param>
+    /// <param name="profile">The profile the track was prepared with</param>
+    /// <param name="path">The path of the track</param>
+    internal void SetSignalPath(string playerId, ulong generation, ProfileAssignment? profile, SignalPathPresence path)
+    {
+        lock (this._state)
+        {
+            if (this._byPlayer.TryGetValue(playerId, out Entry? entry) && entry.Generation == generation && entry.Profile == profile)
+            {
+                entry.SignalPath = path;
+                entry.ProfileApplied = true;
+                this._changes.Publish(0);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Registers a player from its <c>Hello</c>, persisting its identity, and returns what its control connection
+    /// needs. The player is active only after <see cref="TryAttachAudio"/>.
+    /// </summary>
+    /// <param name="hello">What the player declared</param>
+    /// <param name="cancellation">Cancels the registration</param>
+    /// <exception cref="RegistrationException">The player cannot register</exception>
+    internal async Task<ControlLease> ReserveControlAsync(HelloData hello, CancellationToken cancellation)
+    {
+        await this._registration.WaitAsync(cancellation);
+        try
+        {
+            lock (this._state)
+            {
+                if (this._byPlayer.ContainsKey(hello.PlayerId))
+                    throw RegistrationException.Duplicate();
+                int pending = 0;
+                foreach (Entry entry in this._byPlayer.Values)
+                {
+                    if (!entry.Active)
+                        pending++;
+                }
+                if (pending >= MaxPending || this._byPlayer.Count >= MaxActive)
+                    throw RegistrationException.Full();
+            }
+
+            byte[] mac = new byte[6];
+            if (PlayerId.DerivePlayerMac(hello.PlayerId, mac) is not null)
+                throw RegistrationException.Collision();
+            StoredRegistration stored = await this.PersistIdentityAsync(hello, mac, cancellation);
+            AudioToken audioToken = new AudioToken(Random128());
+            Channel<ControlMessage> control = Channel.CreateBounded<ControlMessage>(new BoundedChannelOptions(SendFlow.ControlQueue)
+            {
+                SingleReader = true,
+                FullMode = BoundedChannelFullMode.Wait,
+            });
+            CancellationTokenSource cancel = new CancellationTokenSource();
+
+            // The gate keeps other registrations, the only insertions, out until the end: the checks above still hold
+            lock (this._state)
+            {
+                return this.AddEntry(hello, mac, stored, audioToken, control, cancel);
+            }
+        }
+        finally
+        {
+            this._registration.Release();
+        }
+    }
+
+    /// <summary>
+    /// Records a player refused for its protocol version, in place of an earlier refusal of the same player; beyond
+    /// <see cref="MaxRejected"/> the oldest refusal is dropped
+    /// </summary>
+    /// <param name="rejected">The refused player</param>
+    internal void RecordRejected(RejectedPlayer rejected)
+    {
+        lock (this._state)
+        {
+            this._rejected.RemoveAll(earlier => earlier.Id == rejected.Id);
+            this._rejected.Insert(0, rejected);
+            if (this._rejected.Count > MaxRejected)
+                this._rejected.RemoveAt(MaxRejected);
+            this._changes.Publish(0);
+        }
+    }
+
+    /// <summary>
+    /// Attaches the audio connection of the session that <paramref name="token"/> belongs to, which makes the player
+    /// active and drops its refusal for the protocol version. Returns whether it did, and why it could not.
+    /// </summary>
+    /// <param name="session">The session the audio connection names</param>
+    /// <param name="token">The token it presents</param>
+    /// <param name="audio">The queue towards the audio connection</param>
+    /// <param name="address">The address of the audio connection, as text</param>
+    /// <param name="lease">What the audio connection needs, when attached</param>
+    /// <param name="error">Why the connection could not be attached</param>
+    internal bool TryAttachAudio(
+        SessionId session,
+        AudioToken token,
+        AudioQueue audio,
+        string address,
+        [NotNullWhen(true)] out AudioLease? lease,
+        out AttachError error)
+    {
+        lease = null;
+        error = AttachError.InvalidToken;
+        lock (this._state)
+        {
+            if (!this._bySession.TryGetValue(session, out string? playerId) || !this._byPlayer.TryGetValue(playerId, out Entry? entry))
+            {
+                LogUnknownSession(this._logger);
+                return false;
+            }
+            if (entry.AudioToken != token)
+            {
+                LogTokenMismatch(this._logger, playerId);
+                return false;
+            }
+            error = AttachError.QueueFull;
+            if (!audio.TryReserve())
+                return false;
+            audio.Write(new AudioOutbound(new ControlMessage.AudioAttached { Session = session }, default, null, 0));
+            if (!entry.Control.Writer.TryWrite(new ControlMessage.SessionReady { Session = session }))
+                return false;
+            entry.AudioToken = null;
+            entry.AudioAddress = address;
+            entry.Handle = new PlayerHandle(session, entry.Control.Writer, audio, entry.Events, entry.Flow, entry.Cancel, this._logger);
+            entry.Ready.TrySetResult();
+            this._rejected.RemoveAll(rejected => rejected.Id == playerId);
+            this.PublishLifecycle();
+            lease = new AudioLease(playerId, entry.Generation, entry.Cancel.Token, entry.Flow);
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Removes the player and cancels its connections, unless a newer connection of the same player has replaced it.
+    /// Returns whether it did.
+    /// </summary>
+    /// <param name="playerId">The player</param>
+    /// <param name="generation">The connection to remove</param>
+    internal bool DisconnectIfGeneration(string playerId, ulong generation)
+    {
+        Entry? entry;
+        lock (this._state)
+        {
+            if (!this._byPlayer.TryGetValue(playerId, out entry) || entry.Generation != generation)
+                return false;
+            this._byPlayer.Remove(playerId);
+            this._bySession.Remove(entry.Session);
+            this.PublishLifecycle();
+        }
+        entry.Close();
+        return true;
+    }
+
+    /// <summary>
+    /// Disconnects every player
+    /// </summary>
+    internal void Shutdown()
+    {
+        List<Entry> entries;
+        lock (this._state)
+        {
+            this._bySession.Clear();
+            entries = new List<Entry>(this._byPlayer.Values);
+            this._byPlayer.Clear();
+            this.PublishLifecycle();
+        }
+        foreach (Entry entry in entries)
+            entry.Close();
+    }
+
+    /// <summary>
+    /// Applies a message from the player to its session and forwards it to the subscribers of its events
+    /// </summary>
+    /// <param name="playerId">The player that sent the message</param>
+    /// <param name="generation">The connection it came on</param>
+    /// <param name="message">The message</param>
+    internal async ValueTask<InboundDisposition> HandleInboundAsync(string playerId, ulong generation, ControlMessage message)
+    {
+        InboundDisposition disposition = this.Apply(playerId, generation, message, out Entry? device);
+        // The device gains outlive the connection: they are stored once applied, outside the lock, and published only
+        // once stored, so a source that confirms them cannot clear them before they are written. Without a music server
+        // a level has no gain, and nothing is stored
+        if (device is not null && message is ControlMessage.DeviceVolumeChanged changed)
+        {
+            int? gain;
+            lock (device.Flow.Gate)
+            {
+                gain = device.Flow.VolumeCurve?.GainForVolume(changed.NeutralVolume);
+            }
+
+            if (gain is int stored)
+            {
+                await device.Flow.VolumeWrites.WaitAsync();
+                try
+                {
+                    await this.PersistPendingVolumeAsync(playerId, stored, stored);
+                }
+                finally
+                {
+                    device.Flow.VolumeWrites.Release();
+                }
+            }
+            device.Events.Send(message);
+        }
+        return disposition;
+    }
+
+    #endregion
+
+    #region Private methods
+
+    /// <summary>
+    /// Inserts or updates the player's row and returns its saved profile, at its current revision, its conversion and
+    /// its pending device gains
+    /// </summary>
+    /// <param name="hello">What the player declared</param>
+    /// <param name="mac">The MAC derived from the player id</param>
+    /// <param name="cancellation">Cancels the registration</param>
+    /// <exception cref="RegistrationException">The MAC belongs to another id, or the database failed</exception>
+    private async Task<StoredRegistration> PersistIdentityAsync(HelloData hello, byte[] mac, CancellationToken cancellation)
+    {
+        try
+        {
+            StoredPlayer? stored = await this._store.RegisterAsync(hello.PlayerId, hello.Name, mac, cancellation);
+            if (stored is null)
+                throw RegistrationException.Collision();
+            ProfileAssignment? profile = null;
+            if (stored.ProfileId is not null)
+            {
+                profile = await this._store.ProfileAsync(stored.ProfileId, cancellation);
+                if (profile is null)
+                    throw RegistrationException.Storage(new InvalidOperationException("the assigned profile does not exist"));
+            }
+            return new StoredRegistration(profile, stored.Conversion, stored.PendingVolume);
+        }
+        catch (Exception error)
+        {
+            if (error is not SqliteException && error is not JsonException)
+                throw;
+            throw RegistrationException.Storage(error);
+        }
+    }
+
+    /// <summary>
+    /// Adds the connection of a player whose identity is stored and returns its lease; under the lock
+    /// </summary>
+    /// <param name="hello">What the player declared</param>
+    /// <param name="mac">The MAC derived from the player id</param>
+    /// <param name="stored">The saved settings of the player</param>
+    /// <param name="audioToken">The token the audio connection presents</param>
+    /// <param name="control">The queue towards the player</param>
+    /// <param name="cancel">Fires when the player is removed</param>
+    /// <exception cref="RegistrationException">No session id or connection generation is left</exception>
+    private ControlLease AddEntry(
+        HelloData hello,
+        byte[] mac,
+        StoredRegistration stored,
+        AudioToken audioToken,
+        Channel<ControlMessage> control,
+        CancellationTokenSource cancel)
+    {
+        SessionId? session = null;
+        for (int attempt = 0; attempt < SessionIdAttempts && session is null; attempt++)
+        {
+            SessionId candidate = new SessionId(Random128());
+            if (!this._bySession.ContainsKey(candidate))
+                session = candidate;
+        }
+        if (session is not SessionId assigned)
+            throw RegistrationException.Random();
+        if (this._nextGeneration == ulong.MaxValue)
+            throw RegistrationException.GenerationExhausted();
+        ulong generation = this._nextGeneration++;
+        SendFlow flow = new SendFlow(assigned, hello.Capabilities, new PlayerClock(hello.PlayerJiffies))
+        {
+            PendingVolume = stored.PendingVolume,
+            VolumeCurve = this._volumeCurve(),
+        };
+        Entry entry = new Entry
+        {
+            Generation = generation,
+            Session = assigned,
+            AudioToken = audioToken,
+            Identity = new PlayerIdentity(hello.PlayerId, hello.Name, new MacAddress(mac)),
+            Info = hello.Info,
+            Capabilities = hello.Capabilities,
+            ControlAddress = hello.ControlAddress,
+            Profile = stored.Profile,
+            Conversion = stored.Conversion,
+            PlayerJiffies = hello.PlayerJiffies,
+            Cancel = cancel,
+            Events = new EventBroadcast(cancel.Token),
+            Control = control,
+            Flow = flow,
+        };
+        this._bySession.Add(assigned, hello.PlayerId);
+        this._byPlayer.Add(hello.PlayerId, entry);
+        return new ControlLease(hello.PlayerId, generation, assigned, audioToken, cancel.Token, entry.Ready.Task, control.Writer, control.Reader);
+    }
+
+    /// <summary>
+    /// Stores the device gains of the player that the source does not hold yet. The write always completes, so the
+    /// store keeps the gains the memory holds.
+    /// </summary>
+    /// <param name="playerId">The player</param>
+    /// <param name="left">The left gain to store; <see langword="null"/> with <paramref name="right"/> clears them</param>
+    /// <param name="right">The right gain to store</param>
+    private async Task PersistPendingVolumeAsync(string playerId, int? left, int? right)
+    {
+        try
+        {
+            await this._store.SetPendingVolumeAsync(playerId, left, right);
+        }
+        catch (SqliteException error)
+        {
+            LogPendingVolumeNotStored(this._logger, playerId, error.Message);
+        }
+    }
+
+    /// <summary>
+    /// The state change of <see cref="HandleInboundAsync"/>, under the lock that cannot span its awaits. A device
+    /// volume is not published here: <paramref name="device"/> is then the entry whose subscribers get it once stored.
+    /// </summary>
+    /// <param name="playerId">The player that sent the message</param>
+    /// <param name="generation">The connection it came on</param>
+    /// <param name="message">The message</param>
+    /// <param name="device">The entry of a device volume change to store and publish, otherwise <see langword="null"/></param>
+    private InboundDisposition Apply(string playerId, ulong generation, ControlMessage message, out Entry? device)
+    {
+        device = null;
+        lock (this._state)
+        {
+            if (!this._byPlayer.TryGetValue(playerId, out Entry? entry))
+                return InboundDisposition.Disconnect;
+            if (entry.Generation != generation || PlayerMessages.SessionOf(message) != entry.Session)
+                return InboundDisposition.ProtocolViolation;
+            if (message is ControlMessage.LogLines lines)
+                return CompleteLogExchange(entry, lines.RequestId.Value, message);
+            if (message is ControlMessage.LogLevelApplied applied)
+                return CompleteLogExchange(entry, applied.RequestId.Value, message);
+
+            InboundDisposition? refused = ApplyToSession(entry, message);
+            if (refused.HasValue)
+                return refused.Value;
+            if (message is ControlMessage.DeviceVolumeChanged)
+            {
+                device = entry;
+                return InboundDisposition.Keep;
+            }
+            entry.Events.Send(message);
+            if (message is ControlMessage.Error error && error.Fatal)
+                return InboundDisposition.Disconnect;
+            // What the player declares decides the chain of the playing track
+            if (message is ControlMessage.CapabilitiesChanged || message is ControlMessage.PlayerInfoChanged)
+                this.PublishLifecycle();
+            return InboundDisposition.Keep;
+        }
+    }
+
+    /// <summary>
+    /// Applies a message to the entry and to the flow of its session; under the lock
+    /// </summary>
+    /// <param name="entry">The entry of the player that sent the message</param>
+    /// <param name="message">The message</param>
+    /// <returns><see langword="null"/> when the message applies, otherwise why it is refused</returns>
+    private static InboundDisposition? ApplyToSession(Entry entry, ControlMessage message)
+    {
+        SendFlow flow = entry.Flow;
+        HandleError? error;
+        switch (message)
+        {
+            case ControlMessage.CapabilitiesChanged changed:
+                entry.Capabilities = changed.Capabilities;
+                lock (flow.Gate)
+                {
+                    flow.Capabilities = changed.Capabilities;
+                }
+                return null;
+            case ControlMessage.PlayerInfoChanged changed:
+                entry.Info = changed.Info;
+                return null;
+            case ControlMessage.Credit credit:
+                lock (flow.Gate)
+                {
+                    error = flow.GrantCredit(credit.Epoch, credit.TotalGrantedBytes);
+                }
+                break;
+            case ControlMessage.Flushed flushed:
+                lock (flow.Gate)
+                {
+                    if (!flow.CompleteTerminal(flushed.Epoch.Value, TerminalKind.Flush))
+                        return InboundDisposition.IgnoredStale;
+                    flow.Recent.Record(message);
+                }
+                return null;
+            case ControlMessage.Stopped stopped:
+                lock (flow.Gate)
+                {
+                    if (!flow.CompleteTerminal(stopped.Epoch.Value, TerminalKind.Stop))
+                        return InboundDisposition.IgnoredStale;
+                    flow.Recent.Record(message);
+                }
+                return null;
+            case ControlMessage.PrepareFailed failed:
+                lock (flow.Gate)
+                {
+                    error = flow.FailPrepare(failed.Epoch);
+                }
+                break;
+            case ControlMessage.Prepared prepared:
+                lock (flow.Gate)
+                {
+                    error = flow.AcceptPrepared(prepared.Epoch, prepared.Format, prepared.LatencyUnits);
+                    if (error is null)
+                        entry.OutputDevice = new OpenedOutput(prepared.Epoch.Value, prepared.Output);
+                }
+                break;
+            case ControlMessage.PlaybackStatus status:
+                lock (flow.Gate)
+                {
+                    if (!flow.AcceptsStatusEpoch(status.Epoch))
+                        return InboundDisposition.IgnoredStale;
+                    flow.Clock.Record(status.PlayerJiffies);
+                    flow.Recent.Record(message);
+                }
+                entry.PlayerJiffies = status.PlayerJiffies;
+                return null;
+            case ControlMessage.VolumeApplied applied:
+                lock (flow.Gate)
+                {
+                    if (!flow.AcceptsStatusEpoch(applied.Epoch))
+                        return InboundDisposition.IgnoredStale;
+                }
+                entry.Volume = new AppliedVolume(applied.LeftGainQ16_16, applied.RightGainQ16_16, applied.Device, applied.PlayerSilence);
+                return null;
+            case ControlMessage.DeviceVolumeChanged changed:
+                lock (flow.Gate)
+                {
+                    if (flow.VolumeCurve is VolumeCurve curve)
+                    {
+                        int gain = curve.GainForVolume(changed.NeutralVolume);
+                        entry.Volume = new AppliedVolume(gain, gain, changed.Device, entry.Volume?.PlayerSilence ?? false);
+                        flow.PendingVolume = new PendingVolume(gain, gain, changed.NeutralVolume);
+                    }
+                    flow.Recent.Record(message);
+                }
+                return null;
+            case ControlMessage.ControlResult result:
+                lock (flow.Gate)
+                {
+                    error = flow.AcceptControlResult(result.Epoch, result.CommandId, result.Phase);
+                    if (error is null)
+                        flow.Recent.Record(message);
+                }
+                break;
+            case ControlMessage.ClockStatus clock:
+                entry.PlayerJiffies = clock.PlayerJiffies;
+                lock (flow.Gate)
+                {
+                    flow.Clock.Record(clock.PlayerJiffies);
+                }
+                return null;
+            case ControlMessage.Error remote:
+                lock (flow.Gate)
+                {
+                    if (!flow.AcceptsAnyEpoch(remote.Epoch))
+                        return InboundDisposition.IgnoredStale;
+                }
+                return null;
+            default:
+                return null;
+        }
+
+        // A flow that refuses a message of an epoch or a command no longer current ignores it; any other refusal breaks
+        // the state of the session
+        switch (error)
+        {
+            case null:
+                return null;
+            case HandleError.StaleEpoch:
+            case HandleError.StaleCommand:
+                return InboundDisposition.IgnoredStale;
+            default:
+                return InboundDisposition.ProtocolViolation;
+        }
+    }
+
+    /// <summary>
+    /// Completes the log request that <paramref name="reply"/> answers; under the lock
+    /// </summary>
+    /// <param name="entry">The entry of the player that replied</param>
+    /// <param name="requestId">The request id of the reply</param>
+    /// <param name="reply">The reply</param>
+    private static InboundDisposition CompleteLogExchange(Entry entry, ulong requestId, ControlMessage reply)
+    {
+        if (!entry.LogExchanges.Remove(requestId, out TaskCompletionSource<LogReply>? exchange))
+            return InboundDisposition.IgnoredStale;
+        uint jiffies;
+        lock (entry.Flow.Gate)
+        {
+            jiffies = entry.Flow.Clock.Now();
+        }
+        exchange.TrySetResult(new LogReply(reply, jiffies, (ulong)DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
+        return InboundDisposition.Keep;
+    }
+
+    /// <summary>
+    /// An active player as the API shows it; under the lock
+    /// </summary>
+    /// <param name="entry">The entry of the player</param>
+    /// <param name="chainBackend">The backend the conversion is checked for</param>
+    private static PlayerPresence PresenceOf(Entry entry, ChainBackend chainBackend)
+    {
+        DsdCause? dsdCause = Conversions.DsdCauseOf(entry.Info, entry.Capabilities);
+        List<Issue> issues = Conversions.Validate(entry.Conversion, entry.Capabilities, chainBackend);
+        Issue.ExplainDsd(issues, dsdCause);
+
+        // The output belongs to the path only when the player opened it for the epoch of the path
+        SignalPathPresence? path = entry.SignalPath;
+        OutputDevice? output = null;
+        if (path is not null)
+        {
+            if (entry.OutputDevice is not null && entry.OutputDevice.Epoch == path.Epoch)
+            {
+                output = entry.OutputDevice.Device;
+                path = path with { Steps = [.. path.Steps, .. SignalPaths.PlayerSteps(entry.Info.Device, output, entry.Volume, path.Output)] };
+            }
+            path = path with { Live = path.LiveOf(path.Steps) };
+        }
+
+        ProfileRevisionPresence? profileRevision = null;
+        if (entry.Profile is not null)
+            profileRevision = new ProfileRevisionPresence(entry.Profile.Revision, entry.ProfileApplied ? entry.Profile.Revision : null);
+        return new PlayerPresence(
+            entry.Id,
+            entry.Name,
+            entry.Profile?.Id,
+            new ConversionPresence(entry.Conversion.BitPerfect, issues),
+            entry.Info,
+            new PlayerAddresses(entry.ControlAddress, entry.AudioAddress),
+            entry.Capabilities,
+            dsdCause,
+            output,
+            entry.Playback,
+            new SourcePresence(entry.SourceConnected, entry.SourceError, entry.VolumeError),
+            profileRevision,
+            path,
+            entry.CapacityWait,
+            entry.PlayerJiffies);
+    }
+
+    /// <summary>
+    /// Bumps the lifecycle revision and publishes the active players; under the lock
+    /// </summary>
+    private void PublishLifecycle()
+    {
+        if (this._lifecycleRevision != ulong.MaxValue)
+            this._lifecycleRevision++;
+        if (this._profilesRevision != ulong.MaxValue)
+            this._profilesRevision++;
+        List<ActivePlayer> players = new List<ActivePlayer>();
+        foreach (Entry entry in this._byPlayer.Values)
+        {
+            if (entry.Handle is not null)
+                players.Add(new ActivePlayer(entry.Identity, entry.Generation, entry.Handle));
+        }
+        players.Sort((left, right) => string.CompareOrdinal(left.Id, right.Id));
+        this.Lifecycle.Publish(new RegistrySnapshot(this._lifecycleRevision, players));
+    }
+
+    /// <summary>
+    /// 16 random bytes of the operating system
+    /// </summary>
+    /// <exception cref="RegistrationException">The operating system gave none</exception>
+    private static byte[] Random128()
+    {
+        try
+        {
+            return RandomNumberGenerator.GetBytes(16);
+        }
+        catch (CryptographicException)
+        {
+            throw RegistrationException.Random();
+        }
+    }
+
+    /// <summary>
+    /// Logs that a profile change reached the players it is assigned to
+    /// </summary>
+    [LoggerMessage(Level = Microsoft.Extensions.Logging.LogLevel.Debug, Message = "assigned profile revision changed profile_id={ProfileId} revision={Revision}")]
+    private static partial void LogProfileRevisionChanged(ILogger logger, string profileId, long? revision);
+
+    /// <summary>
+    /// Logs that the device gains of a player could not be stored
+    /// </summary>
+    [LoggerMessage(Level = Microsoft.Extensions.Logging.LogLevel.Warning, Message = "pending device volume not stored player_id={PlayerId} error={Error}")]
+    private static partial void LogPendingVolumeNotStored(ILogger logger, string playerId, string error);
+
+    /// <summary>
+    /// Logs an audio connection for a session the registry does not hold
+    /// </summary>
+    [LoggerMessage(Level = Microsoft.Extensions.Logging.LogLevel.Warning, Message = "audio attachment referenced an unknown session")]
+    private static partial void LogUnknownSession(ILogger logger);
+
+    /// <summary>
+    /// Logs an audio connection whose token does not match its session
+    /// </summary>
+    [LoggerMessage(Level = Microsoft.Extensions.Logging.LogLevel.Warning, Message = "audio attachment token did not match pending session player_id={PlayerId}")]
+    private static partial void LogTokenMismatch(ILogger logger, string playerId);
+
+    #endregion
+
+    #region Properties
+
+    /// <summary>
+    /// The active players, published at every change of the set
+    /// </summary>
+    internal Watch<RegistrySnapshot> Lifecycle { get; } = new Watch<RegistrySnapshot>(new RegistrySnapshot(0, []));
+
+    /// <summary>
+    /// The revision of the profile list; it grows with every profile change and every lifecycle change
+    /// </summary>
+    public ulong ProfilesRevision
+    {
+        get
+        {
+            lock (this._state)
+            {
+                return this._profilesRevision;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Grows when players connect or leave, change what they declare, when a signal path or a playback state changes,
+    /// or when a player is refused for its protocol version
+    /// </summary>
+    public ulong PresenceVersion => this.Lifecycle.Current.Version + this._changes.Current.Version;
+
+    #endregion
+
+    #region Nested types
+
+    /// <summary>
+    /// The saved settings a registering player starts from
+    /// </summary>
+    /// <param name="Profile">The assigned profile, at its current revision</param>
+    /// <param name="Conversion">The saved conversion</param>
+    /// <param name="PendingVolume">The device gains the source did not hold when the player left</param>
+    private sealed record StoredRegistration(ProfileAssignment? Profile, PlayerConversion Conversion, PendingVolume? PendingVolume);
+
+    /// <summary>
+    /// The output a player opened for an epoch
+    /// </summary>
+    /// <param name="Epoch">The epoch</param>
+    /// <param name="Device">The output</param>
+    private sealed record OpenedOutput(ulong Epoch, OutputDevice Device);
+
+    /// <summary>
+    /// A registered connection and what the API shows of it
+    /// </summary>
+    private sealed class Entry
+    {
+        #region Public methods
+
+        /// <summary>
+        /// Ends the connections and the waits on them; outside the registry lock
+        /// </summary>
+        public void Close()
+        {
+            this.Cancel.Cancel();
+            this.Control.Writer.TryComplete();
+            this.Handle?.CloseAudio();
+            foreach (TaskCompletionSource<LogReply> reply in this.LogExchanges.Values)
+                reply.TrySetCanceled();
+        }
+
+        #endregion
+
+        #region Properties
+
+        /// <summary>
+        /// Distinguishes this connection from earlier ones of the same player
+        /// </summary>
+        public required ulong Generation { get; init; }
+
+        /// <summary>
+        /// The session of the connection
+        /// </summary>
+        public required SessionId Session { get; init; }
+
+        /// <summary>
+        /// The token the audio connection presents; <see langword="null"/> once it is attached
+        /// </summary>
+        public AudioToken? AudioToken { get; set; }
+
+        /// <summary>
+        /// The player as the sources know it, with the MAC address derived from its id
+        /// </summary>
+        public required PlayerIdentity Identity { get; init; }
+
+        /// <summary>
+        /// The player id
+        /// </summary>
+        public string Id => this.Identity.Id;
+
+        /// <summary>
+        /// The name the player declared
+        /// </summary>
+        public string Name => this.Identity.Name;
+
+        /// <summary>
+        /// The player information of its <c>Hello</c>, or of its last <c>PlayerInfoChanged</c>
+        /// </summary>
+        public required PlayerInfo Info { get; set; }
+
+        /// <summary>
+        /// The formats the player accepts now
+        /// </summary>
+        public required Capabilities Capabilities { get; set; }
+
+        /// <summary>
+        /// The address of the control connection, as text
+        /// </summary>
+        public required string ControlAddress { get; init; }
+
+        /// <summary>
+        /// The address of the audio connection, as text; <see langword="null"/> until it is attached
+        /// </summary>
+        public string? AudioAddress { get; set; }
+
+        /// <summary>
+        /// The assigned profile, at the revision the registry last read
+        /// </summary>
+        public ProfileAssignment? Profile { get; set; }
+
+        /// <summary>
+        /// The saved conversion
+        /// </summary>
+        public required PlayerConversion Conversion { get; set; }
+
+        /// <summary>
+        /// The last playback status
+        /// </summary>
+        public PlaybackPresence? Playback { get; set; }
+
+        /// <summary>
+        /// The session with the player's music server is open
+        /// </summary>
+        public bool SourceConnected { get; set; }
+
+        /// <summary>
+        /// Why the session with the music server is not open
+        /// </summary>
+        public string? SourceError { get; set; }
+
+        /// <summary>
+        /// Why the source did not take the volume set on the player's device
+        /// </summary>
+        public string? VolumeError { get; set; }
+
+        /// <summary>
+        /// The path of the playing epoch
+        /// </summary>
+        public SignalPathPresence? SignalPath { get; set; }
+
+        /// <summary>
+        /// The last track was prepared with the assigned profile revision
+        /// </summary>
+        public bool ProfileApplied { get; set; }
+
+        /// <summary>
+        /// The output the player opened for an epoch
+        /// </summary>
+        public OpenedOutput? OutputDevice { get; set; }
+
+        /// <summary>
+        /// The volume the player last applied
+        /// </summary>
+        public AppliedVolume? Volume { get; set; }
+
+        /// <summary>
+        /// The player waits for a free pipeline
+        /// </summary>
+        public bool CapacityWait { get; set; }
+
+        /// <summary>
+        /// The latest reading of the player's clock
+        /// </summary>
+        public uint PlayerJiffies { get; set; }
+
+        /// <summary>
+        /// The epoch of the last underrun report; the player counts underruns per epoch
+        /// </summary>
+        public ulong? UnderrunEpoch { get; set; }
+
+        /// <summary>
+        /// The underruns of <see cref="UnderrunEpoch"/>
+        /// </summary>
+        public ulong CurrentUnderruns { get; set; }
+
+        /// <summary>
+        /// The underruns of the earlier epochs
+        /// </summary>
+        public ulong EarlierUnderruns { get; set; }
+
+        /// <summary>
+        /// Fires when the player is removed
+        /// </summary>
+        public required CancellationTokenSource Cancel { get; init; }
+
+        /// <summary>
+        /// The queue towards the player
+        /// </summary>
+        public required Channel<ControlMessage> Control { get; init; }
+
+        /// <summary>
+        /// Completes once the audio connection is attached
+        /// </summary>
+        public TaskCompletionSource Ready { get; } = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        /// <summary>
+        /// The messages of the player, ending when <see cref="Cancel"/> fires
+        /// </summary>
+        public required EventBroadcast Events { get; init; }
+
+        /// <summary>
+        /// The outbound flow of the session
+        /// </summary>
+        public required SendFlow Flow { get; init; }
+
+        /// <summary>
+        /// The handle of the player, once the audio connection is attached
+        /// </summary>
+        public PlayerHandle? Handle { get; set; }
+
+        /// <summary>
+        /// Registered on control and attached on audio
+        /// </summary>
+        public bool Active => this.Handle is not null;
+
+        /// <summary>
+        /// The id of the last log request sent to the player
+        /// </summary>
+        public ulong LastLogRequest { get; set; }
+
+        /// <summary>
+        /// Log requests awaiting their reply, by request id; replies go only to the requester
+        /// </summary>
+        public Dictionary<ulong, TaskCompletionSource<LogReply>> LogExchanges { get; } = [];
+
+        #endregion
+    }
+
+    #endregion
+}

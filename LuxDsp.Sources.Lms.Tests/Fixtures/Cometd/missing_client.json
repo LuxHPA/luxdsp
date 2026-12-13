@@ -1,0 +1,11 @@
+[
+  {
+    "advice": {
+      "reconnect": "retry"
+    },
+    "channel": "/slim/subscribe",
+    "error": "invalid request: Missing client!",
+    "successful": false,
+    "id": "8"
+  }
+]

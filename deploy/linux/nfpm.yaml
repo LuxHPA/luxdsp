@@ -1,0 +1,176 @@
+# nFPM configuration of the luxdsp deb and rpm packages; deploy/linux/packages.sh fills the variables in a copy.
+# The service listens on every interface without a password, and starts at installation.
+name: luxdsp
+arch: ${PACKAGE_ARCH}
+platform: linux
+version: ${PACKAGE_VERSION}
+release: 1
+section: sound
+priority: optional
+maintainer: LuxHPA <info@simonefilippini.it>
+vendor: LuxHPA
+homepage: https://luxhpa.github.io
+license: GPL-3.0-or-later
+description: |-
+  Audio server between a music server and LuxPlayer
+  LuxDSP receives the tracks of LMS or Roon, converts and filters them on the
+  CPU or on a Vulkan device, and sends them bit-perfect to the LuxPlayer
+  players of the network. A web interface configures it.
+# The libraries the server and sox_ng2 load, with their names from Debian 12 and Ubuntu 22.04 to Debian 13 and
+# Ubuntu 24.04: the C and C++ runtimes of the .NET host, ALSA that sox_ng2 links, the Vulkan loader that sox_ng2
+# opens, OpenSSL and ICU that .NET opens, the CA certificates. The C library floor is the one of the SQLite library
+# the server carries.
+overrides:
+  deb:
+    depends:
+      - libc6 (>= 2.34)
+      - libgcc-s1
+      - libstdc++6
+      - libasound2t64 | libasound2
+      - libvulkan1
+      - libssl3t64 | libssl3
+      - libicu76 | libicu74 | libicu72 | libicu70
+      - ca-certificates
+  rpm:
+    depends:
+      - glibc >= 2.34
+      - libgcc
+      - libstdc++
+      - alsa-lib
+      - vulkan-loader
+      - openssl-libs
+      - libicu
+      - ca-certificates
+contents:
+  - dst: /opt/luxdsp
+    type: dir
+  - src: ${PACKAGE_ROOT}/luxdsp
+    dst: /opt/luxdsp/luxdsp
+    file_info:
+      mode: 0755
+  - src: ${PACKAGE_ROOT}/sox_ng2
+    dst: /opt/luxdsp/sox_ng2
+    file_info:
+      mode: 0755
+  - src: ${PACKAGE_ROOT}/luxdsp.staticwebassets.endpoints.json
+    dst: /opt/luxdsp/luxdsp.staticwebassets.endpoints.json
+    file_info:
+      mode: 0644
+  - src: ${PACKAGE_ROOT}/wwwroot
+    dst: /opt/luxdsp/wwwroot
+    type: tree
+  - src: ${PACKAGE_SOURCES}/deploy/linux/luxdsp.service
+    dst: /usr/lib/systemd/system/luxdsp.service
+    file_info:
+      mode: 0644
+  - src: ${PACKAGE_SOURCES}/deploy/linux/luxdsp.env
+    dst: /etc/luxdsp/luxdsp.env
+    type: config|noreplace
+    file_info:
+      mode: 0640
+      group: luxdsp
+  # The documentation is a plain file in the deb and a documentation file in the rpm; nFPM leaves the files of type
+  # doc out of a deb.
+  - src: ${PACKAGE_WORK}/luxdsp.8.gz
+    dst: /usr/share/man/man8/luxdsp.8.gz
+    file_info:
+      mode: 0644
+    packager: deb
+  - src: ${PACKAGE_WORK}/luxdsp.8.gz
+    dst: /usr/share/man/man8/luxdsp.8.gz
+    type: doc
+    file_info:
+      mode: 0644
+    packager: rpm
+  - src: ${PACKAGE_ROOT}/doc/luxdsp.pdf
+    dst: /usr/share/doc/luxdsp/luxdsp.pdf
+    file_info:
+      mode: 0644
+    packager: deb
+  - src: ${PACKAGE_ROOT}/doc/luxdsp.pdf
+    dst: /usr/share/doc/luxdsp/luxdsp.pdf
+    type: doc
+    file_info:
+      mode: 0644
+    packager: rpm
+  - src: ${PACKAGE_ROOT}/doc/licenses/luxdsp/LICENSE
+    dst: /usr/share/doc/luxdsp/licenses/luxdsp/LICENSE
+    file_info:
+      mode: 0644
+    packager: deb
+  - src: ${PACKAGE_ROOT}/doc/licenses/luxdsp/LICENSE
+    dst: /usr/share/doc/luxdsp/licenses/luxdsp/LICENSE
+    type: doc
+    file_info:
+      mode: 0644
+    packager: rpm
+  - src: ${PACKAGE_ROOT}/doc/licenses/dotnet/LICENSE.txt
+    dst: /usr/share/doc/luxdsp/licenses/dotnet/LICENSE.txt
+    file_info:
+      mode: 0644
+    packager: deb
+  - src: ${PACKAGE_ROOT}/doc/licenses/dotnet/LICENSE.txt
+    dst: /usr/share/doc/luxdsp/licenses/dotnet/LICENSE.txt
+    type: doc
+    file_info:
+      mode: 0644
+    packager: rpm
+  - src: ${PACKAGE_ROOT}/doc/licenses/dotnet/ThirdPartyNotices.txt
+    dst: /usr/share/doc/luxdsp/licenses/dotnet/ThirdPartyNotices.txt
+    file_info:
+      mode: 0644
+    packager: deb
+  - src: ${PACKAGE_ROOT}/doc/licenses/dotnet/ThirdPartyNotices.txt
+    dst: /usr/share/doc/luxdsp/licenses/dotnet/ThirdPartyNotices.txt
+    type: doc
+    file_info:
+      mode: 0644
+    packager: rpm
+  - src: ${PACKAGE_ROOT}/doc/licenses/sox_ng2/COPYING
+    dst: /usr/share/doc/luxdsp/licenses/sox_ng2/COPYING
+    file_info:
+      mode: 0644
+    packager: deb
+  - src: ${PACKAGE_ROOT}/doc/licenses/sox_ng2/COPYING
+    dst: /usr/share/doc/luxdsp/licenses/sox_ng2/COPYING
+    type: doc
+    file_info:
+      mode: 0644
+    packager: rpm
+  - src: ${PACKAGE_ROOT}/doc/licenses/sox_ng2/COPYING.LESSER
+    dst: /usr/share/doc/luxdsp/licenses/sox_ng2/COPYING.LESSER
+    file_info:
+      mode: 0644
+    packager: deb
+  - src: ${PACKAGE_ROOT}/doc/licenses/sox_ng2/COPYING.LESSER
+    dst: /usr/share/doc/luxdsp/licenses/sox_ng2/COPYING.LESSER
+    type: doc
+    file_info:
+      mode: 0644
+    packager: rpm
+  - src: ${PACKAGE_ROOT}/doc/licenses/sox_ng2/copyright
+    dst: /usr/share/doc/luxdsp/licenses/sox_ng2/copyright
+    file_info:
+      mode: 0644
+    packager: deb
+  - src: ${PACKAGE_ROOT}/doc/licenses/sox_ng2/copyright
+    dst: /usr/share/doc/luxdsp/licenses/sox_ng2/copyright
+    type: doc
+    file_info:
+      mode: 0644
+    packager: rpm
+  - src: ${PACKAGE_SOURCES}/deploy/linux/copyright
+    dst: /usr/share/doc/luxdsp/copyright
+    file_info:
+      mode: 0644
+    packager: deb
+  - src: ${PACKAGE_SOURCES}/deploy/linux/lintian-overrides
+    dst: /usr/share/lintian/overrides/luxdsp
+    file_info:
+      mode: 0644
+    packager: deb
+scripts:
+  preinstall: ${PACKAGE_SOURCES}/deploy/linux/preinstall.sh
+  postinstall: ${PACKAGE_SOURCES}/deploy/linux/postinstall.sh
+  preremove: ${PACKAGE_SOURCES}/deploy/linux/preremove.sh
+  postremove: ${PACKAGE_SOURCES}/deploy/linux/postremove.sh

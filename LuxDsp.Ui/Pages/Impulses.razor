@@ -1,0 +1,849 @@
+@page "/impulses"
+@using System.Globalization
+@implements IDisposable
+@inject LuxDspApi Api
+@inject LiveState Live
+@inject Toasts Toasts
+@inject PageScript Script
+
+@* The FIR library: the impulses beside the one open, with its variants and the response of each; on a phone the open one has its own screen *@
+<LuxPageTitle Key="titles.impulses" />
+<section class="@(_detailOpen ? "workspace detail-open" : "workspace")" aria-labelledby="impulses-title">
+    <AppBar Class="list-bar" Title="@L["titles.impulses"]" TitleId="impulses-title" Menu>
+        <Actions>
+            <IconButton Icon="@s_importIcon" Label="@L["impulses.import"]" OnClick="OpenImportAsync" />
+        </Actions>
+    </AppBar>
+    <AppBar Class="detail-bar" Back="@(() => _detailOpen = false)" BackLabel="@L["impulses.backToLibrary"]">
+        <TitleContent>
+            @if (Selected is FirImpulse named)
+            {
+                <form class="rename" @onsubmit="@(() => RenameAsync(named))">@RenameField</form>
+            }
+        </TitleContent>
+        <Actions>
+            @if (Selected is FirImpulse shown)
+            {
+                @RenameSave(shown)
+                <IconButton Icon="@s_deleteIcon"
+                            Danger
+                            Label="@(UsedBy(shown).Count > 0 ? L["impulses.inUse"] : L["impulses.deleteImpulse"])"
+                            Disabled="@(_busy || UsedBy(shown).Count > 0 || Live.Stale)"
+                            OnClick="@(() => AskDeleteAsync(shown, null))" />
+            }
+        </Actions>
+    </AppBar>
+
+    @if (!string.IsNullOrEmpty(_pageError))
+    {
+        <div class="page-error">
+            <FluentMessageBar Layout="MessageBarLayout.MultiLine" Intent="MessageBarIntent.Error" role="alert">
+                <ChildContent>@_pageError</ChildContent>
+                <ActionsTemplate><FluentButton Type="ButtonType.Button" Size="ButtonSize.Small" OnClick="LoadAsync">@L["common.retry"]</FluentButton></ActionsTemplate>
+            </FluentMessageBar>
+        </div>
+    }
+
+    @if (_loading)
+    {
+        <FluentSpinner Size="SpinnerSize.Small" aria-label="@L["impulses.loading"]" />
+    }
+    else if (_impulses.Count == 0)
+    {
+        <div class="empty-state">
+            <FluentButton Type="ButtonType.Button" Appearance="ButtonAppearance.Primary" OnClick="OpenImportAsync">@L["impulses.import"]</FluentButton>
+        </div>
+    }
+    else
+    {
+        <div class="library">
+            <ul class="list card impulse-list" aria-label="@L["impulses.library"]">
+                @foreach (FirImpulse impulse in _impulses)
+                {
+                    bool isSelected = impulse.Id == _selectedId;
+                    <li @key="impulse.Id" class="@(isSelected ? "list-row selectable selected" : "list-row selectable")">
+                        <FluentButton Class="row-button"
+                                      Type="ButtonType.Button"
+                                      Appearance="ButtonAppearance.Transparent"
+                                      aria-pressed="@(isSelected ? "true" : "false")"
+                                      OnClick="@(async () => { _detailOpen = true; await SelectAsync(impulse, true); })">
+                            <span class="list-text">
+                                <span class="list-headline">@impulse.Name</span>
+                                <span class="list-supporting numeric">
+                                    @Formats.RateListLabel(impulse.Variants.Select(variant => variant.SampleRateHz)) · @L["formats.channelCount", impulse.Channels] · @TapsLabel(impulse)
+                                </span>
+                            </span>
+                        </FluentButton>
+                    </li>
+                }
+            </ul>
+
+            @if (Selected is FirImpulse selected)
+            {
+                List<ProfileListing> usedBy = UsedBy(selected);
+                <section @ref="_detail" class="card detail" tabindex="-1" aria-label="@L["impulses.impulseLabel", selected.Name]">
+                    <form class="card-header detail-header" @onsubmit="@(() => RenameAsync(selected))">
+                        @RenameField
+                        @RenameSave(selected)
+                        <IconButton Icon="@s_deleteIcon"
+                                    Danger
+                                    Label="@(usedBy.Count > 0 ? L["impulses.inUse"] : L["impulses.deleteImpulse"])"
+                                    Disabled="@(_busy || usedBy.Count > 0 || Live.Stale)"
+                                    OnClick="@(() => AskDeleteAsync(selected, null))" />
+                    </form>
+                    @if (!string.IsNullOrEmpty(_detailError))
+                    {
+                        <p class="field-error" role="alert">@_detailError</p>
+                    }
+
+                    <ResponseGraph class="impulse-graph" Response="_graphResponse" ByPath>
+                        <h3 class="visually-hidden">@L["impulses.graph"]</h3>
+                        <FluentSelect TOption="FirVariant"
+                                      TValue="uint?"
+                                      Class="rate-field"
+                                      Label="@L["impulses.variant"]"
+                                      LabelPosition="LabelPosition.Before"
+                                      Items="selected.Variants"
+                                      OptionValue="@(variant => variant.SampleRateHz)"
+                                      OptionText="@(variant => Formats.RateLabel(variant.SampleRateHz))"
+                                      @bind-Value="_graphRate"
+                                      @bind-Value:after="LoadGraphAsync" />
+                    </ResponseGraph>
+                    @if (!string.IsNullOrEmpty(_graphError))
+                    {
+                        <p class="field-error" role="alert">@_graphError</p>
+                    }
+                    else if (_graphResponse is null)
+                    {
+                        <FluentSpinner Size="SpinnerSize.Small" aria-label="@L["impulses.computing"]" />
+                    }
+
+                    <dl class="data-rows">
+                        <div><dt>@L["impulses.imported"]</dt><dd>@Formats.DateTimeLabel(selected.CreatedAt)</dd></div>
+                        <div><dt>@L["impulses.fileChannels"]</dt><dd>@selected.Channels</dd></div>
+                        <div>
+                            <dt>@L["impulses.channelMap"]</dt>
+                            <dd>@string.Join(" · ", selected.ChannelMap.Select((role, index) => $"{index + 1}: {ImpulseImport.RoleLabel(L, role)}"))</dd>
+                        </div>
+                        <div>
+                            <dt>@L["impulses.usedByProfiles"]</dt>
+                            <dd>
+                                @if (usedBy.Count == 0)
+                                {
+                                    @L["impulses.none"]
+                                }
+                                @for (int index = 0; index < usedBy.Count; index++)
+                                {
+                                    ProfileListing profile = usedBy[index];
+                                    <FluentLink Inline Href="@($"profiles/{Uri.EscapeDataString(profile.Id)}")">@profile.Document.Name</FluentLink>@(index < usedBy.Count - 1 ? ", " : null)
+                                }
+                            </dd>
+                        </div>
+                    </dl>
+
+                    <h3 class="data-rows-title">@L["impulses.variants"]</h3>
+                    <ul class="list variant-list">
+                        @foreach (FirVariant variant in selected.Variants)
+                        {
+                            bool last = selected.Variants.Count == 1;
+                            <li @key="variant.SampleRateHz" class="list-row">
+                                <span class="list-text">
+                                    <span class="list-headline numeric">@Formats.RateLabel(variant.SampleRateHz)</span>
+                                    <span class="list-supporting numeric">
+                                        @L["impulses.taps", Formats.NumberLabel(variant.Taps)] · @OriginLabel(variant.Origin) · @L["impulses.peak"] @L["impulses.peakValue", Formats.NumberLabel(variant.PeakOffsetSamples), Formats.NumberLabel(variant.PeakOffsetSeconds * 1000, 3)]
+                                    </span>
+                                </span>
+                                <IconButton Icon="@s_deleteIcon"
+                                            Danger
+                                            Label="@(last ? L["impulses.lastVariant"] : L["common.delete"])"
+                                            AccessibleName="@L["impulses.deleteVariantOf", Formats.RateLabel(variant.SampleRateHz)]"
+                                            Disabled="@(_busy || last || Live.Stale)"
+                                            OnClick="@(() => AskDeleteAsync(selected, variant))" />
+                            </li>
+                        }
+                    </ul>
+                    <div class="add-variant">
+                        <FluentNumberInput TValue="uint?"
+                                           Class="text-rate"
+                                           Label="@L["impulses.textRate"]"
+                                           Name="variantTextRate"
+                                           Min="MinimumRate"
+                                           Max="MaximumRate"
+                                           @bind-Value="_textRate" />
+                        <label class="file-button">
+                            @L["impulses.addVariant"]
+                            <InputFile id="@_variantInputId"
+                                       class="visually-hidden"
+                                       accept="@ImpulseFile.Accept"
+                                       disabled="@(_busy || Live.Stale)"
+                                       OnChange="@(async change => { await Script.ClearFileInputAsync(_variantInputId); await AddVariantAsync(selected, change.File); })" />
+                        </label>
+                    </div>
+                    <MissingVariants Impulse="selected" Generated="ReplaceAsync" />
+                </section>
+            }
+        </div>
+    }
+</section>
+
+<FluentDialog @ref="_importDialog" Modal="false" Class="confirm-dialog" aria-labelledby="import-title">
+    <form @onsubmit="ImportAsync" novalidate>
+        <FluentDialogBody>
+            <TitleTemplate><h2 id="import-title">@L["impulses.importTitle"]</h2></TitleTemplate>
+            <ChildContent>
+                <div class="stack">
+                    <FileField Label="@L["impulses.file"]" Accept="@ImpulseFile.Accept" Files="_importFiles.Files" FilesChanged="ChooseFiles" />
+                    <FluentTextInput Label="@L["impulses.name"]" Name="importName" MaxLength="128" @bind-Value="_importName" />
+                    @if (_importFiles.Format == ImpulseFileFormat.Text)
+                    {
+                        <FluentNumberInput TValue="uint?"
+                                           Label="@L["impulses.coefficientRate"]"
+                                           Name="importRate"
+                                           Min="MinimumRate"
+                                           Max="MaximumRate"
+                                           @bind-Value="_textRate" />
+                    }
+                    @if (!string.IsNullOrEmpty(_importError))
+                    {
+                        <p class="field-error" role="alert">@_importError</p>
+                    }
+                </div>
+            </ChildContent>
+            <ActionTemplate>
+                <FluentButton Type="ButtonType.Button" Appearance="ButtonAppearance.Subtle" OnClick="@(() => _importDialog!.HideAsync())">@L["common.cancel"]</FluentButton>
+                <FluentButton Type="ButtonType.Submit" Appearance="ButtonAppearance.Subtle" Class="text-action" Disabled="@(_busy || Live.Stale)">@(_busy ? L["impulses.importing"] : L["impulses.import"])</FluentButton>
+            </ActionTemplate>
+        </FluentDialogBody>
+    </form>
+</FluentDialog>
+
+<ConfirmDialog @ref="_deleteDialog"
+               Title="@DeleteTitle"
+               Text="@(_deleteTarget?.Variant?.Origin is FirVariantOrigin.Generated ? L["impulses.generatedCanReturn"] : L["impulses.deleteIsFinal"])"
+               CancelLabel="@L["common.cancel"]"
+               ConfirmLabel="@(_busy ? L["impulses.deleting"] : L["common.delete"])"
+               ConfirmDisabled="@(_busy || Live.Stale)"
+               Danger
+               Confirmed="ConfirmDeleteAsync"
+               Closed="@(() => _deleteTarget = null)" />
+
+@code {
+    #region Constants
+
+    /// <summary>
+    /// The lowest rate of a text file the server accepts, in Hz
+    /// </summary>
+    private const uint MinimumRate = 8000;
+
+    /// <summary>
+    /// The highest rate of a text file the server accepts, in Hz
+    /// </summary>
+    private const uint MaximumRate = 768000;
+
+    #endregion
+
+    #region Static fields
+
+    /// <summary>
+    /// The icon of a deletion
+    /// </summary>
+    private static readonly Icon s_deleteIcon = new Icons.Regular.Size24.Delete();
+
+    /// <summary>
+    /// The icon of the import
+    /// </summary>
+    private static readonly Icon s_importIcon = new Icons.Regular.Size24.ArrowUpload();
+
+    #endregion
+
+    #region Fields
+
+    /// <summary>
+    /// The id of the file input that adds a variant, cleared after every choice so the same file can be chosen again
+    /// </summary>
+    private readonly string _variantInputId = Identifier.NewId();
+
+    /// <summary>
+    /// The dialog of the import
+    /// </summary>
+    private FluentDialog? _importDialog;
+
+    /// <summary>
+    /// The dialog that confirms a deletion
+    /// </summary>
+    private ConfirmDialog? _deleteDialog;
+
+    /// <summary>
+    /// The detail panel, focused when an impulse is chosen from the table
+    /// </summary>
+    private ElementReference _detail;
+
+    /// <summary>
+    /// On a phone, the open impulse has the screen in place of the library
+    /// </summary>
+    private bool _detailOpen;
+
+    /// <summary>
+    /// Whether the next render moves the focus to the detail panel
+    /// </summary>
+    private bool _revealDetail;
+
+    /// <summary>
+    /// The impulses of the library, in name order
+    /// </summary>
+    private List<FirImpulse> _impulses = [];
+
+    /// <summary>
+    /// The profiles, to tell which ones use an impulse
+    /// </summary>
+    private List<ProfileListing> _profiles = [];
+
+    /// <summary>
+    /// The id of the impulse shown in detail; empty for none
+    /// </summary>
+    private string _selectedId = string.Empty;
+
+    /// <summary>
+    /// The library is being read
+    /// </summary>
+    private bool _loading = true;
+
+    /// <summary>
+    /// Why the library could not be read
+    /// </summary>
+    private string _pageError = string.Empty;
+
+    /// <summary>
+    /// Why a change of the impulse shown failed before reaching the server
+    /// </summary>
+    private string _detailError = string.Empty;
+
+    /// <summary>
+    /// Whether a change to the library is running
+    /// </summary>
+    private bool _busy;
+
+    /// <summary>
+    /// The name typed for the impulse shown
+    /// </summary>
+    private string _renameValue = string.Empty;
+
+    /// <summary>
+    /// The rate of the coefficients of a text file, shared by the import and the new variant
+    /// </summary>
+    private uint? _textRate = 48000;
+
+    /// <summary>
+    /// The name typed for the impulse to import
+    /// </summary>
+    private string _importName = string.Empty;
+
+    /// <summary>
+    /// The files chosen for the import
+    /// </summary>
+    private ImpulseImport _importFiles = new ImpulseImport([]);
+
+    /// <summary>
+    /// Why the import cannot start
+    /// </summary>
+    private string _importError = string.Empty;
+
+    /// <summary>
+    /// What the deletion dialog asks about
+    /// </summary>
+    private DeleteTarget? _deleteTarget;
+
+    /// <summary>
+    /// The rate of the variant whose response the graph shows
+    /// </summary>
+    private uint? _graphRate;
+
+    /// <summary>
+    /// The response the graph shows; null while it is read
+    /// </summary>
+    private ResponseGraphData? _graphResponse;
+
+    /// <summary>
+    /// Why the response could not be read
+    /// </summary>
+    private string _graphError = string.Empty;
+
+    /// <summary>
+    /// Grows on every response request, so that the answer to an older one is dropped
+    /// </summary>
+    private int _graphRequest;
+
+    /// <summary>
+    /// The reachability of the server last read from the live state
+    /// </summary>
+    private bool _stale = true;
+
+    #endregion
+
+    #region Public methods
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        this.Live.Changed -= this.OnLiveChanged;
+    }
+
+    #endregion
+
+    #region Protected methods
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
+    {
+        this.Live.Changed += this.OnLiveChanged;
+        this._stale = this.Live.Stale;
+        await this.LoadAsync();
+    }
+
+    /// <inheritdoc />
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (this._revealDetail)
+        {
+            this._revealDetail = false;
+            await this._detail.FocusAsync();
+        }
+    }
+
+    #endregion
+
+    #region Private methods
+
+    /// <summary>
+    /// Redraws the page when the reachability of the server changes, the only live change it shows
+    /// </summary>
+    private void OnLiveChanged()
+    {
+        _ = this.InvokeAsync(() =>
+        {
+            if (this.Live.Stale == this._stale)
+                return;
+            this._stale = this.Live.Stale;
+            this.StateHasChanged();
+        });
+    }
+
+    /// <summary>
+    /// Reads the library and the profiles, and shows the impulse chosen or the first one
+    /// </summary>
+    private async Task LoadAsync()
+    {
+        this._loading = true;
+        this._pageError = string.Empty;
+        try
+        {
+            Task<List<FirImpulse>> reading = this.Api.GetImpulsesAsync();
+            this._profiles = await this.Api.GetProfilesAsync();
+            this._impulses = await reading;
+            this._loading = false;
+
+            FirImpulse? shown = this.Selected;
+            if (shown is null && this._impulses.Count > 0)
+                shown = this._impulses[0];
+
+            if (shown is not null)
+            {
+                await this.SelectAsync(shown, false);
+            }
+            else
+            {
+                this._selectedId = string.Empty;
+            }
+        }
+        catch (Exception failure)
+        {
+            if (!failure.IsRequestFailure())
+                throw;
+            this._loading = false;
+            this._pageError = this.L.ApiErrorMessage(failure, this.L["impulses.libraryFailed"]);
+        }
+    }
+
+    /// <summary>
+    /// The taps of the variants of an impulse, as a range when they differ
+    /// </summary>
+    /// <param name="impulse">The impulse</param>
+    /// <returns>The label; a dash without variants</returns>
+    private string TapsLabel(FirImpulse impulse)
+    {
+        if (impulse.Variants.Count == 0)
+            return "—";
+        uint fewestTaps = impulse.Variants.Min(variant => variant.Taps);
+        uint mostTaps = impulse.Variants.Max(variant => variant.Taps);
+        if (fewestTaps != mostTaps)
+            return this.L["impulses.tapsRange", this.Formats.NumberLabel(fewestTaps), this.Formats.NumberLabel(mostTaps)];
+        return this.L["impulses.taps", this.Formats.NumberLabel(fewestTaps)];
+    }
+
+    /// <summary>
+    /// Where a variant comes from: the file uploaded or the variant it was generated from
+    /// </summary>
+    /// <param name="origin">The origin of the variant</param>
+    /// <returns>The label; empty for an origin without one</returns>
+    private string OriginLabel(FirVariantOrigin origin)
+    {
+        switch (origin)
+        {
+            case FirVariantOrigin.Uploaded uploaded:
+                return this.L["impulses.uploaded", uploaded.Filename];
+            case FirVariantOrigin.Generated generated:
+                return this.L["impulses.generatedFrom", this.Formats.RateLabel(generated.FromSampleRateHz)];
+            default:
+                return string.Empty;
+        }
+    }
+
+    /// <summary>
+    /// Profiles whose chain contains the impulse
+    /// </summary>
+    /// <param name="impulse">The impulse</param>
+    /// <returns>The profiles, in library order</returns>
+    private List<ProfileListing> UsedBy(FirImpulse impulse) =>
+        this._profiles.FindAll(profile => profile.Document.Elements.Any(element => element is FirElement fir && fir.ImpulseId == impulse.Id));
+
+    /// <summary>
+    /// Shows an impulse in detail, keeping the graph on its rate when the impulse has it
+    /// </summary>
+    /// <param name="impulse">The impulse</param>
+    /// <param name="reveal">Whether the focus moves to the detail when the impulse changes</param>
+    private async Task SelectAsync(FirImpulse impulse, bool reveal)
+    {
+        bool changed = impulse.Id != this._selectedId;
+        this._selectedId = impulse.Id;
+        this._detailError = string.Empty;
+        if (changed)
+        {
+            this._renameValue = impulse.Name;
+            this._graphRate = null;
+        }
+
+        if (!impulse.Variants.Any(variant => variant.SampleRateHz == this._graphRate))
+            this._graphRate = impulse.Variants.Count > 0 ? impulse.Variants[0].SampleRateHz : null;
+
+        this._revealDetail = reveal && changed;
+        await this.LoadGraphAsync();
+    }
+
+    /// <summary>
+    /// Reads the response of the variant chosen; an answer to an older request is dropped
+    /// </summary>
+    private async Task LoadGraphAsync()
+    {
+        FirImpulse? impulse = this.Selected;
+        uint? rate = this._graphRate;
+        int request = ++this._graphRequest;
+        this._graphResponse = null;
+        this._graphError = string.Empty;
+        if (impulse is null || rate is null)
+            return;
+
+        try
+        {
+            VariantResponse response = await this.Api.GetVariantResponseAsync(impulse.Id, rate.Value);
+            if (request != this._graphRequest)
+                return;
+
+            List<ResponseGraphTransfer> transfers = new List<ResponseGraphTransfer>(response.Transfers.Count);
+            foreach (ChannelTransfer transfer in response.Transfers)
+            {
+                ushort input = transfer.FileChannel;
+                ushort output = transfer.FileChannel;
+                if (transfer.Role is FirChannelRole.Route route)
+                {
+                    input = route.InputChannel;
+                    output = route.OutputChannel;
+                }
+                transfers.Add(new ResponseGraphTransfer(input, output, transfer.MagnitudeDb, transfer.PhaseRad, this.L["impulses.fileChannel", transfer.FileChannel, ImpulseImport.RoleLabel(this.L, transfer.Role)]));
+            }
+            this._graphResponse = new ResponseGraphData(response.FrequencyHz, transfers);
+        }
+        catch (Exception failure)
+        {
+            if (!failure.IsRequestFailure())
+                throw;
+            if (request == this._graphRequest)
+                this._graphError = this.L.ApiErrorMessage(failure, this.L["impulses.responseFailed"]);
+        }
+    }
+
+    /// <summary>
+    /// Puts an impulse the server returned in its place, in name order
+    /// </summary>
+    /// <param name="impulse">The impulse as the server returned it</param>
+    private async Task ReplaceAsync(FirImpulse impulse)
+    {
+        List<FirImpulse> others = this._impulses.FindAll(item => item.Id != impulse.Id);
+        others.Add(impulse);
+        others.Sort((left, right) => string.Compare(left.Name, right.Name, CultureInfo.CurrentCulture, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace));
+        this._impulses = others;
+        if (impulse.Id == this._selectedId)
+            await this.SelectAsync(impulse, false);
+    }
+
+    /// <summary>
+    /// Opens the import dialog empty
+    /// </summary>
+    private async Task OpenImportAsync()
+    {
+        this._importName = string.Empty;
+        this._importFiles = new ImpulseImport([]);
+        this._importError = string.Empty;
+        await this._importDialog!.ShowAsync();
+    }
+
+    /// <summary>
+    /// Takes the files to import, and their name when none was written
+    /// </summary>
+    /// <param name="files">The files chosen</param>
+    private void ChooseFiles(IReadOnlyList<IBrowserFile> files)
+    {
+        this._importFiles = new ImpulseImport(files);
+        this._importError = string.Empty;
+        if (string.IsNullOrWhiteSpace(this._importName))
+            this._importName = this._importFiles.DefaultName;
+    }
+
+    /// <summary>
+    /// Imports the files chosen as a new impulse
+    /// </summary>
+    private async Task ImportAsync()
+    {
+        if (this._busy)
+            return;
+
+        string name = this._importName.Trim();
+        string? error;
+        if (string.IsNullOrEmpty(name))
+        {
+            error = this.L["impulses.nameMissing"];
+        }
+        else if (this._importFiles.Files.Count == 0)
+        {
+            error = this.L["impulses.filesMissing"];
+        }
+        else
+        {
+            error = this._importFiles.Error(this.L);
+        }
+
+        if (error is not null)
+        {
+            this._importError = error;
+            return;
+        }
+
+        this._busy = true;
+        this._importError = string.Empty;
+        try
+        {
+            FirImpulse impulse = await this._importFiles.ImportAsync(this.Api, name, this._textRate);
+            this._busy = false;
+            await this._importDialog!.HideAsync();
+            await this.ReplaceAsync(impulse);
+            await this.SelectAsync(impulse, true);
+            await this.Toasts.SuccessAsync(this.L["impulses.importedNotice", impulse.Name]);
+        }
+        catch (ImpulseImportException failure)
+        {
+            this._busy = false;
+            await this.Toasts.ErrorAsync(this.L["impulses.importFailed"], ImpulseImport.LibraryError(this.L, failure, this.L["impulses.importFailed"]));
+            // The first file may already have created the impulse; when the library cannot be read, it shows what it showed before
+            try
+            {
+                this._impulses = await this.Api.GetImpulsesAsync();
+            }
+            catch (Exception reread)
+            {
+                if (!reread.IsRequestFailure())
+                    throw;
+            }
+        }
+    }
+
+    /// <summary>
+    /// The save of the name of an impulse, enabled when the name changed
+    /// </summary>
+    /// <param name="impulse">The impulse</param>
+    /// <returns>The markup of the action</returns>
+    private RenderFragment RenameSave(FirImpulse impulse) =>
+        @<SaveAction Disabled="@(_busy || string.IsNullOrEmpty(_renameValue.Trim()) || _renameValue.Trim() == impulse.Name || Live.Stale)"
+                     Dirty="@(_renameValue.Trim() != impulse.Name)"
+                     OnSave="@(() => RenameAsync(impulse))" />;
+
+    /// <summary>
+    /// Renames an impulse to the name written
+    /// </summary>
+    /// <param name="impulse">The impulse</param>
+    private async Task RenameAsync(FirImpulse impulse)
+    {
+        string name = this._renameValue.Trim();
+        if (string.IsNullOrEmpty(name) || name == impulse.Name || this._busy)
+            return;
+
+        this._busy = true;
+        this._detailError = string.Empty;
+        try
+        {
+            FirImpulse updated = await this.Api.UpdateImpulseAsync(impulse.Id, new ImpulseUpdate { Name = name });
+            this._busy = false;
+            await this.ReplaceAsync(updated);
+            await this.Toasts.SuccessAsync(this.L["impulses.renamed"]);
+        }
+        catch (Exception failure)
+        {
+            if (!failure.IsRequestFailure())
+                throw;
+            this._busy = false;
+            await this.Toasts.ErrorAsync(this.L["impulses.renameFailed"], ImpulseImport.LibraryError(this.L, failure, this.L["impulses.renameFailed"]));
+        }
+    }
+
+    /// <summary>
+    /// Adds a variant to an impulse from a file
+    /// </summary>
+    /// <param name="impulse">The impulse</param>
+    /// <param name="file">The file of the variant</param>
+    private async Task AddVariantAsync(FirImpulse impulse, IBrowserFile file)
+    {
+        if (this._busy)
+            return;
+
+        ImpulseImport chosen = new ImpulseImport([file]);
+        string? error = chosen.Error(this.L);
+        if (error is not null)
+        {
+            this._detailError = error;
+            return;
+        }
+
+        this._busy = true;
+        this._detailError = string.Empty;
+        try
+        {
+            FirImpulse updated = await chosen.AddVariantAsync(this.Api, impulse.Id, this._textRate);
+            this._busy = false;
+            await this.ReplaceAsync(updated);
+            await this.Toasts.SuccessAsync(this.L["impulses.variantAdded"]);
+        }
+        catch (Exception failure)
+        {
+            if (!failure.IsRequestFailure() && failure is not IOException)
+                throw;
+            this._busy = false;
+            string reason = ImpulseImport.LibraryError(this.L, failure, string.Empty);
+            await this.Toasts.ErrorAsync(this.L["impulses.importFailed"], string.IsNullOrEmpty(reason) ? file.Name : $"{file.Name}: {reason}");
+        }
+    }
+
+    /// <summary>
+    /// Asks to confirm the deletion of an impulse or of one of its variants
+    /// </summary>
+    /// <param name="impulse">The impulse</param>
+    /// <param name="variant">The variant to delete; null for the whole impulse</param>
+    private async Task AskDeleteAsync(FirImpulse impulse, FirVariant? variant)
+    {
+        this._deleteTarget = new DeleteTarget(impulse, variant);
+        await this._deleteDialog!.ShowAsync();
+    }
+
+    /// <summary>
+    /// Deletes the impulse or the variant confirmed
+    /// </summary>
+    private async Task ConfirmDeleteAsync()
+    {
+        DeleteTarget? target = this._deleteTarget;
+        if (target is null || this._busy)
+            return;
+
+        FirVariant? variant = target.Variant;
+        this._busy = true;
+        try
+        {
+            if (variant is not null)
+            {
+                await this.Api.DeleteImpulseVariantAsync(target.Impulse.Id, variant.SampleRateHz);
+            }
+            else
+            {
+                await this.Api.DeleteImpulseAsync(target.Impulse.Id);
+            }
+            this._busy = false;
+            await this._deleteDialog!.HideAsync();
+
+            if (variant is not null)
+            {
+                await this.ReplaceAsync(target.Impulse with { Variants = [.. target.Impulse.Variants.Where(item => item.SampleRateHz != variant.SampleRateHz)] });
+                await this.Toasts.SuccessAsync(this.L["impulses.variantDeleted"]);
+            }
+            else
+            {
+                this._impulses = this._impulses.FindAll(item => item.Id != target.Impulse.Id);
+                if (this._impulses.Count > 0)
+                {
+                    await this.SelectAsync(this._impulses[0], false);
+                }
+                else
+                {
+                    this._selectedId = string.Empty;
+                    this._graphResponse = null;
+                }
+                await this.Toasts.SuccessAsync(this.L["impulses.impulseDeleted", target.Impulse.Name]);
+            }
+        }
+        catch (Exception failure)
+        {
+            if (!failure.IsRequestFailure())
+                throw;
+            this._busy = false;
+            await this.Toasts.ErrorAsync(this.L["impulses.deleteFailed"], ImpulseImport.LibraryError(this.L, failure, this.L["impulses.deleteFailed"]));
+        }
+    }
+
+    #endregion
+
+    #region Properties
+
+    /// <summary>
+    /// The field that edits the name of the open impulse: in the header of its card, and in the bar of its screen on a phone
+    /// </summary>
+    private RenderFragment RenameField => @<FluentTextInput Class="title-input" aria-label="@L["impulses.name"]" Name="rename" MaxLength="128" Immediate @bind-Value="_renameValue" />;
+
+    /// <summary>
+    /// The impulse shown in detail, if any
+    /// </summary>
+    private FirImpulse? Selected => this._impulses.Find(impulse => impulse.Id == this._selectedId);
+
+    /// <summary>
+    /// The title of the deletion dialog, naming the variant or the impulse
+    /// </summary>
+    private string DeleteTitle
+    {
+        get
+        {
+            DeleteTarget? target = this._deleteTarget;
+            if (target is null)
+                return string.Empty;
+            if (target.Variant is not null)
+                return this.L["impulses.deleteVariantTitle", this.Formats.RateLabel(target.Variant.SampleRateHz), target.Impulse.Name];
+            return this.L["impulses.deleteImpulseTitle", target.Impulse.Name];
+        }
+    }
+
+    #endregion
+
+    #region Nested classes
+
+    /// <summary>
+    /// An impulse to delete, or one of its variants
+    /// </summary>
+    /// <param name="Impulse">The impulse</param>
+    /// <param name="Variant">The variant to delete; null for the whole impulse</param>
+    private sealed record DeleteTarget(FirImpulse Impulse, FirVariant? Variant);
+
+    #endregion
+}

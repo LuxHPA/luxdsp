@@ -1,0 +1,70 @@
+[% PROCESS settings/header.html %]
+
+[% IF docker %]
+
+	[% WRAPPER setting title="PLUGIN_LUXDSP_RULES" desc="" %]
+		[% "PLUGIN_LUXDSP_RULES_ACTIVE" | string %]
+	[% END %]
+
+[% ELSIF !platform %]
+
+	[% WRAPPER setting title="PLUGIN_LUXDSP_SERVER" desc="" %]
+		[% "PLUGIN_LUXDSP_UNSUPPORTED" | string %]
+	[% END %]
+
+[% ELSE %]
+
+	[% WRAPPER setting title="PLUGIN_LUXDSP_SERVER" desc="PLUGIN_LUXDSP_SERVER_DESC" %]
+		[% IF task %]
+			[% task | string %]
+			<script type="text/javascript">setTimeout(function() { location.replace(location.href); }, 2000);</script>
+		[% ELSIF !installed %]
+			[% "PLUGIN_LUXDSP_NOT_INSTALLED" | string %]
+			&nbsp;<input name="installServer" type="submit" class="stdclick" value="[% "PLUGIN_LUXDSP_INSTALL" | string %]">
+		[% ELSE %]
+			[% "PLUGIN_LUXDSP_VERSION" | string %] [% installedVersion | html %]
+			[% IF latestVersion && latestVersion != installedVersion %]
+				&nbsp;&middot;&nbsp;[% "PLUGIN_LUXDSP_UPDATE_AVAILABLE" | string %] [% latestVersion | html %]
+				&nbsp;<input name="installServer" type="submit" class="stdclick" value="[% "PLUGIN_LUXDSP_UPDATE" | string %]">
+			[% ELSE %]
+				[% IF latestVersion %]&nbsp;&middot;&nbsp;[% "PLUGIN_LUXDSP_UP_TO_DATE" | string %][% END %]
+				&nbsp;<input name="checkUpdate" type="submit" class="stdclick" value="[% "PLUGIN_LUXDSP_CHECK_UPDATE" | string %]">
+			[% END %]
+		[% END %]
+		[% IF lastError %]
+			<div style="color: red;">[% lastError | html %]</div>
+		[% END %]
+	[% END %]
+
+	[% IF installed %]
+
+		[% WRAPPER setting title="PLUGIN_LUXDSP_AUTORUN" desc="PLUGIN_LUXDSP_AUTORUN_DESC" %]
+			<input name="pref_autorun" id="autorun" type="checkbox" value="1" [% IF prefs.pref_autorun %]checked[% END %]>
+			<label for="autorun">[% "PLUGIN_LUXDSP_AUTORUN_LABEL" | string %]</label>
+		[% END %]
+
+		[% WRAPPER setting title="PLUGIN_LUXDSP_STATUS" desc="PLUGIN_LUXDSP_STATUS_DESC" %]
+			[% IF running %]
+				[% "PLUGIN_LUXDSP_RUNNING" | string %]
+				[% IF health && !health.responding %]&nbsp;&middot;&nbsp;[% "PLUGIN_LUXDSP_NOT_RESPONDING" | string %]
+				[% ELSIF health && health.audioReady %]&nbsp;&middot;&nbsp;[% "PLUGIN_LUXDSP_AUDIO_READY" | string %]
+				[% ELSIF health %]&nbsp;&middot;&nbsp;[% "PLUGIN_LUXDSP_AUDIO_NOT_READY" | string %]
+				[% END %]
+				&nbsp;<input name="stopServer" type="submit" class="stdclick" value="[% "PLUGIN_LUXDSP_STOP" | string %]">
+				&nbsp;<a id="luxdspUi" href="http://[% uiHost | html %]:[% uiPort | html %]/" target="luxdsp">[% "PLUGIN_LUXDSP_OPEN_UI" | string %]</a>
+				[% IF !uiHost %]
+					<script type="text/javascript">
+						document.getElementById('luxdspUi').href = 'http://' + location.hostname + ':[% uiPort | html %]/';
+					</script>
+				[% END %]
+			[% ELSE %]
+				[% "PLUGIN_LUXDSP_STOPPED" | string %]
+				&nbsp;<input name="startServer" type="submit" class="stdclick" value="[% "PLUGIN_LUXDSP_START" | string %]">
+			[% END %]
+		[% END %]
+
+	[% END %]
+
+[% END %]
+
+[% PROCESS settings/footer.html %]

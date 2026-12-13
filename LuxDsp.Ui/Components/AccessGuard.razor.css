@@ -1,0 +1,2 @@
+.boot-screen { display: grid; place-items: center; align-content: center; gap: var(--spacingVerticalL); min-height: 100dvh; }
+.boot-screen .brand-mark { display: block; width: 3.5rem; height: 3.5rem; }

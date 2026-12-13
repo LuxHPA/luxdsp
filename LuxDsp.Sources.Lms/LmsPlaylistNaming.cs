@@ -1,0 +1,22 @@
+using System.Text.Json.Serialization;
+
+namespace LuxDsp.Sources.Lms;
+
+/// <summary>
+/// The result of <c>playlists new</c> and <c>playlists rename</c>
+/// </summary>
+public sealed record LmsPlaylistNaming
+{
+    /// <summary>
+    /// The id of the playlist created or renamed
+    /// </summary>
+    [JsonPropertyName("playlist_id")]
+    public string? PlaylistId { get; init; }
+
+    /// <summary>
+    /// The id of the playlist that already has the name, which <c>playlists new</c> leaves as it is in place of creating
+    /// one
+    /// </summary>
+    [JsonPropertyName("overwritten_playlist_id")]
+    public string? OverwrittenPlaylistId { get; init; }
+}

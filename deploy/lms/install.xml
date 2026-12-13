@@ -1,0 +1,17 @@
+<?xml version="1.0"?>
+<extension>
+	<name>PLUGIN_LUXDSP</name>
+	<module>Plugins::LuxDSP::Plugin</module>
+	<version>0.1.0</version>
+	<description>PLUGIN_LUXDSP_DESC</description>
+	<creator>LuxHPA</creator>
+	<homepageURL>https://github.com/LuxHPA/luxdsp</homepageURL>
+	<category>hardware</category>
+	<defaultState>enabled</defaultState>
+	<optionsURL>plugins/LuxDSP/settings/basic.html</optionsURL>
+	<targetApplication>
+		<id>Lyrion Music Server</id>
+		<minVersion>9.0</minVersion>
+		<maxVersion>*</maxVersion>
+	</targetApplication>
+</extension>

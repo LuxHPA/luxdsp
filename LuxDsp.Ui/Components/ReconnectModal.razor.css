@@ -1,0 +1,26 @@
+/* The framework marks the dialog with the state of the connection: reconnecting, or lost until the user retries. */
+#components-reconnect-modal {
+  border: 0;
+  border-radius: var(--borderRadiusXLarge);
+  padding: var(--spacingVerticalXXL) var(--spacingHorizontalXXL);
+  background: var(--colorNeutralBackground1);
+  color: var(--colorNeutralForeground1);
+  box-shadow: var(--shadow16);
+  font: inherit;
+  text-align: center;
+}
+#components-reconnect-modal::backdrop { background: var(--colorBackgroundOverlay); }
+#components-reconnect-modal p { margin: 0; }
+.reconnecting, .disconnected { display: none; }
+#components-reconnect-modal:is(.components-reconnect-show, .components-reconnect-retrying) .reconnecting,
+#components-reconnect-modal:is(.components-reconnect-failed, .components-reconnect-paused, .components-reconnect-resume-failed) .disconnected { display: block; }
+#components-reconnect-modal button {
+  margin: var(--spacingVerticalL) auto 0;
+  border: 0;
+  border-radius: var(--borderRadiusMedium);
+  padding: var(--spacingVerticalS) var(--spacingHorizontalL);
+  background: var(--colorBrandBackground);
+  color: var(--colorNeutralForegroundOnBrand);
+  font: inherit;
+  font-weight: var(--fontWeightSemibold);
+}

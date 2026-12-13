@@ -1,0 +1,75 @@
+@inject AuthState Auth
+@inject IUiLanguage Language
+@inject LanguageChoice Choice
+@inject Embedding Embedding
+@inject ThemeChoice ThemeChoice
+@implements IDisposable
+@inject ProfileDraft Drafts
+
+@* The ⋮ menu of the shell: the language, the theme and the sign out; inside LuxDroid the phone and the app own them *@
+@if (!Embedding.Embedded)
+{
+    <div class="shell-menu">
+        <FluentButton Id="@_triggerId" Appearance="ButtonAppearance.Subtle" Type="ButtonType.Button" IconOnly IconStart="@s_moreIcon" aria-label="@L["shell.menu"]" />
+        <FluentMenu Trigger="@_triggerId">
+            <FluentMenuList>
+                @foreach (UiLanguage language in UiLanguages.All)
+                {
+                    <FluentMenuItem @key="@($"{language.Code}:{Choice.Count}")" Role="MenuItemRole.Radio" Checked="@(language.Code == Language.Current)" lang="@language.Code"
+                                    CheckedChanged="@(isChecked => isChecked == true ? Choice.ChooseAsync(language.Code) : Task.CompletedTask)">@language.Name</FluentMenuItem>
+                }
+                <FluentDivider role="separator" />
+                @foreach (ThemeMode mode in ThemeChoice.All)
+                {
+                    <FluentMenuItem @key="mode" Role="MenuItemRole.Radio" Checked="@(mode == ThemeChoice.Mode)"
+                                    CheckedChanged="@(isChecked => isChecked == true ? ThemeChoice.ChooseAsync(mode) : Task.CompletedTask)">@L["shell.themes." + mode.ToString().ToLowerInvariant()]</FluentMenuItem>
+                }
+                @if (Auth.LoginRequired)
+                {
+                    <FluentDivider role="separator" />
+                    <FluentMenuItem OnClick="@(() => Auth.SignOutAsync(Drafts))">@L["shell.signOut"]</FluentMenuItem>
+                }
+            </FluentMenuList>
+        </FluentMenu>
+    </div>
+}
+
+@code {
+    #region Static fields
+
+    /// <summary>
+    /// The icon of the trigger
+    /// </summary>
+    private static readonly Icon s_moreIcon = new Icons.Regular.Size24.MoreVertical();
+
+    #endregion
+
+    #region Fields
+
+    /// <summary>
+    /// The id of the trigger, which anchors the menu
+    /// </summary>
+    private readonly string _triggerId = Identifier.NewId();
+
+    #endregion
+
+    #region Public methods
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        this.ThemeChoice.Changed -= this.StateHasChanged;
+    }
+
+    #endregion
+
+    #region Protected methods
+
+    /// <inheritdoc />
+    protected override void OnInitialized()
+    {
+        this.ThemeChoice.Changed += this.StateHasChanged;
+    }
+
+    #endregion
+}
