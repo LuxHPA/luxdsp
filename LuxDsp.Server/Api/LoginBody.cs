@@ -9,8 +9,9 @@ namespace LuxDsp.Server.Api;
 
 /// <summary>
 /// Reads the JSON body of a login. An object is checked member by member in document order: the first member that
-/// is unknown, repeated or not a string, or a missing password, is a 422 whose <c>field</c> names the member. Any
-/// other document is read as a <see cref="LoginRequest"/>
+/// is unknown, repeated or not a string, a <c>null</c> password, or a missing password, is a 422 whose <c>field</c>
+/// names the member; <c>totp</c> and <c>device_name</c> may be <c>null</c>. Any other document is read as a
+/// <see cref="LoginRequest"/>
 /// </summary>
 public static class LoginBody
 {
@@ -30,31 +31,36 @@ public static class LoginBody
 
         try
         {
-            string? password = null;
+            Dictionary<string, string?> members = new Dictionary<string, string?>();
             while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
             {
                 string name = reader.GetString()!;
-                if (name != "password")
+                if (name != "password" && name != "totp" && name != "device_name")
                     throw ApiJson.ShapeError(new ErrorParameter("field", name));
-                if (password is not null)
-                    throw ApiJson.ShapeError(new ErrorParameter("field", "password"));
+                if (members.ContainsKey(name))
+                    throw ApiJson.ShapeError(new ErrorParameter("field", name));
 
                 reader.Read();
                 if (reader.TokenType == JsonTokenType.String)
                 {
-                    password = reader.GetString();
+                    members[name] = reader.GetString();
+                    continue;
+                }
+                if (reader.TokenType == JsonTokenType.Null && name != "password")
+                {
+                    members[name] = null;
                     continue;
                 }
 
                 // A number out of the range of a double is a body that cannot be read
                 if (reader.TokenType == JsonTokenType.Number && double.IsInfinity(double.Parse(Encoding.UTF8.GetString(reader.ValueSpan), CultureInfo.InvariantCulture)))
-                    throw ApiError.BadField("password");
-                throw ApiJson.ShapeError(new ErrorParameter("field", "password"));
+                    throw ApiError.BadField(name);
+                throw ApiJson.ShapeError(new ErrorParameter("field", name));
             }
 
-            if (password is null)
+            if (members.GetValueOrDefault("password") is not string password)
                 throw ApiJson.ShapeError(new ErrorParameter("field", "password"));
-            return new LoginRequest(password);
+            return new LoginRequest(password, members.GetValueOrDefault("totp"), members.GetValueOrDefault("device_name"));
         }
         catch (InvalidOperationException)
         {

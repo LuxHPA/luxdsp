@@ -1,5 +1,6 @@
 using LuxDsp.Control;
 using LuxDsp.Server.Api;
+using LuxDsp.Server.Security;
 using LuxDsp.Sources;
 using LuxDsp.Sources.Roon;
 using LuxHPA.Api.Json;
@@ -42,9 +43,12 @@ public sealed class RoonSourceApi : ISourceApi
     /// <inheritdoc/>
     public void Map(RouteGroupBuilder session)
     {
-        // The profiles of a Roon Core, saved or not, to choose the one of the control from
+        // The profiles of a Roon Core, saved or not, to choose the one of the control from; read from the home network
+        // only, as the source is changed
         session.MapPost("/settings/roon-profiles", async (HttpContext http) =>
         {
+            if (http.Origin() == RequestOrigin.Proxy)
+                throw ApiError.Forbidden();
             M.RoonProfilesRequest request = await ApiJson.ReadAsync(http, ApiJsonContext.Relaxed.RoonProfilesRequest);
             if (Uri.CheckHostName(request.Host) == UriHostNameType.Unknown)
                 throw ApiError.BadField("host");

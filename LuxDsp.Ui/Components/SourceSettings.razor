@@ -1,22 +1,25 @@
 @implements IDisposable
 @using Source = LuxHPA.Api.SourceSettings
 @inject LuxDspApi Api
+@inject AuthState Auth
 @inject LiveState Live
 @inject Toasts Toasts
 
 @*
     The music server: its kind, its host and the port of its stream with the reachability check, its control, on or off,
-    with the fields of the music server chosen and the state of the saved control beside it, and their saving
+    with the fields of the music server chosen and the state of the saved control beside it, and their saving. Through
+    the proxy the fields are read only: the source is checked and changed from the home network
 *@
 <form class="source-form" @onsubmit="SaveAsync" novalidate>
     <div class="card-header">
         <h2 id="source-title">@L["settings.sourceTitle"]</h2>
-        <SaveAction Disabled="@(_saving || !Dirty || Live.Stale || string.IsNullOrEmpty(_source))" Dirty="Dirty" Saving="_saving" OnSave="SaveAsync" />
+        <SaveAction Disabled="@(_saving || !Dirty || Live.Stale || string.IsNullOrEmpty(_source) || Auth.LoginRequired)" Dirty="Dirty" Saving="_saving" OnSave="SaveAsync" />
     </div>
     <FluentRadioGroup TValue="string"
                       Class="source-kind"
                       Orientation="Orientation.Horizontal"
                       Name="source"
+                      Disabled="@Auth.LoginRequired"
                       AriaLabel="@L["source.server"]"
                       Value="_source"
                       ValueChanged="SourceChangedAsync">
@@ -32,6 +35,7 @@
                          AutoComplete="off"
                          Spellcheck="false"
                          Placeholder="192.168.1.10"
+                         ReadOnly="@Auth.LoginRequired"
                          Immediate
                          @bind-Value="_host"
                          @bind-Value:after="EditedAsync" />
@@ -42,10 +46,11 @@
                            Min="1"
                            Max="65535"
                            Step="1"
+                           ReadOnly="@Auth.LoginRequired"
                            Immediate
                            @bind-Value="_port"
                            @bind-Value:after="EditedAsync" />
-        <FluentButton Type="ButtonType.Button" Appearance="ButtonAppearance.Subtle" Disabled="@(_checking || Address is null)" OnClick="CheckAsync">
+        <FluentButton Type="ButtonType.Button" Appearance="ButtonAppearance.Subtle" Disabled="@(_checking || Address is null || Auth.LoginRequired)" OnClick="CheckAsync">
             @(_checking ? L["common.checking"] : L["common.check"])
         </FluentButton>
     </div>
@@ -55,6 +60,7 @@
         <div class="control-field">
             <FluentCheckbox Label="@L["source.control"]"
                             Name="control"
+                            Disabled="@Auth.LoginRequired"
                             @bind-Value="_control"
                             @bind-Value:after="ControlChangedAsync" />
             @if (_control && SavedControl && _source == SavedSource)
@@ -74,7 +80,8 @@
                              @bind-Username:after="EditedAsync"
                              @bind-Password="_password"
                              @bind-Password:after="EditedAsync"
-                             KeepsPassword="KeepsPassword" />
+                             KeepsPassword="KeepsPassword"
+                             ReadOnly="@Auth.LoginRequired" />
         }
         else if (_source == RoonValue)
         {
@@ -83,7 +90,8 @@
                               Profiles="RoonProfiles"
                               Reading="_readingProfiles"
                               CanRead="@(Address is not null)"
-                              OnRead="ReadProfilesAsync" />
+                              OnRead="ReadProfilesAsync"
+                              ReadOnly="@Auth.LoginRequired" />
         }
     }
     @if (!string.IsNullOrEmpty(_error))

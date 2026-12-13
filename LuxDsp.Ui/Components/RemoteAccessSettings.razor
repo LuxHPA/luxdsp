@@ -1,0 +1,334 @@
+@using System.Globalization
+@inherits StaleAwareComponent
+@inject LuxDspApi Api
+@inject AuthState Auth
+@inject Toasts Toasts
+
+@*
+    The access through the proxy: the password and the second factor, set and removed from the home network only, and
+    the devices that keep a refresh token, each revoked on its own or all together
+*@
+<div class="card-header">
+    <h2 id="remote-title">@L["remote.title"]</h2>
+    @if (!Auth.LoginRequired && _access is not null)
+    {
+        <div class="card-actions">
+            @if (_access.TotpEnabled)
+            {
+                <FluentButton Type="ButtonType.Button" Appearance="ButtonAppearance.Subtle" Class="text-action danger-text" Disabled="@(_busy || Live.Stale)" OnClick="@(() => _removeDialog!.ShowAsync())">@L["remote.totpRemove"]</FluentButton>
+            }
+            <FluentButton Type="ButtonType.Button" Appearance="ButtonAppearance.Subtle" Class="text-action" Disabled="@(_busy || Live.Stale)" OnClick="BeginTotpAsync">
+                @(_access.TotpEnabled ? L["remote.totpReset"] : L["remote.totpSetUp"])
+            </FluentButton>
+        </div>
+    }
+</div>
+@if (!string.IsNullOrEmpty(_error))
+{
+    <p class="field-error" role="alert">@_error</p>
+}
+@if (_access is not null)
+{
+    <dl class="data-rows" aria-labelledby="remote-title">
+        <div><dt>@L["remote.password"]</dt><dd>@(_access.PasswordSet ? L["remote.set"] : L["remote.notSet"])</dd></div>
+        <div><dt>@L["remote.totp"]</dt><dd>@(_access.TotpEnabled ? L["remote.set"] : L["remote.notSet"])</dd></div>
+        <div><dt>@L["remote.login"]</dt><dd>@(_access.PasswordSet && _access.TotpEnabled ? L["remote.open"] : L["remote.closed"])</dd></div>
+    </dl>
+    <div class="card-header">
+        <h3 id="remote-devices" class="data-rows-title">@L["remote.devices"]</h3>
+        @if (_access.Devices.Count > 0)
+        {
+            <FluentButton Type="ButtonType.Button" Appearance="ButtonAppearance.Subtle" Class="text-action danger-text" Disabled="@(_busy || Live.Stale)" OnClick="@(() => AskRevokeAsync(null))">@L["remote.revokeAll"]</FluentButton>
+        }
+    </div>
+    @if (_access.Devices.Count == 0)
+    {
+        <p class="muted">@L["remote.noDevices"]</p>
+    }
+    else
+    {
+        <ul class="list" aria-labelledby="remote-devices">
+            @foreach (RemoteDevice device in _access.Devices)
+            {
+                string name = DeviceName(device);
+                <li @key="device.Id" class="list-row">
+                    <div class="list-text">
+                        <span class="list-headline" title="@name">@name</span>
+                        <span class="list-supporting">@L["remote.lastUsed", device.LastUsedAt.ToLocalTime().ToString("g", CultureInfo.CurrentCulture), device.LastIp ?? "—"]</span>
+                    </div>
+                    <IconButton Icon="@s_revokeIcon" Danger Label="@L["remote.revoke"]" AccessibleName="@L["remote.revokeOf", name]" Disabled="@(_busy || Live.Stale)" OnClick="@(() => AskRevokeAsync(device))" />
+                </li>
+            }
+        </ul>
+    }
+}
+else if (string.IsNullOrEmpty(_error))
+{
+    <FluentSpinner Size="SpinnerSize.Small" aria-label="@L["remote.reading"]" />
+}
+
+<ConfirmDialog @ref="_totpDialog"
+               Title="@L["remote.totpTitle"]"
+               CancelLabel="@L["common.cancel"]"
+               ConfirmLabel="@L["remote.totpConfirm"]"
+               ConfirmDisabled="@(_busy || Live.Stale || _code?.Length != 6)"
+               Confirmed="ConfirmTotpAsync"
+               Closed="@(() => _setup = null)">
+    @if (_setup is not null)
+    {
+        <div class="totp-setup">
+            <img class="totp-qr" src="@QrSource" alt="@L["remote.totpQr"]" />
+            <code class="totp-secret">@_setup.Secret</code>
+            <FluentTextInput Label="@L["remote.totpCode"]"
+                             Name="totpCode"
+                             AutoComplete="one-time-code"
+                             InputMode="TextInputMode.Numeric"
+                             MaxLength="6"
+                             Immediate
+                             @bind-Value="_code" />
+        </div>
+    }
+</ConfirmDialog>
+<ConfirmDialog @ref="_removeDialog"
+               Title="@L["remote.totpRemoveTitle"]"
+               CancelLabel="@L["common.cancel"]"
+               ConfirmLabel="@L["remote.totpRemove"]"
+               ConfirmDisabled="@(_busy || Live.Stale)"
+               Danger
+               Confirmed="RemoveTotpAsync" />
+<ConfirmDialog @ref="_revokeDialog"
+               Title="@(_revokeAll ? L["remote.revokeAllTitle"] : L["remote.revokeTitle", _revokeTarget is null ? string.Empty : DeviceName(_revokeTarget)])"
+               CancelLabel="@L["common.cancel"]"
+               ConfirmLabel="@L["remote.revoke"]"
+               ConfirmDisabled="@(_busy || Live.Stale)"
+               Danger
+               Confirmed="RevokeAsync"
+               Closed="@(() => _revokeTarget = null)" />
+
+@code {
+    #region Static fields
+
+    /// <summary>
+    /// The icon of the revocation
+    /// </summary>
+    private static readonly Icon s_revokeIcon = new Icons.Regular.Size24.Delete();
+
+    #endregion
+
+    #region Fields
+
+    /// <summary>
+    /// The access through the proxy as last read; null until read
+    /// </summary>
+    private RemoteAccess? _access;
+
+    /// <summary>
+    /// Why the last request failed; empty when it did not
+    /// </summary>
+    private string _error = string.Empty;
+
+    /// <summary>
+    /// A request that changes the access is in flight
+    /// </summary>
+    private bool _busy;
+
+    /// <summary>
+    /// The new secret the dialog shows; null outside the setup
+    /// </summary>
+    private TotpSetup? _setup;
+
+    /// <summary>
+    /// The code of the authenticator typed in the setup
+    /// </summary>
+    private string? _code = string.Empty;
+
+    /// <summary>
+    /// The device the revocation asks about; null for all of them or outside the revocation
+    /// </summary>
+    private RemoteDevice? _revokeTarget;
+
+    /// <summary>
+    /// The revocation asks about all the devices
+    /// </summary>
+    private bool _revokeAll;
+
+    /// <summary>
+    /// The dialog of the setup of the second factor
+    /// </summary>
+    private ConfirmDialog? _totpDialog;
+
+    /// <summary>
+    /// The dialog that confirms the removal of the second factor
+    /// </summary>
+    private ConfirmDialog? _removeDialog;
+
+    /// <summary>
+    /// The dialog that confirms a revocation
+    /// </summary>
+    private ConfirmDialog? _revokeDialog;
+
+    #endregion
+
+    #region Protected methods
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
+    {
+        await this.ReadAsync();
+    }
+
+    #endregion
+
+    #region Private methods
+
+    /// <summary>
+    /// Reads the access through the proxy
+    /// </summary>
+    private async Task ReadAsync()
+    {
+        try
+        {
+            this._access = await this.Api.GetRemoteAccessAsync();
+            this._error = string.Empty;
+        }
+        catch (Exception failure)
+        {
+            if (!failure.IsRequestFailure())
+                throw;
+            this._error = this.L.ApiErrorMessage(failure, this.L["remote.readFailed"]);
+        }
+    }
+
+    /// <summary>
+    /// Asks the server for a new secret and opens the setup with its QR code
+    /// </summary>
+    private async Task BeginTotpAsync()
+    {
+        this._busy = true;
+        try
+        {
+            this._setup = await this.Api.NewTotpAsync();
+            this._code = string.Empty;
+            await this._totpDialog!.ShowAsync();
+        }
+        catch (Exception failure)
+        {
+            if (!failure.IsRequestFailure())
+                throw;
+            await this.Toasts.ErrorAsync(this.L["remote.totpFailed"], this.L.ApiErrorMessage(failure, this.L["remote.totpFailed"]));
+        }
+        finally
+        {
+            this._busy = false;
+        }
+    }
+
+    /// <summary>
+    /// Saves the new secret with the code typed, which confirms it
+    /// </summary>
+    private async Task ConfirmTotpAsync()
+    {
+        if (this._setup is null || string.IsNullOrEmpty(this._code))
+            return;
+        this._busy = true;
+        try
+        {
+            await this.Api.EnableTotpAsync(new TotpActivation(this._setup.Secret, this._code));
+            await this._totpDialog!.HideAsync();
+            await this.Toasts.SuccessAsync(this.L["remote.totpSaved"]);
+            await this.ReadAsync();
+        }
+        catch (Exception failure)
+        {
+            if (!failure.IsRequestFailure())
+                throw;
+            this._code = string.Empty;
+            await this.Toasts.ErrorAsync(this.L["remote.totpFailed"], this.L.ApiErrorMessage(failure, this.L["remote.totpFailed"]));
+        }
+        finally
+        {
+            this._busy = false;
+        }
+    }
+
+    /// <summary>
+    /// Removes the second factor, which closes the login through the proxy
+    /// </summary>
+    private async Task RemoveTotpAsync()
+    {
+        this._busy = true;
+        try
+        {
+            await this.Api.DisableTotpAsync();
+            await this._removeDialog!.HideAsync();
+            await this.ReadAsync();
+        }
+        catch (Exception failure)
+        {
+            if (!failure.IsRequestFailure())
+                throw;
+            await this.Toasts.ErrorAsync(this.L["remote.totpFailed"], this.L.ApiErrorMessage(failure, this.L["remote.totpFailed"]));
+        }
+        finally
+        {
+            this._busy = false;
+        }
+    }
+
+    /// <summary>
+    /// Opens the confirmation of the revocation of <paramref name="device"/>, or of all the devices
+    /// </summary>
+    /// <param name="device">The device; null for all</param>
+    private async Task AskRevokeAsync(RemoteDevice? device)
+    {
+        this._revokeTarget = device;
+        this._revokeAll = device is null;
+        await this._revokeDialog!.ShowAsync();
+    }
+
+    /// <summary>
+    /// Revokes the device the dialog asked about, or all of them
+    /// </summary>
+    private async Task RevokeAsync()
+    {
+        // The dialog clears the target when it closes
+        string? deviceId = this._revokeAll ? null : this._revokeTarget?.Id;
+        if (deviceId is null && !this._revokeAll)
+            return;
+        this._busy = true;
+        try
+        {
+            await this.Api.RevokeDevicesAsync(deviceId);
+            await this._revokeDialog!.HideAsync();
+            await this.ReadAsync();
+        }
+        catch (Exception failure)
+        {
+            if (!failure.IsRequestFailure())
+                throw;
+            await this.Toasts.ErrorAsync(this.L["remote.revokeFailed"], this.L.ApiErrorMessage(failure, this.L["remote.revokeFailed"]));
+        }
+        finally
+        {
+            this._busy = false;
+        }
+    }
+
+    /// <summary>
+    /// The name a device is shown with: the one it sent, else a generic one
+    /// </summary>
+    /// <param name="device">The device</param>
+    /// <returns>The name</returns>
+    private string DeviceName(RemoteDevice device) => string.IsNullOrEmpty(device.Name) ? this.L["remote.unnamed"] : device.Name;
+
+    #endregion
+
+    #region Properties
+
+    /// <summary>
+    /// The QR code of the new secret, as the source of an image
+    /// </summary>
+    private string QrSource => "data:image/svg+xml;base64," + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(this._setup!.QrSvg));
+
+    #endregion
+}

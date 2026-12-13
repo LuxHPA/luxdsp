@@ -2616,4 +2616,109 @@
   <data name="errors.codes.vulkan_not_on_device" xml:space="preserve">
     <value>The test chain did not run on the device.</value>
   </data>
+  <data name="login.code" xml:space="preserve">
+    <value>Authenticator code</value>
+  </data>
+  <data name="login.codeRequired" xml:space="preserve">
+    <value>Type the code of the authenticator.</value>
+  </data>
+  <data name="errors.codes.totp_required" xml:space="preserve">
+    <value>Type the code of the authenticator.</value>
+  </data>
+  <data name="errors.codes.wrong_totp" xml:space="preserve">
+    <value>The code is not correct or was already used.</value>
+  </data>
+  <data name="errors.codes.remote_login_unavailable" xml:space="preserve">
+    <value>Sign in from outside is closed: set the password and the two-step verification from the home network.</value>
+  </data>
+  <data name="remote.title" xml:space="preserve">
+    <value>Access from outside</value>
+  </data>
+  <data name="remote.password" xml:space="preserve">
+    <value>Password</value>
+  </data>
+  <data name="remote.totp" xml:space="preserve">
+    <value>Two-step verification</value>
+  </data>
+  <data name="remote.login" xml:space="preserve">
+    <value>Sign in from outside</value>
+  </data>
+  <data name="remote.set" xml:space="preserve">
+    <value>Set</value>
+  </data>
+  <data name="remote.notSet" xml:space="preserve">
+    <value>Not set</value>
+  </data>
+  <data name="remote.open" xml:space="preserve">
+    <value>Open</value>
+  </data>
+  <data name="remote.closed" xml:space="preserve">
+    <value>Closed</value>
+  </data>
+  <data name="remote.devices" xml:space="preserve">
+    <value>Signed-in devices</value>
+  </data>
+  <data name="remote.noDevices" xml:space="preserve">
+    <value>No device is signed in from outside.</value>
+  </data>
+  <data name="remote.lastUsed" xml:space="preserve">
+    <value>Last used {0} · {1}</value>
+  </data>
+  <data name="remote.unnamed" xml:space="preserve">
+    <value>Unnamed device</value>
+  </data>
+  <data name="remote.revoke" xml:space="preserve">
+    <value>Revoke</value>
+  </data>
+  <data name="remote.revokeOf" xml:space="preserve">
+    <value>Revoke {0}</value>
+  </data>
+  <data name="remote.revokeAll" xml:space="preserve">
+    <value>Revoke all</value>
+  </data>
+  <data name="remote.revokeTitle" xml:space="preserve">
+    <value>Revoke {0}?</value>
+  </data>
+  <data name="remote.revokeAllTitle" xml:space="preserve">
+    <value>Revoke all the devices?</value>
+  </data>
+  <data name="remote.revokeFailed" xml:space="preserve">
+    <value>The device could not be revoked</value>
+  </data>
+  <data name="remote.reading" xml:space="preserve">
+    <value>Reading the access from outside</value>
+  </data>
+  <data name="remote.readFailed" xml:space="preserve">
+    <value>The access from outside could not be read</value>
+  </data>
+  <data name="remote.totpSetUp" xml:space="preserve">
+    <value>Set up</value>
+  </data>
+  <data name="remote.totpReset" xml:space="preserve">
+    <value>Reset</value>
+  </data>
+  <data name="remote.totpRemove" xml:space="preserve">
+    <value>Remove</value>
+  </data>
+  <data name="remote.totpRemoveTitle" xml:space="preserve">
+    <value>Remove the two-step verification? Sign in from outside closes.</value>
+  </data>
+  <data name="remote.totpTitle" xml:space="preserve">
+    <value>Two-step verification</value>
+  </data>
+  <data name="remote.totpQr" xml:space="preserve">
+    <value>QR code of the secret for the authenticator</value>
+  </data>
+  <data name="remote.totpCode" xml:space="preserve">
+    <value>Code of the authenticator</value>
+  </data>
+  <data name="remote.totpConfirm" xml:space="preserve">
+    <value>Turn on</value>
+  </data>
+  <data name="remote.totpSaved" xml:space="preserve">
+    <value>Two-step verification is on</value>
+  </data>
+  <data name="remote.totpFailed" xml:space="preserve">
+    <value>The two-step verification could not be changed</value>
+  </data>
 </root>

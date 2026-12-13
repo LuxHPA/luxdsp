@@ -324,13 +324,18 @@ class Server:
         self.process = subprocess.Popen(
             [str(binary)], cwd=root, env=env, stdout=self.log, stderr=subprocess.STDOUT
         )
-        self.cookie, self.csrf = self._login()
-        status, body, _ = self.request("GET", "/api/settings")
-        check(status == 200, (status, body))
-        settings = lms_settings(json.loads(body), lms_port, max_pipelines)
-        if settings is not None:
-            status, body, _ = self.request("PUT", "/api/settings", settings)
+        try:
+            self.cookie, self.csrf = self._login()
+            status, body, _ = self.request("GET", "/api/settings")
             check(status == 200, (status, body))
+            settings = lms_settings(json.loads(body), lms_port, max_pipelines)
+            if settings is not None:
+                status, body, _ = self.request("PUT", "/api/settings", settings)
+                check(status == 200, (status, body))
+        except BaseException:
+            # The caller only stops a server it received.
+            self.stop()
+            raise
 
     def request(self, method: str, path: str, body: Any | None = None) -> tuple[int, bytes, dict[str, str]]:
         connection = http.client.HTTPConnection("127.0.0.1", self.http_port, timeout=3)

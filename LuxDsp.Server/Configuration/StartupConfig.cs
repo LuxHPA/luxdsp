@@ -2,6 +2,7 @@ using LuxDsp.Engine;
 using LuxHPA.Api.Json;
 using System.Globalization;
 using System.Net;
+using System.Net.Sockets;
 
 namespace LuxDsp.Server.Configuration;
 
@@ -79,7 +80,26 @@ public sealed class StartupConfig
                 $"LUXDSP_PLAYER_TIMEOUT_MS must be at least three heartbeat intervals and at most {MaxPlayerTimeoutMs}");
         }
 
-        bool secureCookie = BooleanVariable("LUXDSP_SECURE_COOKIE");
+        List<IPNetwork> trustedProxies = new List<IPNetwork>();
+        foreach (string entry in (Environment.GetEnvironmentVariable("LUXDSP_TRUSTED_PROXIES") ?? string.Empty)
+                     .Split([',', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (IPAddress.TryParse(entry, out IPAddress? single) && !entry.Contains('/'))
+            {
+                IPAddress address = single.IsIPv4MappedToIPv6 ? single.MapToIPv4() : new IPAddress(single.GetAddressBytes());
+                trustedProxies.Add(new IPNetwork(address, address.AddressFamily == AddressFamily.InterNetwork ? 32 : 128));
+            }
+            else if (IPNetwork.TryParse(entry, out IPNetwork network))
+            {
+                trustedProxies.Add(network);
+            }
+            else
+            {
+                throw new InvalidOperationException(
+                    "LUXDSP_TRUSTED_PROXIES must list IP addresses or networks such as 192.168.1.2 or 10.0.0.0/8, separated by commas");
+            }
+        }
+
         bool exitOnStdinClose = BooleanVariable("LUXDSP_EXIT_ON_STDIN_CLOSE");
 
         return new StartupConfig(adminPassword)
@@ -89,7 +109,7 @@ public sealed class StartupConfig
             PlayerTimeout = TimeSpan.FromMilliseconds(timeoutMs),
             DataDirectory = Environment.GetEnvironmentVariable("LUXDSP_DATA_DIR") ?? "data",
             SoxPath = Environment.GetEnvironmentVariable("LUXDSP_SOX_PATH") ?? SoxEngine.DefaultPath("sox_ng2"),
-            SecureCookie = secureCookie,
+            TrustedProxies = trustedProxies,
             ExitOnStdinClose = exitOnStdinClose,
         };
     }
@@ -192,9 +212,10 @@ public sealed class StartupConfig
     public required string SoxPath { get; init; }
 
     /// <summary>
-    /// Sets the <c>Secure</c> attribute on the session cookie
+    /// The reverse proxies whose requests come from outside the home: a request whose peer is in one of these networks
+    /// needs a session opened with the password and the second factor
     /// </summary>
-    public required bool SecureCookie { get; init; }
+    public required IReadOnlyList<IPNetwork> TrustedProxies { get; init; }
 
     /// <summary>
     /// Stops the server when its standard input closes, as the tray app that starts it as a child process asks

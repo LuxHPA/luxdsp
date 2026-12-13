@@ -1,0 +1,5 @@
+/* The QR code of the new secret on white, as the cameras read it, with the secret to type below it and the code. */
+.totp-setup { display: grid; gap: var(--lux-space-3); justify-items: center; }
+.totp-qr { width: 12rem; height: 12rem; padding: var(--lux-space-2); background: #fff; border-radius: var(--lux-radius-s); }
+.totp-secret { overflow-wrap: anywhere; font-size: var(--fontSizeBase200); user-select: all; }
+.totp-setup ::deep fluent-text-input { justify-self: stretch; }

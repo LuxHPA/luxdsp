@@ -26,7 +26,7 @@ public sealed class AuthState
     private readonly PageScript _page;
 
     /// <summary>
-    /// The navigation of the pages, which start again when a session without password ended
+    /// The navigation of the pages, which start again when a session ended
     /// </summary>
     private readonly NavigationManager _navigation;
 
@@ -46,10 +46,14 @@ public sealed class AuthState
     private bool _opened;
 
     /// <summary>
-    /// The session without password ended and the pages asked the browser to start again: until they do, no session
-    /// is restored
+    /// The session ended and the pages asked the browser to start again: until they do, no session is restored
     /// </summary>
     private bool _reloading;
+
+    /// <summary>
+    /// The browser already tried its refresh cookie since the pages started
+    /// </summary>
+    private bool _refreshed;
 
     #endregion
 
@@ -60,7 +64,7 @@ public sealed class AuthState
     /// </summary>
     /// <param name="http">The client of the server API, with the session of the pages</param>
     /// <param name="page">The browser, which sends the login and the logout</param>
-    /// <param name="navigation">The navigation of the pages, which start again when a session without password ended</param>
+    /// <param name="navigation">The navigation of the pages, which start again when a session ended</param>
     /// <param name="logger">Where an unreachable server is reported</param>
     public AuthState(HttpClient http, PageScript page, NavigationManager navigation, ILogger<AuthState> logger)
     {
@@ -86,15 +90,19 @@ public sealed class AuthState
     }
 
     /// <summary>
-    /// Opens a session with the administrator password from the browser, which keeps its cookie; the pages then start
-    /// again to use it
+    /// Opens a session with the administrator password and the code of the second factor from the browser, which keeps
+    /// its cookies, the refresh one among them; the pages then start again to use it
     /// </summary>
     /// <param name="password">The password</param>
+    /// <param name="code">The code of the second factor</param>
     /// <returns>A task that completes when the session is open</returns>
-    /// <exception cref="ApiException">The server refused the password (code <c>wrong_password</c>), failed or was out of reach</exception>
-    public async Task LoginAsync(string password)
+    /// <exception cref="ApiException">
+    /// The server refused the password (code <c>wrong_password</c>) or the code, failed or was out of reach
+    /// </exception>
+    public async Task LoginAsync(string password, string code)
     {
-        using HttpResponseMessage response = await this._page.SendAsync(HttpMethod.Post, "api/auth/login", JsonSerializer.Serialize(new LoginRequest(password), UiJson.Info<LoginRequest>()), null);
+        using HttpResponseMessage response = await this._page.SendAsync(
+            HttpMethod.Post, "api/auth/login", JsonSerializer.Serialize(new LoginRequest(password, code), UiJson.Info<LoginRequest>()), null);
         await ApiException.EnsureSuccessAsync(response, CancellationToken.None);
     }
 
@@ -146,8 +154,10 @@ public sealed class AuthState
 
     /// <summary>
     /// Reads the setup state and the current session; calls made meanwhile share the restore in flight. Only a server
-    /// that answers and refuses the session ends it: a server out of reach leaves the session as it was. A server
-    /// without password opens a session for the pages as they start, so the end of one starts the pages again, once
+    /// that answers and refuses the session ends it: a server out of reach leaves the session as it was. A direct
+    /// request opens a session for the pages as they start, so the end of one starts the pages again, once. Through the
+    /// proxy the browser refreshes the session with its refresh cookie, once, and the pages start again with the new
+    /// session
     /// </summary>
     /// <returns>A task that completes with the restore</returns>
     private Task RestoreSessionAsync()
@@ -181,6 +191,17 @@ public sealed class AuthState
                 this._reloading = true;
                 this._navigation.Refresh(forceReload: true);
                 return;
+            }
+            if (sessionResponse.StatusCode == HttpStatusCode.Unauthorized && setup.LoginRequired && !this._refreshed)
+            {
+                this._refreshed = true;
+                using HttpResponseMessage refreshResponse = await this._page.SendAsync(HttpMethod.Post, "api/auth/refresh", "{}", null);
+                if (refreshResponse.IsSuccessStatusCode)
+                {
+                    this._reloading = true;
+                    this._navigation.Refresh(forceReload: true);
+                    return;
+                }
             }
 
             AuthSession session = await ApiException.ReadAsync<AuthSession>(sessionResponse, CancellationToken.None);
@@ -222,7 +243,7 @@ public sealed class AuthState
     public bool Authenticated { get; private set; }
 
     /// <summary>
-    /// The server has an administrator password: a session needs the login
+    /// The pages came through the proxy: a session needs the login, and the source and the second factor are not changed
     /// </summary>
     public bool LoginRequired { get; private set; } = true;
 

@@ -240,10 +240,7 @@ class Server:
             time.sleep(0.05)
         else:
             raise AssertionError("server health endpoint did not become ready")
-        status, body, headers = self._request("POST", "/api/auth/login", {"password": "not-used"})
-        # A wrong password is refused; the right one is the value passed in
-        # the server environment.
-        check(status == 403, f"unexpected probe login response: {status}, {body!r}")
+        # A direct request opens a local session without checking the password
         status, body, headers = self._request("POST", "/api/auth/login", {"password": self.password})
         check(status == 200, f"login failed: {status}, {body!r}")
         payload = json.loads(body)

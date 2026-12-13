@@ -79,6 +79,23 @@ public static class Schema
             player_id TEXT PRIMARY KEY NOT NULL,
             provider TEXT NOT NULL
         ) STRICT",
+        @"CREATE TABLE IF NOT EXISTS remote_totp (
+            id INTEGER PRIMARY KEY NOT NULL CHECK (id = 1),
+            secret BLOB NOT NULL CHECK (length(secret) = 20),
+            last_step INTEGER NOT NULL
+        ) STRICT",
+        @"CREATE TABLE IF NOT EXISTS remote_devices (
+            family_id TEXT PRIMARY KEY NOT NULL,
+            device_name TEXT NOT NULL,
+            created_at INTEGER NOT NULL,
+            last_used_at INTEGER NOT NULL,
+            last_ip TEXT,
+            current_hash TEXT NOT NULL,
+            previous_hash TEXT,
+            previous_valid_until INTEGER,
+            revoked_at INTEGER,
+            CHECK ((previous_hash IS NULL) = (previous_valid_until IS NULL))
+        ) STRICT",
     ];
 
     #endregion

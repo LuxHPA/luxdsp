@@ -52,12 +52,12 @@ public sealed class LiveChannel : ILiveChannel, IAsyncDisposable
     /// <inheritdoc/>
     public async Task StartAsync(CancellationToken cancellationToken)
     {
-        string? cookie = await this._session.CookieAsync();
+        Dictionary<string, string> headers = await this._session.HeadersAsync();
         HubConnection started = new HubConnectionBuilder()
             .WithUrl(new Uri(this._api.BaseAddress!, "hubs/live"), options =>
             {
-                if (cookie is not null)
-                    options.Headers["Cookie"] = cookie;
+                foreach (KeyValuePair<string, string> header in headers)
+                    options.Headers[header.Key] = header.Value;
             })
             .AddJsonProtocol(json => json.PayloadSerializerOptions = ApiJsonContext.Relaxed.Options)
             .WithAutomaticReconnect(new LiveRetryPolicy())

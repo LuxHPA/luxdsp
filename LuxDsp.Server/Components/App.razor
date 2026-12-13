@@ -1,13 +1,10 @@
 @using LuxDsp.Server.Admin
 @using LuxDsp.Server.Api
-@using LuxDsp.Server.Configuration
 @using LuxDsp.Server.Security
 @using LuxDsp.Ui.Components
 @using LuxDsp.Ui.Services
 @using System.Globalization
-@using System.Net
 @inject AuthService Auth
-@inject StartupConfig Config
 @inject NavigationManager Navigation
 <!DOCTYPE html>
 <html lang="@UiLanguages.Find(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName).Code">
@@ -96,18 +93,11 @@
         if (UiLanguages.Chosen(this.Navigation) is string language)
             response.Cookies.Append(CookieLanguage.CookieName, language, this.Kept(TimeSpan.FromDays(365)));
 
-        // A server without password gives the pages a session of their own, kept by the browser like one of a login
-        if (!this.Auth.LoginRequired)
+        // A direct request gives the pages a local session of their own, kept by the browser like one of a login
+        if (this.HttpContext.Origin() == RequestOrigin.Direct && await this.Auth.FindSessionAsync(request) is null)
         {
-            try
-            {
-                await this.Auth.RequireSessionAsync(request);
-            }
-            catch (ApiError)
-            {
-                AuthenticatedSession opened = await this.Auth.LoginAsync(this.HttpContext.Connection.RemoteIpAddress ?? IPAddress.None, string.Empty);
-                response.Headers.Append(Microsoft.Net.Http.Headers.HeaderNames.SetCookie, AuthService.SessionCookieHeader(opened.Token, this.Config.SecureCookie));
-            }
+            AuthenticatedSession opened = await this.Auth.OpenLocalAsync();
+            response.Headers.Append(Microsoft.Net.Http.Headers.HeaderNames.SetCookie, AuthService.SessionCookieHeader(opened.Token, this.HttpContext.SecureCookies()));
         }
     }
 
@@ -121,7 +111,7 @@
     /// <param name="maxAge">How long the browser keeps the cookie, or <see langword="null"/> for the session of the browser</param>
     /// <returns>The options of the cookie</returns>
     private CookieOptions Kept(TimeSpan? maxAge) =>
-        new CookieOptions { Path = "/", HttpOnly = true, SameSite = SameSiteMode.Strict, Secure = this.Config.SecureCookie, MaxAge = maxAge };
+        new CookieOptions { Path = "/", HttpOnly = true, SameSite = SameSiteMode.Strict, Secure = this.HttpContext.SecureCookies(), MaxAge = maxAge };
 
     #endregion
 

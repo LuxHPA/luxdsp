@@ -1,4 +1,5 @@
 using LuxDsp.Engine.Players;
+using LuxDsp.Server.Security;
 using LuxHPA.Protocol;
 using System.Net;
 
@@ -28,8 +29,9 @@ public static class PlayerConnectionEndpoints
     #region Private methods
 
     /// <summary>
-    /// Runs a connection of a player until it ends. A request that is not a WebSocket upgrade gets 400, and one that
-    /// finds every handshake slot taken, or the server stopping, gets 503.
+    /// Runs a connection of a player until it ends. A request that is not a WebSocket upgrade gets 400; through the
+    /// proxy, one without a session gets 401. A session holds while the connection runs, and its revocation ends the
+    /// connection. A request that finds every handshake slot taken, or the server stopping, gets 503.
     /// </summary>
     /// <param name="context">The request</param>
     /// <param name="transport">The transport that runs the connection</param>
@@ -41,10 +43,20 @@ public static class PlayerConnectionEndpoints
             context.Response.StatusCode = StatusCodes.Status400BadRequest;
             return;
         }
-        // The address as the API shows it, without an IPv6 scope
-        string address = context.Connection.RemoteIpAddress is IPAddress remote
-            ? new IPAddress(remote.GetAddressBytes()).ToString()
-            : string.Empty;
+        AuthService auth = context.RequestServices.GetRequiredService<AuthService>();
+        AuthenticatedSession? session = await auth.FindSessionAsync(context.Request);
+        using AuthService.SessionHold? hold = session is null ? null : await auth.HoldAsync(session);
+        if (hold is null && context.Origin() == RequestOrigin.Proxy)
+        {
+            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            return;
+        }
+        using CancellationTokenRegistration revoked = hold?.Revoked.Register(context.Abort) ?? default;
+
+        // The address as the API shows it, without an IPv6 scope, and an IPv4 peer of a dual-stack listener as IPv4
+        string address = string.Empty;
+        if (context.Connection.RemoteIpAddress is IPAddress remote)
+            address = (remote.IsIPv4MappedToIPv6 ? remote.MapToIPv4() : new IPAddress(remote.GetAddressBytes())).ToString();
         if (!await transport.ServeAsync(control, address, context.WebSockets.AcceptWebSocketAsync, context.RequestAborted))
             context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
     }

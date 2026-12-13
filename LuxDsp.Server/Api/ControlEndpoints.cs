@@ -52,9 +52,11 @@ public static class ControlEndpoints
         session.MapPut("/settings", UpdateSettingsAsync);
 
         // Opens a TCP connection to the stream of a source, saved or not, and closes it: a name takes the addresses it
-        // resolves to, tried in turn
+        // resolves to, tried in turn. The source is checked and changed from the home network only
         session.MapPost("/settings/source-check", async (HttpContext http) =>
         {
+            if (http.Origin() == RequestOrigin.Proxy)
+                throw ApiError.Forbidden();
             SourceCheckRequest check = await ApiJson.ReadAsync(http, ApiJsonContext.Relaxed.SourceCheckRequest);
             if (Uri.CheckHostName(check.Host) == UriHostNameType.Unknown)
                 throw ApiError.BadField("host");
@@ -87,14 +89,14 @@ public static class ControlEndpoints
         });
 
         // What the installation fixed at start: version, address, timeouts, engine
-        session.MapGetAndHead("/system", (StartupConfig config, AuthService auth, SoxEngine engine, VulkanEngine vulkan, IEnumerable<ISourceProvider> sources) =>
+        session.MapGetAndHead("/system", (HttpContext http, StartupConfig config, SoxEngine engine, VulkanEngine vulkan, IEnumerable<ISourceProvider> sources) =>
             TypedResults.Json(
                 new SystemInfo(
                     typeof(ControlEndpoints).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion,
                     config.Bind,
                     (ulong)config.PlayerHeartbeatInterval.TotalMilliseconds,
                     (ulong)config.PlayerTimeout.TotalMilliseconds,
-                    auth.LoginRequired,
+                    http.Origin() == RequestOrigin.Proxy,
                     engine.ToModel(),
                     vulkan.ToModel(),
                     [
@@ -131,7 +133,7 @@ public static class ControlEndpoints
 
     /// <summary>
     /// Saves the runtime settings of the body. A Vulkan profile or the CPU reference computation is saved only once
-    /// the startup checks have run it
+    /// the startup checks have run it; a request through the proxy gets 403 when it changes the source
     /// </summary>
     /// <param name="http">The request</param>
     /// <param name="settings">The stored settings</param>
@@ -166,11 +168,13 @@ public static class ControlEndpoints
 
         try
         {
-            Settings.RuntimeSettings saved = await settings.UpdateAsync(current => new Settings.RuntimeSettings(
-                update.Revision,
-                sources.ToDomain(update.Source, current.Source),
-                update.MaxPipelines,
-                update.Engine.ToDomain()));
+            Settings.RuntimeSettings saved = await settings.UpdateAsync(current =>
+            {
+                LuxDsp.Sources.SourceSettings source = sources.ToDomain(update.Source, current.Source);
+                if (http.Origin() == RequestOrigin.Proxy && source != current.Source)
+                    throw ApiError.Forbidden();
+                return new Settings.RuntimeSettings(update.Revision, source, update.MaxPipelines, update.Engine.ToDomain());
+            });
             return TypedResults.Json(saved.ToModel(sources), ApiJsonContext.Relaxed.RuntimeSettings);
         }
         catch (SettingsUpdateException error)

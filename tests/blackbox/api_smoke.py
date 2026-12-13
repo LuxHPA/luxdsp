@@ -9,6 +9,9 @@ from __future__ import annotations
 
 import http.client
 import argparse
+import base64
+import hashlib
+import hmac
 import json
 import os
 from pathlib import Path
@@ -48,7 +51,15 @@ def free_port() -> int:
 
 
 class ServerProcess:
-    def __init__(self, data_dir: Path, root: Path, server_binary: Path, sox_path: Path, password: str) -> None:
+    def __init__(
+        self,
+        data_dir: Path,
+        root: Path,
+        server_binary: Path,
+        sox_path: Path,
+        password: str,
+        trusted_proxies: str = "",
+    ) -> None:
         self.data_dir = data_dir
         self.root = root
         self.server_binary = server_binary
@@ -68,6 +79,8 @@ class ServerProcess:
                 # A direct exec must not inherit arbitrary SoX option strings.
                 "SOX_OPTS": "--definitely-invalid-inherited-option",
                 "LUXDSP_LOG_LEVEL": "info",
+                # 127.0.0.1 as the trusted proxy makes every request of the client come through the proxy.
+                "LUXDSP_TRUSTED_PROXIES": trusted_proxies,
             }
         )
         self.process = subprocess.Popen(
@@ -78,7 +91,12 @@ class ServerProcess:
             stderr=subprocess.STDOUT,
             text=True,
         )
-        self.wait_until_ready()
+        try:
+            self.wait_until_ready()
+        except BaseException:
+            # The caller only stops a server it received.
+            self.stop()
+            raise
 
     def wait_until_ready(self) -> None:
         deadline = time.monotonic() + 10
@@ -122,7 +140,11 @@ class ServerProcess:
         try:
             connection.request(method, path, body=payload, headers=headers)
             response = connection.getresponse()
-            response_headers = {name.lower(): value for name, value in response.getheaders()}
+            # Repeated headers, such as two Set-Cookie, are kept one per line
+            response_headers: dict[str, str] = {}
+            for name, value in response.getheaders():
+                key = name.lower()
+                response_headers[key] = f"{response_headers[key]}\n{value}" if key in response_headers else value
             return response.status, response_headers, response.read()
         finally:
             connection.close()
@@ -170,8 +192,20 @@ def sox_supports_format(path: Path) -> bool:
     )
 
 
-def login(server: ServerProcess, password: str) -> tuple[str, str, dict[str, str]]:
-    status, headers, body = server.request("POST", "/api/auth/login", {"password": password})
+def totp(secret: str, counter: int) -> str:
+    """The code of RFC 6238 (SHA-1, 6 digits, 30 s) for the step `counter`."""
+    key = base64.b32decode(secret + "=" * (-len(secret) % 8))
+    digest = hmac.new(key, counter.to_bytes(8, "big"), hashlib.sha1).digest()
+    offset = digest[-1] & 0x0F
+    value = int.from_bytes(digest[offset : offset + 4], "big") & 0x7FFFFFFF
+    return f"{value % 1_000_000:06d}"
+
+
+def login(server: ServerProcess, password: str, code: str | None = None) -> tuple[str, str, dict[str, str]]:
+    request: dict[str, Any] = {"password": password}
+    if code is not None:
+        request["totp"] = code
+    status, headers, body = server.request("POST", "/api/auth/login", request)
     check(status == 200, f"correct login status={status}, body={body!r}")
     check(password.encode("utf-8") not in body, "password leaked in successful-login response")
     payload = json_body(body)
@@ -261,10 +295,8 @@ def main() -> None:
                 status, _, body = server.request("GET", endpoint)
                 check(status == 401 and error_code(body) == "unauthorized", f"{endpoint} leaked without auth")
 
-            status, _, body = server.request("POST", "/api/auth/login", {"password": "wrong-password"})
-            check(status == 403 and error_code(body) == "wrong_password", "wrong password was accepted")
-            check(password.encode("utf-8") not in body, "password leaked in wrong-login response")
-            cookie, csrf, cookie_headers = login(server, password)
+            # A direct request opens a local session without checking the password
+            cookie, csrf, cookie_headers = login(server, "wrong-password")
             set_cookie = cookie_headers["set-cookie"]
             check("HttpOnly" in set_cookie and "SameSite=Strict" in set_cookie and "Path=/" in set_cookie, f"cookie flags missing: {set_cookie!r}")
             check("Secure" not in set_cookie, "Secure unexpectedly set for default HTTP config")
@@ -331,15 +363,83 @@ def main() -> None:
             check(status == 204 and "Max-Age=0" in headers.get("set-cookie", ""), "logout did not clear cookie")
             status, _, body = server.request("GET", "/api/auth/session", cookie=cookie)
             check(status == 401 and error_code(body) == "unauthorized", "logout did not revoke session")
+
+            # The second factor is set from the home network, confirmed by a code of its secret
+            cookie, csrf, _ = login(server, password)
+            status, _, body = server.request("GET", "/api/remote-access", cookie=cookie)
+            check(status == 200 and json_body(body) == {"password_set": True, "totp_enabled": False, "devices": []}, f"remote access: {status}, {body!r}")
+            status, _, body = server.request("POST", "/api/remote-access/totp", {}, cookie=cookie, csrf=csrf)
+            setup = json_body(body)
+            check(status == 200 and setup["uri"].startswith("otpauth://totp/") and setup["qr_svg"].lstrip().startswith(("<svg", "<?xml")), f"totp setup: {status}, {body[:300]!r}")
+            totp_secret = str(setup["secret"])
+            # Every code derives from this step: the server takes a step until the next one is over, so the checks
+            # below hold whichever step the clock reaches meanwhile
+            if 30 - time.time() % 30 < 2:
+                time.sleep(30 - time.time() % 30)
+            step = int(time.time() // 30)
+            status, _, body = server.request("PUT", "/api/remote-access/totp", {"secret": totp_secret, "code": "000000"}, cookie=cookie, csrf=csrf)
+            check(status == 422 and error_code(body) == "wrong_totp", f"wrong totp activation: {status}, {body!r}")
+            # The code of the previous step leaves the current and the next one to the logins through the proxy
+            status, _, body = server.request("PUT", "/api/remote-access/totp", {"secret": totp_secret, "code": totp(totp_secret, step - 1)}, cookie=cookie, csrf=csrf)
+            check(status == 204, f"totp activation: {status}, {body!r}")
+            status, _, body = server.request("GET", "/api/remote-access", cookie=cookie)
+            check(json_body(body)["totp_enabled"] is True, f"totp not enabled: {body!r}")
+            local_cookie = cookie
         finally:
             first_log = server.stop()
         check(password not in first_log, "admin password appeared in server logs")
 
-        server = ServerProcess(data_dir, root, server_binary, sox_path, password)
+        server = ServerProcess(data_dir, root, server_binary, sox_path, password, "127.0.0.1")
         try:
-            status, _, body = server.request("GET", "/api/auth/session", cookie=cookie)
-            check(status == 401, "session survived restart")
-            cookie, csrf, _ = login(server, password)
+            status, _, body = server.request("GET", "/api/auth/session", cookie=local_cookie)
+            check(status == 401, "a local session counted through the proxy")
+            status, _, body = server.request("POST", "/api/auth/login", {"password": "wrong-password", "totp": totp(totp_secret, step)})
+            check(status == 403 and error_code(body) == "wrong_password", f"wrong password through the proxy: {status}, {body!r}")
+            check(password.encode("utf-8") not in body, "password leaked in wrong-login response")
+            status, _, body = server.request("POST", "/api/auth/login", {"password": password})
+            check(status == 403 and error_code(body) == "totp_required", f"login without code: {status}, {body!r}")
+            status, _, body = server.request("POST", "/api/auth/login", {"password": password, "totp": totp(totp_secret, step - 1)})
+            check(status == 403 and error_code(body) == "wrong_totp", f"used code accepted: {status}, {body!r}")
+
+            # An app names its device and receives the refresh token in the answer
+            status, headers, body = server.request("POST", "/api/auth/login", {"password": password, "totp": totp(totp_secret, step), "device_name": "Smoke phone"})
+            app = json_body(body)
+            check(status == 200 and isinstance(app.get("refresh_token"), str), f"app login: {status}, {body!r}")
+            check("Secure" in headers.get("set-cookie", "") and "luxhpa_refresh" not in headers.get("set-cookie", ""), f"app cookies: {headers.get('set-cookie')!r}")
+            first_token = str(app["refresh_token"])
+            status, _, body = server.request("POST", "/api/auth/refresh", {"token": first_token})
+            check(status == 200, f"refresh: {status}, {body!r}")
+            # The replaced token is still taken within its grace; an older one revokes the device
+            status, _, body = server.request("POST", "/api/auth/refresh", {"token": first_token})
+            check(status == 200, f"refresh within the grace: {status}, {body!r}")
+            retried = str(json_body(body)["refresh_token"])
+            status, _, body = server.request("POST", "/api/auth/refresh", {"token": first_token})
+            check(status == 401, f"reused refresh token accepted: {status}, {body!r}")
+            status, _, body = server.request("POST", "/api/auth/refresh", {"token": retried})
+            check(status == 401, f"revoked device refreshed: {status}, {body!r}")
+
+            # A browser receives the refresh token in its cookie, sent to the refresh only
+            status, headers, body = server.request("POST", "/api/auth/login", {"password": password, "totp": totp(totp_secret, step + 1)})
+            check(status == 200 and "refresh_token" not in json_body(body), f"browser login: {status}, {body!r}")
+            set_cookies = headers.get("set-cookie", "").split("\n")
+            refresh_cookie = next((value for value in set_cookies if value.startswith("luxhpa_refresh=")), "")
+            check("Path=/api/auth/refresh" in refresh_cookie and "Secure" in refresh_cookie and "HttpOnly" in refresh_cookie, f"refresh cookie: {set_cookies!r}")
+            cookie = next(value for value in set_cookies if value.startswith("luxhpa_session=")).split(";", 1)[0]
+            csrf = str(json_body(body)["csrf_token"])
+            status, _, body = server.request("POST", "/api/auth/refresh", {}, cookie=refresh_cookie.split(";", 1)[0])
+            check(status == 200, f"browser refresh: {status}, {body!r}")
+
+            # The source and the second factor do not change through the proxy
+            status, _, body = server.request("GET", "/api/settings", cookie=cookie)
+            current_settings = json_body(body)
+            moved = {**current_settings, "source": {**current_settings["source"], "host": "192.0.2.10"}}
+            status, _, body = server.request("PUT", "/api/settings", moved, cookie=cookie, csrf=csrf)
+            check(status == 403, f"source changed through the proxy: {status}, {body!r}")
+            status, _, body = server.request("POST", "/api/remote-access/totp", {}, cookie=cookie, csrf=csrf)
+            check(status == 403, f"totp setup through the proxy: {status}, {body!r}")
+            status, _, body = server.request("GET", "/api/remote-access", cookie=cookie)
+            devices = json_body(body)["devices"]
+            check(status == 200 and len(devices) == 1, f"the revoked device is still listed: {devices!r}")
             status, _, body = server.request("GET", "/api/profiles", cookie=cookie)
             persisted = profile_by_id(json_body(body), persisted_id)
             check(persisted["revision"] == 1 and persisted["document"]["name"] == "Living room", f"SQLite profile did not persist: {persisted!r}")

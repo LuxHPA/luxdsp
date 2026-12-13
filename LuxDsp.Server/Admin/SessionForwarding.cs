@@ -1,7 +1,7 @@
 namespace LuxDsp.Server.Admin;
 
 /// <summary>
-/// Sends the requests of the pages to the API with the session of their circuit
+/// Sends the requests of the pages to the API with the origin and the session of their circuit
 /// </summary>
 public sealed class SessionForwarding : DelegatingHandler
 {
@@ -32,9 +32,8 @@ public sealed class SessionForwarding : DelegatingHandler
     /// <inheritdoc/>
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
-        string? cookie = await this._session.CookieAsync();
-        if (cookie is not null)
-            request.Headers.Add("Cookie", cookie);
+        foreach (KeyValuePair<string, string> header in await this._session.HeadersAsync())
+            request.Headers.Add(header.Key, header.Value);
         return await base.SendAsync(request, cancellationToken);
     }
 

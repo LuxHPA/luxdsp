@@ -5,25 +5,51 @@ using System.Net.WebSockets;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using LuxDsp.Engine;
 using LuxDsp.Engine.Players;
 using LuxDsp.Server.Api;
+using LuxDsp.Server.Configuration;
 using LuxDsp.Server.Data;
+using LuxDsp.Server.Security;
 using LuxHPA.Protocol;
+using OtpNet;
+using System.Security.Cryptography;
 using LuxHPA.Protocol.Framing;
 using LuxHPA.Protocol.Messages;
 
 namespace LuxDsp.Server.Tests;
 
 /// <summary>
-/// The WebSocket routes of the players on a server with a free loopback port: the upgrade, the handshake of both
-/// connections, the refusals and the end of the connections when the server stops
+/// The WebSocket routes of the players on a server with free loopback ports: <c>127.0.0.1</c> is the home network,
+/// <c>::1</c> the trusted proxy. The upgrade, the session through the proxy, the handshake of both connections, the
+/// refusals and the end of the connections when the server stops
 /// </summary>
+[Collection(TrustedProxiesEnvironment.Name)]
 public sealed class PlayerConnectionTests : IAsyncLifetime
 {
+    #region Constants
+
+    /// <summary>
+    /// The administrator password of the tests
+    /// </summary>
+    private const string Password = "correct horse";
+
+    #endregion
+
     #region Fields
+
+    /// <summary>
+    /// The secret of the second factor of the tests
+    /// </summary>
+    private readonly byte[] _secret = RandomNumberGenerator.GetBytes(20);
+
+    /// <summary>
+    /// The sessions of the server
+    /// </summary>
+    private AuthService _auth = null!;
 
     /// <summary>
     /// The data directory of the test, deleted at the end
@@ -50,12 +76,18 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
     /// </summary>
     private Uri _server = null!;
 
+    /// <summary>
+    /// The address of the WebSocket routes through the trusted proxy, <c>ws://[::1]:port</c>
+    /// </summary>
+    private Uri _proxied = null!;
+
     #endregion
 
     #region Public methods
 
     /// <summary>
-    /// Starts a server with the routes of the players, a heartbeat of 250 ms and a timeout of 1 s
+    /// Starts a server with the origin of the requests, the sessions and the routes of the players, a heartbeat of
+    /// 250 ms and a timeout of 1 s
     /// </summary>
     public async Task InitializeAsync()
     {
@@ -64,15 +96,35 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
         await Schema.CreateAsync(database);
         PlayerRegistry registry = new PlayerRegistry(database, () => null, NullLogger.Instance);
         PlayerTransport transport = new PlayerTransport(registry, TimeSpan.FromMilliseconds(250), TimeSpan.FromSeconds(1), NullLogger.Instance);
+        SessionStore sessions = SessionStore.Load(Path.Combine(this._directory, SessionStore.FileName), NullLogger.Instance);
+        RemoteAccessStore remote = new RemoteAccessStore(database);
+        await remote.SaveTotpAsync(this._secret, DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 30 - 1);
+        this._auth = await AuthService.CreateAsync(PasswordHash.ForEnvironment(Password, null), sessions, remote, NullLogger.Instance);
+        StartupConfig config;
+        Environment.SetEnvironmentVariable("LUXDSP_TRUSTED_PROXIES", "::1");
+        try
+        {
+            config = StartupConfig.FromEnvironment();
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("LUXDSP_TRUSTED_PROXIES", null);
+        }
         WebApplicationBuilder builder = WebApplication.CreateSlimBuilder();
-        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.WebHost.UseUrls("http://127.0.0.1:0", "http://[::1]:0");
         builder.Logging.ClearProviders();
+        builder.Services.AddSingleton(this._auth);
+        builder.Services.AddSingleton(config);
+        builder.Services.AddSingleton<LocalNetworks>();
+        builder.Services.AddSingleton<CircuitSecret>();
         this._app = builder.Build();
+        this._app.UseMiddleware<OriginGate>();
         this._app.UseWebSockets();
         PlayerConnectionEndpoints.Map(this._app, transport);
         await this._app.StartAsync();
         this._transport = transport.RunAsync(this._shutdown.Token);
-        this._server = new UriBuilder(this._app.Urls.First()) { Scheme = "ws" }.Uri;
+        this._server = new UriBuilder(this._app.Urls.First(url => url.Contains("127.0.0.1"))) { Scheme = "ws" }.Uri;
+        this._proxied = new UriBuilder(this._app.Urls.First(url => url.Contains("[::1]"))) { Scheme = "ws" }.Uri;
     }
 
     /// <summary>
@@ -98,6 +150,47 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync(PlayerPaths.Control)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync(PlayerPaths.Audio)).StatusCode);
+    }
+
+    /// <summary>
+    /// Through the proxy, an upgrade without a session gets 401 on both routes
+    /// </summary>
+    [Fact]
+    public async Task UpgradeThroughTheProxyNeedsASession()
+    {
+        foreach (string path in new[] { PlayerPaths.Control, PlayerPaths.Audio })
+        {
+            using ClientWebSocket socket = new ClientWebSocket();
+            socket.Options.CollectHttpResponseDetails = true;
+            await Assert.ThrowsAsync<WebSocketException>(() => socket.ConnectAsync(new Uri(this._proxied, path), CancellationToken.None));
+            Assert.Equal(HttpStatusCode.Unauthorized, socket.HttpStatusCode);
+        }
+    }
+
+    /// <summary>
+    /// Through the proxy, a remote session opens the connection, and the revocation of its device ends it
+    /// </summary>
+    [Fact]
+    public async Task TheRevocationOfTheDeviceEndsAProxiedConnection()
+    {
+        RemoteLogin login = await this._auth.LoginRemoteAsync(
+            IPAddress.Loopback, new LuxHPA.Api.LoginRequest(Password, new Totp(this._secret).ComputeTotp()), "Phone");
+        await using PlayerConnection control = await PlayerConnection.OpenAsync(
+            this._proxied, PlayerPaths.Control, true, AuthService.SessionCookieValue(login.Session.Token));
+        await control.SendAsync(Hello("player-proxied"));
+        Assert.IsType<ControlMessage.Welcome>(await control.ReadAsync());
+
+        await this._auth.RevokeDevicesAsync(login.Session.FamilyId);
+
+        // An aborted connection fails the read; the timeout of the player would end it with a close instead
+        Exception? ended = await Record.ExceptionAsync(async () =>
+        {
+            while (await control.ReadAsync() is not null)
+            {
+            }
+        });
+        Assert.NotNull(ended);
+        Assert.IsNotType<TimeoutException>(ended);
     }
 
     /// <summary>
@@ -265,9 +358,12 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
         /// <param name="server">The address of the server</param>
         /// <param name="path">The route of the connection</param>
         /// <param name="control">The connection is a control one</param>
-        public static async Task<PlayerConnection> OpenAsync(Uri server, string path, bool control)
+        /// <param name="cookie">The <c>Cookie</c> header of the upgrade; <see langword="null"/> for none</param>
+        public static async Task<PlayerConnection> OpenAsync(Uri server, string path, bool control, string? cookie = null)
         {
             ClientWebSocket socket = new ClientWebSocket();
+            if (cookie is not null)
+                socket.Options.SetRequestHeader("Cookie", cookie);
             await socket.ConnectAsync(new Uri(server, path), CancellationToken.None);
             return new PlayerConnection(socket, control);
         }

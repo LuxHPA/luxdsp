@@ -20,13 +20,13 @@ public static class SetupEndpoints
     /// <param name="session">The group of the routes that need a session</param>
     public static void Map(RouteGroupBuilder api, RouteGroupBuilder session)
     {
-        api.MapGetAndHead("/setup", async (Database database, AuthService auth) =>
+        api.MapGetAndHead("/setup", async (HttpContext http, Database database) =>
         {
             await using SqliteConnection connection = await database.OpenAsync();
             await using SqliteCommand command = connection.CreateCommand();
             command.CommandText = "SELECT EXISTS (SELECT 1 FROM setup_state)";
             bool completed = (long)(await command.ExecuteScalarAsync())! == 1;
-            return TypedResults.Json(new SetupState(auth.LoginRequired, !completed), ApiJsonContext.Relaxed.SetupState);
+            return TypedResults.Json(new SetupState(http.Origin() == RequestOrigin.Proxy, !completed), ApiJsonContext.Relaxed.SetupState);
         });
 
         session.MapPut("/setup/wizard", async (Database database) =>

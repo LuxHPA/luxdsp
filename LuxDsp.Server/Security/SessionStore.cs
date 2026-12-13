@@ -56,13 +56,14 @@ public sealed class SessionStore
     }
 
     /// <summary>
-    /// Drops the expired sessions
+    /// Drops the expired sessions, except those an open connection holds
     /// </summary>
+    /// <param name="held">The hashes of the sessions an open connection holds</param>
     /// <returns>Whether any session expired</returns>
-    public bool Prune()
+    public bool Prune(IReadOnlySet<string> held)
     {
         ulong now = (ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        List<string> expired = this.Sessions.Where(pair => pair.Value.ExpiresAt <= now).Select(pair => pair.Key).ToList();
+        List<string> expired = this.Sessions.Where(pair => pair.Value.ExpiresAt <= now && !held.Contains(pair.Key)).Select(pair => pair.Key).ToList();
         foreach (string token in expired)
             this.Sessions.Remove(token);
         return expired.Count > 0;
@@ -123,9 +124,29 @@ public sealed class SessionStore
 }
 
 /// <summary>
-/// A session: its CSRF token and when it expires, in Unix seconds
+/// A session: its CSRF token, when it expires, in Unix seconds, and its kind; a remote session also belongs to the
+/// family of the refresh token it was opened with
 /// </summary>
 /// <param name="CsrfToken">The CSRF token of the session</param>
 /// <param name="ExpiresAt">When the session expires, in Unix seconds</param>
+/// <param name="Kind">The kind of the session; a session saved before the kinds is a local one</param>
+/// <param name="FamilyId">The family of the refresh token of a remote session; <see langword="null"/> for a local one</param>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Skip)]
-public sealed record Session(string CsrfToken, ulong ExpiresAt);
+public sealed record Session(string CsrfToken, ulong ExpiresAt, SessionKind Kind = SessionKind.Local, string? FamilyId = null);
+
+/// <summary>
+/// The kind of a session
+/// </summary>
+public enum SessionKind
+{
+    /// <summary>
+    /// Opened by a direct request without a password; it counts for direct requests only
+    /// </summary>
+    Local,
+
+    /// <summary>
+    /// Opened through the proxy with the password and the second factor, or with a refresh; it lasts a short time,
+    /// renewed at every use
+    /// </summary>
+    Remote,
+}

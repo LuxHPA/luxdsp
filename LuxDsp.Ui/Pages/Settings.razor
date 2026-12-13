@@ -6,7 +6,7 @@
 @inject LiveState Live
 @inject Toasts Toasts
 
-@* Two columns of cards: the source, the processing and the addresses of the players; the engines *@
+@* Two columns of cards: the source, the processing and the addresses of the players; the access through the proxy; the engines *@
 <LuxPageTitle Key="titles.settings" />
 <AppBar Title="@L["titles.settings"]" TitleId="settings-title" Menu />
 <div class="settings">
@@ -74,6 +74,10 @@
                 <div><dt>@L["settings.connected"]</dt><dd>@(_connected?.ToString(CultureInfo.CurrentCulture) ?? "—")</dd></div>
             </dl>
         }
+    </section>
+
+    <section class="card" aria-labelledby="remote-title">
+        <RemoteAccessSettings />
     </section>
 
     <section class="card" aria-labelledby="engine-title">

@@ -72,15 +72,20 @@ class Server:
         self.process = subprocess.Popen(
             [str(binary)], cwd=root, env=env, stdout=self.log, stderr=subprocess.STDOUT
         )
-        self.wait_ready()
-        self.cookie, self.csrf = self.login()
-        # A port where no LMS listens, so the server never reaches a real one.
-        status, _, body = self.request("GET", "/api/settings", cookie=self.cookie)
-        check(status == 200, (status, body))
-        settings = lms_settings(json_body(body), free_port())
-        if settings is not None:
-            status, _, body = self.request("PUT", "/api/settings", settings, cookie=self.cookie, csrf=self.csrf)
+        try:
+            self.wait_ready()
+            self.cookie, self.csrf = self.login()
+            # A port where no LMS listens, so the server never reaches a real one.
+            status, _, body = self.request("GET", "/api/settings", cookie=self.cookie)
             check(status == 200, (status, body))
+            settings = lms_settings(json_body(body), free_port())
+            if settings is not None:
+                status, _, body = self.request("PUT", "/api/settings", settings, cookie=self.cookie, csrf=self.csrf)
+                check(status == 200, (status, body))
+        except BaseException:
+            # The caller only stops a server it received.
+            self.stop()
+            raise
 
     def request(
         self,

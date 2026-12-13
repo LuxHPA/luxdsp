@@ -30,6 +30,22 @@
                              aria-describedby="@DescribedBy">
                 <MessageTemplate><span id="password-error" role="alert">@L["login.passwordRequired"]</span></MessageTemplate>
             </FluentTextInput>
+            <FluentTextInput Label="@L["login.code"]"
+                             Name="totp"
+                             TextInputType="TextInputType.Text"
+                             AutoComplete="one-time-code"
+                             InputMode="TextInputMode.Numeric"
+                             MaxLength="6"
+                             Required="true"
+                             MessageState="MessageState.Error"
+                             MessageCondition="@(_ => CodeInvalid)"
+                             Immediate
+                             @bind-Value="_code"
+                             OnFocusOut="@(() => _codeTouched = true)"
+                             aria-invalid="@(CodeInvalid ? "true" : null)"
+                             aria-describedby="@(CodeInvalid ? "code-error" : null)">
+                <MessageTemplate><span id="code-error" role="alert">@L["login.codeRequired"]</span></MessageTemplate>
+            </FluentTextInput>
             @if (_errorMessage is not null)
             {
                 <FluentMessageBar Id="login-error" Intent="MessageBarIntent.Error" role="alert">@_errorMessage</FluentMessageBar>
@@ -55,6 +71,16 @@
     private bool _touched;
 
     /// <summary>
+    /// The code of the second factor typed
+    /// </summary>
+    private string? _code = string.Empty;
+
+    /// <summary>
+    /// The code field was left or submitted
+    /// </summary>
+    private bool _codeTouched;
+
+    /// <summary>
     /// The login is in flight
     /// </summary>
     private bool _submitting;
@@ -74,14 +100,16 @@
     private async Task SubmitAsync()
     {
         this._touched = true;
-        if (string.IsNullOrEmpty(this._password) || this._submitting)
+        this._codeTouched = true;
+        if (string.IsNullOrEmpty(this._password) || string.IsNullOrEmpty(this._code) || this._submitting)
             return;
         this._submitting = true;
         this._errorMessage = null;
         try
         {
-            await this.Auth.LoginAsync(this._password);
+            await this.Auth.LoginAsync(this._password, this._code);
             this._password = string.Empty;
+            this._code = string.Empty;
             // An address with a second slash or a backslash after the first leaves the interface. The pages start
             // again with the session the browser now keeps.
             string? returnUrl = this.ReturnUrl;
@@ -107,12 +135,13 @@
             if (failure.ApiErrorCode() == "wrong_password")
             {
                 this._errorMessage = this.L["login.wrongPassword"];
+                this._password = string.Empty;
             }
             else
             {
                 this._errorMessage = this.L.ApiErrorMessage(failure, this.L["login.failed"]);
             }
-            this._password = string.Empty;
+            this._code = string.Empty;
             this._touched = true;
             this._submitting = false;
         }
@@ -132,6 +161,11 @@
     /// The password field was left or submitted empty
     /// </summary>
     private bool Invalid => this._touched && string.IsNullOrEmpty(this._password);
+
+    /// <summary>
+    /// The code field was left or submitted empty
+    /// </summary>
+    private bool CodeInvalid => this._codeTouched && string.IsNullOrEmpty(this._code);
 
     /// <summary>
     /// The id of the message that describes the password field: the login error, else the missing password; null for none

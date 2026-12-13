@@ -5,6 +5,7 @@
 
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Components.Endpoints;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Data.Sqlite;
 using LuxDsp.Engine;
 using LuxDsp.Engine.Conversion;
@@ -37,8 +38,6 @@ try
     StartupConfig config = StartupConfig.FromEnvironment();
     SessionStore sessions = SessionStore.Load(Path.Combine(config.DataDirectory, SessionStore.FileName), logger);
     string? adminPassword = config.TakeAdminPassword();
-    if (adminPassword is null)
-        logger.LogWarning("LUXDSP_ADMIN_PASSWORD is not set; the interface opens without a login");
     string? passwordHash = adminPassword is null ? null : PasswordHash.ForEnvironment(adminPassword, sessions.PasswordHash);
     try
     {
@@ -61,6 +60,13 @@ try
         throw new InvalidOperationException($"open SQLite database {database.Path}: {error.Message}", error);
     }
     await serverLog.RestoreLevelAsync(database);
+    RemoteAccessStore remoteAccess = new RemoteAccessStore(database);
+    if (adminPassword is null || await remoteAccess.TotpSecretAsync() is null)
+    {
+        logger.LogWarning(
+            "the login through the proxy stays closed until LUXDSP_ADMIN_PASSWORD and the second factor are set password={Password}",
+            adminPassword is null ? "missing" : "set");
+    }
 
     // The files of the interface are found next to the executable, whatever the working directory
     WebApplicationBuilder builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = args, ContentRootPath = AppContext.BaseDirectory });
@@ -141,7 +147,9 @@ try
     builder.Services.AddSingleton(
         new ConversionChecks(players, profiles, vulkan, serverLog.CreateLogger(typeof(ConversionChecks).FullName!)));
     builder.Services.AddSingleton(
-        await AuthService.CreateAsync(passwordHash, sessions, serverLog.CreateLogger(typeof(AuthService).FullName!)));
+        await AuthService.CreateAsync(passwordHash, sessions, remoteAccess, serverLog.CreateLogger(typeof(AuthService).FullName!)));
+    builder.Services.AddSingleton<CircuitSecret>();
+    builder.Services.AddSingleton<LocalNetworks>();
     // The session also authenticates the connection of the pages' circuits, whose user carries it
     builder.Services.AddAuthentication(SessionAuthentication.SchemeName)
         .AddScheme<AuthenticationSchemeOptions, SessionAuthentication>(SessionAuthentication.SchemeName, null);
@@ -164,6 +172,20 @@ try
     WebApplication app = builder.Build();
     sources = app.Services.GetRequiredService<SourceHost>();
 
+    // The origin is decided on the connection, before the headers of the proxy replace its address
+    app.UseMiddleware<OriginGate>();
+    ForwardedHeadersOptions forwarded = new ForwardedHeadersOptions
+    {
+        ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
+        ForwardLimit = 1,
+    };
+    forwarded.KnownProxies.Clear();
+    forwarded.KnownIPNetworks.Clear();
+    foreach (System.Net.IPNetwork proxy in config.TrustedProxies)
+        forwarded.KnownIPNetworks.Add(proxy);
+    app.UseForwardedHeaders(forwarded);
+    // The session scheme is the default one, so the authentication runs for every request; here it runs after the origin
+    app.UseAuthentication();
     app.UseWebSockets();
     app.UseRouting();
     app.UseRequestLocalization();
@@ -172,8 +194,9 @@ try
             && route.Value is not null && route.Value.Length > 1,
         api => api.UseMiddleware<ApiErrorMiddleware>());
     app.UseWhen(
-        context => context.Request.Path.StartsWithSegments("/_blazor", StringComparison.OrdinalIgnoreCase),
-        circuits => circuits.UseAuthentication());
+        context => context.Request.Path.StartsWithSegments("/_blazor", StringComparison.OrdinalIgnoreCase)
+            || context.Request.Path.StartsWithSegments("/hubs/live", StringComparison.OrdinalIgnoreCase),
+        connections => connections.UseMiddleware<LongConnections>());
     app.UseAuthorization();
     app.UseAntiforgery();
     RouteGroupBuilder api = app.MapGroup("/api");
@@ -189,6 +212,7 @@ try
     ProfileEndpoints.Map(api, session);
     ResponseEndpoints.Map(session);
     FirEndpoints.Map(session);
+    RemoteAccessEndpoints.Map(session);
     PlayerConnectionEndpoints.Map(app, transport);
     app.MapHub<LiveHub>("/hubs/live");
     app.MapStaticAssets();

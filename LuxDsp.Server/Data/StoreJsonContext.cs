@@ -20,6 +20,7 @@ namespace LuxDsp.Server.Data;
     Converters =
     [
         typeof(SnakeCaseEnumConverter<VulkanProfile>),
+        typeof(SnakeCaseEnumConverter<SessionKind>),
     ])]
 [JsonSerializable(typeof(SessionStore))]
 [JsonSerializable(typeof(LuxHPA.Api.ServerLogLevel))]

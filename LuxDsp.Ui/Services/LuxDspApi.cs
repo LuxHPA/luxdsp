@@ -255,6 +255,52 @@ public sealed class LuxDspApi
         this.SendAsync<ProfileAssignmentResponse>(HttpMethod.Put, $"api/players/{Uri.EscapeDataString(playerId)}/profile", Json(new AssignmentRequest(profileId)), cancellationToken);
 
     /// <summary>
+    /// Whether a login through the proxy is possible, and the devices that keep a refresh token
+    /// </summary>
+    /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>The access through the proxy</returns>
+    public Task<RemoteAccess> GetRemoteAccessAsync(CancellationToken cancellationToken = default) =>
+        this.SendAsync<RemoteAccess>(HttpMethod.Get, "api/remote-access", null, cancellationToken);
+
+    /// <summary>
+    /// A new secret of the second factor, not saved until <see cref="EnableTotpAsync"/> confirms it
+    /// </summary>
+    /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>The secret, its URI and its QR code</returns>
+    public Task<TotpSetup> NewTotpAsync(CancellationToken cancellationToken = default) =>
+        this.SendAsync<TotpSetup>(HttpMethod.Post, "api/remote-access/totp", EmptyObject, cancellationToken);
+
+    /// <summary>
+    /// Sets the secret of the second factor once a code of the authenticator confirms it
+    /// </summary>
+    /// <param name="activation">The secret and the code</param>
+    /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>A task that completes with the request</returns>
+    public Task EnableTotpAsync(TotpActivation activation, CancellationToken cancellationToken = default) =>
+        this.SendAsync(HttpMethod.Put, "api/remote-access/totp", Json(activation), cancellationToken);
+
+    /// <summary>
+    /// Removes the second factor
+    /// </summary>
+    /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>A task that completes with the request</returns>
+    public Task DisableTotpAsync(CancellationToken cancellationToken = default) =>
+        this.SendAsync(HttpMethod.Delete, "api/remote-access/totp", null, cancellationToken);
+
+    /// <summary>
+    /// Revokes a device, or all of them, with its refresh token and its sessions
+    /// </summary>
+    /// <param name="deviceId">The device; <see langword="null"/> for all</param>
+    /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>A task that completes with the request</returns>
+    public Task RevokeDevicesAsync(string? deviceId, CancellationToken cancellationToken = default) =>
+        this.SendAsync(
+            HttpMethod.Delete,
+            deviceId is null ? "api/remote-access/devices" : $"api/remote-access/devices/{Uri.EscapeDataString(deviceId)}",
+            null,
+            cancellationToken);
+
+    /// <summary>
     /// The saved conversion of a player and its options
     /// </summary>
     /// <param name="playerId">The player</param>

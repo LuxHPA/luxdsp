@@ -5,17 +5,23 @@ using LuxDsp.Server.Security;
 namespace LuxDsp.Server.Admin;
 
 /// <summary>
-/// The session the pages of a circuit started with: the session cookie of the browser's connection, which the circuit
-/// sends to the API and to the live hub of this server. A circuit started without one shows the login
+/// The origin and the session the pages of a circuit started with, as the browser's connection had them: the circuit
+/// sends them to the API and to the live hub of this server with the secret of the circuits, so that its requests count
+/// with the origin of the browser and not with their own address. A circuit started without a session shows the login
 /// </summary>
 public sealed class CircuitSession
 {
     #region Fields
 
     /// <summary>
-    /// The authentication state of the circuit, whose user carries the session token
+    /// The authentication state of the circuit, whose user carries the origin and the session token
     /// </summary>
     private readonly AuthenticationStateProvider _authentication;
+
+    /// <summary>
+    /// The secret of the circuits
+    /// </summary>
+    private readonly CircuitSecret _secret;
 
     #endregion
 
@@ -25,9 +31,11 @@ public sealed class CircuitSession
     /// Creates the session of the circuit
     /// </summary>
     /// <param name="authentication">The authentication state of the circuit</param>
-    public CircuitSession(AuthenticationStateProvider authentication)
+    /// <param name="secret">The secret of the circuits</param>
+    public CircuitSession(AuthenticationStateProvider authentication, CircuitSecret secret)
     {
         this._authentication = authentication;
+        this._secret = secret;
     }
 
     #endregion
@@ -35,16 +43,23 @@ public sealed class CircuitSession
     #region Public methods
 
     /// <summary>
-    /// The <c>Cookie</c> value of the session, or <see langword="null"/> without one
+    /// The headers of a request of the circuit: the secret, the origin and, with a session, its <c>Cookie</c>
     /// </summary>
-    /// <returns>The <c>Cookie</c> value, or <see langword="null"/> without a session</returns>
-    public async Task<string?> CookieAsync()
+    /// <returns>The headers by name</returns>
+    /// <exception cref="InvalidOperationException">The circuit has no origin</exception>
+    public async Task<Dictionary<string, string>> HeadersAsync()
     {
         AuthenticationState state = await this._authentication.GetAuthenticationStateAsync();
+        Dictionary<string, string> headers = new Dictionary<string, string>
+        {
+            [CircuitSecret.SecretHeader] = this._secret.Value,
+            [CircuitSecret.OriginHeader] = state.User.FindFirst(SessionAuthentication.OriginClaim)?.Value
+                ?? throw new InvalidOperationException("the circuit has no origin"),
+        };
         string? token = state.User.FindFirst(SessionAuthentication.TokenClaim)?.Value;
-        if (token is null)
-            return null;
-        return AuthService.SessionCookieValue(token);
+        if (token is not null)
+            headers["Cookie"] = AuthService.SessionCookieValue(token);
+        return headers;
     }
 
     #endregion

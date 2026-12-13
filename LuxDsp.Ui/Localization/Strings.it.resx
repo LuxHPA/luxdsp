@@ -2616,4 +2616,109 @@
   <data name="errors.codes.vulkan_not_on_device" xml:space="preserve">
     <value>La catena di prova non è stata eseguita sul dispositivo.</value>
   </data>
+  <data name="login.code" xml:space="preserve">
+    <value>Codice dell'autenticatore</value>
+  </data>
+  <data name="login.codeRequired" xml:space="preserve">
+    <value>Inserisci il codice dell'autenticatore.</value>
+  </data>
+  <data name="errors.codes.totp_required" xml:space="preserve">
+    <value>Inserisci il codice dell'autenticatore.</value>
+  </data>
+  <data name="errors.codes.wrong_totp" xml:space="preserve">
+    <value>Il codice non è corretto o è già stato usato.</value>
+  </data>
+  <data name="errors.codes.remote_login_unavailable" xml:space="preserve">
+    <value>L'accesso da fuori è chiuso: imposta la password e la verifica in due passaggi dalla rete di casa.</value>
+  </data>
+  <data name="remote.title" xml:space="preserve">
+    <value>Accesso da fuori</value>
+  </data>
+  <data name="remote.password" xml:space="preserve">
+    <value>Password</value>
+  </data>
+  <data name="remote.totp" xml:space="preserve">
+    <value>Verifica in due passaggi</value>
+  </data>
+  <data name="remote.login" xml:space="preserve">
+    <value>Accesso da fuori</value>
+  </data>
+  <data name="remote.set" xml:space="preserve">
+    <value>Impostata</value>
+  </data>
+  <data name="remote.notSet" xml:space="preserve">
+    <value>Non impostata</value>
+  </data>
+  <data name="remote.open" xml:space="preserve">
+    <value>Aperto</value>
+  </data>
+  <data name="remote.closed" xml:space="preserve">
+    <value>Chiuso</value>
+  </data>
+  <data name="remote.devices" xml:space="preserve">
+    <value>Dispositivi collegati</value>
+  </data>
+  <data name="remote.noDevices" xml:space="preserve">
+    <value>Nessun dispositivo collegato da fuori.</value>
+  </data>
+  <data name="remote.lastUsed" xml:space="preserve">
+    <value>Ultimo uso {0} · {1}</value>
+  </data>
+  <data name="remote.unnamed" xml:space="preserve">
+    <value>Dispositivo senza nome</value>
+  </data>
+  <data name="remote.revoke" xml:space="preserve">
+    <value>Revoca</value>
+  </data>
+  <data name="remote.revokeOf" xml:space="preserve">
+    <value>Revoca {0}</value>
+  </data>
+  <data name="remote.revokeAll" xml:space="preserve">
+    <value>Revoca tutti</value>
+  </data>
+  <data name="remote.revokeTitle" xml:space="preserve">
+    <value>Revocare {0}?</value>
+  </data>
+  <data name="remote.revokeAllTitle" xml:space="preserve">
+    <value>Revocare tutti i dispositivi?</value>
+  </data>
+  <data name="remote.revokeFailed" xml:space="preserve">
+    <value>Non è stato possibile revocare il dispositivo</value>
+  </data>
+  <data name="remote.reading" xml:space="preserve">
+    <value>Lettura dell'accesso da fuori</value>
+  </data>
+  <data name="remote.readFailed" xml:space="preserve">
+    <value>Non è stato possibile leggere l'accesso da fuori</value>
+  </data>
+  <data name="remote.totpSetUp" xml:space="preserve">
+    <value>Imposta</value>
+  </data>
+  <data name="remote.totpReset" xml:space="preserve">
+    <value>Reimposta</value>
+  </data>
+  <data name="remote.totpRemove" xml:space="preserve">
+    <value>Rimuovi</value>
+  </data>
+  <data name="remote.totpRemoveTitle" xml:space="preserve">
+    <value>Rimuovere la verifica in due passaggi? L'accesso da fuori si chiude.</value>
+  </data>
+  <data name="remote.totpTitle" xml:space="preserve">
+    <value>Verifica in due passaggi</value>
+  </data>
+  <data name="remote.totpQr" xml:space="preserve">
+    <value>Codice QR del segreto per l'autenticatore</value>
+  </data>
+  <data name="remote.totpCode" xml:space="preserve">
+    <value>Codice dell'autenticatore</value>
+  </data>
+  <data name="remote.totpConfirm" xml:space="preserve">
+    <value>Attiva</value>
+  </data>
+  <data name="remote.totpSaved" xml:space="preserve">
+    <value>La verifica in due passaggi è attiva</value>
+  </data>
+  <data name="remote.totpFailed" xml:space="preserve">
+    <value>Non è stato possibile cambiare la verifica in due passaggi</value>
+  </data>
 </root>
