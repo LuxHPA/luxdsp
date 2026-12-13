@@ -541,6 +541,74 @@ public sealed class ConversionTests
         }
     }
 
+    /// <summary>
+    /// Opus is offered, with every bit rate, only to a player that declares it, and a saved Opus conversion is refused
+    /// once the player no longer does; the automatic mode ignores it
+    /// </summary>
+    [Fact]
+    public void OpusFollowsTheDeclaredCapabilities()
+    {
+        Capabilities opusPlayer = WithOpus(Pcm9624());
+        Assert.Null(Conversions.Options(Pcm9624(), PlayerConversion.Default, new ChainBackend.Cpu(false)).Opus);
+        Assert.Equal([96u, 128, 160, 192, 256, 320], Conversions.Options(opusPlayer, PlayerConversion.Default, new ChainBackend.Cpu(false)).Opus);
+
+        PlayerConversion saved = Conversion(@"{""bit_perfect"": false, ""mode"": {""kind"": ""opus"", ""bitrate_kbps"": 192}}");
+        Assert.Equal(new Mode.Opus(192), saved.Mode);
+        Assert.Empty(Conversions.Validate(saved, opusPlayer, new ChainBackend.Cpu(false)));
+        List<Issue> refused = Conversions.Validate(saved, Pcm9624(), new ChainBackend.Cpu(false));
+        this._output.WriteLine($"Opus on a player without Opus: {Json(refused)}");
+        Assert.Equal([new CodeAtField(IssueCode.OpusNotAccepted, Field.Output)], refused.Select(CodeAtField.Of));
+        List<Issue> unknown = Conversions.Validate(saved with { Mode = new Mode.Opus(100) }, opusPlayer, new ChainBackend.Cpu(false));
+        Assert.Equal([new CodeAtField(IssueCode.ChoiceNotAllowed, Field.Bitrate)], unknown.Select(CodeAtField.Of));
+
+        foreach (Source source in new Source[] { new Source.Pcm(44_100, 16), new Source.Pcm(192_000, 24), new Source.Dsd(2_822_400) })
+        {
+            RuntimeChain plain = RuntimeChain.Resolve(null, PlayerConversion.Default, source, Pcm9624(), new ChainBackend.Cpu(false));
+            RuntimeChain declared = RuntimeChain.Resolve(null, PlayerConversion.Default, source, opusPlayer, new ChainBackend.Cpu(false));
+            Assert.Equal(plain.Output, declared.Output);
+            Assert.Equal(Args(plain), Args(declared));
+        }
+    }
+
+    /// <summary>
+    /// Every source reaches the Opus encoder at 48 kHz, DSD through PCM, with the default resampler and no dither; the
+    /// bit rate is part of the identity of the chain and of the write of SoX
+    /// </summary>
+    [Fact]
+    public void OpusEncodesEverySourceAt48Kilohertz()
+    {
+        Capabilities opusPlayer = WithOpus(Pcm9624());
+        PlayerConversion opus = new PlayerConversion(false, new Mode.Opus(192));
+        OpusCase[] cases =
+        [
+            new OpusCase(new Source.Pcm(48_000, 24), ""),
+            new OpusCase(new Source.Pcm(44_100, 16), "rate -v 48000"),
+            new OpusCase(new Source.Pcm(192_000, 24), "rate -v 48000"),
+            new OpusCase(new Source.Dsd(2_822_400), "rate -v 352800 rate -v 48000"),
+        ];
+        foreach (OpusCase opusCase in cases)
+        {
+            RuntimeChain chain = RuntimeChain.Resolve(null, opus, opusCase.Source, opusPlayer, new ChainBackend.Cpu(false));
+            this._output.WriteLine($"{opusCase.Source}: {Args(chain)} -> {RuntimeChain.FormatJson(chain.Output)}");
+            Assert.Equal(new AudioFormat.Opus { SampleRateHz = 48_000, Channels = 2 }, chain.Output);
+            Assert.Equal(192u, chain.OpusBitrateKbps);
+            Assert.Equal(opusCase.Args, Args(chain));
+        }
+        Assert.Equal([48_000u], Conversions.WorkingRates(opus, opusPlayer, new ChainBackend.Cpu(false)));
+        Assert.Empty(FirProfile([48_000]).MissingVariants(Conversions.WorkingRates(opus, opusPlayer, new ChainBackend.Cpu(false))));
+
+        Source cd = new Source.Pcm(44_100, 16);
+        RuntimeChain encoded = RuntimeChain.Resolve(null, opus, cd, opusPlayer, new ChainBackend.Cpu(false));
+        RuntimeChain lower = RuntimeChain.Resolve(null, new PlayerConversion(false, new Mode.Opus(128)), cd, opusPlayer, new ChainBackend.Cpu(false));
+        Assert.NotEqual(encoded.Identity, lower.Identity);
+
+        List<SignalStep> steps = SignalPaths.ChainSteps(encoded, new Front.Pcm(44_100));
+        this._output.WriteLine($"steps: {string.Join(' ', steps.Select(step => step.Kind))}; sox {string.Join(' ', steps[^1].Args)}");
+        Assert.Equal([StepKind.Resample, StepKind.Encode, StepKind.Write], steps.Select(step => step.Kind));
+        Assert.Equal(new StepFormat.Opus(48_000, 2, 192), steps[^1].Output);
+        Assert.EndsWith("-t opus -C -192 -r 48000 -c 2 - rate -v 48000", string.Join(' ', steps[^1].Args), StringComparison.Ordinal);
+    }
+
     #endregion
 
     #region Private methods
@@ -577,6 +645,12 @@ public sealed class ConversionTests
         Capabilities(new uint[] { 44_100, 48_000, 88_200, 96_000, 176_400, 192_000, 352_800, 384_000 }
             .Select(rate => Pcm(rate, 32, 32))
             .Concat(s_dsdRates.Select(Dsd)));
+
+    /// <summary>
+    /// <paramref name="capabilities"/> with Opus as well
+    /// </summary>
+    private static Capabilities WithOpus(Capabilities capabilities) =>
+        Capabilities([.. capabilities.Formats, new AudioFormat.Opus { SampleRateHz = 48_000, Channels = 2 }]);
 
     /// <summary>
     /// Capabilities that declare <paramref name="formats"/>
@@ -748,6 +822,13 @@ public sealed class ConversionTests
     /// <param name="WithProfile">Whether a FIR profile is attached</param>
     /// <param name="Tail">The expected end of the effect arguments</param>
     private sealed record AutomaticCase(string Name, Capabilities Caps, Source Source, bool WithProfile, string Tail);
+
+    /// <summary>
+    /// A source encoded to Opus and the effect arguments of its chain
+    /// </summary>
+    /// <param name="Source">The source</param>
+    /// <param name="Args">The expected effect arguments</param>
+    private sealed record OpusCase(Source Source, string Args);
 
     /// <summary>
     /// A modulator on a backend and the effect it produces

@@ -30,6 +30,7 @@ public static class ProtocolModels
             dsd.BitRateHz,
             dsd.Channels,
             EnumModels.Map<DsdBitOrder, M.DsdBitOrder>(dsd.BitOrder)),
+        AudioFormat.Opus opus => new M.AudioFormat.Opus(opus.SampleRateHz, opus.Channels),
         _ => throw new InvalidOperationException("unknown audio format"),
     };
 

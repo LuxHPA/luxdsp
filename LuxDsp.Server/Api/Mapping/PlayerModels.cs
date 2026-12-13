@@ -67,6 +67,7 @@ public static class PlayerModels
                         pcm.Bits,
                         pcm.Channels),
                     StepFormat.Dsd dsd => new M.StepFormat.Dsd(dsd.BitRateHz, dsd.Channels),
+                    StepFormat.Opus opus => new M.StepFormat.Opus(opus.SampleRateHz, opus.Channels, opus.BitrateKbps),
                     _ => throw new InvalidOperationException("unknown step format"),
                 }))],
             path.Latency is LatencyPresence latency ? new M.LatencyPresence(latency.Samples, latency.RateHz, latency.Milliseconds) : null,

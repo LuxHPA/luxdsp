@@ -53,6 +53,7 @@
                         <FluentSelect TOption="Choice<string>"
                                       TValue="string"
                                       Name="mode"
+                                      Class="@(ModeUnoffered ? "unoffered" : null)"
                                       Label="@L["output.conversion"]"
                                       Placeholder="@L["output.noConversion"]"
                                       Items="_modes"
@@ -60,7 +61,15 @@
                                       OptionText="@(choice => choice.Label)"
                                       Disabled="@(!Editable || _draft.BitPerfect)"
                                       Value="@ModeValue"
-                                      ValueChanged="SetModeAsync" />
+                                      ValueChanged="SetModeAsync"
+                                      Message="@(ModeUnoffered ? L["output.notOffered"].Value : null)"
+                                      MessageState="MessageState.Error"
+                                      MessageCondition="@(ModeUnoffered ? FluentFieldCondition.Always : FluentFieldCondition.Never)" />
+                        @if (!_draft.BitPerfect && _draft.Mode is ConversionMode.Opus opus)
+                        {
+                            @Field("opus-bitrate", L["output.bitrate"], _bitrates, opus.BitrateKbps, null, IssueField.Bitrate,
+                                kbps => ChangeAsync(_draft! with { Mode = new ConversionMode.Opus(kbps) }))
+                        }
                     </div>
                     @if (!_draft.BitPerfect && _draft.Mode is ConversionMode.PerSource perSource)
                     {
@@ -166,6 +175,15 @@
                Confirmed="DiscardAsync" />
 
 @code {
+    #region Constants
+
+    /// <summary>
+    /// The bit rate an Opus output starts from, when the player offers it
+    /// </summary>
+    private const uint DefaultOpusBitrateKbps = 192;
+
+    #endregion
+
     #region Static fields
 
     /// <summary>
@@ -231,6 +249,11 @@
     /// The choices of the conversion mode
     /// </summary>
     private List<Choice<string>> _modes = [];
+
+    /// <summary>
+    /// The choices of the bit rate of an Opus output
+    /// </summary>
+    private List<Choice<uint>> _bitrates = [];
 
     /// <summary>
     /// Why the configuration could not be read
@@ -321,17 +344,6 @@
 
     #endregion
 
-    #region Protected methods
-
-    /// <inheritdoc />
-    protected override void OnInitialized()
-    {
-        base.OnInitialized();
-        this._modes = [new Choice<string>(this.L["output.automatic"], "automatic", true, 0), new Choice<string>(this.L["output.perSource"], "per_source", true, 1)];
-    }
-
-    #endregion
-
     #region Private methods
 
     /// <summary>
@@ -393,11 +405,11 @@
     /// <param name="label">The label of the field</param>
     /// <param name="items">The choices</param>
     /// <param name="current">The value of the draft</param>
-    /// <param name="kind">The section the field belongs to</param>
+    /// <param name="kind">The section the field belongs to; <see langword="null"/> for a field of the whole conversion</param>
     /// <param name="field">The field the server reports issues on</param>
     /// <param name="changed">Called with the value chosen</param>
     /// <returns>The markup of the field</returns>
-    private RenderFragment Field<T>(string name, string label, List<Choice<T>> items, T current, SourceKind kind, IssueField field, Func<T, Task> changed)
+    private RenderFragment Field<T>(string name, string label, List<Choice<T>> items, T current, SourceKind? kind, IssueField field, Func<T, Task> changed)
     {
         ConversionIssue? issue = this._issues.FirstOrDefault(candidate => candidate.Section == kind && candidate.Field == field);
         string? problem = null;
@@ -479,13 +491,20 @@
     }
 
     /// <summary>
-    /// Switches between the automatic conversion and the one per source
+    /// Switches between the automatic conversion, the one per source and the Opus one
     /// </summary>
     /// <param name="kind">The mode chosen</param>
     private Task SetModeAsync(string? kind)
     {
         if (kind == "automatic")
             return this.ChangeAsync(this._draft! with { Mode = new ConversionMode.Automatic() });
+        if (kind == "opus")
+        {
+            if (this._options!.Opus is not IReadOnlyList<uint> bitrates || bitrates.Count == 0)
+                return Task.CompletedTask;
+            uint bitrate = bitrates.Contains(DefaultOpusBitrateKbps) ? DefaultOpusBitrateKbps : bitrates[0];
+            return this.ChangeAsync(this._draft! with { Mode = new ConversionMode.Opus(bitrate) });
+        }
 
         ConversionSection? pcm = this._options!.Pcm.Defaults.Pcm ?? this._options.Pcm.Defaults.Dsd;
         ConversionSection? dsd = this._options.Dsd.Defaults.Dsd ?? this._options.Dsd.Defaults.Pcm;
@@ -634,6 +653,24 @@
         this._options = applied.Options;
         this._issues = applied.Issues;
         this._sectionChoices.Clear();
+
+        // Opus is a mode only for a player that declares it; a saved Opus mode stays, marked, on one that no longer does
+        List<string> modes = ["automatic", "per_source"];
+        if (this._options?.Opus is not null)
+            modes.Add("opus");
+        this._modes = this.Choices(modes, conversion.BitPerfect ? "automatic" : this.ModeValue!, mode => mode switch
+        {
+            "per_source" => this.L["output.perSource"],
+            "opus" => this.L["output.opus"],
+            _ => this.L["output.automatic"],
+        });
+        // On a player without Opus the mode is what is no longer offered, not its bit rate
+        this._bitrates = conversion.Mode switch
+        {
+            ConversionMode.Opus opus when this._options?.Opus is IReadOnlyList<uint> offered => this.Choices(offered, opus.BitrateKbps, kbps => this.L["formats.kbps", kbps]),
+            ConversionMode.Opus opus => [new Choice<uint>(this.L["formats.kbps", opus.BitrateKbps], opus.BitrateKbps, true, 0)],
+            _ => [],
+        };
         if (this._options is null || conversion.Mode is not ConversionMode.PerSource mode)
             return;
 
@@ -760,9 +797,19 @@
         {
             if (this._draft!.BitPerfect)
                 return null;
-            return this._draft.Mode is ConversionMode.PerSource ? "per_source" : "automatic";
+            return this._draft.Mode switch
+            {
+                ConversionMode.PerSource => "per_source",
+                ConversionMode.Opus => "opus",
+                _ => "automatic",
+            };
         }
     }
+
+    /// <summary>
+    /// The conversion mode of the draft is one the player no longer offers
+    /// </summary>
+    private bool ModeUnoffered => this._modes.Exists(choice => !choice.Offered);
 
     /// <summary>
     /// The fields can be changed: the player is connected, its options are known, no save is in flight and the live state is up
@@ -772,7 +819,7 @@
     /// <summary>
     /// A field holds a value the player no longer offers
     /// </summary>
-    private bool Unoffered => this._sectionChoices.Values.Any(choice => choice.Unoffered);
+    private bool Unoffered => this.ModeUnoffered || this._bitrates.Exists(choice => !choice.Offered) || this._sectionChoices.Values.Any(choice => choice.Unoffered);
 
     /// <summary>
     /// The draft differs from the saved configuration, or a field holds a value not sent yet

@@ -267,6 +267,10 @@ internal sealed record SignalPathView(bool Clipping, ulong Underruns, string Rou
             {
                 rate = dsd.BitRateHz;
             }
+            else if (playback.OutputFormat is AudioFormat.Opus opus)
+            {
+                rate = opus.SampleRateHz;
+            }
             if (rate > 0 && playback.BufferCapacityUnits is not null)
             {
                 double held = playback.BufferedUnits.Value * 1000.0 / rate;
@@ -399,6 +403,12 @@ internal sealed record SignalPathView(bool Clipping, ulong Underruns, string Rou
                     return this.DescribeWrite(parameters, step.Output);
                 case StepKind.Modulate:
                     return this.DescribeModulate(parameters, step.Output);
+                case StepKind.Encode:
+                    return new StepDescription(
+                        SignalPathIcon.Quantize,
+                        this._localizer["signalPath.encode"],
+                        string.Join(" · ", ["Opus", .. this.FormatParts(step.Output, false), "VBR"]),
+                        [new SignalPathFact(this._localizer["signalPath.complexity"], Text(parameters["complexity"]))]);
                 case StepKind.Transport:
                     return new StepDescription(
                         SignalPathIcon.Transport,
@@ -710,6 +720,12 @@ internal sealed record SignalPathView(bool Clipping, ulong Underruns, string Rou
                 }
                 channels = pcm.Channels;
             }
+            else if (format is StepFormat.Opus opus)
+            {
+                parts.Add(this._formats.RateLabel(opus.SampleRateHz));
+                parts.Add(this._localizer["formats.kbps", opus.BitrateKbps]);
+                channels = opus.Channels;
+            }
             if (withChannels)
                 parts.Add(this._localizer["signalPath.channelCount", channels]);
             return parts;
@@ -812,7 +828,12 @@ internal sealed record SignalPathView(bool Clipping, ulong Underruns, string Rou
         /// <returns>The kind</returns>
         private static string Carried(StepFormat format)
         {
-            return format is StepFormat.Dsd ? "DSD" : "PCM";
+            return format switch
+            {
+                StepFormat.Dsd => "DSD",
+                StepFormat.Opus => "Opus",
+                _ => "PCM",
+            };
         }
 
         /// <summary>

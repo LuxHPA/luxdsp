@@ -145,8 +145,8 @@ public sealed partial class Formats
     }
 
     /// <summary>
-    /// A stream in the short notation of audio players: <c>PCM 96 kHz 24-bit</c>, <c>DSD128</c>; the channels only
-    /// when they are not two
+    /// A stream in the short notation of audio players: <c>PCM 96 kHz 24-bit</c>, <c>DSD128</c>,
+    /// <c>Opus 48 kHz · 192 kbps</c>; the channels only when they are not two
     /// </summary>
     /// <param name="format">The format</param>
     /// <returns>The label</returns>
@@ -176,6 +176,10 @@ public sealed partial class Formats
                 }
                 label = $"PCM {this.RateLabel(pcm.SampleRateHz)} {depth}";
                 channels = pcm.Channels;
+                break;
+            case StepFormat.Opus opus:
+                label = $"Opus {this.RateLabel(opus.SampleRateHz)} · {this._localizer["formats.kbps", opus.BitrateKbps]}";
+                channels = opus.Channels;
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(format));

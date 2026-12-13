@@ -278,6 +278,7 @@
 
         Dictionary<string, SortedSet<uint>> pcm = new Dictionary<string, SortedSet<uint>>();
         SortedSet<uint> dsd = new SortedSet<uint>();
+        SortedSet<uint> opus = new SortedSet<uint>();
         foreach (AudioFormat format in player.Capabilities.Formats)
         {
             if (format is AudioFormat.Pcm pcmFormat)
@@ -293,6 +294,10 @@
             else if (format is AudioFormat.Dsd dsdFormat)
             {
                 dsd.Add(dsdFormat.BitRateHz);
+            }
+            else if (format is AudioFormat.Opus opusFormat)
+            {
+                opus.Add(opusFormat.SampleRateHz);
             }
         }
 
@@ -321,6 +326,8 @@
         {
             this._acceptedFormats.Add(new FormatRow(player.Info.Options.Dsd is DsdOutput.Dop ? this.L["playerInfo.dop"] : this.L["playerInfo.nativeDsd"], this.DsdRates(dsd), null));
         }
+        if (opus.Count > 0)
+            this._acceptedFormats.Add(new FormatRow("Opus", this.Formats.RateListLabel(opus), null));
         this._formatsOf = player;
     }
 

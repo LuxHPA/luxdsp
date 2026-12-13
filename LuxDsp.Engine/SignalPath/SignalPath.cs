@@ -93,8 +93,13 @@ public enum StepKind
     Modulate,
 
     /// <summary>
-    /// The SoX process of the chain writes the output format: the PCM integer at the depth the player declares, or
-    /// the DSD bitstream
+    /// The Opus encoder of the SoX process, at its bit rate
+    /// </summary>
+    Encode,
+
+    /// <summary>
+    /// The SoX process of the chain writes the output format: the PCM integer at the depth the player declares, the
+    /// DSD bitstream, or the Opus packets
     /// </summary>
     Write,
 
@@ -120,6 +125,7 @@ public enum StepKind
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "format")]
 [JsonDerivedType(typeof(Pcm), "pcm")]
 [JsonDerivedType(typeof(Dsd), "dsd")]
+[JsonDerivedType(typeof(Opus), "opus")]
 public abstract record StepFormat
 {
     #region Internal methods
@@ -132,7 +138,8 @@ public abstract record StepFormat
     internal static StepFormat Float(uint sampleRateHz) => new Pcm(sampleRateHz, PcmSampleType.Float, 64, PipelineFormat.OutputChannels);
 
     /// <summary>
-    /// The step format of an audio format of the protocol
+    /// The step format of a PCM or DSD format of the protocol; an Opus format leaves out the bit rate, which only the
+    /// chain knows
     /// </summary>
     /// <param name="format">The audio format</param>
     /// <returns>The step format</returns>
@@ -154,6 +161,7 @@ public abstract record StepFormat
     {
         Pcm pcm => pcm.SampleRateHz,
         Dsd dsd => dsd.BitRateHz,
+        Opus opus => opus.SampleRateHz,
         _ => throw new InvalidOperationException("unknown step format"),
     };
 
@@ -176,6 +184,14 @@ public abstract record StepFormat
     /// <param name="BitRateHz">The bit rate per channel</param>
     /// <param name="Channels">The channels</param>
     public sealed record Dsd(uint BitRateHz, ushort Channels) : StepFormat;
+
+    /// <summary>
+    /// Opus packets
+    /// </summary>
+    /// <param name="SampleRateHz">The rate they decode to</param>
+    /// <param name="Channels">The channels</param>
+    /// <param name="BitrateKbps">The bit rate the encoder aims at</param>
+    public sealed record Opus(uint SampleRateHz, ushort Channels, uint BitrateKbps) : StepFormat;
 
     #endregion
 }
@@ -239,6 +255,15 @@ internal sealed record AppliedVolume(int LeftQ16_16, int RightQ16_16, DeviceVolu
 /// </summary>
 internal static class SignalPaths
 {
+    #region Constants
+
+    /// <summary>
+    /// The complexity of the Opus encoder of sox_ng2 when its compression factor has no fractional part: the highest
+    /// </summary>
+    private const int OpusComplexity = 10;
+
+    #endregion
+
     #region Static fields
 
     /// <summary>
@@ -317,6 +342,17 @@ internal static class SignalPaths
         if (chain.NativeDsd)
             return steps;
 
+        StepFormat written;
+        if (chain.Output is AudioFormat.Opus opus && chain.OpusBitrateKbps is uint kbps)
+        {
+            written = new StepFormat.Opus(opus.SampleRateHz, opus.Channels, kbps);
+            steps.Add(new SignalStep(StepKind.Encode, new JsonObject { ["bitrate_kbps"] = kbps, ["vbr"] = true, ["complexity"] = OpusComplexity }, [], [], written));
+        }
+        else
+        {
+            written = StepFormat.Of(chain.Output);
+        }
+
         // Progress on stderr, the front on stdin, the output on stdout, then the effects
         List<string> args = ["-S", "-D", "-R"];
         if (front is Front.Pcm pcmFront)
@@ -343,6 +379,18 @@ internal static class SignalPaths
             ]);
             parameters = new JsonObject { ["bits"] = wireBits };
         }
+        else if (written is StepFormat.Opus encoded)
+        {
+            // A negative bit rate asks the encoder of sox_ng2 for variable bit rate, at its default complexity, the best
+            args.AddRange([
+                "-t", "opus",
+                "-C", (-(int)encoded.BitrateKbps).ToString(CultureInfo.InvariantCulture),
+                "-r", encoded.SampleRateHz.ToString(CultureInfo.InvariantCulture),
+                "-c", encoded.Channels.ToString(CultureInfo.InvariantCulture),
+                "-",
+            ]);
+            parameters = [];
+        }
         else
         {
             args.AddRange(["-t", "dff", "-"]);
@@ -355,17 +403,19 @@ internal static class SignalPaths
                 args.AddRange(effect);
         }
 
-        steps.Add(new SignalStep(StepKind.Write, parameters, [], args, StepFormat.Of(chain.Output)));
+        steps.Add(new SignalStep(StepKind.Write, parameters, [], args, written));
         return steps;
     }
 
     /// <summary>
-    /// The server's last stage: the format delivered to the player
+    /// The server's last stage: the format delivered to the player, as the chain writes it, or as it is without a
+    /// chain
     /// </summary>
     /// <param name="output">The format delivered</param>
+    /// <param name="chain">The steps of the chain; empty for native DSD</param>
     /// <returns>The transport step</returns>
-    public static SignalStep TransportStep(AudioFormat output) =>
-        new SignalStep(StepKind.Transport, StepJson.Node(output)!.AsObject(), [], [], StepFormat.Of(output));
+    public static SignalStep TransportStep(AudioFormat output, IReadOnlyList<SignalStep> chain) =>
+        new SignalStep(StepKind.Transport, StepJson.Node(output)!.AsObject(), [], [], chain.Count > 0 ? chain[chain.Count - 1].Output : StepFormat.Of(output));
 
     /// <summary>
     /// The player segment: the open device and the volume. Software volume acts on the samples before the device,
@@ -382,6 +432,7 @@ internal static class SignalPaths
         {
             AudioFormat.Pcm pcm => pcm.Channels,
             AudioFormat.Dsd dsd => dsd.Channels,
+            AudioFormat.Opus opus => opus.Channels,
             _ => throw new InvalidOperationException("unknown audio format"),
         };
         StepFormat format;

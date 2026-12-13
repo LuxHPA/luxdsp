@@ -1,6 +1,7 @@
 using LuxDsp.Sources;
 using LuxHPA.Protocol.Framing;
 using LuxHPA.Protocol.Messages;
+using System.Buffers;
 
 namespace LuxDsp.Engine.Players;
 
@@ -243,6 +244,11 @@ internal sealed class EpochState
     /// <c>EndOfStream</c> was sent
     /// </summary>
     public bool Ended { get; set; }
+
+    /// <summary>
+    /// The last block of the epoch was sent: an Opus block that declares fewer units than its packets decode to
+    /// </summary>
+    public bool LastSent { get; set; }
 }
 
 /// <summary>
@@ -727,18 +733,14 @@ internal sealed class SendFlow
             return HandleError.InvalidState;
         if (!this.Declares(state.Format))
             return HandleError.InvalidFormat;
-        if (state.Ended)
+        if (state.Ended || state.LastSent)
             return HandleError.InvalidState;
         if (block.Sequence.Value != state.NextSequence)
             return HandleError.WrongSequence;
         if (block.Position.Value != state.NextPosition)
             return HandleError.WrongPosition;
-        if ((ulong)block.Length > this.Capabilities.MaxAudioPayload
-            || state.Format.DataLengthForUnits(block.Units, out long expected) is not null
-            || expected != block.Length)
-        {
+        if (block.Units == 0 || (ulong)block.Length > this.Capabilities.MaxAudioPayload || DecodedUnits(state.Format, block) is not uint decoded || decoded < block.Units)
             return HandleError.InvalidPayload;
-        }
         if (state.NextSequence == ulong.MaxValue
             || state.NextPosition > ulong.MaxValue - block.Units
             || state.TotalSent > ulong.MaxValue - (ulong)block.Length)
@@ -754,24 +756,25 @@ internal sealed class SendFlow
     /// <summary>
     /// Advances the epoch past a validated block
     /// </summary>
-    /// <param name="header">The header of the block</param>
+    /// <param name="block">The block</param>
     /// <returns>Why the block cannot be counted</returns>
-    public HandleError? CommitAudio(in AudioHeader header)
+    public HandleError? CommitAudio(in AudioBlock block)
     {
-        EpochState? state = this.CurrentEpoch(header.Epoch);
+        EpochState? state = this.CurrentEpoch(block.Epoch);
         if (state is null)
             return HandleError.StaleEpoch;
-        if (state.Format.DataLengthForUnits(header.Units, out long length) is not null)
+        if (DecodedUnits(state.Format, block) is not uint decoded)
             return HandleError.InvalidPayload;
         if (state.NextSequence == ulong.MaxValue
-            || state.NextPosition > ulong.MaxValue - header.Units
-            || state.TotalSent > ulong.MaxValue - (ulong)length)
+            || state.NextPosition > ulong.MaxValue - block.Units
+            || state.TotalSent > ulong.MaxValue - (ulong)block.Length)
         {
             return HandleError.Overflow;
         }
         state.NextSequence++;
-        state.NextPosition += header.Units;
-        state.TotalSent += (ulong)length;
+        state.NextPosition += block.Units;
+        state.TotalSent += (ulong)block.Length;
+        state.LastSent = decoded > block.Units;
         return null;
     }
 
@@ -789,6 +792,20 @@ internal sealed class SendFlow
     #endregion
 
     #region Private methods
+
+    /// <summary>
+    /// The units the data of <paramref name="block"/> holds in <paramref name="format"/>: for PCM and DSD the block's
+    /// own units when its length is theirs, for Opus the units its packets decode to
+    /// </summary>
+    /// <param name="format">The format of the epoch</param>
+    /// <param name="block">The block</param>
+    /// <returns>The units, or <see langword="null"/> when the data is not valid in <paramref name="format"/></returns>
+    private static uint? DecodedUnits(AudioFormat format, in AudioBlock block)
+    {
+        if (format is AudioFormat.Opus)
+            return AudioFormat.Opus.TryCountUnits(new ReadOnlySequence<byte>(block.Data, 0, block.Length), out uint units) ? units : null;
+        return format.DataLengthForUnits(block.Units, out long expected) is null && expected == block.Length ? block.Units : null;
+    }
 
     /// <summary>
     /// Checks a command the player acknowledges with <c>ControlResult</c>: in a prepared epoch, with the next command

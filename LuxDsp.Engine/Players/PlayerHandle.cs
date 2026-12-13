@@ -439,6 +439,7 @@ internal sealed class PlayerHandle
             StartPosition = startPosition,
             LatencyUnits = latencyUnits,
             Processing = processing,
+            CodecDelayUnits = PipelineFormat.CodecDelay(format),
         });
         return events;
     }
@@ -579,7 +580,7 @@ internal sealed class PlayerHandle
                 lock (this._flow.Gate)
                 {
                     // The epoch or the credit may have changed during the wait
-                    HandleError? error = this._flow.ValidateAudio(block, out AudioHeader header) ?? this._flow.CommitAudio(header);
+                    HandleError? error = this._flow.ValidateAudio(block, out AudioHeader header) ?? this._flow.CommitAudio(block);
                     if (error.HasValue)
                         throw PlayerHandleException.Of(error.Value);
                     owned = false;

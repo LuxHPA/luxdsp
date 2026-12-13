@@ -10,12 +10,16 @@ namespace LuxDsp.Engine.Conversion;
 /// <param name="Phases">Every resampler phase</param>
 /// <param name="SdmFilters">Every filter of <c>sdm</c></param>
 /// <param name="Trellis">The trellis defaults and ranges</param>
+/// <param name="Opus">
+/// The bit rates of an Opus output, ascending; <see langword="null"/> when the player does not declare Opus
+/// </param>
 public sealed record ConversionOptions(
     SectionOptions Pcm,
     SectionOptions Dsd,
     IReadOnlyList<Phase> Phases,
     IReadOnlyList<SdmFilter> SdmFilters,
-    TrellisRanges Trellis);
+    TrellisRanges Trellis,
+    IReadOnlyList<uint>? Opus);
 
 /// <summary>
 /// The choices for the settings of one source kind
@@ -140,7 +144,10 @@ internal static partial class Conversions
                 Trellis.Default,
                 [Trellis.MinOrder, Trellis.MaxOrder],
                 [Trellis.MinPaths, Trellis.MaxPaths],
-                [Trellis.MinLatency, Trellis.MaxLatency]));
+                [Trellis.MinLatency, Trellis.MaxLatency]),
+            new Dac(capabilities).Opus is null
+                ? null
+                : [.. OpusBitratesKbps.Where(kbps => Validate(new PlayerConversion(false, new Mode.Opus(kbps)), capabilities, backend).Count == 0)]);
     }
 
     #endregion

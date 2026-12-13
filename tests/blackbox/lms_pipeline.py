@@ -45,6 +45,7 @@ PCM = {
     "sample_rate_hz": 48_000,
     "channels": 2,
 }
+OPUS = {"format": "opus", "sample_rate_hz": 48_000, "channels": 2}
 
 
 def check(condition: bool, message: object) -> None:
@@ -214,6 +215,8 @@ def opened_output(transport: dict[str, Any], volume: str) -> dict[str, Any]:
     """What a fake device, like stdout, declares it opened for `transport`."""
     if transport["format"] == "dsd":
         device = {"format": "dsd", "transport": "native8", "bit_rate_hz": transport["bit_rate_hz"]}
+    elif transport["format"] == "opus":
+        device = {"format": "pcm", "sample_rate_hz": transport["sample_rate_hz"], "sample": "s32_le", "device_rate_hz": None}
     else:
         device = {
             "format": "pcm",
@@ -692,6 +695,10 @@ class FakePlayer:
                 # A DSD unit is one bit per channel.
                 self.unit_rate = int(transport["bit_rate_hz"])
                 self.unit_bytes = int(transport["channels"]) / 8
+            elif transport["format"] == "opus":
+                # Opus bytes do not follow the units: a block counts as consumed when it arrives.
+                self.unit_rate = int(transport["sample_rate_hz"])
+                self.unit_bytes = 0
             else:
                 self.unit_rate = int(transport["sample_rate_hz"])
                 self.unit_bytes = -(-int(transport["valid_bits"]) // 8) * int(transport["channels"])
@@ -1828,6 +1835,199 @@ def run_dsd_to_pcm_case(root: Path, server_binary: Path, sox: Path) -> None:
     )
 
 
+def opus_packet_units(packet: bytes) -> int:
+    """The frames at 48 kHz an Opus packet decodes to, from its TOC (RFC 6716, section 3.1)."""
+    toc = packet[0]
+    if toc & 0x80:
+        frame = 120 << ((toc >> 3) & 3)
+    elif toc & 0x60 == 0x60:
+        frame = 960 if toc & 0x08 else 480
+    else:
+        size = (toc >> 3) & 3
+        frame = 2880 if size == 3 else 480 << size
+    count = {0: 1, 1: 2, 2: 2}.get(toc & 3)
+    return frame * (count if count is not None else packet[1] & 0x3F)
+
+
+def ogg_opus(data: bytes) -> tuple[int, list[bytes], int]:
+    """The pre-skip, the audio packets and the final granule position of an Ogg Opus stream."""
+    packets: list[bytes] = []
+    partial = b""
+    granule = -1
+    offset = 0
+    while offset < len(data):
+        check(data[offset : offset + 4] == b"OggS", f"no Ogg page at {offset}")
+        granule = struct.unpack_from("<q", data, offset + 6)[0]
+        segments = data[offset + 26]
+        lacing = data[offset + 27 : offset + 27 + segments]
+        body = offset + 27 + segments
+        for size in lacing:
+            partial += data[body : body + size]
+            body += size
+            if size < 255:
+                packets.append(partial)
+                partial = b""
+        offset = body
+    check(packets[0].startswith(b"OpusHead") and packets[1].startswith(b"OpusTags"), "Opus headers")
+    return struct.unpack_from("<H", packets[0], 10)[0], packets[2:], granule
+
+
+def run_opus_case(root: Path, server_binary: Path, sox: Path) -> None:
+    """An Opus conversion delivers the packets of a direct sox_ng2 encode, each after its length, with the
+    pre-skip in `prepare`, the units of their TOC and the padding of the last packet left out of the last block."""
+    frames = 48_000
+    source = b"".join(
+        struct.pack("<hh", int(12_000 * math.sin(index * 0.0575)), int(9_000 * math.sin(index * 0.0311)))
+        for index in range(frames)
+    )
+    arguments = ["-t", "raw", "-e", "signed-integer", "-b", "16", "-c", "2", "-r", "48000", "-L"]
+    encoded = run_sox(sox, ["-D", *arguments, "-", "-t", "opus", "-C", "-192", "-r", "48000", "-c", "2", "-"], source)
+    pre_skip, packets, granule = ogg_opus(encoded)
+    check(pre_skip == 312 and granule == frames + pre_skip, (pre_skip, granule))
+    expected = b"".join(struct.pack(">H", len(packet)) + packet for packet in packets)
+
+    def inspect(_: socket.socket, player: FakePlayer, received: bytes) -> None:
+        prepare = next(message for message in player.wire_messages if message["type"] == "prepare")
+        check(prepare["format"] == OPUS and prepare["codec_delay_units"] == pre_skip, prepare)
+        start = int(prepare["start_position"])
+        position = start
+        decoded = 0
+        for index, (_, block_position, data) in enumerate(player.blocks):
+            # Every block but the last declares what its packets decode to
+            check(block_position == position + decoded, (index, block_position, position, decoded))
+            position = block_position
+            decoded = 0
+            offset = 0
+            while offset < len(data):
+                length = struct.unpack_from(">H", data, offset)[0]
+                decoded += opus_packet_units(data[offset + 2 : offset + 2 + length])
+                offset += 2 + length
+            check(offset == len(data), f"block {index} splits a packet")
+        end = next(message for message in player.wire_messages if message["type"] == "end_of_stream")
+        check(int(end["end_position"]) == start + granule, (end, start, granule))
+        # The last block leaves out the padding of its last packet
+        check(0 < start + granule - position < decoded, (start, granule, position, decoded))
+
+    run_runtime_case(
+        root,
+        server_binary,
+        sox,
+        name="opus",
+        source_body=source,
+        codec=b"p1421",
+        expected=expected,
+        formats=[PCM, OPUS],
+        conversion={"bit_perfect": False, "mode": {"kind": "opus", "bitrate_kbps": 192}},
+        repeat_runtime=inspect,
+    )
+
+
+def run_opus_swap_case(root: Path, server_binary: Path, sox: Path) -> None:
+    """A profile set during an Opus track opens an epoch whose packets are those of a direct sox_ng2 encode of the
+    profile from the content frame at its start position: the positions of both epochs are on one scale, the pre-skip
+    included."""
+    frames = 6 * 48_000
+    source = b"".join(
+        struct.pack("<hh", int(12_000 * math.sin(index * 0.0575)), int(9_000 * math.sin(index * 0.0311)))
+        for index in range(frames)
+    )
+    arguments = ["-t", "raw", "-e", "signed-integer", "-b", "16", "-c", "2", "-r", "48000", "-L", "-"]
+    opus = ["-t", "opus", "-C", "-192", "-r", "48000", "-c", "2", "-"]
+    f64 = ["-t", "f64", "-r", "48000", "-c", "2", "-L", "-"]
+    player_id = "opus-swap"
+    lms_listener = socket.socket()
+    lms_listener.bind(("127.0.0.1", 0))
+    lms_listener.listen(1)
+    lms_port = int(lms_listener.getsockname()[1])
+    http = HttpFixture(source)
+    http_thread: threading.Thread | None = None
+    server: Server | None = None
+    player: FakePlayer | None = None
+    lms: socket.socket | None = None
+    with tempfile.TemporaryDirectory(prefix="luxdsp-opus-swap-") as temporary:
+        try:
+            server = Server(root, server_binary, Path(temporary), lms_port, sox)
+            status, body, _ = server.request(
+                "POST", "/api/profiles", runtime_document([{"type": "gain", "channels": "all", "gain_db": -6.0}])
+            )
+            check(status == 201, (status, body))
+            profile_id = str(json.loads(body)["id"])
+            set_conversion(server, player_id, {"bit_perfect": False, "mode": {"kind": "opus", "bitrate_kbps": 192}})
+            player = FakePlayer(server, player_id, b"", formats=[PCM, OPUS])
+            server.wait_players(1)
+            lms, _ = lms_listener.accept()
+            lms.settimeout(5)
+            opcode, payload = read_client(lms)
+            check(opcode == b"HELO" and payload[2:8] == lms_mac(player_id), (opcode, payload[:16]))
+            http_thread = threading.Thread(target=http.serve, daemon=True)
+            http_thread.start()
+            lms.sendall(strm_start(http.port, b"p1421"))
+            wait_until(lambda: "start" in player.messages and len(player.blocks) > 0, 10, player.messages)
+            time.sleep(0.5)
+            prepares = player.messages.count("prepare")
+            status, body, _ = server.request("PUT", f"/api/players/{player_id}/profile", {"profile_id": profile_id})
+            check(status == 200, (status, body))
+            wait_until(lambda: player.messages.count("prepare") > prepares, 10, player.messages)
+            deadline = time.monotonic() + 30
+            events: list[bytes] = []
+            while time.monotonic() < deadline and b"STMu" not in events:
+                opcode, payload = read_client(lms)
+                if opcode == b"STAT":
+                    events.append(payload[:4])
+            check(b"STMu" in events, events)
+            prepared = [message for message in player.wire_messages if message["type"] == "prepare"]
+            check(len(prepared) == 2, prepared)
+            swap = prepared[-1]
+            epoch = str(swap["epoch"])
+            start = int(swap["start_position"])
+            check(swap["format"] == OPUS and swap["codec_delay_units"] == 312, swap)
+            check(int(swap["latency_units"]) == 0, swap)
+            check(0 < start < frames, swap)
+            blocks = [block for block in player.blocks if block[0] == epoch]
+            check(blocks and blocks[0][1] == start, (start, blocks[:1]))
+            received = []
+            for _, _, data in blocks:
+                offset = 0
+                while offset < len(data):
+                    length = struct.unpack_from(">H", data, offset)[0]
+                    received.append(data[offset + 2 : offset + 2 + length])
+                    offset += 2 + length
+            # The epoch plays the content frames from its start position on, after its own pre-skip: the chain of
+            # the server takes the decoded samples as f64
+            decoded = run_sox(sox, ["-D", *arguments, *f64], source)
+            pre_skip, packets, granule = ogg_opus(
+                run_sox(sox, ["-D", "-R", *f64, *opus, "gain", "-6", "trim", f"{start}s"], decoded)
+            )
+            check(pre_skip == 312 and granule == pre_skip + frames - start, (pre_skip, granule, start))
+            check(received == packets, (len(received), len(packets)))
+            end = [
+                message for message in player.wire_messages if message["type"] == "end_of_stream" and str(message["epoch"]) == epoch
+            ]
+            check(end and int(end[0]["end_position"]) == frames + 312, (end, frames))
+            check(http.error is None and player.error is None, (http.error, player.error))
+            print(f"PASS Opus profile swap at {start}: {len(received)} packets on the scale of the first epoch")
+        except Exception as error:
+            log = server.log_path.read_text(errors="replace") if server is not None else ""
+            raise AssertionError(
+                f"Opus swap failed: {error}; player_messages={player.messages if player is not None else None!r}; "
+                f"server_log_tail={log[-6000:]!r}"
+            ) from error
+        finally:
+            http.close()
+            if http_thread is not None:
+                http_thread.join(timeout=5)
+            lms_listener.close()
+            if lms is not None:
+                try:
+                    lms.close()
+                except OSError:
+                    pass
+            if player is not None:
+                player.close()
+            if server is not None:
+                server.stop()
+
+
 def pcm_pattern(frame_count: int, left_start: int, right_start: int) -> bytes:
     return b"".join(
         struct.pack("<ii", left_start + index * 17, right_start - index * 13)
@@ -2743,6 +2943,8 @@ def main() -> None:
             "group-rate-boundary",
             "fir-generated",
             "fir-symlink",
+            "opus",
+            "opus-swap",
         ),
         default="happy",
     )
@@ -2785,6 +2987,10 @@ def main() -> None:
         run_fir_generated_case(root, server_binary, args.sox.resolve())
     elif args.case == "fir-symlink":
         run_fir_symlink_case(root, server_binary, args.sox.resolve())
+    elif args.case == "opus":
+        run_opus_case(root, server_binary, args.sox.resolve())
+    elif args.case == "opus-swap":
+        run_opus_swap_case(root, server_binary, args.sox.resolve())
     else:
         run_happy_case(root, server_binary, args.sox.resolve())
 

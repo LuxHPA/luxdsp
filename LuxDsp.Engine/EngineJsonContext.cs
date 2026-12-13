@@ -36,6 +36,7 @@ namespace LuxDsp.Engine;
 [JsonSerializable(typeof(Analysis))]
 [JsonSerializable(typeof(PlayerConversion))]
 [JsonSerializable(typeof(Mode.Automatic), TypeInfoPropertyName = "ModeAutomatic")]
+[JsonSerializable(typeof(Mode.Opus), TypeInfoPropertyName = "ModeOpus")]
 [JsonSerializable(typeof(Depth.Automatic), TypeInfoPropertyName = "DepthAutomatic")]
 [JsonSerializable(typeof(Depth.Fixed), TypeInfoPropertyName = "DepthFixed")]
 [JsonSerializable(typeof(PcmRate.Source), TypeInfoPropertyName = "PcmRateSource")]

@@ -18,8 +18,10 @@ public static class ConversionModels
     public static M.PlayerConversion ToModel(this PlayerConversion conversion) =>
         new M.PlayerConversion(conversion.BitPerfect, conversion.Mode switch
         {
+            Mode.Automatic => new M.ConversionMode.Automatic(),
             Mode.PerSource perSource => new M.ConversionMode.PerSource(perSource.Pcm.ToModel(), perSource.Dsd.ToModel()),
-            _ => new M.ConversionMode.Automatic(),
+            Mode.Opus opus => new M.ConversionMode.Opus(opus.BitrateKbps),
+            _ => throw new InvalidOperationException("unknown conversion mode"),
         });
 
     /// <summary>
@@ -30,8 +32,10 @@ public static class ConversionModels
     public static PlayerConversion ToDomain(this M.PlayerConversion conversion) =>
         new PlayerConversion(conversion.BitPerfect, conversion.Mode switch
         {
+            M.ConversionMode.Automatic => new Mode.Automatic(),
             M.ConversionMode.PerSource perSource => new Mode.PerSource(perSource.Pcm.ToDomain(), perSource.Dsd.ToDomain()),
-            _ => new Mode.Automatic(),
+            M.ConversionMode.Opus opus => new Mode.Opus(opus.BitrateKbps),
+            _ => throw new InvalidOperationException("unknown conversion mode"),
         });
 
     /// <summary>
@@ -242,7 +246,8 @@ public static class ConversionModels
             options.Dsd.ToModel(),
             [.. options.Phases.Select(EnumModels.Map<Phase, M.Phase>)],
             [.. options.SdmFilters.Select(EnumModels.Map<SdmFilter, M.SdmFilter>)],
-            new M.TrellisRanges(options.Trellis.Default.ToModel(), options.Trellis.Order, options.Trellis.Paths, options.Trellis.Latency));
+            new M.TrellisRanges(options.Trellis.Default.ToModel(), options.Trellis.Order, options.Trellis.Paths, options.Trellis.Latency),
+            options.Opus);
 
     /// <summary>
     /// Maps <paramref name="options"/> to its API model

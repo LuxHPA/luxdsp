@@ -98,6 +98,7 @@ public sealed class UiTextTests
         Assert.Equal("PCM 48 kHz 32-bit float 1 ch", this._formats.StreamLabel(new StepFormat.Pcm(48_000, PcmSampleType.Float, 32, 1)));
         Assert.Equal("PCM 44.1 kHz integer", this._formats.StreamLabel(new StepFormat.Pcm(44_100, PcmSampleType.SignedInteger, 0, 2)));
         Assert.Equal("DSD256 6 ch", this._formats.StreamLabel(new StepFormat.Dsd(11_289_600, 6)));
+        Assert.Equal("Opus 48 kHz · 192 kbps", this._formats.StreamLabel(new StepFormat.Opus(48_000, 2, 192)));
     }
 
     /// <summary>

@@ -6,6 +6,7 @@ using LuxHPA.Protocol.Messages;
 using System.Buffers;
 using System.Buffers.Binary;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO.Pipelines;
 using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
@@ -191,6 +192,12 @@ internal sealed class StreamPlan
     /// </summary>
     public uint OutputRate => PipelineFormat.OutputRate(this.Output);
 
+    /// <summary>
+    /// Output units at the start of every epoch that the player's decoder drops: the pre-skip of Opus, 0 for the
+    /// other formats
+    /// </summary>
+    public uint CodecDelay => PipelineFormat.CodecDelay(this.Output) ?? 0;
+
     #endregion
 }
 
@@ -315,12 +322,15 @@ internal sealed class Epoch
     /// <param name="failed">Cancelled when the chain fails</param>
     private async Task RunProductionAsync(ChannelWriter<Output> outputs, Sink sink, Notify room, CancellationTokenSource stop, CancellationTokenSource failed)
     {
+        // An Opus chain drops its discard itself, ahead of the encoder: the packets are sent whole
+        OutputFrame? frame = sink.Frame;
         using Chunker block = new Chunker(
             outputs,
             sink.Wake,
             room,
             sink.ChunkBytes,
-            this.Discard / sink.FrameUnits * (ulong)sink.FrameBytes,
+            frame,
+            frame is null ? 0 : this.Discard / frame.Units * (ulong)frame.Bytes,
             stop.Token);
         try
         {
@@ -401,7 +411,11 @@ internal sealed class Epoch
                 }
             }
             probe = this.Timeline.TrackAt(unit) is ulong trackId ? this.Meters.StartChain(trackId) : null;
-            spawned = SoxChild.Spawn(this.Sox, chain.Args, probe);
+            // The output an Opus epoch drops goes before the encoder, as the last effect at the 48 kHz of the output
+            IReadOnlyList<string> args = this.Plan.Output is AudioFormat.Opus && this.Discard > 0
+                ? [.. chain.Args, "trim", $"{this.Discard.ToString(CultureInfo.InvariantCulture)}s"]
+                : chain.Args;
+            spawned = SoxChild.Spawn(this.Sox, args, probe);
         }
         catch
         {
@@ -572,18 +586,25 @@ internal sealed class Epoch
     /// <param name="inputWaited">Set when the chain may have waited for its input</param>
     private async Task ForwardAsync(System.IO.Stream stdout, Chunker block, ChainProbe? probe, StrongBox<int> inputWaited)
     {
-        OutputFrame frame = Frame(this.Plan.Output);
-        SpeedMeter speed = new SpeedMeter(probe, inputWaited, (double)frame.Units / frame.Bytes / this.Plan.OutputRate);
+        SpeedMeter speed = new SpeedMeter(probe, inputWaited);
         // Every read of the pipe asks SoX for one whole segment of ReadBytes
         PipeReader pipe = PipeReader.Create(
             stdout,
             new StreamPipeReaderOptions(bufferSize: PipelineFormat.ReadBytes, minimumReadSize: PipelineFormat.ReadBytes));
         try
         {
-            if (this.Plan.Output is AudioFormat.Dsd)
-                await this.ForwardDsdAsync(pipe, block, speed);
-            else
-                await ForwardPcmAsync(pipe, block, speed, frame.Bytes);
+            switch (Frame(this.Plan.Output))
+            {
+                case null:
+                    await ForwardOpusAsync(pipe, block, speed, this.Plan.CodecDelay);
+                    break;
+                case OutputFrame frame when this.Plan.Output is AudioFormat.Dsd:
+                    await this.ForwardDsdAsync(pipe, block, speed, (double)frame.Units / frame.Bytes / this.Plan.OutputRate);
+                    break;
+                case OutputFrame frame:
+                    await ForwardPcmAsync(pipe, block, speed, frame.Bytes, (double)frame.Units / frame.Bytes / this.Plan.OutputRate);
+                    break;
+            }
         }
         finally
         {
@@ -597,8 +618,9 @@ internal sealed class Epoch
     /// <param name="pipe">The stdout of the chain</param>
     /// <param name="block">The blocks the payload goes into</param>
     /// <param name="speed">Measures the chain</param>
+    /// <param name="secondsPerByte">Seconds of audio in one byte of output</param>
     /// <exception cref="InvalidOperationException">The epoch was cancelled, or the rate is not the negotiated one</exception>
-    private async Task ForwardDsdAsync(PipeReader pipe, Chunker block, SpeedMeter speed)
+    private async Task ForwardDsdAsync(PipeReader pipe, Chunker block, SpeedMeter speed, double secondsPerByte)
     {
         OpenedDsd opened;
         try
@@ -640,7 +662,7 @@ internal sealed class Epoch
                 await block.FlushAsync();
                 return;
             }
-            speed.Read(read.Bytes, target.Length, Stopwatch.GetElapsedTime(started));
+            speed.Read(read.Bytes * secondsPerByte, read.Bytes == target.Length, Stopwatch.GetElapsedTime(started));
             if (await block.AdvanceAsync(read.Bytes))
                 speed.HeldBack();
         }
@@ -654,8 +676,9 @@ internal sealed class Epoch
     /// <param name="block">The blocks the output goes into</param>
     /// <param name="speed">Measures the chain</param>
     /// <param name="frameBytes">Bytes of one output frame</param>
+    /// <param name="secondsPerByte">Seconds of audio in one byte of output</param>
     /// <exception cref="InvalidOperationException">The output ended inside a frame</exception>
-    private static async Task ForwardPcmAsync(PipeReader pipe, Chunker block, SpeedMeter speed, int frameBytes)
+    private static async Task ForwardPcmAsync(PipeReader pipe, Chunker block, SpeedMeter speed, int frameBytes, double secondsPerByte)
     {
         long carried = 0;
         while (true)
@@ -667,7 +690,7 @@ internal sealed class Epoch
             ReadOnlySequence<byte> buffer = read.Result.Buffer;
             long count = buffer.Length - carried;
             if (count > 0)
-                speed.Read((int)count, PipelineFormat.ReadBytes, Stopwatch.GetElapsedTime(started));
+                speed.Read(count * secondsPerByte, count == PipelineFormat.ReadBytes, Stopwatch.GetElapsedTime(started));
             long usable = buffer.Length / frameBytes * frameBytes;
             if (await block.CopyAsync(buffer.Slice(0, usable)))
                 speed.HeldBack();
@@ -679,6 +702,62 @@ internal sealed class Epoch
                 if (carried > 0)
                     throw new InvalidOperationException("SoX stdout ended inside a PCM frame");
                 await block.FlushAsync();
+                return;
+            }
+        }
+    }
+
+    /// <summary>
+    /// The Ogg Opus output of a chain: the header is checked against the pre-skip the epoch declared, the comments are
+    /// skipped and every audio packet goes whole into the blocks of <paramref name="block"/>, with the units its TOC
+    /// gives. The granule position of the last page tells the padding of the last packets, which the last block does
+    /// not count.
+    /// </summary>
+    /// <param name="pipe">The stdout of the chain</param>
+    /// <param name="block">The blocks the packets go into</param>
+    /// <param name="speed">Measures the chain</param>
+    /// <param name="codecDelay">The pre-skip the epoch declared to the player</param>
+    /// <exception cref="InvalidOperationException">The output is not the Ogg Opus stream of the epoch, or it ended early</exception>
+    private static async Task ForwardOpusAsync(PipeReader pipe, Chunker block, SpeedMeter speed, uint codecDelay)
+    {
+        OggOpusReader reader = new OggOpusReader(codecDelay);
+        long carried = 0;
+        while (true)
+        {
+            long started = Stopwatch.GetTimestamp();
+            PipeRead read = await block.ReadAsync(pipe);
+            if (read.Held)
+                speed.HeldBack();
+            ReadOnlySequence<byte> buffer = read.Result.Buffer;
+            long count = buffer.Length - carried;
+            ulong units = 0;
+            bool held = false;
+            while (reader.TryReadPage(ref buffer))
+            {
+                int offset = 0;
+                foreach (int length in reader.Lengths)
+                {
+                    ReadOnlyMemory<byte> packet = reader.Packets.Slice(offset, length);
+                    offset += length;
+                    uint packetUnits = AudioFormat.Opus.PacketUnits(packet.Span);
+                    units += packetUnits;
+                    held |= await block.AppendPacketAsync(packet, packetUnits);
+                }
+                // The block with the last packet goes now, before a read of the pipe can send it without its padding
+                if (reader.Ended)
+                    held |= await block.FinishAsync(reader.Padding);
+            }
+            if (count > 0)
+                speed.Read((double)units / Conversion.Conversions.OpusRateHz, count == PipelineFormat.ReadBytes, Stopwatch.GetElapsedTime(started));
+            if (held)
+                speed.HeldBack();
+            // An incomplete page stays in the pipe for the next read
+            pipe.AdvanceTo(buffer.Start, buffer.End);
+            carried = buffer.Length;
+            if (read.Result.IsCompleted)
+            {
+                if (carried > 0 || !reader.Ended)
+                    throw new InvalidOperationException("SoX Opus output ended before its last page");
                 return;
             }
         }
@@ -721,10 +800,12 @@ internal sealed class Epoch
     /// Bytes and units of one output frame
     /// </summary>
     /// <param name="format">The output format</param>
-    /// <returns>The bytes and the units of one frame</returns>
+    /// <returns>The bytes and the units of one frame; <see langword="null"/> for Opus, whose packets have no fixed size</returns>
     /// <exception cref="InvalidOperationException">The format is invalid</exception>
-    private static OutputFrame Frame(AudioFormat format)
+    private static OutputFrame? Frame(AudioFormat format)
     {
+        if (format is AudioFormat.Opus)
+            return null;
         uint units = format is AudioFormat.Pcm ? 1u : 8u;
         if (format.DataLengthForUnits(units, out long length) is TypeError error)
             throw new InvalidOperationException(error.Describe());
@@ -797,8 +878,8 @@ internal sealed class Epoch
 
     /// <summary>
     /// The block being filled for the delivery, from a buffer rented from <see cref="ArrayPool{T}.Shared"/>: reads go
-    /// straight into it, in whole frames, past the output that the start of the epoch drops. A full block goes to the
-    /// delivery at once, a partial one when nothing more is ready.
+    /// straight into it, in whole frames, past the output that the start of the epoch drops; Opus packets go in whole,
+    /// each after its length. A full block goes to the delivery at once, a partial one when nothing more is ready.
     /// </summary>
     private sealed class Chunker : IDisposable
     {
@@ -825,6 +906,11 @@ internal sealed class Epoch
         private readonly int _chunkBytes;
 
         /// <summary>
+        /// The frame of the output; <see langword="null"/> for Opus, whose blocks count the units of their packets
+        /// </summary>
+        private readonly OutputFrame? _frame;
+
+        /// <summary>
         /// Stops the hand-off to the delivery
         /// </summary>
         private readonly CancellationToken _cancel;
@@ -844,6 +930,11 @@ internal sealed class Epoch
         /// </summary>
         private ulong _discard;
 
+        /// <summary>
+        /// Units of the Opus packets in the block
+        /// </summary>
+        private uint _units;
+
         #endregion
 
         #region Constructor
@@ -856,14 +947,16 @@ internal sealed class Epoch
         /// <param name="delivery">Woken at every block handed over</param>
         /// <param name="room">Woken when the delivery takes a block</param>
         /// <param name="chunkBytes">The size of a full block, in whole frames</param>
+        /// <param name="frame">The frame of the output; <see langword="null"/> for Opus</param>
         /// <param name="discard">Bytes of output to drop first</param>
         /// <param name="cancel">Stops the hand-off to the delivery</param>
-        public Chunker(ChannelWriter<Output> outputs, Notify delivery, Notify room, int chunkBytes, ulong discard, CancellationToken cancel)
+        public Chunker(ChannelWriter<Output> outputs, Notify delivery, Notify room, int chunkBytes, OutputFrame? frame, ulong discard, CancellationToken cancel)
         {
             this._outputs = outputs;
             this._delivery = delivery;
             this._room = room;
             this._chunkBytes = chunkBytes;
+            this._frame = frame;
             this._discard = discard;
             this._cancel = cancel;
         }
@@ -913,6 +1006,43 @@ internal sealed class Epoch
         }
 
         /// <summary>
+        /// Adds an Opus packet of <paramref name="units"/> after its length; a block without room for it goes to the
+        /// delivery first
+        /// </summary>
+        /// <param name="packet">The packet</param>
+        /// <param name="units">The units it decodes to</param>
+        /// <returns>Whether the delivery held back the block that had no room</returns>
+        [AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder<>))]
+        public async ValueTask<bool> AppendPacketAsync(ReadOnlyMemory<byte> packet, uint units)
+        {
+            int bytes = sizeof(ushort) + packet.Length;
+            if (bytes > this._chunkBytes)
+                throw new InvalidOperationException("Opus packet is larger than the player payload");
+            bool held = this._filled + bytes > this._chunkBytes && await this.FlushAsync();
+            this._data ??= ArrayPool<byte>.Shared.Rent(this._chunkBytes);
+            BinaryPrimitives.WriteUInt16BigEndian(this._data.AsSpan(this._filled), (ushort)packet.Length);
+            packet.Span.CopyTo(this._data.AsSpan(this._filled + sizeof(ushort)));
+            this._filled += bytes;
+            this._units += units;
+            return held;
+        }
+
+        /// <summary>
+        /// Sends the block with the last Opus packets, without the <paramref name="padding"/> units at their end
+        /// </summary>
+        /// <param name="padding">Units the last packets decode to past the end of the stream</param>
+        /// <returns>Whether the delivery held the block back</returns>
+        /// <exception cref="InvalidOperationException">The padding is not shorter than the block</exception>
+        [AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder<>))]
+        public async ValueTask<bool> FinishAsync(ulong padding)
+        {
+            if (padding >= this._units)
+                throw new InvalidOperationException("Opus padding is longer than the last block");
+            this._units -= (uint)padding;
+            return await this.FlushAsync();
+        }
+
+        /// <summary>
         /// Reads <paramref name="pipe"/>; when it has nothing ready, the block goes to the delivery as it is first
         /// </summary>
         /// <param name="pipe">The stdout of the chain</param>
@@ -956,9 +1086,11 @@ internal sealed class Epoch
         {
             if (this._filled == 0)
                 return false;
-            Output output = new Output(this._data!, this._filled);
+            uint units = this._frame is OutputFrame frame ? checked((uint)((ulong)(this._filled / frame.Bytes) * frame.Units)) : this._units;
+            Output output = new Output(this._data!, this._filled, units);
             this._data = null;
             this._filled = 0;
+            this._units = 0;
             bool held = false;
             while (true)
             {
@@ -1025,7 +1157,8 @@ internal sealed class Epoch
     /// </summary>
     /// <param name="Data">The buffer</param>
     /// <param name="Length">The bytes of <paramref name="Data"/> that hold the output</param>
-    private readonly record struct Output(byte[] Data, int Length);
+    /// <param name="Units">The units the block declares</param>
+    private readonly record struct Output(byte[] Data, int Length, uint Units);
 
     /// <summary>
     /// A read of the stdout of the chain
@@ -1063,11 +1196,6 @@ internal sealed class Epoch
         private readonly StrongBox<int> _inputWaited;
 
         /// <summary>
-        /// Seconds of audio in one byte of output
-        /// </summary>
-        private readonly double _secondsPerByte;
-
-        /// <summary>
         /// The pipe may hold output produced while the server did not wait
         /// </summary>
         private bool _stale;
@@ -1077,17 +1205,14 @@ internal sealed class Epoch
         #region Constructor
 
         /// <summary>
-        /// A meter that reports to <paramref name="probe"/> the output of <paramref name="secondsPerByte"/> seconds
-        /// per byte
+        /// A meter that reports to <paramref name="probe"/>
         /// </summary>
         /// <param name="probe">Where the measurements go</param>
         /// <param name="inputWaited">Set when the chain may have waited for its input</param>
-        /// <param name="secondsPerByte">Seconds of audio in one byte of output</param>
-        public SpeedMeter(ChainProbe? probe, StrongBox<int> inputWaited, double secondsPerByte)
+        public SpeedMeter(ChainProbe? probe, StrongBox<int> inputWaited)
         {
             this._probe = probe;
             this._inputWaited = inputWaited;
-            this._secondsPerByte = secondsPerByte;
         }
 
         #endregion
@@ -1095,17 +1220,16 @@ internal sealed class Epoch
         #region Public methods
 
         /// <summary>
-        /// A read that asked for <paramref name="asked"/> bytes returned <paramref name="bytes"/> after
-        /// <paramref name="waited"/>
+        /// A read returned <paramref name="seconds"/> of audio after <paramref name="waited"/>
         /// </summary>
-        /// <param name="bytes">The bytes returned</param>
-        /// <param name="asked">The bytes asked for</param>
+        /// <param name="seconds">The seconds of audio returned</param>
+        /// <param name="full">The read returned all it asked for</param>
         /// <param name="waited">The time the read waited</param>
-        public void Read(int bytes, int asked, TimeSpan waited)
+        public void Read(double seconds, bool full, TimeSpan waited)
         {
             if (this._probe is null)
                 return;
-            this._probe.Written(bytes * this._secondsPerByte);
+            this._probe.Written(seconds);
             if (Interlocked.Exchange(ref this._inputWaited.Value, 0) != 0)
             {
                 this._stale = true;
@@ -1113,10 +1237,10 @@ internal sealed class Epoch
             }
             if (this._stale)
             {
-                this._stale = bytes == asked;
+                this._stale = full;
                 return;
             }
-            this._probe.Produced(bytes * this._secondsPerByte, waited);
+            this._probe.Produced(seconds, waited);
         }
 
         /// <summary>
@@ -1159,6 +1283,11 @@ internal sealed class Epoch
         /// </summary>
         private int _queued;
 
+        /// <summary>
+        /// Units in <see cref="_queue"/>
+        /// </summary>
+        private ulong _queuedUnits;
+
         #endregion
 
         #region Constructor
@@ -1196,7 +1325,7 @@ internal sealed class Epoch
             {
                 // Taken before the state is looked at: a change from here on ends the wait below at once
                 ulong seen = wake.Version;
-                this._epoch.Meters.SetQueued((ulong)(this._queued / this._sink.FrameBytes) * this._sink.FrameUnits, this._rate);
+                this._epoch.Meters.SetQueued(this._queuedUnits, this._rate);
                 if (!open && this._queue.Count == 0)
                     return;
                 if (cancel.IsCancellationRequested)
@@ -1209,6 +1338,7 @@ internal sealed class Epoch
                     room.NotifyWaiters();
                     this._queue.Enqueue(output);
                     this._queued += output.Length;
+                    this._queuedUnits += output.Units;
                     continue;
                 }
                 if (accept && outputs.Completion.IsCompleted)
@@ -1235,6 +1365,7 @@ internal sealed class Epoch
             while (this._queue.TryDequeue(out Output output))
                 ArrayPool<byte>.Shared.Return(output.Data);
             this._queued = 0;
+            this._queuedUnits = 0;
         }
 
         #endregion
@@ -1249,7 +1380,8 @@ internal sealed class Epoch
         {
             Output output = this._queue.Dequeue();
             this._queued -= output.Length;
-            await this._sink.SendAsync(output.Data, output.Length, this._epoch.Cancel);
+            this._queuedUnits -= output.Units;
+            await this._sink.SendAsync(output.Data, output.Length, output.Units, this._epoch.Cancel);
         }
 
         #endregion
@@ -1324,10 +1456,9 @@ internal sealed class Epoch
         /// <exception cref="InvalidOperationException">The payload does not hold one output frame</exception>
         public Sink(Epoch epoch, int maxPayload)
         {
-            OutputFrame frame = Frame(epoch.Plan.Output);
-            this.FrameBytes = frame.Bytes;
-            this.FrameUnits = frame.Units;
-            this.ChunkBytes = Math.Min(maxPayload, Epoch.ChunkBytes) / this.FrameBytes * this.FrameBytes;
+            this.Frame = Epoch.Frame(epoch.Plan.Output);
+            int bytes = Math.Min(maxPayload, Epoch.ChunkBytes);
+            this.ChunkBytes = this.Frame is OutputFrame frame ? bytes / frame.Bytes * frame.Bytes : bytes;
             if (this.ChunkBytes == 0)
                 throw new InvalidOperationException("player payload is smaller than one output frame");
             this._player = epoch.Player;
@@ -1369,18 +1500,19 @@ internal sealed class Epoch
         }
 
         /// <summary>
-        /// Sends one block at the next sequence and position; the player takes over <paramref name="data"/>
+        /// Sends one block of <paramref name="units"/> at the next sequence and position; the player takes over
+        /// <paramref name="data"/>
         /// </summary>
         /// <param name="data">The buffer of the block</param>
         /// <param name="length">The bytes of <paramref name="data"/> that hold audio</param>
+        /// <param name="units">The units the block declares</param>
         /// <param name="cancel">Stops the send</param>
         /// <exception cref="InvalidOperationException">The player refused the block</exception>
         [AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder))]
-        public async ValueTask SendAsync(byte[] data, int length, CancellationToken cancel)
+        public async ValueTask SendAsync(byte[] data, int length, uint units, CancellationToken cancel)
         {
             if (this._reverse)
                 ReverseBitOrder(data.AsSpan(0, length));
-            uint units = checked((uint)((ulong)(length / this.FrameBytes) * this.FrameUnits));
             try
             {
                 await this._player.SendAudioAsync(
@@ -1440,14 +1572,9 @@ internal sealed class Epoch
         public Notify Wake { get; } = new Notify();
 
         /// <summary>
-        /// Bytes of one output frame
+        /// One output frame; <see langword="null"/> for Opus, whose blocks hold whole packets
         /// </summary>
-        public int FrameBytes { get; }
-
-        /// <summary>
-        /// Units of one output frame
-        /// </summary>
-        public ulong FrameUnits { get; }
+        public OutputFrame? Frame { get; }
 
         /// <summary>
         /// The most bytes of one block, in whole frames

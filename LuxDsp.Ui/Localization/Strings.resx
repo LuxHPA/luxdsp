@@ -153,6 +153,9 @@
   <data name="formats.megahertz" xml:space="preserve">
     <value>{0} MHz</value>
   </data>
+  <data name="formats.kbps" xml:space="preserve">
+    <value>{0} kbps</value>
+  </data>
   <data name="formats.compact.thousands" xml:space="preserve">
     <value>{0}K</value>
   </data>
@@ -993,6 +996,12 @@
   <data name="signalPath.modulate" xml:space="preserve">
     <value>DSD modulator</value>
   </data>
+  <data name="signalPath.encode" xml:space="preserve">
+    <value>Opus encoder</value>
+  </data>
+  <data name="signalPath.complexity" xml:space="preserve">
+    <value>Complexity</value>
+  </data>
   <data name="signalPath.transport" xml:space="preserve">
     <value>Server → player</value>
   </data>
@@ -1220,6 +1229,12 @@
   </data>
   <data name="output.perSource" xml:space="preserve">
     <value>By source type</value>
+  </data>
+  <data name="output.opus" xml:space="preserve">
+    <value>Opus</value>
+  </data>
+  <data name="output.bitrate" xml:space="preserve">
+    <value>Bit rate</value>
   </data>
   <data name="output.sections.pcm" xml:space="preserve">
     <value>PCM sources</value>
@@ -1484,6 +1499,12 @@
   </data>
   <data name="issues.deviceModulatorMissing" xml:space="preserve">
     <value>{0}this Vulkan engine has no SDM Vulkan modulator. Choose SDM.</value>
+  </data>
+  <data name="issues.opusNotAccepted" xml:space="preserve">
+    <value>The player does not accept Opus: choose another conversion.</value>
+  </data>
+  <data name="issues.bitrateNotAllowed" xml:space="preserve">
+    <value>The player does not offer this bit rate: choose another.</value>
   </data>
   <data name="diagnostics.packaging" xml:space="preserve">
     <value>Preparing…</value>
