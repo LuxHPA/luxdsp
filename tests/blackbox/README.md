@@ -2,7 +2,7 @@
 
 Python scripts that test the published `luxdsp` from outside. Each script starts the server
 itself, on `127.0.0.1` with free ports, a temporary data directory and a generated administrator
-password, drives it through its HTTP API, its live hub and its player listeners, and stops it with
+password, drives it through its HTTP API, its live hub and the WebSocket routes of the players, and stops it with
 `SIGTERM` at the end. The music server and the players are fakes in the scripts: a SlimProto
 listener plays LMS, an HTTP server serves the tracks, and a client of the LuxHPA protocol plays the
 player. The audio a fake player receives is compared with direct runs of sox_ng2.
@@ -11,7 +11,8 @@ player. The audio a fake player receives is compared with direct runs of sox_ng2
 
 - Linux or macOS: the scripts use POSIX signals and write `/bin/sh` and `python3` stand-ins for
   sox_ng2.
-- Python 3.9 or later, standard library only, with `python3` on the `PATH`.
+- Python 3.9 or later with the `websockets` library, which the fake players use, and `python3`
+  on the `PATH`.
 - The server published for the host, usually into `publish/` of the repository:
   `dotnet publish LuxDsp.Server -c Release -r <rid> --self-contained -o publish`.
 - The `sox_ng2` executable, passed with `--sox`; most scripts expect it to pass the startup check
@@ -65,7 +66,7 @@ audio disabled.
 | `live_shutdown.py` | Refusal of a live hub connection without a session, the first snapshot, and the authenticated connection closed when the server stops on `SIGINT` and `SIGTERM` |
 | `lms_pipeline.py` | One case per run of the path LMS → HTTP source → sox_ng2 → player, and the fixtures the other scripts import (see below) |
 | `lms_pre_prepare_controls.py` | A volume and a Quit from LMS that arrive before the player has the `prepare` of the track |
-| `player_transport.py` | The player listeners: refusal of another protocol version, a duplicate player id, teardown on bad magic, invalid audio, a truncated control frame and audio EOF, reconnection; with `--player`, the presence of a real LuxPlayer |
+| `player_transport.py` | The WebSocket routes of the players: refusal of a request that is not an upgrade, refusal of another protocol version, a duplicate player id, teardown on bad magic, invalid audio, a control frame truncated by the close and the close of the audio connection, reconnection; with `--player`, the presence of a real LuxPlayer |
 | `process_budget.py` | Two players sharing one pipeline: the continuation of an encoded track of the first player plays while the second waits, and both receive their exact PCM |
 | `profile_api_harness.py` | The server fixture of the profile scripts; run directly, the profile and FIR impulse API: authentication, concurrency, text and WAV impulses, channel descriptions, deletion guards, size limit and path traversal |
 | `profile_channels.py` | Channel selection of profile elements in the response graph and at runtime, bounded and reaped startup probes of a hanging or noisy sox_ng2, and, with `--sox-old`, the refusal of a profile on an engine without `--channels` |

@@ -19,7 +19,7 @@ public static class Texts
     #region Public methods
 
     /// <summary>
-    /// The status while a port of the server is taken by another program
+    /// The status while the port of the server is taken by another program
     /// </summary>
     /// <param name="port">The port</param>
     /// <returns>The text</returns>

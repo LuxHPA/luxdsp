@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import ExitStack
 import errno
 import hashlib
 import http.client
@@ -11,7 +12,6 @@ import json
 import math
 import os
 from pathlib import Path
-import select
 import secrets
 import signal
 import socket
@@ -23,11 +23,16 @@ import threading
 import time
 from typing import Any, Callable
 
+from websockets.exceptions import ConnectionClosed, ConnectionClosedOK
+from websockets.sync.client import connect
+
 MAGIC = b"LUXH"
 CONTROL = 1
 AUDIO = 2
 # The protocol version of the server under test.
-PROTOCOL_VERSION = 1
+PROTOCOL_VERSION = 2
+CONTROL_PATH = "/player/control"
+AUDIO_PATH = "/player/audio"
 HEADER = struct.Struct(">4sHI")
 SLIM_HEADER = struct.Struct(">H")
 BLOCK_BYTES = 16 * 1024
@@ -51,6 +56,71 @@ def free_port() -> int:
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         return int(sock.getsockname()[1])
+
+
+class PlayerSocket:
+    """A connection of a fake player: a binary WebSocket to the HTTP port of the
+    server, read as one byte stream with the calls of a socket. Each `sendall`
+    is one WebSocket message. A WebSocket close reads as the end of the stream,
+    a connection dropped without one as a reset."""
+
+    def __init__(self, port: int, path: str, timeout: float = 5) -> None:
+        # The connection lives in its context until `close`
+        self.context = ExitStack()
+        self.websocket = self.context.enter_context(connect(
+            f"ws://127.0.0.1:{port}{path}",
+            open_timeout=timeout,
+            close_timeout=2,
+            max_size=None,
+            compression=None,
+        ))
+        self.timeout = timeout
+        self.pending = bytearray()
+        self.ended = False
+
+    def settimeout(self, timeout: float) -> None:
+        self.timeout = timeout
+
+    def getsockname(self) -> Any:
+        return self.websocket.local_address
+
+    def sendall(self, data: bytes) -> None:
+        try:
+            self.websocket.send(bytes(data))
+        except ConnectionClosed as error:
+            raise BrokenPipeError(str(error)) from error
+
+    def _receive(self, timeout: float | None) -> None:
+        """Waits for the next message, or the end of the stream; TimeoutError when none comes in time."""
+        try:
+            message = self.websocket.recv(timeout)
+        except ConnectionClosedOK:
+            self.ended = True
+            return
+        except ConnectionClosed as error:
+            self.ended = True
+            raise ConnectionResetError(str(error)) from error
+        check(isinstance(message, bytes), f"text message from the server: {message!r}")
+        self.pending.extend(message)
+
+    def readable(self, timeout: float) -> bool:
+        """Whether bytes, or the end of the stream, are there to read within `timeout`."""
+        if not self.pending and not self.ended:
+            try:
+                self._receive(timeout)
+            except TimeoutError:
+                return False
+        return True
+
+    def recv(self, length: int) -> bytes:
+        if not self.pending and not self.ended:
+            self._receive(self.timeout)
+        chunk = bytes(self.pending[:length])
+        del self.pending[:length]
+        return chunk
+
+    def close(self) -> None:
+        self.context.close()
 
 
 def lms_settings(settings: dict[str, Any], lms_port: int, max_pipelines: int | None = None) -> dict[str, Any] | None:
@@ -154,7 +224,7 @@ def opened_output(transport: dict[str, Any], volume: str) -> dict[str, Any]:
     return {"format": device, "access": None, "volume": volume, "delay_us": None}
 
 
-def read_exact(sock: socket.socket, length: int) -> bytes:
+def read_exact(sock: socket.socket | PlayerSocket, length: int) -> bytes:
     result = bytearray()
     while len(result) < length:
         chunk = sock.recv(length - len(result))
@@ -164,13 +234,13 @@ def read_exact(sock: socket.socket, length: int) -> bytes:
     return bytes(result)
 
 
-def read_frame(sock: socket.socket) -> tuple[int, bytes]:
+def read_frame(sock: PlayerSocket) -> tuple[int, bytes]:
     magic, kind, length = HEADER.unpack(read_exact(sock, HEADER.size))
     check(magic == MAGIC, magic)
     return kind, read_exact(sock, length)
 
 
-def read_control(sock: socket.socket, expected: str | None = None) -> dict[str, Any]:
+def read_control(sock: PlayerSocket, expected: str | None = None) -> dict[str, Any]:
     kind, body = read_frame(sock)
     check(kind == CONTROL, f"expected control, got {kind}")
     message = json.loads(body.decode())
@@ -179,7 +249,7 @@ def read_control(sock: socket.socket, expected: str | None = None) -> dict[str, 
     return message
 
 
-def read_control_expected(sock: socket.socket, expected: str) -> dict[str, Any]:
+def read_control_expected(sock: PlayerSocket, expected: str) -> dict[str, Any]:
     while True:
         message = read_control(sock)
         if message.get("type") == "heartbeat":
@@ -234,8 +304,6 @@ class Server:
         self.root = root
         self.data_dir = data_dir
         self.http_port = free_port()
-        self.control_port = free_port()
-        self.audio_port = free_port()
         self.password = secrets.token_urlsafe(24)
         self.log_path = data_dir / "lms-pipeline.log"
         self.log = self.log_path.open("w", encoding="utf-8")
@@ -244,8 +312,6 @@ class Server:
             {
                 "LUXDSP_ADMIN_PASSWORD": self.password,
                 "LUXDSP_BIND": f"127.0.0.1:{self.http_port}",
-                "LUXDSP_PLAYER_CONTROL_BIND": f"127.0.0.1:{self.control_port}",
-                "LUXDSP_PLAYER_AUDIO_BIND": f"127.0.0.1:{self.audio_port}",
                 "LUXDSP_SOX_PATH": str(sox),
                 "LUXDSP_DATA_DIR": str(data_dir),
                 "LUXDSP_PLAYER_HEARTBEAT_INTERVAL_MS": "250",
@@ -523,14 +589,14 @@ class FakePlayer:
         self.eos_count = 0
         self.report_audio_status = report_audio_status
         self.audio_read_delay = audio_read_delay
-        self.control = socket.create_connection(("127.0.0.1", server.control_port), timeout=5)
+        self.control = PlayerSocket(server.http_port, CONTROL_PATH)
         self.formats = formats or [PCM]
         self.control.sendall(hello(player_id, self.formats))
         welcome = read_control(self.control, "welcome")
         self.session = str(welcome["session"])
         self.token = str(welcome["audio_token"])
         self.heartbeat = int(welcome["heartbeat_interval_ms"]) / 1000
-        self.audio: socket.socket | None = None
+        self.audio: PlayerSocket | None = None
         self.send_lock = threading.Lock()
         self.received = bytearray()
         # Every audio block as (epoch, position, data).
@@ -567,7 +633,7 @@ class FakePlayer:
         self.attach()
 
     def attach(self) -> None:
-        self.audio = socket.create_connection(("127.0.0.1", self.server.audio_port), timeout=5)
+        self.audio = PlayerSocket(self.server.http_port, AUDIO_PATH)
         self.audio.sendall(
             control({"type": "attach_audio", "session": self.session, "audio_token": self.token})
         )
@@ -712,8 +778,7 @@ class FakePlayer:
             while not self.stop_event.is_set():
                 self._end_when_drained()
                 self._report()
-                readable, _, _ = select.select([self.control], [], [], 0.01)
-                if not readable:
+                if not self.control.readable(0.01):
                     continue
                 message = read_control(self.control)
                 kind = message["type"]

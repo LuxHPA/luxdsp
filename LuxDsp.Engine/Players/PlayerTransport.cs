@@ -1,13 +1,12 @@
 using Microsoft.Extensions.Logging;
 using System.Collections.Concurrent;
-using System.Net;
-using System.Net.Sockets;
+using System.Net.WebSockets;
 
 namespace LuxDsp.Engine.Players;
 
 /// <summary>
-/// The player transport: the control and audio listeners, the handshake of each connection, and the registry the
-/// players join
+/// The player transport: the WebSocket connections of the players while they run, their handshake slots, and their
+/// end when the server stops
 /// </summary>
 public sealed partial class PlayerTransport
 {
@@ -32,55 +31,55 @@ public sealed partial class PlayerTransport
     #region Fields
 
     /// <summary>
-    /// The bound control listener, which the transport closes when it stops accepting
-    /// </summary>
-    private readonly Socket _control;
-
-    /// <summary>
-    /// The bound audio listener, which the transport closes when it stops accepting
-    /// </summary>
-    private readonly Socket _audio;
-
-    /// <summary>
     /// The registry of the connected players
     /// </summary>
     private readonly PlayerRegistry _registry;
 
     /// <summary>
-    /// The time between two heartbeats to a player
+    /// The life of the connections
     /// </summary>
-    private readonly TimeSpan _heartbeatInterval;
-
-    /// <summary>
-    /// How long a player may be silent, and a frame may take to write
-    /// </summary>
-    private readonly TimeSpan _timeout;
+    private readonly PlayerSession _session;
 
     /// <summary>
     /// The log of the transport
     /// </summary>
     private readonly ILogger _logger;
 
+    /// <summary>
+    /// The slots of the connections in their handshake
+    /// </summary>
+    private readonly SemaphoreSlim _handshakes = new SemaphoreSlim(MaxHandshakes, MaxHandshakes);
+
+    /// <summary>
+    /// The connections running, by id
+    /// </summary>
+    private readonly ConcurrentDictionary<long, Task> _running = new ConcurrentDictionary<long, Task>();
+
+    /// <summary>
+    /// Ends every connection and refuses new ones once the server stops
+    /// </summary>
+    private readonly CancellationTokenSource _stop = new CancellationTokenSource();
+
+    /// <summary>
+    /// The last connection id given
+    /// </summary>
+    private long _lastId;
+
     #endregion
 
     #region Constructor
 
     /// <summary>
-    /// The transport of the players on <paramref name="control"/> and <paramref name="audio"/>
+    /// The transport of the players of <paramref name="registry"/>
     /// </summary>
-    /// <param name="control">The bound control listener, which the transport closes when it stops accepting</param>
-    /// <param name="audio">The bound audio listener, which the transport closes when it stops accepting</param>
     /// <param name="registry">The registry of the connected players</param>
     /// <param name="heartbeatInterval">The time between two heartbeats to a player</param>
     /// <param name="timeout">How long a player may be silent, and a frame may take to write</param>
     /// <param name="logger">The log of the transport</param>
-    public PlayerTransport(Socket control, Socket audio, PlayerRegistry registry, TimeSpan heartbeatInterval, TimeSpan timeout, ILogger logger)
+    public PlayerTransport(PlayerRegistry registry, TimeSpan heartbeatInterval, TimeSpan timeout, ILogger logger)
     {
-        this._control = control;
-        this._audio = audio;
         this._registry = registry;
-        this._heartbeatInterval = heartbeatInterval;
-        this._timeout = timeout;
+        this._session = new PlayerSession(registry, heartbeatInterval, timeout, logger);
         this._logger = logger;
     }
 
@@ -89,67 +88,65 @@ public sealed partial class PlayerTransport
     #region Public methods
 
     /// <summary>
-    /// A TCP listener bound to <paramref name="endpoint"/>
+    /// Serves one connection of a player: takes a handshake slot, accepts the WebSocket with <paramref name="accept"/>
+    /// and runs the connection until it ends. Returns <see langword="false"/> without accepting when too many
+    /// connections are in their handshake or the server is stopping.
     /// </summary>
-    /// <param name="endpoint">The address to listen on</param>
-    /// <exception cref="SocketException">The address cannot be bound</exception>
-    public static Socket Listen(IPEndPoint endpoint)
+    /// <param name="control">The connection is a control one, otherwise an audio one</param>
+    /// <param name="address">The address of the player, as text</param>
+    /// <param name="accept">Accepts the WebSocket of the connection</param>
+    /// <param name="aborted">Fires when the connection is lost</param>
+    /// <returns>Whether the connection was accepted</returns>
+    public async Task<bool> ServeAsync(bool control, string address, Func<Task<WebSocket>> accept, CancellationToken aborted)
     {
-        Socket socket = new Socket(endpoint.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
-        try
+        if (this._stop.IsCancellationRequested)
+            return false;
+        if (!this._handshakes.Wait(0))
         {
-            // An IPv6 wildcard also takes IPv4 connections, as the operating systems do by default
-            if (endpoint.AddressFamily == AddressFamily.InterNetworkV6)
-                socket.DualMode = true;
-            socket.Bind(endpoint);
-            socket.Listen(1024);
-            return socket;
+            LogHandshakeDropped(this._logger, control ? "control" : "audio", address);
+            return false;
         }
-        catch
-        {
-            socket.Dispose();
-            throw;
-        }
+        long id = Interlocked.Increment(ref this._lastId);
+        Task connection = this.RunConnectionAsync(id, control, address, accept, new HandshakePermit(this._handshakes), aborted);
+        this._running[id] = connection;
+        if (connection.IsCompleted)
+            this._running.TryRemove(id, out _);
+        await connection;
+        return true;
     }
 
     /// <summary>
-    /// Accepts player connections on both listeners until <paramref name="shutdown"/>, then disconnects every player
-    /// and waits briefly for their connections to end
+    /// Waits for <paramref name="shutdown"/>, then refuses new connections, disconnects every player and waits
+    /// briefly for their connections to end
     /// </summary>
     /// <param name="shutdown">Stops the transport</param>
-    /// <exception cref="SocketException">A listener failed; the players are disconnected first</exception>
     public async Task RunAsync(CancellationToken shutdown)
     {
-        PlayerSession session = new PlayerSession(this._registry, (ushort)((IPEndPoint)this._audio.LocalEndPoint!).Port, this._heartbeatInterval, this._timeout, this._logger);
-        using CancellationTokenSource stop = CancellationTokenSource.CreateLinkedTokenSource(shutdown);
-        Connections connections = new Connections(session, stop);
-
-        await Task.WhenAll(this.AcceptAsync(this._control, true, connections), this.AcceptAsync(this._audio, false, connections));
-        this._control.Dispose();
-        this._audio.Dispose();
+        await Task.Delay(Timeout.InfiniteTimeSpan, shutdown).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        await this._stop.CancelAsync();
 
         this._registry.Shutdown();
         while (true)
         {
             // A connection that ended while it was being recorded is still listed
-            foreach (KeyValuePair<long, Task> connection in connections.Running)
+            foreach (KeyValuePair<long, Task> connection in this._running)
             {
                 if (connection.Value.IsCompleted)
-                    connections.Running.TryRemove(connection.Key, out _);
+                    this._running.TryRemove(connection.Key, out _);
             }
-            if (connections.Running.IsEmpty)
+            // The connections remove themselves as they end, so the wait takes those still listed at this moment
+            Task[] running = [.. this._running.Values];
+            if (running.Length == 0)
                 break;
             try
             {
-                await Task.WhenAny(connections.Running.Values).WaitAsync(s_connectionJoin);
+                await Task.WhenAny(running).WaitAsync(s_connectionJoin);
             }
             catch (TimeoutException)
             {
                 break;
             }
         }
-        if (connections.Failure.Value is SocketException failure)
-            throw failure;
     }
 
     #endregion
@@ -157,92 +154,72 @@ public sealed partial class PlayerTransport
     #region Private methods
 
     /// <summary>
-    /// Accepts the connections of <paramref name="listener"/> until the stop of <paramref name="connections"/> or the
-    /// listener fails; the first failure of either listener is recorded and stops both
-    /// </summary>
-    /// <param name="listener">The listener</param>
-    /// <param name="isControl">The listener takes control connections, otherwise audio ones</param>
-    /// <param name="connections">The connections of both listeners</param>
-    private async Task AcceptAsync(Socket listener, bool isControl, Connections connections)
-    {
-        while (true)
-        {
-            Socket socket;
-            try
-            {
-                socket = await listener.AcceptAsync(connections.Stop.Token);
-            }
-            catch (OperationCanceledException)
-            {
-                if (!connections.Stop.IsCancellationRequested)
-                    throw;
-                return;
-            }
-            catch (SocketException error)
-            {
-                connections.Failure.Set(error);
-                await connections.Stop.CancelAsync();
-                return;
-            }
-            string peer = socket.RemoteEndPoint?.ToString() ?? "";
-            if (!connections.Handshakes.Wait(0))
-            {
-                LogHandshakeDropped(this._logger, isControl ? "control" : "audio", peer);
-                socket.Dispose();
-                continue;
-            }
-            long id = connections.NextId();
-            Task connection = this.ServeAsync(id, socket, peer, isControl, new HandshakePermit(connections.Handshakes), connections);
-            connections.Running[id] = connection;
-            if (connection.IsCompleted)
-                connections.Running.TryRemove(id, out _);
-        }
-    }
-
-    /// <summary>
-    /// Runs one connection, logs how it ended and removes it from the running connections
+    /// Accepts and runs one connection, logs how it ended and removes it from the running connections
     /// </summary>
     /// <param name="id">The id of the connection</param>
-    /// <param name="socket">The connection, disposed at the end</param>
-    /// <param name="peer">The address of the peer, for the log</param>
-    /// <param name="isControl">The connection is a control one, otherwise an audio one</param>
+    /// <param name="control">The connection is a control one, otherwise an audio one</param>
+    /// <param name="address">The address of the player, as text</param>
+    /// <param name="accept">Accepts the WebSocket of the connection</param>
     /// <param name="permit">The handshake slot of the connection, given back at the end at the latest</param>
-    /// <param name="connections">The connections of both listeners</param>
-    private async Task ServeAsync(long id, Socket socket, string peer, bool isControl, HandshakePermit permit, Connections connections)
+    /// <param name="aborted">Fires when the connection is lost</param>
+    private async Task RunConnectionAsync(
+        long id,
+        bool control,
+        string address,
+        Func<Task<WebSocket>> accept,
+        HandshakePermit permit,
+        CancellationToken aborted)
     {
         try
         {
-            // The connection runs on its own, so the accept loop never waits for its handshake or its reads
-            await Task.Yield();
-            if (isControl)
+            using CancellationTokenSource end = CancellationTokenSource.CreateLinkedTokenSource(this._stop.Token, aborted);
+            WebSocket socket;
+            try
             {
-                await connections.Session.ControlAsync(socket, permit, connections.Stop.Token);
+                socket = await accept();
             }
-            else
+            catch (IOException error)
             {
-                await connections.Session.AudioAsync(socket, permit, connections.Stop.Token);
+                throw PlayerSessionException.Io(error);
+            }
+            // Closing the stream closes the WebSocket with the peer, within the time the stream gives it
+            await using WebSocketStream stream = WebSocketStream.Create(socket, WebSocketMessageType.Binary, ownsWebSocket: true);
+            try
+            {
+                if (control)
+                {
+                    await this._session.ControlAsync(stream, address, permit, end.Token);
+                }
+                else
+                {
+                    await this._session.AudioAsync(stream, address, permit, end.Token);
+                }
+            }
+            finally
+            {
+                // The slot goes back before the close, which waits for the answer of the peer
+                permit.Dispose();
             }
         }
         catch (PlayerSessionException error)
         {
-            LogConnectionEnded(this._logger, isControl ? "control" : "audio", peer, error.Message);
+            LogConnectionEnded(this._logger, control ? "control" : "audio", address, error.Message);
         }
         catch (Exception error)
         {
-            // A cancellation by the server stop is a registration interrupted by the shutdown
-            if (!(error is OperationCanceledException && connections.Stop.IsCancellationRequested))
+            // A cancellation by the server stop or the loss of the connection is a registration interrupted
+            if (!(error is OperationCanceledException && (this._stop.IsCancellationRequested || aborted.IsCancellationRequested)))
                 LogConnectionCrashed(this._logger, error);
         }
         finally
         {
             permit.Dispose();
-            socket.Dispose();
-            connections.Running.TryRemove(id, out _);
+            this._running.TryRemove(id, out _);
         }
     }
 
     /// <summary>
-    /// Logs that a connection was closed because too many are in their handshake
+    /// Logs that a connection was refused because too many are in their handshake
     /// </summary>
     [LoggerMessage(Level = LogLevel.Warning, Message = "dropping player {Kind} handshake: capacity exhausted peer={Peer}")]
     private static partial void LogHandshakeDropped(ILogger logger, string kind, string peer);
@@ -258,79 +235,6 @@ public sealed partial class PlayerTransport
     /// </summary>
     [LoggerMessage(Level = LogLevel.Error, Message = "player connection crashed")]
     private static partial void LogConnectionCrashed(ILogger logger, Exception error);
-
-    #endregion
-
-    #region Nested classes
-
-    /// <summary>
-    /// The connections of both listeners of one run: the life they share, their handshake slots, the running ones and
-    /// the first failure of a listener
-    /// </summary>
-    private sealed class Connections
-    {
-        #region Fields
-
-        /// <summary>
-        /// The last connection id given
-        /// </summary>
-        private long _lastId;
-
-        #endregion
-
-        #region Constructor
-
-        /// <summary>
-        /// The connections of a run of <paramref name="session"/>, until <paramref name="stop"/>
-        /// </summary>
-        /// <param name="session">The life of the connections accepted</param>
-        /// <param name="stop">Stops both listeners and every connection</param>
-        public Connections(PlayerSession session, CancellationTokenSource stop)
-        {
-            this.Session = session;
-            this.Stop = stop;
-        }
-
-        #endregion
-
-        #region Public methods
-
-        /// <summary>
-        /// The id of a new connection
-        /// </summary>
-        public long NextId() => Interlocked.Increment(ref this._lastId);
-
-        #endregion
-
-        #region Properties
-
-        /// <summary>
-        /// The life of the connections accepted
-        /// </summary>
-        public PlayerSession Session { get; }
-
-        /// <summary>
-        /// Stops both listeners and every connection
-        /// </summary>
-        public CancellationTokenSource Stop { get; }
-
-        /// <summary>
-        /// The slots of the connections in their handshake
-        /// </summary>
-        public SemaphoreSlim Handshakes { get; } = new SemaphoreSlim(MaxHandshakes, MaxHandshakes);
-
-        /// <summary>
-        /// The connections running, by id
-        /// </summary>
-        public ConcurrentDictionary<long, Task> Running { get; } = new ConcurrentDictionary<long, Task>();
-
-        /// <summary>
-        /// The first failure of a listener
-        /// </summary>
-        public FirstFailure<SocketException> Failure { get; } = new FirstFailure<SocketException>();
-
-        #endregion
-    }
 
     #endregion
 }

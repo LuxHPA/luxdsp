@@ -28,7 +28,6 @@ using LuxDsp.Sources.Roon;
 using LuxDsp.Transports.SlimProto;
 using LuxDsp.Ui;
 using LuxHPA.Api.Json;
-using System.Net.Sockets;
 
 // The log starts before the rest of the configuration, so that a failed start reaches its file
 ServerLog serverLog = ServerLog.Install(Environment.GetEnvironmentVariable("LUXDSP_LOG_FILE"));
@@ -157,28 +156,7 @@ try
     builder.Services.AddHostedService(services => services.GetRequiredService<PlayerFeed>());
     builder.Services.AddSingleton<ImageCache>();
     builder.Services.AddAdmin(config);
-    Socket controlListener;
-    Socket audioListener;
-    try
-    {
-        controlListener = PlayerTransport.Listen(config.PlayerControlBind);
-    }
-    catch (SocketException error)
-    {
-        throw new InvalidOperationException($"bind player control listener {config.PlayerControlBind}: {error.Message}", error);
-    }
-    try
-    {
-        audioListener = PlayerTransport.Listen(config.PlayerAudioBind);
-    }
-    catch (SocketException error)
-    {
-        controlListener.Dispose();
-        throw new InvalidOperationException($"bind player audio listener {config.PlayerAudioBind}: {error.Message}", error);
-    }
     PlayerTransport transport = new PlayerTransport(
-        controlListener,
-        audioListener,
         players,
         config.PlayerHeartbeatInterval,
         config.PlayerTimeout,
@@ -186,6 +164,7 @@ try
     WebApplication app = builder.Build();
     sources = app.Services.GetRequiredService<SourceHost>();
 
+    app.UseWebSockets();
     app.UseRouting();
     app.UseRequestLocalization();
     app.UseWhen(
@@ -210,6 +189,7 @@ try
     ProfileEndpoints.Map(api, session);
     ResponseEndpoints.Map(session);
     FirEndpoints.Map(session);
+    PlayerConnectionEndpoints.Map(app, transport);
     app.MapHub<LiveHub>("/hubs/live");
     app.MapStaticAssets();
     RazorComponentsEndpointConventionBuilder pages = app.MapRazorComponents<App>()
@@ -224,8 +204,6 @@ try
 
     await app.StartAsync();
     logger.LogInformation("LuxDSP server listening address={Address}", config.Bind);
-    logger.LogInformation("player control listener active address={Address}", config.PlayerControlBind);
-    logger.LogInformation("player audio listener active address={Address}", config.PlayerAudioBind);
 
     // The tray app holds the standard input of the server it starts: it closes it to stop the server, and the system
     // closes it when the tray app ends
@@ -240,7 +218,7 @@ try
         });
     }
 
-    // Each service stops the server when it ends, a failed listener included
+    // Each service stops the server when it ends
     using CancellationTokenSource shutdown = CancellationTokenSource.CreateLinkedTokenSource(app.Lifetime.ApplicationStopping);
     Task playerService = Task.Run(async () =>
     {

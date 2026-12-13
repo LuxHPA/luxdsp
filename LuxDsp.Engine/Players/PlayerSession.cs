@@ -5,8 +5,7 @@ using LuxHPA.Protocol.Messages;
 using System.Buffers;
 using System.Diagnostics;
 using System.IO.Pipelines;
-using System.Net;
-using System.Net.Sockets;
+using System.Net.WebSockets;
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
 
@@ -34,9 +33,9 @@ internal sealed class PlayerSessionException : Exception
     #region Public methods
 
     /// <summary>
-    /// The socket failed
+    /// The connection failed
     /// </summary>
-    /// <param name="error">The failure of the socket</param>
+    /// <param name="error">The failure of the connection</param>
     public static PlayerSessionException Io(Exception error) => new PlayerSessionException($"I/O error: {error.Message}", error);
 
     /// <summary>
@@ -132,11 +131,6 @@ internal sealed partial class PlayerSession
     private readonly PlayerRegistry _registry;
 
     /// <summary>
-    /// The port of the audio listener, sent in <c>Welcome</c>
-    /// </summary>
-    private readonly ushort _audioPort;
-
-    /// <summary>
     /// The time between two heartbeats
     /// </summary>
     private readonly TimeSpan _heartbeatInterval;
@@ -159,14 +153,12 @@ internal sealed partial class PlayerSession
     /// The connections of the players of <paramref name="registry"/>
     /// </summary>
     /// <param name="registry">The registry the players join</param>
-    /// <param name="audioPort">The port of the audio listener, sent in <c>Welcome</c></param>
     /// <param name="heartbeatInterval">The time between two heartbeats</param>
     /// <param name="timeout">How long a player may be silent, and a frame may take to write</param>
     /// <param name="logger">The log of the connections</param>
-    public PlayerSession(PlayerRegistry registry, ushort audioPort, TimeSpan heartbeatInterval, TimeSpan timeout, ILogger logger)
+    public PlayerSession(PlayerRegistry registry, TimeSpan heartbeatInterval, TimeSpan timeout, ILogger logger)
     {
         this._registry = registry;
-        this._audioPort = audioPort;
         this._heartbeatInterval = heartbeatInterval;
         this._timeout = timeout;
         this._logger = logger;
@@ -181,21 +173,20 @@ internal sealed partial class PlayerSession
     /// sends <c>Welcome</c>, then relays its messages to the registry and sends heartbeats until the connection ends.
     /// A player of another protocol version is refused and recorded in the registry.
     /// </summary>
-    /// <param name="socket">The connection</param>
+    /// <param name="stream">The connection, which the caller closes</param>
+    /// <param name="address">The address of the player, as text</param>
     /// <param name="permit">The handshake slot of the connection, given back once the player is registered</param>
-    /// <param name="shutdown">Stops the server</param>
+    /// <param name="shutdown">Ends the connection: the stop of the server or the loss of the connection</param>
     /// <exception cref="PlayerSessionException">Why the connection ended, unless it was closed by the server</exception>
-    public async Task ControlAsync(Socket socket, HandshakePermit permit, CancellationToken shutdown)
+    public async Task ControlAsync(WebSocketStream stream, string address, HandshakePermit permit, CancellationToken shutdown)
     {
-        string address = PeerAddressOf(socket);
-        await using NetworkStream stream = new NetworkStream(socket, ownsSocket: false);
-        PipeReader input = PipeReader.Create(stream);
-        PipeWriter output = PipeWriter.Create(stream);
+        PipeReader input = PipeReader.Create(stream, new StreamPipeReaderOptions(leaveOpen: true));
+        PipeWriter output = PipeWriter.Create(stream, new StreamPipeWriterOptions(leaveOpen: true));
         try
         {
             FrameReader reader = new FrameReader(input, hello: true);
             FrameWriter frames = new FrameWriter();
-            DecodedFrame? first = await this.HandshakeAsync(reader, frames, output, "invalid control handshake", "control handshake timed out", true, shutdown);
+            DecodedFrame? first = await this.HandshakeAsync(stream.WebSocket, input, reader, frames, output, "invalid control handshake", "control handshake timed out", true, shutdown);
             if (first is null)
                 return;
             if (first.Value.OtherVersion is HelloPreview otherVersion)
@@ -233,7 +224,6 @@ internal sealed partial class PlayerSession
             {
                 Session = lease.Session,
                 AudioToken = lease.AudioToken,
-                AudioPort = this._audioPort,
                 HeartbeatIntervalMs = (uint)this._heartbeatInterval.TotalMilliseconds,
                 TimeoutMs = (uint)this._timeout.TotalMilliseconds,
                 ProtocolVersion = ProtocolVersion.Current,
@@ -243,7 +233,7 @@ internal sealed partial class PlayerSession
                 this._registry.DisconnectIfGeneration(lease.PlayerId, lease.Generation);
                 throw PlayerSessionException.QueueFull();
             }
-            await this.RelayControlAsync(lease, reader, frames, output, socket, shutdown);
+            await this.RelayControlAsync(lease, reader, frames, output, stream.WebSocket, shutdown);
         }
         finally
         {
@@ -257,21 +247,20 @@ internal sealed partial class PlayerSession
     /// Runs an audio connection: expects <c>AttachAudio</c> with the token of a registered session, then writes the
     /// session's audio until the connection ends. The player sends nothing more on it.
     /// </summary>
-    /// <param name="socket">The connection</param>
+    /// <param name="stream">The connection, which the caller closes</param>
+    /// <param name="address">The address of the player, as text</param>
     /// <param name="permit">The handshake slot of the connection, given back once the connection is attached</param>
-    /// <param name="shutdown">Stops the server</param>
+    /// <param name="shutdown">Ends the connection: the stop of the server or the loss of the connection</param>
     /// <exception cref="PlayerSessionException">Why the connection ended, unless it was closed by the server</exception>
-    public async Task AudioAsync(Socket socket, HandshakePermit permit, CancellationToken shutdown)
+    public async Task AudioAsync(WebSocketStream stream, string address, HandshakePermit permit, CancellationToken shutdown)
     {
-        string address = PeerAddressOf(socket);
-        await using NetworkStream stream = new NetworkStream(socket, ownsSocket: false);
-        PipeReader input = PipeReader.Create(stream);
-        PipeWriter output = PipeWriter.Create(stream);
+        PipeReader input = PipeReader.Create(stream, new StreamPipeReaderOptions(leaveOpen: true));
+        PipeWriter output = PipeWriter.Create(stream, new StreamPipeWriterOptions(leaveOpen: true));
         try
         {
             FrameReader reader = new FrameReader(input);
             FrameWriter frames = new FrameWriter();
-            DecodedFrame? first = await this.HandshakeAsync(reader, frames, output, "invalid audio handshake", "audio handshake timed out", false, shutdown);
+            DecodedFrame? first = await this.HandshakeAsync(stream.WebSocket, input, reader, frames, output, "invalid audio handshake", "audio handshake timed out", false, shutdown);
             if (first is null)
                 return;
             if (first.Value.Control is not ControlMessage.AttachAudio attach)
@@ -291,7 +280,7 @@ internal sealed partial class PlayerSession
                     throw PlayerSessionException.Rejected();
                 }
                 permit.Dispose();
-                await this.RelayAudioAsync(lease, audio, reader, frames, output, socket, shutdown);
+                await this.RelayAudioAsync(lease, audio, reader, frames, output, stream.WebSocket, shutdown);
             }
             finally
             {
@@ -314,22 +303,27 @@ internal sealed partial class PlayerSession
 
     /// <summary>
     /// Relays the messages of a registered player to the registry, while its writer and its heartbeat run, until the
-    /// connection ends; the player is then removed
+    /// connection ends; the player is then removed. When the server ends the connection, the writer closes the
+    /// WebSocket and the reader drops what the player still sends, until the player answers the close or the timeout
+    /// passes.
     /// </summary>
     /// <param name="lease">What the control connection of the player holds</param>
     /// <param name="reader">The frames from the player</param>
     /// <param name="frames">The encoder of the frames towards the player</param>
     /// <param name="output">The output towards the player</param>
     /// <param name="socket">The connection</param>
-    /// <param name="shutdown">Stops the server</param>
+    /// <param name="shutdown">Ends the connection</param>
     /// <exception cref="PlayerSessionException">Why the connection ended, unless it was closed by the server</exception>
-    private async Task RelayControlAsync(ControlLease lease, FrameReader reader, FrameWriter frames, PipeWriter output, Socket socket, CancellationToken shutdown)
+    private async Task RelayControlAsync(ControlLease lease, FrameReader reader, FrameWriter frames, PipeWriter output, WebSocket socket, CancellationToken shutdown)
     {
-        // The first failure of the reader, the writer or the heartbeat ends the connection
+        // The first failure of the reader, the writer or the heartbeat ends the connection. A cancelled read aborts the
+        // WebSocket, so the reads stop only at the timeout after the end, when the player has not answered the close
         using CancellationTokenSource end = CancellationTokenSource.CreateLinkedTokenSource(shutdown, lease.Cancel);
+        using CancellationTokenSource abort = new CancellationTokenSource();
+        using CancellationTokenRegistration bound = end.Token.Register(() => abort.CancelAfter(this._timeout));
         FirstFailure<PlayerSessionException> failure = new FirstFailure<PlayerSessionException>();
         StrongBox<long> lastSeen = new StrongBox<long>(Stopwatch.GetTimestamp());
-        Task writer = this.WriteControlAsync(lease.Outbound, frames, output, socket, end, failure);
+        Task writer = this.WriteControlAsync(lease.Outbound, frames, output, socket, end, abort.Token, failure);
         Task heartbeat = this.HeartbeatAsync(lease, lastSeen, end, failure);
         try
         {
@@ -338,15 +332,24 @@ internal sealed partial class PlayerSession
                 ControlMessage? message;
                 try
                 {
-                    message = (await ReadFrameAsync(reader, end.Token))?.Control;
+                    message = (await ReadFrameAsync(reader, abort.Token))?.Control;
                 }
                 catch (PlayerSessionException error)
                 {
+                    if (end.IsCancellationRequested)
+                        break;
                     LogReaderFailed(this._logger, error.Message);
                     throw;
                 }
                 if (message is null)
+                {
+                    if (end.IsCancellationRequested)
+                        break;
                     throw PlayerSessionException.Closed();
+                }
+                // The messages that cross the close of the server are dropped
+                if (end.IsCancellationRequested)
+                    continue;
                 if (!PlayerMessages.IsExpectedFromPlayer(message))
                 {
                     LogUnexpectedMessage(this._logger, PlayerMessages.KindOf(message));
@@ -356,7 +359,8 @@ internal sealed partial class PlayerSession
                 switch (await this._registry.HandleInboundAsync(lease.PlayerId, lease.Generation, message))
                 {
                     case InboundDisposition.Disconnect:
-                        return;
+                        await end.CancelAsync();
+                        break;
                     case InboundDisposition.ProtocolViolation:
                         LogSessionViolation(this._logger, PlayerMessages.KindOf(message));
                         throw PlayerSessionException.InvalidControl();
@@ -365,11 +369,9 @@ internal sealed partial class PlayerSession
         }
         catch (OperationCanceledException)
         {
-            if (!end.IsCancellationRequested)
+            // The player did not answer the close within the timeout
+            if (!abort.IsCancellationRequested)
                 throw;
-            // The writer, the heartbeat, the registry or the server ended the connection
-            if (failure.Value is PlayerSessionException ended)
-                throw ended;
         }
         finally
         {
@@ -377,11 +379,15 @@ internal sealed partial class PlayerSession
             await end.CancelAsync();
             await Task.WhenAll(writer, heartbeat);
         }
+        // The writer, the heartbeat, the registry or the server ended the connection
+        if (failure.Value is PlayerSessionException ended)
+            throw ended;
     }
 
     /// <summary>
     /// Writes the audio of an attached session until the connection ends; the player is then removed. The player
-    /// sends nothing on the audio connection, so anything it sends ends it.
+    /// sends nothing on the audio connection, so anything it sends ends it. When the server ends the connection, the
+    /// writer closes the WebSocket and the reader waits until the player answers the close or the timeout passes.
     /// </summary>
     /// <param name="lease">What the audio connection of the player holds</param>
     /// <param name="audio">The queue towards the audio connection</param>
@@ -389,7 +395,7 @@ internal sealed partial class PlayerSession
     /// <param name="frames">The encoder of the frames towards the player</param>
     /// <param name="output">The output towards the player</param>
     /// <param name="socket">The connection</param>
-    /// <param name="shutdown">Stops the server</param>
+    /// <param name="shutdown">Ends the connection</param>
     /// <exception cref="PlayerSessionException">Why the connection ended, unless it was closed by the server</exception>
     private async Task RelayAudioAsync(
         AudioLease lease,
@@ -397,25 +403,37 @@ internal sealed partial class PlayerSession
         FrameReader reader,
         FrameWriter frames,
         PipeWriter output,
-        Socket socket,
+        WebSocket socket,
         CancellationToken shutdown)
     {
+        // A cancelled read aborts the WebSocket, so the read stops only at the timeout after the end, when the player
+        // has not answered the close
         using CancellationTokenSource end = CancellationTokenSource.CreateLinkedTokenSource(shutdown, lease.Cancel);
+        using CancellationTokenSource abort = new CancellationTokenSource();
+        using CancellationTokenRegistration bound = end.Token.Register(() => abort.CancelAfter(this._timeout));
         FirstFailure<PlayerSessionException> failure = new FirstFailure<PlayerSessionException>();
-        Task writer = this.WriteAudioAsync(audio, lease.Flow, frames, output, socket, end, failure);
+        Task writer = this.WriteAudioAsync(audio, lease.Flow, frames, output, socket, end, abort.Token, failure);
         try
         {
-            throw await ReadFrameAsync(reader, end.Token) is null
-                ? PlayerSessionException.Closed()
-                : PlayerSessionException.InvalidControl();
+            DecodedFrame? frame;
+            try
+            {
+                frame = await ReadFrameAsync(reader, abort.Token);
+            }
+            catch (PlayerSessionException)
+            {
+                if (!end.IsCancellationRequested)
+                    throw;
+                frame = null;
+            }
+            if (!end.IsCancellationRequested)
+                throw frame is null ? PlayerSessionException.Closed() : PlayerSessionException.InvalidControl();
         }
         catch (OperationCanceledException)
         {
-            if (!end.IsCancellationRequested)
+            // The player did not answer the close within the timeout
+            if (!abort.IsCancellationRequested)
                 throw;
-            // The writer, the registry or the server ended the connection
-            if (failure.Value is PlayerSessionException ended)
-                throw ended;
         }
         finally
         {
@@ -423,21 +441,28 @@ internal sealed partial class PlayerSession
             await end.CancelAsync();
             await writer;
         }
+        // The writer, the registry or the server ended the connection
+        if (failure.Value is PlayerSessionException ended)
+            throw ended;
     }
 
     /// <summary>
-    /// The first frame of a connection, within the timeout; <see langword="null"/> when the server stops first.
+    /// The first frame of a connection, within the timeout; <see langword="null"/> when the connection ends first.
     /// A failure is answered with <c>Reject</c>.
     /// </summary>
+    /// <param name="socket">The connection, closed after the <c>Reject</c> of a handshake out of time</param>
+    /// <param name="input">The input from the peer, whose read the timeout cancels once the peer had the time to answer the close</param>
     /// <param name="reader">The frames from the peer</param>
     /// <param name="frames">The encoder of the frames towards the peer</param>
     /// <param name="output">The output towards the peer</param>
     /// <param name="invalid">The reason of the <c>Reject</c> of an invalid message</param>
     /// <param name="timedOut">The reason of the <c>Reject</c> of a handshake out of time</param>
     /// <param name="control">The connection is a control one, otherwise an audio one</param>
-    /// <param name="shutdown">Stops the server</param>
+    /// <param name="shutdown">Ends the connection</param>
     /// <exception cref="PlayerSessionException">The handshake failed</exception>
     private async Task<DecodedFrame?> HandshakeAsync(
+        WebSocket socket,
+        PipeReader input,
         FrameReader reader,
         FrameWriter frames,
         PipeWriter output,
@@ -446,19 +471,37 @@ internal sealed partial class PlayerSession
         bool control,
         CancellationToken shutdown)
     {
-        using CancellationTokenSource deadline = CancellationTokenSource.CreateLinkedTokenSource(shutdown);
-        deadline.CancelAfter(this._timeout);
+        // A cancelled read aborts the WebSocket, so the timeout leaves the read running while the Reject and the close
+        // go out, and until the peer answers the close or the timeout passes again
+        Task<DecodedFrame?> read = ReadFrameAsync(reader, shutdown).AsTask();
         DecodedFrame? first;
         try
         {
-            first = await ReadFrameAsync(reader, deadline.Token);
+            first = await read.WaitAsync(this._timeout);
+        }
+        catch (TimeoutException)
+        {
+            using CancellationTokenSource closing = CancellationTokenSource.CreateLinkedTokenSource(shutdown);
+            closing.CancelAfter(this._timeout);
+            try
+            {
+                await this.RejectAsync(frames, output, RejectCode.HandshakeTimeout, timedOut, shutdown);
+                await CloseOutputAsync(socket, closing.Token);
+                await ((Task)read.WaitAsync(closing.Token)).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            }
+            finally
+            {
+                input.CancelPendingRead();
+                // The read ends with the answer of the peer or with the cancellation, and its outcome is dropped
+                await ((Task)read).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            }
+            throw PlayerSessionException.Timeout();
         }
         catch (OperationCanceledException)
         {
-            if (shutdown.IsCancellationRequested)
-                return null;
-            await this.RejectAsync(frames, output, RejectCode.HandshakeTimeout, timedOut, shutdown);
-            throw PlayerSessionException.Timeout();
+            if (!shutdown.IsCancellationRequested)
+                throw;
+            return null;
         }
         catch (PlayerSessionException error)
         {
@@ -486,7 +529,7 @@ internal sealed partial class PlayerSession
     /// </summary>
     /// <param name="reader">The frames from the peer</param>
     /// <param name="cancellation">Cancels the read</param>
-    /// <exception cref="PlayerSessionException">The socket failed, the frames broke the protocol, or an audio frame arrived</exception>
+    /// <exception cref="PlayerSessionException">The connection failed, the frames broke the protocol, or an audio frame arrived</exception>
     private static async ValueTask<DecodedFrame?> ReadFrameAsync(FrameReader reader, CancellationToken cancellation)
     {
         DecodedFrame? frame;
@@ -500,7 +543,7 @@ internal sealed partial class PlayerSession
         }
         catch (Exception error)
         {
-            if (!(error is IOException || error is SocketException))
+            if (!(error is IOException || error is WebSocketException))
                 throw;
             throw PlayerSessionException.Io(error);
         }
@@ -535,7 +578,7 @@ internal sealed partial class PlayerSession
         }
         catch (Exception error)
         {
-            if (!(error is IOException || error is SocketException))
+            if (!(error is IOException || error is WebSocketException))
                 throw;
             throw PlayerSessionException.Io(error);
         }
@@ -548,15 +591,17 @@ internal sealed partial class PlayerSession
     /// <param name="queue">The control messages towards the player</param>
     /// <param name="frames">The encoder of the frames towards the player</param>
     /// <param name="output">The output towards the player</param>
-    /// <param name="socket">The connection, shut for sending once the queue completes</param>
+    /// <param name="socket">The connection, closed for sending when the writer ends</param>
     /// <param name="end">Ends the connection</param>
+    /// <param name="closing">Cancels the close of the connection</param>
     /// <param name="failure">Receives why the writer failed</param>
     private async Task WriteControlAsync(
         ChannelReader<ControlMessage> queue,
         FrameWriter frames,
         PipeWriter output,
-        Socket socket,
+        WebSocket socket,
         CancellationTokenSource end,
+        CancellationToken closing,
         FirstFailure<PlayerSessionException> failure)
     {
         FlushDeadline deadline = new FlushDeadline(this._timeout, end.Token);
@@ -571,13 +616,11 @@ internal sealed partial class PlayerSession
                 }
             }
             await output.CompleteAsync();
-            socket.Shutdown(SocketShutdown.Send);
         }
         catch (OperationCanceledException)
         {
             if (!end.IsCancellationRequested)
                 throw;
-            return;
         }
         catch (Exception error)
         {
@@ -592,6 +635,7 @@ internal sealed partial class PlayerSession
             deadline.Dispose();
         }
         await end.CancelAsync();
+        await CloseOutputAsync(socket, closing);
     }
 
     /// <summary>
@@ -602,16 +646,18 @@ internal sealed partial class PlayerSession
     /// <param name="flow">The flow that decides whether queued audio is still current</param>
     /// <param name="frames">The encoder of the frames towards the player</param>
     /// <param name="output">The output towards the player</param>
-    /// <param name="socket">The connection, shut for sending once the queue completes</param>
+    /// <param name="socket">The connection, closed for sending when the writer ends</param>
     /// <param name="end">Ends the connection</param>
+    /// <param name="closing">Cancels the close of the connection</param>
     /// <param name="failure">Receives why the writer failed</param>
     private async Task WriteAudioAsync(
         AudioQueue queue,
         SendFlow flow,
         FrameWriter frames,
         PipeWriter output,
-        Socket socket,
+        WebSocket socket,
         CancellationTokenSource end,
+        CancellationToken closing,
         FirstFailure<PlayerSessionException> failure)
     {
         FlushDeadline deadline = new FlushDeadline(this._timeout, end.Token);
@@ -644,13 +690,11 @@ internal sealed partial class PlayerSession
                 await deadline.FlushAsync(output);
             }
             await output.CompleteAsync();
-            socket.Shutdown(SocketShutdown.Send);
         }
         catch (OperationCanceledException)
         {
             if (!end.IsCancellationRequested)
                 throw;
-            return;
         }
         catch (Exception error)
         {
@@ -664,6 +708,7 @@ internal sealed partial class PlayerSession
             deadline.Dispose();
         }
         await end.CancelAsync();
+        await CloseOutputAsync(socket, closing);
     }
 
     /// <summary>
@@ -714,22 +759,24 @@ internal sealed partial class PlayerSession
     }
 
     /// <summary>
-    /// Sets <paramref name="socket"/> to send small frames at once and returns the address of its peer as the API
-    /// shows it, without an IPv6 scope
+    /// Sends the close of the WebSocket while the connection takes it; a connection already aborted or closed ends
+    /// as it is
     /// </summary>
     /// <param name="socket">The connection</param>
-    /// <exception cref="PlayerSessionException">The peer is already gone</exception>
-    private static string PeerAddressOf(Socket socket)
+    /// <param name="cancellation">Cancels the close, which aborts the connection</param>
+    private static async Task CloseOutputAsync(WebSocket socket, CancellationToken cancellation)
     {
+        if (socket.State != WebSocketState.Open && socket.State != WebSocketState.CloseReceived)
+            return;
         try
         {
-            socket.NoDelay = true;
-            IPEndPoint peer = (IPEndPoint)socket.RemoteEndPoint!;
-            return new IPAddress(peer.Address.GetAddressBytes()).ToString();
+            await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, cancellation);
         }
-        catch (SocketException error)
+        catch (Exception error)
         {
-            throw PlayerSessionException.Io(error);
+            // The connection broke or the close took too long: it ends aborted
+            if (!(error is IOException || error is WebSocketException || error is OperationCanceledException))
+                throw;
         }
     }
 
@@ -747,7 +794,7 @@ internal sealed partial class PlayerSession
             case ProtocolException protocol:
                 return PlayerSessionException.Protocol(protocol);
             case IOException:
-            case SocketException:
+            case WebSocketException:
                 return PlayerSessionException.Io(error);
             default:
                 return null;

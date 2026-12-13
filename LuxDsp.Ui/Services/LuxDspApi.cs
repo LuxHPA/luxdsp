@@ -72,7 +72,7 @@ public sealed class LuxDspApi
     /// <summary>
     /// What the installation fixed at start; it does not change while the server runs, so it is read once successfully
     /// </summary>
-    /// <returns>Version, listeners, timeouts and engines</returns>
+    /// <returns>Version, address, timeouts and engines</returns>
     public Task<SystemInfo> GetSystemAsync()
     {
         return this.ReadOnceAsync(ref this._system, "api/system");

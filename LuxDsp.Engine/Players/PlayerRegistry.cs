@@ -6,6 +6,7 @@ using LuxDsp.Sources;
 using LuxHPA.Protocol.Identity;
 using LuxHPA.Protocol.Messages;
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Threading.Channels;
@@ -833,7 +834,11 @@ public sealed partial class PlayerRegistry
                 LogUnknownSession(this._logger);
                 return false;
             }
-            if (entry.AudioToken != token)
+            // The token is compared in constant time, so the time of a refusal tells nothing of the expected token
+            if (entry.AudioToken is not AudioToken expected
+                || !CryptographicOperations.FixedTimeEquals(
+                    MemoryMarshal.AsBytes(new ReadOnlySpan<AudioToken>(in expected)),
+                    MemoryMarshal.AsBytes(new ReadOnlySpan<AudioToken>(in token))))
             {
                 LogTokenMismatch(this._logger, playerId);
                 return false;

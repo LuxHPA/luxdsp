@@ -179,19 +179,17 @@ public sealed class App : Application
             return;
         // The server reports every failure with exit code 1: a port taken by another program is told apart here, so
         // the status names it in the language of the menu
-        int? busy = exit.Code == 0 ? null : this._settings.Listeners.FirstOrDefault(IsTaken)?.Port;
-        this.SetStatus(busy is null ? Texts.Stopped(exit) : Texts.PortInUse(busy.Value));
+        IPEndPoint? listener = this._settings.Listener;
+        this.SetStatus(exit.Code != 0 && listener is not null && IsTaken(listener) ? Texts.PortInUse(listener.Port) : Texts.Stopped(exit));
     }
 
     /// <summary>
     /// Whether another program listens on <paramref name="listener"/>
     /// </summary>
-    /// <param name="listener">A listener of the server, <see langword="null"/> when its address does not parse</param>
+    /// <param name="listener">The listener of the server</param>
     /// <returns>Whether the address is taken</returns>
-    private static bool IsTaken(IPEndPoint? listener)
+    private static bool IsTaken(IPEndPoint listener)
     {
-        if (listener is null)
-            return false;
         TcpListener probe = new TcpListener(listener);
         try
         {

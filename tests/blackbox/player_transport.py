@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Black-box checks for the real player transport listeners.
+"""Black-box checks for the real player transport routes.
 
-The fixture uses only loopback TCP and the Python standard library. It sends
-the wire handshake without a player engine and observes the server process,
-API presence, cleanup and reconnect behavior.
+The fixture opens the two WebSocket connections of a player on the loopback
+HTTP port of the server. It sends the wire handshake without a player engine
+and observes the server process, API presence, cleanup and reconnect behavior.
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ import tempfile
 import time
 from typing import Any
 
-from lms_pipeline import lms_settings
+from lms_pipeline import AUDIO_PATH, CONTROL_PATH, PlayerSocket, lms_settings
 from live_hub import HubConnection
 
 
@@ -32,7 +32,7 @@ CONTROL = 1
 AUDIO = 2
 HEADER = struct.Struct(">4sHI")
 # The protocol version of the server under test.
-PROTOCOL_VERSION = 1
+PROTOCOL_VERSION = 2
 PCM_FORMAT = {
     "format": "pcm",
     "sample_type": "signed_integer",
@@ -106,7 +106,7 @@ def hello(player_id: str, protocol_version: int | None = PROTOCOL_VERSION, os_na
     return control(message)
 
 
-def recv_exact(sock: socket.socket, length: int) -> bytes:
+def recv_exact(sock: PlayerSocket, length: int) -> bytes:
     chunks: list[bytes] = []
     remaining = length
     while remaining:
@@ -118,14 +118,14 @@ def recv_exact(sock: socket.socket, length: int) -> bytes:
     return b"".join(chunks)
 
 
-def recv_frame(sock: socket.socket) -> tuple[int, bytes]:
+def recv_frame(sock: PlayerSocket) -> tuple[int, bytes]:
     header = recv_exact(sock, HEADER.size)
     magic, kind, length = HEADER.unpack(header)
     check(magic == MAGIC, f"unexpected response magic: {magic!r}")
     return kind, recv_exact(sock, length)
 
 
-def recv_control_type(sock: socket.socket, expected: str) -> dict[str, Any]:
+def recv_control_type(sock: PlayerSocket, expected: str) -> dict[str, Any]:
     deadline = time.monotonic() + 5
     while time.monotonic() < deadline:
         kind, body = recv_frame(sock)
@@ -150,8 +150,6 @@ class Server:
         self.binary = binary
         self.data_dir = data_dir
         self.http_port = free_port()
-        self.control_port = free_port()
-        self.audio_port = free_port()
         self.password = password
         self.artifacts_dir = artifacts_dir
         self.events: list[dict[str, Any]] = []
@@ -162,8 +160,6 @@ class Server:
             {
                 "LUXDSP_ADMIN_PASSWORD": password,
                 "LUXDSP_BIND": f"127.0.0.1:{self.http_port}",
-                "LUXDSP_PLAYER_CONTROL_BIND": f"127.0.0.1:{self.control_port}",
-                "LUXDSP_PLAYER_AUDIO_BIND": f"127.0.0.1:{self.audio_port}",
                 "LUXDSP_PLAYER_HEARTBEAT_INTERVAL_MS": "250",
                 # Longer than every handshake and cleanup assertion: the
                 # fixture has no player clock to keep the session alive.
@@ -193,6 +189,10 @@ class Server:
             # The caller only stops a server it received.
             self.stop()
             raise
+
+    def connect(self, path: str) -> PlayerSocket:
+        """A WebSocket connection of a player at `path`."""
+        return PlayerSocket(self.http_port, path, 3)
 
     def record_event(self, event: str, **fields: Any) -> None:
         """Record fixture-only wire milestones without admin credentials."""
@@ -286,8 +286,8 @@ class Server:
         return log
 
 
-def connect_player(server: Server, player_id: str) -> tuple[socket.socket, socket.socket]:
-    control_socket = socket.create_connection(("127.0.0.1", server.control_port), timeout=3)
+def connect_player(server: Server, player_id: str) -> tuple[PlayerSocket, PlayerSocket]:
+    control_socket = server.connect(CONTROL_PATH)
     server.record_event("control_connected", player_id=player_id)
     control_socket.sendall(hello(player_id))
     welcome = recv_control_type(control_socket, "welcome")
@@ -299,9 +299,9 @@ def connect_player(server: Server, player_id: str) -> tuple[socket.socket, socke
         audio_token_len=len(str(welcome["audio_token"])),
         audio_token_prefix=str(welcome["audio_token"])[:8],
     )
-    check(welcome["audio_port"] == server.audio_port, f"server advertised wrong audio port: {welcome!r}")
+    check("audio_port" not in welcome, f"server advertised an audio port: {welcome!r}")
 
-    audio_socket = socket.create_connection(("127.0.0.1", server.audio_port), timeout=3)
+    audio_socket = server.connect(AUDIO_PATH)
     server.record_event("audio_connected", player_id=player_id)
     audio_socket.sendall(
         control(
@@ -334,7 +334,7 @@ def connect_player(server: Server, player_id: str) -> tuple[socket.socket, socke
     return control_socket, audio_socket
 
 
-def close_pair(control_socket: socket.socket, audio_socket: socket.socket) -> None:
+def close_pair(control_socket: PlayerSocket, audio_socket: PlayerSocket) -> None:
     for sock in (control_socket, audio_socket):
         try:
             sock.close()
@@ -350,7 +350,7 @@ def reconnect_and_close(server: Server, player_id: str) -> None:
 
 def run_control_only_case(server: Server, player_id: str) -> None:
     """Prove that one pending Hello stays alive until the audio attach."""
-    control_socket = socket.create_connection(("127.0.0.1", server.control_port), timeout=3)
+    control_socket = server.connect(CONTROL_PATH)
     server.record_event(
         "control_only_connected",
         player_id=player_id,
@@ -377,8 +377,8 @@ def run_control_only_case(server: Server, player_id: str) -> None:
 
 def run_delayed_attach_fragment_case(server: Server, player_id: str) -> None:
     """Keep one pending Hello across ticks, then fragment an active frame."""
-    control_socket = socket.create_connection(("127.0.0.1", server.control_port), timeout=3)
-    audio_socket: socket.socket | None = None
+    control_socket = server.connect(CONTROL_PATH)
+    audio_socket: PlayerSocket | None = None
     try:
         control_socket.sendall(hello(player_id))
         welcome = recv_control_type(control_socket, "welcome")
@@ -390,7 +390,7 @@ def run_delayed_attach_fragment_case(server: Server, player_id: str) -> None:
             server.record_event("pending_heartbeat_echoed", player_id=player_id, ordinal=index + 1)
             time.sleep(0.35)
 
-        audio_socket = socket.create_connection(("127.0.0.1", server.audio_port), timeout=3)
+        audio_socket = server.connect(AUDIO_PATH)
         audio_socket.sendall(
             control(
                 {
@@ -407,6 +407,7 @@ def run_delayed_attach_fragment_case(server: Server, player_id: str) -> None:
         heartbeat_frame = control(
             {"type": "heartbeat", "session": welcome["session"], "nonce": "99"}
         )
+        # The frame spans two WebSocket messages
         control_socket.sendall(heartbeat_frame[:6])
         time.sleep(0.4)
         control_socket.sendall(heartbeat_frame[6:])
@@ -425,7 +426,7 @@ def run_real_player_case(server: Server, player_binary: Path) -> None:
         [
             str(player_binary),
             "--middleware",
-            f"127.0.0.1:{server.control_port}",
+            f"127.0.0.1:{server.http_port}",
             "--player-id",
             "real-stdout-player",
             "--output",
@@ -481,7 +482,7 @@ def run_protocol_version_case(server: Server, player_id: str) -> None:
             (player_id, None, "linux", future, "player", "LuxPlayer"),
         )
         for refused_id, version, os_name, extra, update, program in cases:
-            refused = socket.create_connection(("127.0.0.1", server.control_port), timeout=3)
+            refused = server.connect(CONTROL_PATH)
             refused.sendall(hello(refused_id, version, os_name, extra))
             reject = recv_control_type(refused, "reject")
             close_pair(refused, refused)
@@ -516,7 +517,7 @@ def run_protocol_version_case(server: Server, player_id: str) -> None:
                 f"refused player missing from the live state: {listed!r}",
             )
         # A Hello of the version of the server is held to its contract
-        invalid = socket.create_connection(("127.0.0.1", server.control_port), timeout=3)
+        invalid = server.connect(CONTROL_PATH)
         invalid.sendall(hello(f"{player_id}-invalid", PROTOCOL_VERSION, extra=future))
         reject = recv_control_type(invalid, "reject")
         close_pair(invalid, invalid)
@@ -578,15 +579,19 @@ def main() -> None:
                 player_binary = (args.player if args.player.is_absolute() else root / args.player).resolve()
                 check(player_binary.is_file() and os.access(player_binary, os.X_OK), f"player binary not executable: {player_binary}")
                 run_real_player_case(server, player_binary)
+            # A request that is not a WebSocket upgrade is refused on both routes
+            for path in (CONTROL_PATH, AUDIO_PATH):
+                status, body, _ = server._request("GET", path)
+                check(status == 400, f"plain request to {path} not refused: {status}, {body!r}")
             run_protocol_version_case(server, player_id)
             # The first control handshake reserves the id; a pending duplicate
             # is rejected and cannot replace it.
-            pending_control = socket.create_connection(("127.0.0.1", server.control_port), timeout=3)
+            pending_control = server.connect(CONTROL_PATH)
             server.record_event("pending_control_connected", player_id=player_id)
             pending_control.sendall(hello(player_id))
             recv_control_type(pending_control, "welcome")
             server.record_event("pending_welcome_received", player_id=player_id)
-            duplicate = socket.create_connection(("127.0.0.1", server.control_port), timeout=3)
+            duplicate = server.connect(CONTROL_PATH)
             server.record_event("duplicate_control_connected", player_id=player_id)
             duplicate.sendall(hello(player_id))
             reject = recv_control_type(duplicate, "reject")
@@ -595,8 +600,8 @@ def main() -> None:
             close_pair(duplicate, duplicate)
             # A pending player is not listed by the API, so the release of its
             # id shows only on its connection: the server closes it after the
-            # release, once it reads the end of the player's stream.
-            pending_control.shutdown(socket.SHUT_WR)
+            # release, once it reads the WebSocket close of the player.
+            pending_control.close()
             try:
                 while pending_control.recv(4096):
                     pass
@@ -624,18 +629,20 @@ def main() -> None:
             reconnect_and_close(server, player_id)
 
             control_socket, audio_socket = connect_player(server, player_id)
-            # A control frame truncated after SessionReady is a protocol error
-            # and removes the player from the API.
+            # A control frame truncated by the WebSocket close after
+            # SessionReady is a protocol error and removes the player from the
+            # API.
             control_socket.sendall(HEADER.pack(MAGIC, CONTROL, 5) + b"{")
             server.record_event("truncated_control_sent", player_id=player_id)
-            control_socket.shutdown(socket.SHUT_WR)
+            control_socket.close()
             server.wait_players(0)
             close_pair(control_socket, audio_socket)
             reconnect_and_close(server, player_id)
 
             control_socket, audio_socket = connect_player(server, player_id)
-            # Audio EOF is covered separately from invalid audio bytes.
-            audio_socket.shutdown(socket.SHUT_WR)
+            # The WebSocket close of the audio connection is covered separately
+            # from invalid audio bytes.
+            audio_socket.close()
             server.record_event("audio_eof_sent", player_id=player_id)
             server.wait_players(0)
             close_pair(control_socket, audio_socket)
@@ -645,7 +652,7 @@ def main() -> None:
         check("panic" not in log.lower(), f"server panic during player transport test: {log[-3000:]}")
         print(
             "PASS player transport: protocol version refusal, duplicate rejection, teardown on bad magic, invalid audio, "
-            "truncated control and audio EOF, reconnect"
+            "truncated control and audio close, reconnect"
             + (", real LuxPlayer presence" if args.player is not None else "")
         )
 

@@ -66,10 +66,8 @@ COPY --from=build /doc/ /usr/share/doc/luxdsp/
 # home directory.
 ENV DOTNET_BUNDLE_EXTRACT_BASE_DIR=/tmp \
     LUXDSP_BIND=0.0.0.0:8790 \
-    LUXDSP_PLAYER_CONTROL_BIND=0.0.0.0:8791 \
-    LUXDSP_PLAYER_AUDIO_BIND=0.0.0.0:8792 \
     LUXDSP_DATA_DIR=/data
 
-EXPOSE 8790 8791 8792
+EXPOSE 8790
 WORKDIR /data
 ENTRYPOINT ["/opt/luxdsp/luxdsp"]

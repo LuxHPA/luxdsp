@@ -86,14 +86,12 @@ public static class ControlEndpoints
                 ApiJsonContext.Relaxed.SourceCheck);
         });
 
-        // What the installation fixed at start: version, listeners, timeouts, engine
+        // What the installation fixed at start: version, address, timeouts, engine
         session.MapGetAndHead("/system", (StartupConfig config, AuthService auth, SoxEngine engine, VulkanEngine vulkan, IEnumerable<ISourceProvider> sources) =>
             TypedResults.Json(
                 new SystemInfo(
                     typeof(ControlEndpoints).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion,
                     config.Bind,
-                    config.PlayerControlBind,
-                    config.PlayerAudioBind,
                     (ulong)config.PlayerHeartbeatInterval.TotalMilliseconds,
                     (ulong)config.PlayerTimeout.TotalMilliseconds,
                     auth.LoginRequired,

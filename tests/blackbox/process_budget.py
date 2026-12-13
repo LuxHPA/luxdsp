@@ -16,9 +16,11 @@ TEST_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(TEST_DIR))
 
 from lms_pipeline import (  # noqa: E402
+    AUDIO_PATH,
     FakePlayer,
     HttpFixture,
     PCM,
+    PlayerSocket,
     Server,
     check,
     control,
@@ -89,9 +91,7 @@ class BudgetFakePlayer(FakePlayer):
     SOCKET_TIMEOUT = 30
 
     def attach(self) -> None:
-        self.audio = socket.create_connection(
-            ("127.0.0.1", self.server.audio_port), timeout=self.SOCKET_TIMEOUT
-        )
+        self.audio = PlayerSocket(self.server.http_port, AUDIO_PATH, self.SOCKET_TIMEOUT)
         self.audio.sendall(
             control({"type": "attach_audio", "session": self.session, "audio_token": self.token})
         )

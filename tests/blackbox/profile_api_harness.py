@@ -64,8 +64,6 @@ class Server:
             {
                 "LUXDSP_ADMIN_PASSWORD": self.password,
                 "LUXDSP_BIND": f"127.0.0.1:{self.port}",
-                "LUXDSP_PLAYER_CONTROL_BIND": f"127.0.0.1:{free_port()}",
-                "LUXDSP_PLAYER_AUDIO_BIND": f"127.0.0.1:{free_port()}",
                 "LUXDSP_DATA_DIR": str(data_dir),
                 "LUXDSP_SOX_PATH": str(sox),
                 "LUXDSP_LOG_LEVEL": "info",

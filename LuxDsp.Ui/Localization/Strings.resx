@@ -255,9 +255,6 @@
   <data name="setup.steps.player" xml:space="preserve">
     <value>First player</value>
   </data>
-  <data name="setup.controlAddress" xml:space="preserve">
-    <value>Control address</value>
-  </data>
   <data name="setup.waiting" xml:space="preserve">
     <value>Waiting for a player…</value>
   </data>
@@ -314,12 +311,6 @@
   </data>
   <data name="settings.playerTitle" xml:space="preserve">
     <value>Players</value>
-  </data>
-  <data name="settings.playerControl" xml:space="preserve">
-    <value>Player control</value>
-  </data>
-  <data name="settings.playerAudio" xml:space="preserve">
-    <value>Audio to the players</value>
   </data>
   <data name="settings.heartbeat" xml:space="preserve">
     <value>Heartbeat</value>

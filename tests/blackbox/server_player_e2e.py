@@ -63,12 +63,12 @@ class OutputCapture:
             return self.length
 
 
-def spawn_player(binary: Path, control_port: int, player_id: str) -> subprocess.Popen[bytes]:
-    """Starts LuxPlayer in middleware mode, with PCM on stdout."""
+def spawn_player(binary: Path, port: int, player_id: str) -> subprocess.Popen[bytes]:
+    """Starts LuxPlayer in middleware mode on the HTTP port of the server, with PCM on stdout."""
     argv = [
         str(binary),
         "--middleware",
-        f"127.0.0.1:{control_port}",
+        f"127.0.0.1:{port}",
         "--player-id",
         player_id,
         "--output",
@@ -186,7 +186,7 @@ def run_case(root: Path, server_binary: Path, player_binary: Path, sox: Path) ->
                 player_id,
                 [fir_element(impulse["id"]), {"type": "gain", "channels": "all", "gain_db": -6.020599913279624}],
             )
-            player = spawn_player(player_binary, server.control_port, player_id)
+            player = spawn_player(player_binary, server.http_port, player_id)
             stdout_thread = drain_stdout_until_golden(player, output, len(expected), golden_ready)
             server.wait_players(1)
             lms, _ = lms_listener.accept()

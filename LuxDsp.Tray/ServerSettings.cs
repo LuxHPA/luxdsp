@@ -5,7 +5,7 @@ using System.Net.Sockets;
 namespace LuxDsp.Tray;
 
 /// <summary>
-/// The environment the tray app gives the server: the three listeners on all interfaces, data and log in the folder
+/// The environment the tray app gives the server: the listener on all interfaces, data and log in the folder
 /// of the user, and the stop of the server when the tray app closes its standard input. A <c>LUXDSP_*</c> variable
 /// already in the environment of the user takes precedence over these values, except
 /// <c>LUXDSP_EXIT_ON_STDIN_CLOSE</c>. The password of the interface is the <c>LUXDSP_ADMIN_PASSWORD</c> of the
@@ -16,19 +16,9 @@ public sealed class ServerSettings
     #region Constants
 
     /// <summary>
-    /// The listener of the interface and the API
+    /// The listener of the interface, the API and the connections of the players
     /// </summary>
     private const string BIND = "LUXDSP_BIND";
-
-    /// <summary>
-    /// The listener of the control connections of the players
-    /// </summary>
-    private const string PLAYER_CONTROL_BIND = "LUXDSP_PLAYER_CONTROL_BIND";
-
-    /// <summary>
-    /// The listener of the audio connections of the players
-    /// </summary>
-    private const string PLAYER_AUDIO_BIND = "LUXDSP_PLAYER_AUDIO_BIND";
 
     /// <summary>
     /// The folder of the database and the files of the server
@@ -52,14 +42,9 @@ public sealed class ServerSettings
     {
         this.Variables = variables;
         this.DataDirectory = variables[DATA_DIR];
-        this.Listeners =
-        [
-            ParseEndPoint(variables[BIND]),
-            ParseEndPoint(variables[PLAYER_CONTROL_BIND]),
-            ParseEndPoint(variables[PLAYER_AUDIO_BIND]),
-        ];
+        this.Listener = ParseEndPoint(variables[BIND]);
         // The interface answers on the loopback address when the server listens on all interfaces
-        IPEndPoint? http = this.Listeners[0];
+        IPEndPoint? http = this.Listener;
         string host;
         if (http is null || http.Address.Equals(IPAddress.Any))
             host = "127.0.0.1";
@@ -88,8 +73,6 @@ public sealed class ServerSettings
         Dictionary<string, string> variables = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             [BIND] = "0.0.0.0:8790",
-            [PLAYER_CONTROL_BIND] = "0.0.0.0:8791",
-            [PLAYER_AUDIO_BIND] = "0.0.0.0:8792",
             [DATA_DIR] = data,
             [LOG_FILE] = Path.Combine(data, "luxdsp.log"),
         };
@@ -131,10 +114,10 @@ public sealed class ServerSettings
     public string DataDirectory { get; }
 
     /// <summary>
-    /// The three listeners of the server, interface, player control and player audio; <see langword="null"/> for one
-    /// whose address does not parse
+    /// The listener of the server, for the interface, the API and the players; <see langword="null"/> when its address
+    /// does not parse
     /// </summary>
-    public IReadOnlyList<IPEndPoint?> Listeners { get; }
+    public IPEndPoint? Listener { get; }
 
     /// <summary>
     /// The address of the interface in the browser of this computer

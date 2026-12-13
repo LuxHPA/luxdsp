@@ -23,14 +23,10 @@
     <StandardDirectory Id="ProgramMenuFolder" />
 
     <Feature Id="Main">
-      <!-- The tray app, with the firewall rules of the ports its server listens on -->
+      <!-- The tray app, with the firewall rule of the port its server listens on -->
       <Component Directory="INSTALLFOLDER">
         <File Id="TrayExe" Source="$(var.Payload)\tray\luxdsp-tray.exe" KeyPath="yes" />
         <fw:FirewallException Id="FwLuxDsp8790" Name="LuxDSP TCP 8790" Port="8790"
-                              Protocol="tcp" Scope="any" Profile="all" />
-        <fw:FirewallException Id="FwLuxDsp8791" Name="LuxDSP TCP 8791" Port="8791"
-                              Protocol="tcp" Scope="any" Profile="all" />
-        <fw:FirewallException Id="FwLuxDsp8792" Name="LuxDSP TCP 8792" Port="8792"
                               Protocol="tcp" Scope="any" Profile="all" />
       </Component>
       <Files Include="$(var.Payload)\tray\**" Directory="INSTALLFOLDER">

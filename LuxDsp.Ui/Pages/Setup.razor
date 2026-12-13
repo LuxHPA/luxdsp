@@ -38,10 +38,6 @@
         default:
             <div class="card-header"><h2>@L["setup.steps.player"]</h2></div>
             <dl class="data-rows">
-                @if (_system is not null)
-                {
-                    <div><dt>@L["setup.controlAddress"]</dt><dd>@_system.PlayerControlAddress</dd></div>
-                }
                 <div>
                     <dt>@L["setup.players"]</dt>
                     <dd>
@@ -109,11 +105,6 @@
     /// </summary>
     private bool _submitting;
 
-    /// <summary>
-    /// What the installation fixed at start; null until read or when the read failed
-    /// </summary>
-    private SystemInfo? _system;
-
     #endregion
 
     #region Public methods
@@ -129,19 +120,9 @@
     #region Protected methods
 
     /// <inheritdoc />
-    protected override async Task OnInitializedAsync()
+    protected override void OnInitialized()
     {
         this.Live.Changed += this.Refresh;
-        try
-        {
-            this._system = await this.Api.GetSystemAsync();
-        }
-        catch (Exception failure)
-        {
-            if (!failure.IsRequestFailure())
-                throw;
-            // The step shows the players without the address they connect to
-        }
     }
 
     #endregion

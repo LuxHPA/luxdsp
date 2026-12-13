@@ -65,10 +65,6 @@ public sealed class StartupConfig
             throw new InvalidOperationException("LUXDSP_ADMIN_PASSWORD must not be empty when set");
 
         IPEndPoint bind = SocketVariable("LUXDSP_BIND", "127.0.0.1:8790");
-        IPEndPoint playerControlBind = SocketVariable("LUXDSP_PLAYER_CONTROL_BIND", "127.0.0.1:8791");
-        IPEndPoint playerAudioBind = SocketVariable("LUXDSP_PLAYER_AUDIO_BIND", "127.0.0.1:8792");
-        if (bind.Equals(playerControlBind) || bind.Equals(playerAudioBind) || playerControlBind.Equals(playerAudioBind))
-            throw new InvalidOperationException("HTTP, player control, and player audio listeners must use distinct addresses");
 
         ulong heartbeatMs = UnsignedVariable("LUXDSP_PLAYER_HEARTBEAT_INTERVAL_MS", 2_000);
         ulong timeoutMs = UnsignedVariable("LUXDSP_PLAYER_TIMEOUT_MS", 10_000);
@@ -89,8 +85,6 @@ public sealed class StartupConfig
         return new StartupConfig(adminPassword)
         {
             Bind = bind,
-            PlayerControlBind = playerControlBind,
-            PlayerAudioBind = playerAudioBind,
             PlayerHeartbeatInterval = TimeSpan.FromMilliseconds(heartbeatMs),
             PlayerTimeout = TimeSpan.FromMilliseconds(timeoutMs),
             DataDirectory = Environment.GetEnvironmentVariable("LUXDSP_DATA_DIR") ?? "data",
@@ -173,19 +167,9 @@ public sealed class StartupConfig
     #region Properties
 
     /// <summary>
-    /// HTTP API and UI listener
+    /// Listener of the HTTP API, the UI and the WebSocket connections of the players
     /// </summary>
     public required IPEndPoint Bind { get; init; }
-
-    /// <summary>
-    /// Listener of the control connections of the players
-    /// </summary>
-    public required IPEndPoint PlayerControlBind { get; init; }
-
-    /// <summary>
-    /// Listener of the audio connections of the players
-    /// </summary>
-    public required IPEndPoint PlayerAudioBind { get; init; }
 
     /// <summary>
     /// Interval between two player heartbeats

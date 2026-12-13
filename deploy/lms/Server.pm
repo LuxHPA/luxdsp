@@ -25,8 +25,6 @@ use Slim::Utils::Timers;
 
 use constant WATCHDOG_INTERVAL => 30;
 use constant DEFAULT_BIND      => '0.0.0.0:8790';
-use constant PLAYER_CONTROL_BIND => '0.0.0.0:8791';
-use constant PLAYER_AUDIO_BIND   => '0.0.0.0:8792';
 
 my $log         = logger('plugin.luxdsp');
 my $prefs       = preferences('plugin.luxdsp');
@@ -158,9 +156,7 @@ sub start {
 		# LuxDSP extracts its native libraries at startup; the folder of
 		# LuxDSP is writable by the user LMS runs as, which may have no home.
 		local $ENV{DOTNET_BUNDLE_EXTRACT_BASE_DIR} = catdir(installDir(), 'extract');
-		local $ENV{LUXDSP_BIND}                = $ENV{LUXDSP_BIND} || DEFAULT_BIND;
-		local $ENV{LUXDSP_PLAYER_CONTROL_BIND} = $ENV{LUXDSP_PLAYER_CONTROL_BIND} || PLAYER_CONTROL_BIND;
-		local $ENV{LUXDSP_PLAYER_AUDIO_BIND}   = $ENV{LUXDSP_PLAYER_AUDIO_BIND} || PLAYER_AUDIO_BIND;
+		local $ENV{LUXDSP_BIND} = $ENV{LUXDSP_BIND} || DEFAULT_BIND;
 
 		$process = Proc::Background->new({
 			die_upon_destroy => 1,

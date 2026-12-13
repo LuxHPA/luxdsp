@@ -9,21 +9,16 @@ receives the tracks of a music server, Lyrion Music Server (LMS) or Roon,
 converts and filters them with sox_ng2 on the CPU or on a Vulkan device, and
 sends them, bit-perfect, to the players that connect to it.
 .PP
-The server takes no options: the environment sets the listeners, the paths and
+The server takes no options: the environment sets the listener, the paths and
 the log; everything else is set from its web interface and kept in the data
 directory.
-It listens on three TCP ports:
-.TP
-8790
-The web interface and the HTTP API.
-.TP
-8791
-The control connections of the players.
-.TP
-8792
-The audio connections of the players.
+It listens on one TCP port, 8790, for the web interface, the HTTP API and the
+players, which connect with two WebSockets,
+.B /player/control
+and
+.BR /player/audio .
 .PP
-By default the three are on the loopback interface; the players and the
+By default the port is on the loopback interface; the players and the
 browsers of the network reach a server that listens on
 .BR 0.0.0.0 ,
 as the packages, the Docker image, the LMS plugin and the LuxDSP app set it up.
@@ -34,23 +29,12 @@ interface shows the reason.
 .SH ENVIRONMENT
 .TP
 .B LUXDSP_BIND
-The address of the web interface and the HTTP API, as
+The address of the web interface, the HTTP API and the players, as
 .IR ipv4 : port
 or
 .RI [ ipv6 ]: port .
 Default
 .BR 127.0.0.1:8790 .
-.TP
-.B LUXDSP_PLAYER_CONTROL_BIND
-The address of the control connections of the players.
-Default
-.BR 127.0.0.1:8791 .
-.TP
-.B LUXDSP_PLAYER_AUDIO_BIND
-The address of the audio connections of the players.
-Default
-.BR 127.0.0.1:8792 .
-The three addresses differ.
 .TP
 .B LUXDSP_ADMIN_PASSWORD
 The password of the web interface and the API, not empty.
@@ -180,8 +164,7 @@ It is logged and printed on standard error as
 Serve the players of the network, with a password and a log file:
 .PP
 .EX
-LUXDSP_BIND=0.0.0.0:8790 LUXDSP_PLAYER_CONTROL_BIND=0.0.0.0:8791 \e
-LUXDSP_PLAYER_AUDIO_BIND=0.0.0.0:8792 LUXDSP_ADMIN_PASSWORD=secret \e
+LUXDSP_BIND=0.0.0.0:8790 LUXDSP_ADMIN_PASSWORD=secret \e
 LUXDSP_DATA_DIR=/srv/luxdsp LUXDSP_LOG_FILE=/srv/luxdsp/luxdsp.log luxdsp
 .EE
 .PP
