@@ -73,6 +73,8 @@ internal static class OutputIssueText
                         return localizer["issues.ditherWhenNeededWithoutDither", where];
                     case IssueField.Resampler:
                         return localizer["issues.resamplerNotAllowed", where];
+                    case IssueField.Bitrate:
+                        return localizer["issues.bitrateNotAllowed"];
                     default:
                         return localizer["issues.sameAsSourceNotAllowed", where];
                 }
@@ -92,6 +94,8 @@ internal static class OutputIssueText
                 return localizer["issues.vulkanRequired", where];
             case IssueCode.DeviceModulatorMissing:
                 return localizer["issues.deviceModulatorMissing", where];
+            case IssueCode.OpusNotAccepted:
+                return localizer["issues.opusNotAccepted"];
             default:
                 return where + SnakeCaseEnumConverter<IssueCode>.Name(issue.Code);
         }

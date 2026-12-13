@@ -1301,8 +1301,8 @@ internal sealed class Connection
         {
             buffer = ProjectOutputBuffer(reporting.Format, status.BufferedUnits.Value, reporting.TotalGranted, status.TotalConsumedBytes.Value);
             format = reporting.Format;
-            // The projection counts PCM in eighths of a frame
-            capacity = new WireU64(reporting.Format is AudioFormat.Pcm ? buffer.Size / 8 : buffer.Size);
+            // The projection counts PCM and Opus in eighths of a frame
+            capacity = new WireU64(reporting.Format is AudioFormat.Dsd ? buffer.Size : buffer.Size / 8);
         }
         else
         {
@@ -1774,7 +1774,8 @@ internal sealed class Connection
 
     /// <summary>
     /// The output buffer size and fullness to report to the music server, in bytes of 8 bits per frame: the player
-    /// credit not yet consumed, and the units it holds
+    /// credit not yet consumed, and the units it holds. The credit of Opus is in compressed bytes, which say nothing of
+    /// the frames they decode to: both figures are the frames the player holds.
     /// </summary>
     /// <param name="format">The format of the playing epoch</param>
     /// <param name="bufferedUnits">The units the player holds</param>
@@ -1798,6 +1799,14 @@ internal sealed class Connection
                 throw new InvalidOperationException("DSD fullness overflow");
 
             full = bytes * 8;
+        }
+        else if (format is AudioFormat.Opus)
+        {
+            if (bufferedUnits > ulong.MaxValue / 8)
+                throw new InvalidOperationException("Opus fullness overflow");
+
+            full = bufferedUnits * 8;
+            size = full;
         }
         else
         {

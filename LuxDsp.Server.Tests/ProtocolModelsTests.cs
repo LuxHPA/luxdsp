@@ -1,3 +1,4 @@
+using LuxDsp.Engine.Conversion;
 using LuxDsp.Server.Api;
 using LuxHPA.Protocol.Messages;
 using M = LuxHPA.Api;
@@ -63,6 +64,19 @@ public sealed class ProtocolModelsTests
         Assert.Equal(M.OutputBackendKind.Alsa, model.Device.Backend.Kind);
         Assert.Equal("hw:0", model.Device.Id);
         Assert.Null(model.Device.Capabilities);
+    }
+
+    /// <summary>
+    /// Opus reaches the API model as the format, the conversion mode and the step, and the conversion comes back the
+    /// same
+    /// </summary>
+    [Fact]
+    public void MapsOpus()
+    {
+        Assert.Equal(new M.AudioFormat.Opus(48_000, 2), new AudioFormat.Opus { SampleRateHz = 48_000, Channels = 2 }.ToModel());
+        M.PlayerConversion model = new PlayerConversion(false, new Mode.Opus(160)).ToModel();
+        Assert.Equal(new M.ConversionMode.Opus(160), model.Mode);
+        Assert.Equal(new Mode.Opus(160), model.ToDomain().Mode);
     }
 
     #endregion

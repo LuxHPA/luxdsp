@@ -93,6 +93,7 @@ internal sealed class RuntimeChain
     /// <param name="before">Conversion to the working rate</param>
     /// <param name="dsp">The profile at the working rate, when one applies</param>
     /// <param name="after">The final quantization</param>
+    /// <param name="opusBitrateKbps">The bit rate of the Opus encoder that writes the output, when the output is Opus</param>
     /// <param name="impulseRefs">Ids of the impulses the profile refers to</param>
     private RuntimeChain(
         AudioFormat output,
@@ -100,6 +101,7 @@ internal sealed class RuntimeChain
         List<ConversionEffect> before,
         CompiledChain? dsp,
         List<ConversionEffect> after,
+        uint? opusBitrateKbps,
         List<string> impulseRefs)
     {
         this.Output = output;
@@ -107,6 +109,7 @@ internal sealed class RuntimeChain
         this.Before = before;
         this.Dsp = dsp;
         this.After = after;
+        this.OpusBitrateKbps = opusBitrateKbps;
         this.ImpulseRefs = impulseRefs;
     }
 
@@ -178,6 +181,7 @@ internal sealed class RuntimeChain
         List<ConversionEffect> before = new List<ConversionEffect>();
         CompiledChain? dsp = null;
         List<ConversionEffect> after = new List<ConversionEffect>();
+        uint? opusBitrateKbps = null;
         if (decision.Processing is Processing.Converted converted)
         {
             uint working = converted.WorkingRateHz;
@@ -221,6 +225,9 @@ internal sealed class RuntimeChain
 
                     after.Add(new ConversionEffect(new ConversionAction.Modulate(sdm.Modulator), sdm.Modulator.Effect()));
                     break;
+                case Quantizer.Opus opus:
+                    opusBitrateKbps = opus.BitrateKbps;
+                    break;
             }
         }
 
@@ -230,11 +237,13 @@ internal sealed class RuntimeChain
             before,
             dsp,
             after,
+            opusBitrateKbps,
             profile is null ? [] : Compiler.ImpulseIds(profile.Document));
 
-        // The source is left out: the output and the effects tell whether a track of another depth can follow in the
-        // same chain
-        chain.Identity = ImpulseStorage.Sha256Hex(Encoding.UTF8.GetBytes($"runtime-chain\n{FormatJson(chain.Output)}\n{string.Join(' ', chain.EffectArgs())}"));
+        // The source is left out: the output, the effects and the bit rate of an Opus encoder tell whether a track of
+        // another depth can follow in the same chain
+        string encoder = opusBitrateKbps is uint kbps ? $"\nopus {kbps}" : string.Empty;
+        chain.Identity = ImpulseStorage.Sha256Hex(Encoding.UTF8.GetBytes($"runtime-chain\n{FormatJson(chain.Output)}\n{string.Join(' ', chain.EffectArgs())}{encoder}"));
         return chain;
     }
 
@@ -312,6 +321,13 @@ internal sealed class RuntimeChain
                     writer.WriteNumber("channels", dsd.Channels);
                     writer.WriteString("bit_order", SnakeCaseEnumConverter<DsdBitOrder>.Name(dsd.BitOrder));
                     break;
+                case AudioFormat.Opus opus:
+                    writer.WriteString("format", "opus");
+                    writer.WriteNumber("sample_rate_hz", opus.SampleRateHz);
+                    writer.WriteNumber("channels", opus.Channels);
+                    break;
+                default:
+                    throw new InvalidOperationException("unknown audio format");
             }
 
             writer.WriteEndObject();
@@ -383,6 +399,11 @@ internal sealed class RuntimeChain
     /// DSD rate
     /// </summary>
     public List<ConversionEffect> After { get; }
+
+    /// <summary>
+    /// The bit rate of the Opus encoder that writes the output, when the output is Opus
+    /// </summary>
+    public uint? OpusBitrateKbps { get; }
 
     /// <summary>
     /// Ids of the impulses the profile refers to

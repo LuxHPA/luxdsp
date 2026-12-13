@@ -22,6 +22,7 @@ public sealed record PlayerConversion(bool BitPerfect, Mode Mode)
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "kind")]
 [JsonDerivedType(typeof(Automatic), "automatic")]
 [JsonDerivedType(typeof(PerSource), "per_source")]
+[JsonDerivedType(typeof(Opus), "opus")]
 public abstract record Mode
 {
     /// <summary>
@@ -35,6 +36,12 @@ public abstract record Mode
     /// <param name="Pcm">The output of PCM sources</param>
     /// <param name="Dsd">The output of DSD sources</param>
     public sealed record PerSource(Section Pcm, Section Dsd) : Mode;
+
+    /// <summary>
+    /// Every source encoded to Opus at 48 kHz, in variable bit rate
+    /// </summary>
+    /// <param name="BitrateKbps">The bit rate the encoder aims at, one of <see cref="Conversions.OpusBitratesKbps"/></param>
+    public sealed record Opus(uint BitrateKbps) : Mode;
 }
 
 /// <summary>

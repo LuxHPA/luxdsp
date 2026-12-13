@@ -114,7 +114,7 @@ internal sealed class Signal
         steps.AddRange(this.Source);
         StepRange chain = new StepRange(steps.Count, steps.Count + this.Chain.Count);
         steps.AddRange(this.Chain);
-        steps.Add(SignalPaths.TransportStep(output));
+        steps.Add(SignalPaths.TransportStep(output, this.Chain));
         return new SignalPathPresence(epoch.Value, output, steps, this.Latency, this.CompiledHash, chain, this.Engine, this.BitPerfect, meters);
     }
 

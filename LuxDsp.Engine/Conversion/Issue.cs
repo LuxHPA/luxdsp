@@ -106,6 +106,11 @@ public enum Field
     Resampler,
 
     /// <summary>
+    /// The bit rate of an Opus output
+    /// </summary>
+    Bitrate,
+
+    /// <summary>
     /// The profile assigned to the player
     /// </summary>
     Profile,
@@ -191,6 +196,11 @@ public enum IssueCode
     /// The source rate is below the lowest the server plays
     /// </summary>
     SourceRateBelowMinimum,
+
+    /// <summary>
+    /// An Opus output on a player that does not declare Opus
+    /// </summary>
+    OpusNotAccepted,
 }
 
 /// <summary>

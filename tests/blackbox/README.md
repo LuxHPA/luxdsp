@@ -91,6 +91,8 @@ audio disabled.
 | `cancel-reap` | A cancelled track killing and reaping its blocked sox_ng2 |
 | `dsd-passthrough` | Native DSD reaching the player unchanged |
 | `dsd-to-pcm` | DSD converted to PCM as sox_ng2 converts it |
+| `opus` | An Opus conversion: the packets of a direct sox_ng2 encode, with the pre-skip in `prepare` and the padding of the last packet left out of the last block |
+| `opus-swap` | A profile set during an Opus track: the new epoch's pre-skip ends where the old epoch stopped, and its packets are those of a direct sox_ng2 encode from the content frame at its start position |
 | `group-fir-gapless` | Two tracks of the same format joined gaplessly through one FIR chain |
 | `group-crossfade-src` | Tracks back to back through one rate conversion, with the crossfade and replay gain of LMS ignored |
 | `group-delayed-next` | A next track that takes longer than the 500 ms grace |

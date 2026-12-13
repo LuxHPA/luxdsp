@@ -77,10 +77,16 @@ internal abstract record Quantizer
     /// <param name="RateHz">The DSD output rate</param>
     /// <param name="Modulator">The modulator</param>
     public sealed record Sdm(uint RateHz, Modulator Modulator) : Quantizer;
+
+    /// <summary>
+    /// The Opus encoder at <paramref name="BitrateKbps"/>, at the working rate of 48 kHz
+    /// </summary>
+    /// <param name="BitrateKbps">The bit rate the encoder aims at</param>
+    public sealed record Opus(uint BitrateKbps) : Quantizer;
 }
 
 /// <summary>
-/// The formats of a player the server renders to: stereo integer PCM and stereo DSD
+/// The formats of a player the server renders to: stereo integer PCM, stereo DSD and Opus
 /// </summary>
 internal sealed class Dac
 {
@@ -114,6 +120,9 @@ internal sealed class Dac
                     break;
                 case AudioFormat.Dsd dsd when dsd.Channels == PipelineFormat.OutputChannels:
                     this._dsd.Add(dsd);
+                    break;
+                case AudioFormat.Opus opus:
+                    this.Opus = opus;
                     break;
             }
         }
@@ -169,6 +178,15 @@ internal sealed class Dac
     /// Declared DSD rates the modulator can produce, ascending
     /// </summary>
     public List<uint> ModulatedRates() => [.. Conversions.DsdRatesHz.Where(rate => this.DsdFormat(rate) is not null)];
+
+    #endregion
+
+    #region Properties
+
+    /// <summary>
+    /// The Opus format the player declares, if any
+    /// </summary>
+    public AudioFormat.Opus? Opus { get; }
 
     #endregion
 }
@@ -236,9 +254,13 @@ internal static partial class Conversions
         Dac dac = new Dac(capabilities);
         if (conversion.BitPerfect)
             return BitPerfect(dac, source);
-        if (conversion.Mode is Mode.PerSource perSource)
-            return PerSource(dac, source.Kind == SourceKind.Pcm ? perSource.Pcm : perSource.Dsd, source, profile, backend);
-        return Automatic(dac, source, profile, backend.DefaultResampler);
+        return conversion.Mode switch
+        {
+            Mode.Automatic => Automatic(dac, source, profile, backend.DefaultResampler),
+            Mode.PerSource perSource => PerSource(dac, source.Kind == SourceKind.Pcm ? perSource.Pcm : perSource.Dsd, source, profile, backend),
+            Mode.Opus opus => Opus(dac, opus, backend.DefaultResampler),
+            _ => throw new InvalidOperationException("unknown conversion mode"),
+        };
     }
 
     /// <summary>
@@ -355,6 +377,19 @@ internal static partial class Conversions
             return AutomaticPcmInFamily(dac, DsdFamilyHz, source, resampler);
         uint target = rates.Contains(bitRate) ? bitRate : rates[rates.Count - 1];
         return new DecisionOutcome(DsdDecision(dac, source, profile, target, Modulator.Default, resampler), null);
+    }
+
+    /// <summary>
+    /// The Opus output at the chosen bit rate: every source goes to 48 kHz with the default resampler of the chains and
+    /// is encoded without dither, or why the player cannot take it
+    /// </summary>
+    private static DecisionOutcome Opus(Dac dac, Mode.Opus opus, Resampler resampler)
+    {
+        if (dac.Opus is not AudioFormat.Opus output)
+            return new DecisionOutcome(null, new Issue(IssueCode.OpusNotAccepted) { Field = Field.Output });
+        if (!OpusBitratesKbps.Contains(opus.BitrateKbps))
+            return new DecisionOutcome(null, new Issue(IssueCode.ChoiceNotAllowed) { Field = Field.Bitrate });
+        return new DecisionOutcome(new Decision(output, new Processing.Converted(OpusRateHz, resampler, new Quantizer.Opus(opus.BitrateKbps))), null);
     }
 
     /// <summary>

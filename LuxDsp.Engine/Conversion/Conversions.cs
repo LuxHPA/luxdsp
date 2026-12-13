@@ -118,6 +118,11 @@ internal static partial class Conversions
     /// </summary>
     public const ushort UnditheredBits = 24;
 
+    /// <summary>
+    /// The rate Opus encodes and decodes at, and so the working rate of an Opus output
+    /// </summary>
+    public const uint OpusRateHz = 48_000;
+
     #endregion
 
     #region Static fields
@@ -126,6 +131,11 @@ internal static partial class Conversions
     /// DSD64 through DSD1024: the rates the modulator produces
     /// </summary>
     public static readonly uint[] DsdRatesHz = [2_822_400, 5_644_800, 11_289_600, 22_579_200, 45_158_400];
+
+    /// <summary>
+    /// The bit rates of an Opus output, ascending
+    /// </summary>
+    public static readonly uint[] OpusBitratesKbps = [96, 128, 160, 192, 256, 320];
 
     /// <summary>
     /// The design rates of the noise-shaping filters of the SoX fork, which uses one within 5% of the output rate.

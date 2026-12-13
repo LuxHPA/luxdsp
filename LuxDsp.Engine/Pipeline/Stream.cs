@@ -437,7 +437,8 @@ internal sealed class Stream
     /// <returns>The outcome of the last epoch</returns>
     private async Task<EpochOutcome> PlayAsync(ChannelReader<StreamEvent> feedEvents, CancellationToken waits)
     {
-        Anchor anchor = new Anchor(this._epoch, this._plan.Latency, 0, this._plan.OutputRate, this._plan.Front.Rate);
+        // The content starts after the chain latency and the units the player's decoder drops
+        Anchor anchor = new Anchor(this._epoch, this._plan.Latency + this._plan.CodecDelay, 0, this._plan.OutputRate, this._plan.Front.Rate);
         bool start = this._autoplay;
         ulong startPosition = 0;
         // The first epoch starts with the chain latency ahead of the content; after a change the new chain's latency
@@ -541,7 +542,7 @@ internal sealed class Stream
                     Resumption resumption = this.Restart(located, played, anchor.OutputRate, swap.Plan, swap.Epoch);
                     anchor = resumption.Anchor;
                     discard = resumption.Discard;
-                    startPosition = anchor.Output;
+                    startPosition = resumption.StartPosition;
                     latencyUnits = 0;
                     this._plan = swap.Plan;
                     this._epoch = swap.Epoch;
@@ -585,7 +586,8 @@ internal sealed class Stream
     /// <summary>
     /// Where the new chain starts on the front and what it drops: it runs on the preroll before the unit played last,
     /// and its output up to that unit, with its latency, is dropped. The new epoch continues the position of the old
-    /// one, at the new rate.
+    /// one, at the new rate: the units the player's decoder drops end where the old epoch stopped, so its content goes
+    /// on from the unit played last on the same scale.
     /// </summary>
     /// <param name="located">The front unit played last</param>
     /// <param name="played">The output position the old epoch stopped at</param>
@@ -616,9 +618,12 @@ internal sealed class Stream
             this._buffer.Seek(resume - preroll);
         }
         UInt128 output = (UInt128)played * outputRate / oldOutputRate;
+        ulong stopped = output > ulong.MaxValue ? ulong.MaxValue : (ulong)output;
+        ulong start = stopped - Math.Min(stopped, plan.CodecDelay);
         return new Resumption(
-            new Anchor(epoch, output > ulong.MaxValue ? ulong.MaxValue : (ulong)output, resume, plan.OutputRate, front.Rate),
-            preroll * outputRate / frontRate + plan.Latency);
+            new Anchor(epoch, start + plan.CodecDelay, resume, plan.OutputRate, front.Rate),
+            preroll * outputRate / frontRate + plan.Latency,
+            start);
     }
 
     /// <summary>
@@ -763,9 +768,10 @@ internal sealed class Stream
     /// <summary>
     /// Where a new chain resumes the stream after a swap
     /// </summary>
-    /// <param name="Anchor">Where the new epoch starts on the front and on the output</param>
+    /// <param name="Anchor">Where the content of the new epoch starts on the front and on the output</param>
     /// <param name="Discard">The output units the new epoch drops first</param>
-    private sealed record Resumption(Anchor Anchor, ulong Discard);
+    /// <param name="StartPosition">The output position of the first unit the new epoch sends</param>
+    private sealed record Resumption(Anchor Anchor, ulong Discard, ulong StartPosition);
 
     #endregion
 }

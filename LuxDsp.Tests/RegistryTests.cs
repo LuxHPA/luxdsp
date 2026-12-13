@@ -117,6 +117,40 @@ public sealed class RegistryTests : IDisposable
     }
 
     /// <summary>
+    /// An Opus block declares the units its packets decode to; only the last block of the epoch declares fewer, and no
+    /// block follows it
+    /// </summary>
+    [Fact]
+    public void OpusBlocksCountTheirPacketsAndOnlyTheLastIsShort()
+    {
+        AudioFormat opus = new AudioFormat.Opus { SampleRateHz = 48_000, Channels = 2 };
+        SendFlow flow = new SendFlow(
+            Session(),
+            new Capabilities { Formats = ValueList.Create([Format(), opus]), MaxAudioPayload = 16 * 1024 },
+            new PlayerClock(0))
+        {
+            VolumeCurve = LmsVolume.SqueezePlay,
+        };
+        ControlMessage.Prepare prepare = PrepareMessage(1) with { Format = opus, CodecDelayUnits = 312 };
+        Assert.Null(flow.ValidateCommand(Session(), prepare, out FlowAction action));
+        flow.Apply(action);
+        Assert.Null(flow.AcceptPrepared(new WireU64(1), opus, new WireU64(0)));
+        Assert.Null(flow.GrantCredit(new WireU64(1), new WireU64(16_384)));
+
+        // A 20 ms CELT stereo packet: 960 units
+        byte[] packet = [0x00, 0x03, 0xFC, 0x01, 0x02];
+        byte[] two = [.. packet, .. packet];
+        Assert.Equal(HandleError.InvalidPayload, flow.ValidateAudio(new AudioBlock(new WireU64(1), new WireU64(0), new WireU64(0), 961, packet, packet.Length), out _));
+        AudioBlock whole = new AudioBlock(new WireU64(1), new WireU64(0), new WireU64(0), 960, packet, packet.Length);
+        Assert.Null(flow.ValidateAudio(whole, out _) ?? flow.CommitAudio(whole));
+        AudioBlock last = new AudioBlock(new WireU64(1), new WireU64(1), new WireU64(960), 1_500, two, two.Length);
+        Assert.Null(flow.ValidateAudio(last, out _) ?? flow.CommitAudio(last));
+        Assert.Equal(HandleError.InvalidState, flow.ValidateAudio(new AudioBlock(new WireU64(1), new WireU64(2), new WireU64(2_460), 960, packet, packet.Length), out _));
+        ControlMessage.EndOfStream end = new ControlMessage.EndOfStream { Session = Session(), Epoch = new WireU64(1), NextSequence = new WireU64(2), EndPosition = new WireU64(2_460) };
+        Assert.Null(flow.ValidateCommand(Session(), end, out _));
+    }
+
+    /// <summary>
     /// The audio queue keeps the blocks in order, and a block cancelled while it waits for room is never committed
     /// </summary>
     [Fact]
