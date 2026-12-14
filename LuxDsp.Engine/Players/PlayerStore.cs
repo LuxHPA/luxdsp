@@ -101,7 +101,7 @@ internal sealed class PlayerStore : SqliteStore
             profileId = row.IsDBNull(2) ? null : row.GetString(2);
             if (!row.IsDBNull(3) && !row.IsDBNull(4))
                 pendingVolume = new PendingVolume(row.GetInt32(3), row.GetInt32(4), null);
-            conversion = ConversionRow.Read(row, 5);
+            conversion = new ConversionRow(row.GetInt64(5) != 0, row.GetInt64(6), row.IsDBNull(7) ? null : row.GetInt64(7));
         }
         StoredPlayer stored = new StoredPlayer(profileId, await this.ReadConversionAsync(connection, transaction, rowId, conversion, cancellation), pendingVolume);
         await transaction.CommitAsync(cancellation);
@@ -174,7 +174,7 @@ internal sealed class PlayerStore : SqliteStore
                 return null;
             id = reader.GetInt64(0);
             profileId = reader.IsDBNull(1) ? null : reader.GetString(1);
-            conversion = ConversionRow.Read(reader, 2);
+            conversion = new ConversionRow(reader.GetInt64(2) != 0, reader.GetInt64(3), reader.IsDBNull(4) ? null : reader.GetInt64(4));
         }
         return new StoredSettings(profileId, await this.ReadConversionAsync(connection, transaction, id, conversion, cancellation));
     }
@@ -312,7 +312,9 @@ internal sealed class PlayerStore : SqliteStore
                             RateLimitHz = reader.IsDBNull(5) ? null : checked((uint)reader.GetInt64(5)),
                             Depth = depth,
                             Dither = dither,
-                            Resampler = this.ResamplerOf(reader.GetInt64(1), reader.GetInt64(2)),
+                            Resampler = new Resampler(
+                                this.Domains.Value<Quality>(EngineSchema.ResamplerQualities, reader.GetInt64(1)),
+                                this.Domains.Value<Phase>(EngineSchema.ResamplerPhases, reader.GetInt64(2))),
                         };
                     }
                 }
@@ -343,7 +345,12 @@ internal sealed class PlayerStore : SqliteStore
                                 : new Trellis(checked((byte)reader.GetInt64(7)), checked((byte)reader.GetInt64(8)), checked((ushort)reader.GetInt64(9))),
                         };
                         sections[this.Domains.Name(EngineSchema.AudioFormats, reader.GetInt64(0))] =
-                            new Section.Dsd(rate, modulator, this.ResamplerOf(reader.GetInt64(1), reader.GetInt64(2)));
+                            new Section.Dsd(
+                                rate,
+                                modulator,
+                                new Resampler(
+                                    this.Domains.Value<Quality>(EngineSchema.ResamplerQualities, reader.GetInt64(1)),
+                                    this.Domains.Value<Phase>(EngineSchema.ResamplerPhases, reader.GetInt64(2))));
                     }
                 }
                 mode = new Mode.PerSource(sections[EngineSchema.FormatPcm], sections[EngineSchema.FormatDsd]);
@@ -366,11 +373,11 @@ internal sealed class PlayerStore : SqliteStore
     /// <returns>Whether the player is registered</returns>
     private async Task<bool> WriteConversionAsync(SqliteConnection connection, SqliteTransaction transaction, string playerKey, PlayerConversion conversion, CancellationToken cancellation)
     {
-        (string mode, uint? opusBitrate) = conversion.Mode switch
+        string mode = conversion.Mode switch
         {
-            Mode.Automatic => (EngineSchema.ModeAutomatic, (uint?)null),
-            Mode.PerSource => (EngineSchema.ModePerSource, null),
-            Mode.Opus opus => (EngineSchema.ModeOpus, opus.BitrateKbps),
+            Mode.Automatic => EngineSchema.ModeAutomatic,
+            Mode.PerSource => EngineSchema.ModePerSource,
+            Mode.Opus => EngineSchema.ModeOpus,
             _ => throw new InvalidOperationException("unknown conversion mode"),
         };
         long playerId;
@@ -380,7 +387,7 @@ internal sealed class PlayerStore : SqliteStore
             "UPDATE registered_players SET bit_perfect = $bitPerfect, conversion_mode_id = $mode, opus_bitrate_kbps = $opus WHERE player_key = $player RETURNING id",
             new CommandParameter("$bitPerfect", conversion.BitPerfect),
             new CommandParameter("$mode", this.Domains.Id(EngineSchema.ConversionModes, mode)),
-            new CommandParameter("$opus", opusBitrate),
+            new CommandParameter("$opus", conversion.Mode is Mode.Opus opus ? opus.BitrateKbps : null),
             new CommandParameter("$player", playerKey)))
         {
             if (await update.ExecuteScalarAsync(cancellation) is not long id)
@@ -392,14 +399,24 @@ internal sealed class PlayerStore : SqliteStore
         if (conversion.Mode is not Mode.PerSource perSource)
             return true;
 
-        foreach ((string source, Section section) in new (string, Section)[] { (EngineSchema.FormatPcm, perSource.Pcm), (EngineSchema.FormatDsd, perSource.Dsd) })
+        foreach (string source in new string[] { EngineSchema.FormatPcm, EngineSchema.FormatDsd })
         {
-            (string outputFormat, Resampler resampler) = section switch
+            Section section = source == EngineSchema.FormatPcm ? perSource.Pcm : perSource.Dsd;
+            string outputFormat;
+            Resampler resampler;
+            switch (section)
             {
-                Section.Pcm pcm => (EngineSchema.FormatPcm, pcm.Resampler),
-                Section.Dsd dsd => (EngineSchema.FormatDsd, dsd.Resampler),
-                _ => throw new InvalidOperationException("unknown conversion section"),
-            };
+                case Section.Pcm pcmSection:
+                    outputFormat = EngineSchema.FormatPcm;
+                    resampler = pcmSection.Resampler;
+                    break;
+                case Section.Dsd dsdSection:
+                    outputFormat = EngineSchema.FormatDsd;
+                    resampler = dsdSection.Resampler;
+                    break;
+                default:
+                    throw new InvalidOperationException("unknown conversion section");
+            }
             long sectionId;
             await using (SqliteCommand insert = Command(
                 connection,
@@ -418,26 +435,26 @@ internal sealed class PlayerStore : SqliteStore
             switch (section)
             {
                 case Section.Pcm pcm:
-                    (string rate, uint? rateHz) = pcm.Rate switch
+                    string rate = pcm.Rate switch
                     {
-                        PcmRate.Source => (EngineSchema.PcmRateSource, (uint?)null),
-                        PcmRate.DacMaximum => (EngineSchema.PcmRateDacMaximum, null),
-                        PcmRate.FamilyMaximum => (EngineSchema.PcmRateFamilyMaximum, null),
-                        PcmRate.Fixed fixedRate => (EngineSchema.PcmRateFixed, fixedRate.Hz),
+                        PcmRate.Source => EngineSchema.PcmRateSource,
+                        PcmRate.DacMaximum => EngineSchema.PcmRateDacMaximum,
+                        PcmRate.FamilyMaximum => EngineSchema.PcmRateFamilyMaximum,
+                        PcmRate.Fixed => EngineSchema.PcmRateFixed,
                         _ => throw new InvalidOperationException("unknown PCM rate"),
                     };
-                    (string depth, ushort? bits) = pcm.Depth switch
+                    string depth = pcm.Depth switch
                     {
-                        Depth.Automatic => (EngineSchema.DepthAutomatic, (ushort?)null),
-                        Depth.Fixed fixedDepth => (EngineSchema.DepthFixed, fixedDepth.Bits),
+                        Depth.Automatic => EngineSchema.DepthAutomatic,
+                        Depth.Fixed => EngineSchema.DepthFixed,
                         _ => throw new InvalidOperationException("unknown depth"),
                     };
-                    (string dither, ShapingFilter? filter) = pcm.Dither switch
+                    string dither = pcm.Dither switch
                     {
-                        Dither.None => (EngineSchema.DitherNone, (ShapingFilter?)null),
-                        Dither.Tpdf => (EngineSchema.DitherTpdf, null),
-                        Dither.SlopedTpdf => (EngineSchema.DitherSlopedTpdf, null),
-                        Dither.NoiseShaping shaping => (EngineSchema.DitherNoiseShaping, shaping.Filter),
+                        Dither.None => EngineSchema.DitherNone,
+                        Dither.Tpdf => EngineSchema.DitherTpdf,
+                        Dither.SlopedTpdf => EngineSchema.DitherSlopedTpdf,
+                        Dither.NoiseShaping => EngineSchema.DitherNoiseShaping,
                         _ => throw new InvalidOperationException("unknown dither"),
                     };
                     output = Command(
@@ -448,20 +465,20 @@ internal sealed class PlayerStore : SqliteStore
                         VALUES ($section, $rate, $rateHz, $limit, $depth, $bits, $dither, $whenNeeded, $filter)",
                         new CommandParameter("$section", sectionId),
                         new CommandParameter("$rate", this.Domains.Id(EngineSchema.PcmRateModes, rate)),
-                        new CommandParameter("$rateHz", rateHz),
+                        new CommandParameter("$rateHz", pcm.Rate is PcmRate.Fixed fixedRate ? fixedRate.Hz : null),
                         new CommandParameter("$limit", pcm.RateLimitHz),
                         new CommandParameter("$depth", this.Domains.Id(EngineSchema.DepthModes, depth)),
-                        new CommandParameter("$bits", bits),
+                        new CommandParameter("$bits", pcm.Depth is Depth.Fixed fixedDepth ? fixedDepth.Bits : null),
                         new CommandParameter("$dither", this.Domains.Id(EngineSchema.DitherKinds, dither)),
                         new CommandParameter("$whenNeeded", pcm.Dither.WhenNeeded),
-                        new CommandParameter("$filter", filter is ShapingFilter shapingFilter ? this.Domains.Id(EngineSchema.ShapingFilters, shapingFilter) : null));
+                        new CommandParameter("$filter", pcm.Dither is Dither.NoiseShaping shaping ? this.Domains.Id(EngineSchema.ShapingFilters, shaping.Filter) : null));
                     break;
                 case Section.Dsd dsd:
-                    (string dsdRate, uint? dsdRateHz) = dsd.Rate switch
+                    string dsdRate = dsd.Rate switch
                     {
-                        DsdRate.Source => (EngineSchema.DsdRateSource, (uint?)null),
-                        DsdRate.DacMaximum => (EngineSchema.DsdRateDacMaximum, null),
-                        DsdRate.Fixed fixedRate => (EngineSchema.DsdRateFixed, fixedRate.Hz),
+                        DsdRate.Source => EngineSchema.DsdRateSource,
+                        DsdRate.DacMaximum => EngineSchema.DsdRateDacMaximum,
+                        DsdRate.Fixed => EngineSchema.DsdRateFixed,
                         _ => throw new InvalidOperationException("unknown DSD rate"),
                     };
                     output = Command(
@@ -472,7 +489,7 @@ internal sealed class PlayerStore : SqliteStore
                         VALUES ($section, $rate, $rateHz, $modulator, $filter, $order, $paths, $latency)",
                         new CommandParameter("$section", sectionId),
                         new CommandParameter("$rate", this.Domains.Id(EngineSchema.DsdRateModes, dsdRate)),
-                        new CommandParameter("$rateHz", dsdRateHz),
+                        new CommandParameter("$rateHz", dsd.Rate is DsdRate.Fixed fixedDsdRate ? fixedDsdRate.Hz : null),
                         new CommandParameter("$modulator", this.Domains.Id(EngineSchema.ModulatorKinds, dsd.Modulator.Kind)),
                         new CommandParameter("$filter", this.Domains.Id(EngineSchema.SdmFilters, dsd.Modulator.Filter)),
                         new CommandParameter("$order", dsd.Modulator.Trellis?.Order),
@@ -487,15 +504,6 @@ internal sealed class PlayerStore : SqliteStore
         }
         return true;
     }
-
-    /// <summary>
-    /// The resampler of the stored quality and phase
-    /// </summary>
-    /// <param name="qualityId">The id of the quality in <c>resampler_qualities</c></param>
-    /// <param name="phaseId">The id of the phase in <c>resampler_phases</c></param>
-    /// <returns>The resampler</returns>
-    private Resampler ResamplerOf(long qualityId, long phaseId) =>
-        new Resampler(this.Domains.Value<Quality>(EngineSchema.ResamplerQualities, qualityId), this.Domains.Value<Phase>(EngineSchema.ResamplerPhases, phaseId));
 
     /// <summary>
     /// The profile <paramref name="profileId"/> at its current revision, read on <paramref name="connection"/>;
@@ -522,17 +530,7 @@ internal sealed class PlayerStore : SqliteStore
     /// <param name="BitPerfect">The <c>bit_perfect</c> column</param>
     /// <param name="ModeId">The <c>conversion_mode_id</c> column</param>
     /// <param name="OpusBitrateKbps">The <c>opus_bitrate_kbps</c> column</param>
-    private sealed record ConversionRow(bool BitPerfect, long ModeId, long? OpusBitrateKbps)
-    {
-        /// <summary>
-        /// The columns of the row the reader is positioned on, from <paramref name="first"/>
-        /// </summary>
-        /// <param name="reader">The reader</param>
-        /// <param name="first">The ordinal of <c>bit_perfect</c>, followed by the other two</param>
-        /// <returns>The columns</returns>
-        public static ConversionRow Read(SqliteDataReader reader, int first) =>
-            new ConversionRow(reader.GetInt64(first) != 0, reader.GetInt64(first + 1), reader.IsDBNull(first + 2) ? null : reader.GetInt64(first + 2));
-    }
+    private sealed record ConversionRow(bool BitPerfect, long ModeId, long? OpusBitrateKbps);
 
     #endregion
 }

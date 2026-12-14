@@ -217,11 +217,11 @@ public sealed class SettingsStore : SqliteStore
     /// <exception cref="SettingsUpdateException">The stored revision is no longer <paramref name="expected"/></exception>
     private async Task StoreAsync(RuntimeSettings value, long expected)
     {
-        (string backend, VulkanProfile? profile) = value.Engine.Backend switch
+        string backend = value.Engine.Backend switch
         {
-            CpuBackend => (ServerSchema.BackendCpu, (VulkanProfile?)null),
-            CpuReferenceBackend => (ServerSchema.BackendCpuReference, null),
-            VulkanBackend vulkan => (ServerSchema.BackendVulkan, vulkan.Profile),
+            CpuBackend => ServerSchema.BackendCpu,
+            CpuReferenceBackend => ServerSchema.BackendCpuReference,
+            VulkanBackend => ServerSchema.BackendVulkan,
             _ => throw new InvalidOperationException($"backend {value.Engine.Backend} has no column"),
         };
         TransportSettings? transport = value.Source is null ? null : this._records[value.Source.Kind].TransportOf(value.Source);
@@ -246,7 +246,7 @@ public sealed class SettingsStore : SqliteStore
             new CommandParameter("$threaded", value.Engine.MultiThreaded),
             new CommandParameter("$buffer", value.Engine.BufferSamples),
             new CommandParameter("$backend", this.Domains.Id(ServerSchema.EngineBackends, backend)),
-            new CommandParameter("$profile", profile is VulkanProfile vulkanProfile ? this.Domains.Id(ServerSchema.VulkanProfiles, vulkanProfile) : null),
+            new CommandParameter("$profile", value.Engine.Backend is VulkanBackend vulkan ? this.Domains.Id(ServerSchema.VulkanProfiles, vulkan.Profile) : null),
             new CommandParameter("$source", value.Source is null ? null : this.Domains.Id(ServerSchema.SourceKinds, value.Source.Kind)),
             new CommandParameter("$transport", transport is null ? null : this.Domains.Id(ServerSchema.TransportKinds, transport.Kind)),
             new CommandParameter("$port", slimProtoPort),

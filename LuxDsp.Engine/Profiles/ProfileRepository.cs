@@ -538,16 +538,24 @@ public sealed class ProfileRepository : SqliteStore
         for (int position = 0; position < elements.Count; position++)
         {
             Element element = elements[position];
-            (string type, Channels? channels) = element switch
+            string type = element switch
             {
-                EqElement eq => (EngineSchema.ElementEq, eq.Channels),
-                FirElement => (EngineSchema.ElementFir, (Channels?)null),
-                GainElement gain => (EngineSchema.ElementGain, gain.Channels),
-                DelayElement delay => (EngineSchema.ElementDelay, delay.Channels),
-                CrossfeedElement => (EngineSchema.ElementCrossfeed, null),
-                FirfitElement => (EngineSchema.ElementFirfit, null),
-                BiquadElement biquad => (EngineSchema.ElementBiquad, biquad.Channels),
+                EqElement => EngineSchema.ElementEq,
+                FirElement => EngineSchema.ElementFir,
+                GainElement => EngineSchema.ElementGain,
+                DelayElement => EngineSchema.ElementDelay,
+                CrossfeedElement => EngineSchema.ElementCrossfeed,
+                FirfitElement => EngineSchema.ElementFirfit,
+                BiquadElement => EngineSchema.ElementBiquad,
                 _ => throw new InvalidOperationException("unknown element type"),
+            };
+            Channels? channels = element switch
+            {
+                EqElement eq => eq.Channels,
+                GainElement gain => gain.Channels,
+                DelayElement delay => delay.Channels,
+                BiquadElement biquad => biquad.Channels,
+                _ => null,
             };
             long elementId;
             await using (SqliteCommand insert = Command(

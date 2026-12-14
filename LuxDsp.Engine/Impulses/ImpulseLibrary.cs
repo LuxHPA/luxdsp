@@ -881,12 +881,13 @@ public sealed class ImpulseLibrary : SqliteStore
     {
         for (int index = 0; index < map.Count; index++)
         {
-            (string role, ushort? input, ushort? output) = map[index] switch
+            string role = map[index] switch
             {
-                ChannelRole.EveryChannel => (EngineSchema.RoleEveryChannel, (ushort?)null, (ushort?)null),
-                ChannelRole.Route route => (EngineSchema.RoleRoute, route.InputChannel, route.OutputChannel),
+                ChannelRole.EveryChannel => EngineSchema.RoleEveryChannel,
+                ChannelRole.Route => EngineSchema.RoleRoute,
                 _ => throw new InvalidOperationException("unknown channel role"),
             };
+            ChannelRole.Route? route = map[index] as ChannelRole.Route;
             await using SqliteCommand insert = Command(
                 connection,
                 transaction,
@@ -895,8 +896,8 @@ public sealed class ImpulseLibrary : SqliteStore
                 new CommandParameter("$id", id),
                 new CommandParameter("$channel", index + 1),
                 new CommandParameter("$role", this.Domains.Id(EngineSchema.ChannelRoles, role)),
-                new CommandParameter("$input", input),
-                new CommandParameter("$output", output));
+                new CommandParameter("$input", route?.InputChannel),
+                new CommandParameter("$output", route?.OutputChannel));
             await insert.ExecuteNonQueryAsync();
         }
     }
