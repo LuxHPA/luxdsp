@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using LuxHPA.Common;
 using LuxHPA.RoonBroker;
 using LuxHPA.RoonBroker.Api;
 using LuxDsp.Control;
@@ -720,7 +721,7 @@ public sealed partial class RoonPlayerControl : IPlayerControl
     /// <returns>A task that completes once the control stops</returns>
     private async Task ConnectLoopAsync()
     {
-        TimeSpan wait = s_minRetryWait;
+        ExponentialBackoff backoff = new ExponentialBackoff(s_minRetryWait, s_maxRetryWait);
         while (!this._stop.IsCancellationRequested)
         {
             RoonSession? session = null;
@@ -735,7 +736,7 @@ public sealed partial class RoonPlayerControl : IPlayerControl
                 else
                 {
                     await this.StartSessionAsync(connection);
-                    wait = s_minRetryWait;
+                    backoff.Reset();
                     await this.ReadPlayersAsync(session);
                 }
             }
@@ -761,14 +762,12 @@ public sealed partial class RoonPlayerControl : IPlayerControl
             this.State.Publish(ControlState.Unreachable);
             try
             {
-                await Task.Delay(wait, this._stop.Token);
+                await backoff.WaitAsync(this._stop.Token);
             }
             catch (OperationCanceledException)
             {
                 break;
             }
-
-            wait = TimeSpan.FromTicks(Math.Min(wait.Ticks * 2, s_maxRetryWait.Ticks));
         }
     }
 

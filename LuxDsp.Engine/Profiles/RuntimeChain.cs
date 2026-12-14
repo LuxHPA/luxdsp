@@ -1,6 +1,7 @@
 using LuxDsp.Engine.Conversion;
 using LuxDsp.Engine.Impulses;
 using LuxDsp.Engine.Pipeline;
+using LuxHPA.Common;
 using LuxHPA.Common.Converters;
 using LuxHPA.Protocol.Messages;
 using System.Buffers;
@@ -244,7 +245,7 @@ internal sealed class RuntimeChain
         // The source is left out: the output, the effects and the bit rate of an Opus encoder tell whether a track of
         // another depth can follow in the same chain
         string encoder = opusBitrateKbps is uint kbps ? $"\nopus {kbps}" : string.Empty;
-        chain.Identity = ImpulseStorage.Sha256Hex(Encoding.UTF8.GetBytes($"runtime-chain\n{FormatJson(chain.Output)}\n{string.Join(' ', chain.EffectArgs())}{encoder}"));
+        chain.Identity = Support.Sha256Hex($"runtime-chain\n{FormatJson(chain.Output)}\n{string.Join(' ', chain.EffectArgs())}{encoder}");
         return chain;
     }
 
@@ -291,7 +292,7 @@ internal sealed class RuntimeChain
 
         string bound = string.Join(", ", digests.Select(digest => $"\"{digest}\""));
         string added = headroom.HasValue ? $"Some({headroom.Value.ToString("R", CultureInfo.InvariantCulture)})" : "None";
-        this.Identity = ImpulseStorage.Sha256Hex(Encoding.UTF8.GetBytes($"{this.Identity}\n{fingerprint}\n[{bound}]\n{added}"));
+        this.Identity = Support.Sha256Hex($"{this.Identity}\n{fingerprint}\n[{bound}]\n{added}");
     }
 
     /// <summary>

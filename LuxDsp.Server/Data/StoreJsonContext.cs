@@ -1,8 +1,7 @@
 using LuxDsp.Engine;
 using LuxDsp.Server.Security;
+using LuxHPA.Common;
 using LuxHPA.Common.Converters;
-using System.Text.Encodings.Web;
-using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace LuxDsp.Server.Data;
@@ -31,5 +30,5 @@ public sealed partial class StoreJsonContext : JsonSerializerContext
     /// The context with the relaxed encoder: text outside ASCII is written as it is
     /// </summary>
     public static StoreJsonContext Relaxed =>
-        field ??= new StoreJsonContext(new JsonSerializerOptions(Default.Options) { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
+        field ??= new StoreJsonContext(Support.RelaxedJsonOptions(Default.Options));
 }

@@ -4,6 +4,7 @@ using LuxDsp.Engine.Pipeline;
 using LuxDsp.Engine.Players;
 using LuxDsp.Engine.Profiles;
 using LuxDsp.Sources;
+using LuxHPA.Common;
 using LuxHPA.Protocol.Messages;
 using System.Runtime.ExceptionServices;
 
@@ -99,7 +100,7 @@ internal sealed class PlayerActor
     public async Task RunAsync(CancellationToken cancel)
     {
         using ISourcePlayer joined = this._joined;
-        TimeSpan backoff = TimeSpan.FromMilliseconds(250);
+        ExponentialBackoff backoff = new ExponentialBackoff(TimeSpan.FromMilliseconds(250), TimeSpan.FromSeconds(10));
         try
         {
             this._nextEpoch = this.Active.Handle.NextEpoch();
@@ -128,7 +129,7 @@ internal sealed class PlayerActor
             if (session is not null)
             {
                 this.Registry.SetSourceStatus(this.Active.Id, this.Active.Generation, true, null);
-                backoff = TimeSpan.FromMilliseconds(250);
+                backoff.Reset();
                 try
                 {
                     await new Connection(this, session, new MusicServerVolume(this._curve, joined.VolumeReturn), cancel).RunAsync();
@@ -143,14 +144,12 @@ internal sealed class PlayerActor
             this.Registry.SetSourceStatus(this.Active.Id, this.Active.Generation, false, "disconnected");
             try
             {
-                await Task.Delay(backoff, cancel);
+                await backoff.WaitAsync(cancel);
             }
             catch (OperationCanceledException)
             {
                 break;
             }
-
-            backoff = TimeSpan.FromTicks(Math.Min((backoff * 2).Ticks, TimeSpan.FromSeconds(10).Ticks));
         }
     }
 

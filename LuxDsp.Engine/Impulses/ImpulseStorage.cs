@@ -2,7 +2,6 @@ using Microsoft.Extensions.Logging;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
-using System.Security.Cryptography;
 using System.Text;
 
 namespace LuxDsp.Engine.Impulses;
@@ -69,11 +68,6 @@ internal sealed class ImpulseStorage
         }
         return output.ToString();
     }
-
-    /// <summary>
-    /// Lowercase hexadecimal SHA-256 of <paramref name="input"/>
-    /// </summary>
-    public static string Sha256Hex(ReadOnlySpan<byte> input) => Convert.ToHexStringLower(SHA256.HashData(input));
 
     /// <summary>
     /// Creates <paramref name="directory"/> under the data directory if needed, refusing symbolic links and paths

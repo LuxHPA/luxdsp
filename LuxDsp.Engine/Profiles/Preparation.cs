@@ -1,4 +1,5 @@
 using LuxDsp.Engine.Impulses;
+using LuxHPA.Common;
 using System.Text;
 
 namespace LuxDsp.Engine.Profiles;
@@ -66,7 +67,7 @@ internal static class Preparation
             .Append(",\"rate_hz\":").Append(chain.RateHz)
             .Append(",\"sox_fingerprint\":").Append(ResponseAnalyzer.JsonString(fingerprint))
             .Append('}');
-        double peak = await analyzer.PeakGainDbAsync(chain, ImpulseStorage.Sha256Hex(Encoding.UTF8.GetBytes(key.ToString())), cancellation);
+        double peak = await analyzer.PeakGainDbAsync(chain, Support.Sha256Hex(key.ToString()), cancellation);
         double excess = Math.Ceiling((peak + marginDb) * 100.0) / 100.0;
         double headroom = excess > 0.0 ? -excess : 0.0;
         chain.AddHeadroom(headroom, true);

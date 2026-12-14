@@ -2,6 +2,7 @@ using Microsoft.Extensions.Primitives;
 using LuxDsp.Server.Api;
 using LuxDsp.Server.Data;
 using LuxHPA.Api;
+using LuxHPA.Common;
 using OtpNet;
 using System.Buffers.Text;
 using System.Net;
@@ -918,7 +919,7 @@ public sealed class AuthService
     /// </summary>
     /// <param name="token">The token</param>
     /// <returns>The SHA-256 of the token, in lower-case hexadecimal</returns>
-    private static string TokenHash(string token) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
+    private static string TokenHash(string token) => Support.Sha256Hex(token);
 
     #endregion
 

@@ -12,5 +12,6 @@
     <ProjectReference Include="..\LuxDsp.Control\LuxDsp.Control.csproj" />
     <ProjectReference Include="..\LuxDsp.Transports.SlimProto\LuxDsp.Transports.SlimProto.csproj" />
     <ProjectReference Include="..\..\luxroonbroker\LuxHPA.RoonBroker\LuxHPA.RoonBroker.csproj" />
+    <ProjectReference Include="..\LuxHPA.Common\LuxHPA.Common.csproj" />
   </ItemGroup>
 </Project>

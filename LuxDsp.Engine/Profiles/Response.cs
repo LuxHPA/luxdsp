@@ -1,6 +1,7 @@
 using MathNet.Numerics.IntegralTransforms;
 using LuxDsp.Engine.Impulses;
 using LuxDsp.Engine.Pipeline;
+using LuxHPA.Common;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
@@ -289,11 +290,11 @@ public sealed class ResponseAnalyzer
                 }
 
                 List<string> effects = chain.Stages.SelectMany(stage => stage.Effects.Select(effect => string.Join(' ', effect))).ToList();
-                string analysisHash = ImpulseStorage.Sha256Hex(Encoding.UTF8.GetBytes(
-                    $"{{\"algorithm\":\"profile-response-v1\",\"channels\":{chain.Channels},\"effects\":{JsonStrings(effects)},\"impulses\":{JsonStrings(digests)},\"rate_hz\":{chain.RateHz},\"sox_fingerprint\":{JsonString(fingerprint)}}}"));
+                string analysisHash = Support.Sha256Hex(
+                    $"{{\"algorithm\":\"profile-response-v1\",\"channels\":{chain.Channels},\"effects\":{JsonStrings(effects)},\"impulses\":{JsonStrings(digests)},\"rate_hz\":{chain.RateHz},\"sox_fingerprint\":{JsonString(fingerprint)}}}");
                 grid ??= Grid.ForPcmRate(chain.RateHz);
-                string key = ImpulseStorage.Sha256Hex(Encoding.UTF8.GetBytes(
-                    $"profile-response\n{analysisHash}\n{JsonSerializer.Serialize(scope, EngineJsonContext.Relaxed.Scope)}\n{JsonSerializer.Serialize(grid, EngineJsonContext.Relaxed.Grid)}"));
+                string key = Support.Sha256Hex(
+                    $"profile-response\n{analysisHash}\n{JsonSerializer.Serialize(scope, EngineJsonContext.Relaxed.Scope)}\n{JsonSerializer.Serialize(grid, EngineJsonContext.Relaxed.Grid)}");
                 SemaphoreSlim coalesced = this.JoinInflight(key);
                 try
                 {

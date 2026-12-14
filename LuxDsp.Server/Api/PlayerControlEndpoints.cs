@@ -3,7 +3,7 @@ using LuxDsp.Server.Settings;
 using LuxDsp.Server.Sources;
 using LuxDsp.Sources;
 using LuxHPA.Api.Json;
-using System.Security.Cryptography;
+using LuxHPA.Common;
 using M = LuxHPA.Api;
 
 namespace LuxDsp.Server.Api;
@@ -369,7 +369,7 @@ public static class PlayerControlEndpoints
         ControlImage image = await images.GetAsync(
             apis.MusicServer(source), control, key,
             Math.Clamp(size.Value, MinImagePixels, MaxImagePixels), http.RequestAborted);
-        string tag = $"\"{Convert.ToHexStringLower(SHA256.HashData(image.Content)).Substring(0, 32)}\"";
+        string tag = $"\"{Support.Sha256Hex(image.Content).Substring(0, 32)}\"";
         http.Response.Headers.CacheControl = "private, max-age=86400";
         http.Response.Headers.ETag = tag;
         if (http.Request.Headers.IfNoneMatch == tag)

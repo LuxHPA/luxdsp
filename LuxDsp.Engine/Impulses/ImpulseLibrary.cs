@@ -1,6 +1,7 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging;
 using LuxDsp.Engine.Profiles;
+using LuxHPA.Common;
 using System.Numerics;
 using System.Text;
 using System.Text.Json;
@@ -655,7 +656,7 @@ public sealed class ImpulseLibrary
                 this.RemoveFiles(impulseId, fileStem, index);
                 throw;
             }
-            identity.Append(ImpulseStorage.Sha256Hex(text));
+            identity.Append(Support.Sha256Hex(text));
         }
         // The main peak, across all channels, is measured from the nominal centre len-1-(len>>1) that the SoX `fir`
         // effect compensates. On equal magnitudes the earliest tap is the peak.
@@ -679,7 +680,7 @@ public sealed class ImpulseLibrary
             fileStem,
             channels.Length,
             channels[0].Length,
-            ImpulseStorage.Sha256Hex(Encoding.ASCII.GetBytes(identity.ToString())),
+            Support.Sha256Hex(Encoding.ASCII.GetBytes(identity.ToString())),
             (long)peak - center);
     }
 

@@ -1,7 +1,7 @@
+using LuxHPA.Common;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Serialization;
 
@@ -192,7 +192,7 @@ public sealed class SoxEngine
                 if (file.Length > ExecutableLimit)
                     throw new IOException($"not a regular file of at most {ExecutableLimit} bytes");
 
-                fingerprint = $"sox-sha256-v1:{Convert.ToHexStringLower(await SHA256.HashDataAsync(file, cancellation))}";
+                fingerprint = $"sox-sha256-v1:{await Support.Sha256HexAsync(file, cancellation)}";
             }
             catch (Exception error)
             {

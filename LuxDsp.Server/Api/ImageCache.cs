@@ -1,6 +1,6 @@
 using LuxDsp.Control;
 using LuxDsp.Server.Configuration;
-using System.Security.Cryptography;
+using LuxHPA.Common;
 using System.Text;
 
 namespace LuxDsp.Server.Api;
@@ -74,7 +74,7 @@ public sealed class ImageCache
     public async Task<ControlImage> GetAsync(
         string musicServer, IPlayerControl control, string key, int pixels, CancellationToken cancellationToken)
     {
-        string name = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"{musicServer}\n{key}\n{pixels}")));
+        string name = Support.Sha256Hex($"{musicServer}\n{key}\n{pixels}");
         string path = Path.Combine(this._directory, name);
         try
         {
