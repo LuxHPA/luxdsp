@@ -383,6 +383,10 @@ internal static partial class Conversions
     /// The Opus output at the chosen bit rate: every source goes to 48 kHz with the default resampler of the chains and
     /// is encoded without dither, or why the player cannot take it
     /// </summary>
+    /// <param name="dac">The formats of the player</param>
+    /// <param name="opus">The Opus output section, with its bit rate</param>
+    /// <param name="resampler">The default resampler of the chains</param>
+    /// <returns>The decision, or the issue that keeps the player from Opus</returns>
     private static DecisionOutcome Opus(Dac dac, Mode.Opus opus, Resampler resampler)
     {
         if (dac.Opus is not AudioFormat.Opus output)

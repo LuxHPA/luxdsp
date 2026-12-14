@@ -151,6 +151,46 @@ public sealed class RegistryTests : IDisposable
     }
 
     /// <summary>
+    /// The data of an Opus block is whole packets, each after its length, that decode to the units of the block; a
+    /// PCM block holds the bytes of its units exactly
+    /// </summary>
+    [Fact]
+    public void BlocksHoldTheUnitsTheyDeclare()
+    {
+        AudioFormat opus = new AudioFormat.Opus { SampleRateHz = 48_000, Channels = 2 };
+        SendFlow flow = new SendFlow(
+            Session(),
+            new Capabilities { Formats = ValueList.Create([Format(), opus]), MaxAudioPayload = 16 * 1024 },
+            new PlayerClock(0))
+        {
+            VolumeCurve = LmsVolume.SqueezePlay,
+        };
+        ControlMessage.Prepare prepare = PrepareMessage(1) with { Format = opus, CodecDelayUnits = 312 };
+        Assert.Null(flow.ValidateCommand(Session(), prepare, out FlowAction action));
+        flow.Apply(action);
+        Assert.Null(flow.AcceptPrepared(new WireU64(1), opus, new WireU64(0)));
+        Assert.Null(flow.GrantCredit(new WireU64(1), new WireU64(16_384)));
+
+        // A 20 ms CELT stereo packet of 960 units, a packet cut short, an empty packet and a code 3 packet of no frames
+        byte[] truncated = [0x00, 0x05, 0xFC, 0x01, 0x02];
+        byte[] empty = [0x00, 0x00];
+        byte[] noFrames = [0x00, 0x02, 0xFF, 0x00];
+        foreach (byte[] invalid in new byte[][] { truncated, empty, noFrames })
+            Assert.Equal(HandleError.InvalidPayload, flow.ValidateAudio(new AudioBlock(new WireU64(1), new WireU64(0), new WireU64(0), 960, invalid, invalid.Length), out _));
+        byte[] two = [0x00, 0x03, 0xFC, 0x01, 0x02, 0x00, 0x03, 0xFC, 0x03, 0x04];
+        AudioBlock whole = new AudioBlock(new WireU64(1), new WireU64(0), new WireU64(0), 1_920, two, two.Length);
+        Assert.Null(flow.ValidateAudio(whole, out _) ?? flow.CommitAudio(whole));
+        AudioBlock next = new AudioBlock(new WireU64(1), new WireU64(1), new WireU64(1_920), 1_920, two, two.Length);
+        Assert.Null(flow.ValidateAudio(next, out _));
+
+        SendFlow pcm = Flow();
+        PrepareAndAccept(pcm, 1);
+        Assert.Null(pcm.GrantCredit(new WireU64(1), new WireU64(16_384)));
+        Assert.Equal(HandleError.InvalidPayload, pcm.ValidateAudio(new AudioBlock(new WireU64(1), new WireU64(0), new WireU64(0), 2, new byte[12], 12), out _));
+        Assert.Null(pcm.ValidateAudio(new AudioBlock(new WireU64(1), new WireU64(0), new WireU64(0), 2, new byte[16], 16), out _));
+    }
+
+    /// <summary>
     /// The audio queue keeps the blocks in order, and a block cancelled while it waits for room is never committed
     /// </summary>
     [Fact]

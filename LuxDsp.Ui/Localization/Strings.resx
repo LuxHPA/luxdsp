@@ -240,9 +240,6 @@
   <data name="login.submit" xml:space="preserve">
     <value>Sign in</value>
   </data>
-  <data name="login.wrongPassword" xml:space="preserve">
-    <value>The password is not correct.</value>
-  </data>
   <data name="login.failed" xml:space="preserve">
     <value>Invalid password or service unreachable.</value>
   </data>
@@ -2334,8 +2331,8 @@
   <data name="errors.codes.login_throttled" xml:space="preserve">
     <value>Too many attempts: try again in a moment.</value>
   </data>
-  <data name="errors.codes.wrong_password" xml:space="preserve">
-    <value>The password is not correct.</value>
+  <data name="errors.codes.wrong_credentials" xml:space="preserve">
+    <value>The password or the code is not correct, or the code was already used.</value>
   </data>
   <data name="errors.codes.unsupported_profile_format" xml:space="preserve">
     <value>The file is not a LuxDSP profile.</value>
@@ -2640,14 +2637,11 @@
   <data name="login.codeRequired" xml:space="preserve">
     <value>Type the code of the authenticator.</value>
   </data>
-  <data name="errors.codes.totp_required" xml:space="preserve">
-    <value>Type the code of the authenticator.</value>
-  </data>
   <data name="errors.codes.wrong_totp" xml:space="preserve">
     <value>The code is not correct or was already used.</value>
   </data>
   <data name="errors.codes.remote_login_unavailable" xml:space="preserve">
-    <value>Remote sign-in is closed: set the password and the two-step verification in Settings → Remote access, from the home network.</value>
+    <value>Remote sign-in is closed: set the password and the two-step verification, or reopen the sign-in, in Settings → Remote access, from the home network.</value>
   </data>
   <data name="remote.title" xml:space="preserve">
     <value>Remote access</value>
@@ -2768,5 +2762,14 @@
   </data>
   <data name="remote.totpRemoveName" xml:space="preserve">
     <value>Remove the two-step verification</value>
+  </data>
+  <data name="remote.reopen" xml:space="preserve">
+    <value>Reopen</value>
+  </data>
+  <data name="remote.reopenName" xml:space="preserve">
+    <value>Reopen the remote sign-in</value>
+  </data>
+  <data name="remote.reopenFailed" xml:space="preserve">
+    <value>The remote sign-in could not be reopened</value>
   </data>
 </root>

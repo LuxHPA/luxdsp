@@ -38,22 +38,21 @@ public static class RemoteAccessEndpoints
         session.MapGetAndHead("/remote-access", async (AuthService auth) =>
             TypedResults.Json(await auth.RemoteAccessAsync(), ApiJsonContext.Relaxed.RemoteAccess));
 
-        // The password is set from the home network only, and signs out every device
-        session.MapPut("/remote-access/password", async (HttpContext http, AuthService auth) =>
+        // The password and the second factor are set and removed from the home network only
+        RouteGroupBuilder home = session.MapGroup(string.Empty).AddEndpointFilter(async (context, next) =>
+            context.HttpContext.Origin() == RequestOrigin.Proxy ? throw ApiError.Forbidden() : await next(context));
+
+        // A new password signs out every device
+        home.MapPut("/remote-access/password", async (HttpContext http, AuthService auth) =>
         {
-            if (http.Origin() == RequestOrigin.Proxy)
-                throw ApiError.Forbidden();
             PasswordUpdate update = await ApiJson.ReadAsync(http, ApiJsonContext.Relaxed.PasswordUpdate);
             await auth.SetPasswordAsync(update.Password);
             return TypedResults.NoContent();
         });
 
         // A new secret of 20 bytes with its URI and its QR code; nothing is saved until a code confirms it
-        session.MapPost("/remote-access/totp", (HttpContext http) =>
+        home.MapPost("/remote-access/totp", () =>
         {
-            // The second factor is set and removed from the home network only
-            if (http.Origin() == RequestOrigin.Proxy)
-                throw ApiError.Forbidden();
             string secret = Base32Encoding.ToString(RandomNumberGenerator.GetBytes(20));
             string uri = new OtpUri(OtpType.Totp, secret, Issuer, Issuer).ToString();
             using QRCodeGenerator generator = new QRCodeGenerator();
@@ -62,20 +61,23 @@ public static class RemoteAccessEndpoints
             return TypedResults.Json(new TotpSetup(secret, uri, qr.GetGraphic(QrModulePixels)), ApiJsonContext.Relaxed.TotpSetup);
         });
 
-        session.MapPut("/remote-access/totp", async (HttpContext http, AuthService auth) =>
+        home.MapPut("/remote-access/totp", async (HttpContext http, AuthService auth) =>
         {
-            if (http.Origin() == RequestOrigin.Proxy)
-                throw ApiError.Forbidden();
             TotpActivation activation = await ApiJson.ReadAsync(http, ApiJsonContext.Relaxed.TotpActivation);
             await auth.EnableTotpAsync(activation.Secret, activation.Code);
             return TypedResults.NoContent();
         });
 
-        session.MapDelete("/remote-access/totp", async (HttpContext http, AuthService auth) =>
+        home.MapDelete("/remote-access/totp", async (AuthService auth) =>
         {
-            if (http.Origin() == RequestOrigin.Proxy)
-                throw ApiError.Forbidden();
             await auth.DisableTotpAsync();
+            return TypedResults.NoContent();
+        });
+
+        // The login that too many wrong passwords or codes closed opens again
+        home.MapPost("/remote-access/reopen", async (AuthService auth) =>
+        {
+            await auth.ReopenRemoteLoginAsync();
             return TypedResults.NoContent();
         });
 

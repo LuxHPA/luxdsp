@@ -1,4 +1,5 @@
 using LuxDsp.Engine;
+using LuxDsp.Server.Security;
 using LuxHPA.Api.Json;
 using System.Globalization;
 using System.Net;
@@ -60,7 +61,7 @@ public sealed class StartupConfig
         {
             if (IPAddress.TryParse(entry, out IPAddress? single) && !entry.Contains('/'))
             {
-                IPAddress address = single.IsIPv4MappedToIPv6 ? single.MapToIPv4() : new IPAddress(single.GetAddressBytes());
+                IPAddress address = LocalNetworks.Canonical(single);
                 trustedProxies.Add(new IPNetwork(address, address.AddressFamily == AddressFamily.InterNetwork ? 32 : 128));
             }
             else if (IPNetwork.TryParse(entry, out IPNetwork network))

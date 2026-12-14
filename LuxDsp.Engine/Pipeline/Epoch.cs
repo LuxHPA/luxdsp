@@ -735,13 +735,12 @@ internal sealed class Epoch
             while (reader.TryReadPage(ref buffer))
             {
                 int offset = 0;
-                foreach (int length in reader.Lengths)
+                foreach (PacketSize size in reader.Sizes)
                 {
-                    ReadOnlyMemory<byte> packet = reader.Packets.Slice(offset, length);
-                    offset += length;
-                    uint packetUnits = AudioFormat.Opus.PacketUnits(packet.Span);
-                    units += packetUnits;
-                    held |= await block.AppendPacketAsync(packet, packetUnits);
+                    ReadOnlyMemory<byte> packet = reader.Packets.Slice(offset, size.Length);
+                    offset += size.Length;
+                    units += size.Units;
+                    held |= await block.AppendPacketAsync(packet, size.Units);
                 }
                 // The block with the last packet goes now, before a read of the pipe can send it without its padding
                 if (reader.Ended)
@@ -881,7 +880,7 @@ internal sealed class Epoch
     /// straight into it, in whole frames, past the output that the start of the epoch drops; Opus packets go in whole,
     /// each after its length. A full block goes to the delivery at once, a partial one when nothing more is ready.
     /// </summary>
-    private sealed class Chunker : IDisposable
+    internal sealed class Chunker : IDisposable
     {
         #region Fields
 
@@ -1158,21 +1157,21 @@ internal sealed class Epoch
     /// <param name="Data">The buffer</param>
     /// <param name="Length">The bytes of <paramref name="Data"/> that hold the output</param>
     /// <param name="Units">The units the block declares</param>
-    private readonly record struct Output(byte[] Data, int Length, uint Units);
+    internal readonly record struct Output(byte[] Data, int Length, uint Units);
 
     /// <summary>
     /// A read of the stdout of the chain
     /// </summary>
     /// <param name="Result">What the pipe holds</param>
     /// <param name="Held">The delivery held back the block flushed before the read</param>
-    private readonly record struct PipeRead(ReadResult Result, bool Held);
+    internal readonly record struct PipeRead(ReadResult Result, bool Held);
 
     /// <summary>
     /// One output frame
     /// </summary>
     /// <param name="Bytes">Its bytes</param>
     /// <param name="Units">Its units</param>
-    private sealed record OutputFrame(int Bytes, ulong Units);
+    internal sealed record OutputFrame(int Bytes, ulong Units);
 
     /// <summary>
     /// How fast a chain produces its output, from the reads that waited for it. While the delivery holds the output

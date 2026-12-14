@@ -297,6 +297,14 @@ public sealed class LuxDspApi
         this.SendAsync(HttpMethod.Delete, "api/remote-access/totp", null, cancellationToken);
 
     /// <summary>
+    /// Reopens the login through the proxy that too many wrong passwords or codes closed; from the home network only
+    /// </summary>
+    /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>A task that completes with the request</returns>
+    public Task ReopenRemoteLoginAsync(CancellationToken cancellationToken = default) =>
+        this.SendAsync(HttpMethod.Post, "api/remote-access/reopen", EmptyObject, cancellationToken);
+
+    /// <summary>
     /// Revokes a device, or all of them, with its refresh token and its sessions
     /// </summary>
     /// <param name="deviceId">The device; <see langword="null"/> for all</param>

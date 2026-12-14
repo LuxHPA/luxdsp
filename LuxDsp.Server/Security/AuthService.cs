@@ -5,6 +5,7 @@ using LuxHPA.Api;
 using OtpNet;
 using System.Buffers.Text;
 using System.Net;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -31,8 +32,7 @@ public sealed record RemoteLogin(AuthenticatedSession Session, string RefreshTok
 /// Argon2 password of the remote access and the TOTP code, and opens a remote session that lasts <see cref="RemoteSessionTtlSeconds"/>,
 /// renewed at every use, with a refresh token of 30 days that rotates at every refresh. The sessions are saved in the
 /// data directory, the password, the families of refresh tokens and the secret of the second factor in SQLite. A
-/// session that an open
-/// connection holds does not expire, and its revocation ends the connection
+/// session stays open while a connection holds it, and its revocation ends the connection
 /// </summary>
 public sealed class AuthService
 {
@@ -54,22 +54,28 @@ public sealed class AuthService
     private const string RefreshPath = "/api/auth/refresh";
 
     /// <summary>
-    /// Failed logins from one address within <see cref="FailureWindowMs"/> before it is locked out for <see cref="LockoutMs"/>
+    /// Failed logins from one client within <see cref="FailureWindowMs"/> before it is locked out for <see cref="LockoutMs"/>
     /// </summary>
     private const int MaxFailures = 5;
 
     /// <summary>
-    /// The window in which the failures of an address, and those of all addresses, count, in milliseconds
+    /// Wrong passwords, or wrong codes, of all clients that close the login through the proxy until a successful login
+    /// or a reopening from the home network
+    /// </summary>
+    private const int MaxWrongCredentials = 10;
+
+    /// <summary>
+    /// The window in which the failures of a client, and those of all clients, count, in milliseconds
     /// </summary>
     private const long FailureWindowMs = 15 * 60 * 1000;
 
     /// <summary>
-    /// How long an address stays locked out, in milliseconds
+    /// How long a client stays locked out, in milliseconds
     /// </summary>
     private const long LockoutMs = 5 * 60 * 1000;
 
     /// <summary>
-    /// Failed logins of all addresses within <see cref="FailureWindowMs"/> from which every login holds the password slot
+    /// Failed logins of all clients within <see cref="FailureWindowMs"/> from which every login holds the password slot
     /// for <see cref="SlowedLoginMs"/> at least
     /// </summary>
     private const int SlowdownFailures = 20;
@@ -110,9 +116,9 @@ public sealed class AuthService
     private const long PreviousTokenGraceSeconds = 60;
 
     /// <summary>
-    /// Addresses whose failed logins are tracked at most
+    /// Clients whose failed logins are tracked at most
     /// </summary>
-    private const int MaxTrackedAddresses = 4_096;
+    private const int MaxTrackedClients = 4_096;
 
     /// <summary>
     /// The longest name of a device, in characters
@@ -163,12 +169,13 @@ public sealed class AuthService
     private readonly Lock _holdsGate = new Lock();
 
     /// <summary>
-    /// The failed logins by address, under <see cref="_attemptsGate"/>
+    /// The failed logins by client, under <see cref="_attemptsGate"/>: an IPv4 address, or the
+    /// <see cref="LocalNetworks.Ipv6Network">network</see> of an IPv6 one
     /// </summary>
     private readonly Dictionary<IPAddress, LoginAttempts> _attempts = new Dictionary<IPAddress, LoginAttempts>();
 
     /// <summary>
-    /// When the failed logins of all addresses happened, in milliseconds of the tick counter, under
+    /// When the failed logins of all clients happened, in milliseconds of the tick counter, under
     /// <see cref="_attemptsGate"/>
     /// </summary>
     private readonly Queue<long> _failures = new Queue<long>();
@@ -285,51 +292,60 @@ public sealed class AuthService
     public Task<AuthenticatedSession> OpenLocalAsync() => this.OpenSessionAsync(SessionKind.Local, null);
 
     /// <summary>
-    /// Verifies the password and the code of the second factor of a login through the proxy, then opens a remote
-    /// session in a new family of refresh tokens. One verification runs at a time, and a login waits
-    /// <see cref="s_slotWait"/> at most for its turn
+    /// Verifies the password and the code of the second factor of a login through the proxy together, then opens a
+    /// remote session in a new family of refresh tokens. A wrong password, a missing or wrong code, or both, get the
+    /// same error; each counts as a failure of the client and among the wrong passwords and codes of all clients,
+    /// whose <see cref="MaxWrongCredentials"/>th closes the login until a successful login or a reopening from the home
+    /// network clears them. One verification runs at a time, and a login waits <see cref="s_slotWait"/> at most for
+    /// its turn
     /// </summary>
     /// <param name="address">The address of the client</param>
     /// <param name="request">The login</param>
     /// <param name="deviceName">The name of the device the family belongs to</param>
     /// <returns>The session opened and its refresh token</returns>
     /// <exception cref="ApiError">
-    /// 403 <c>remote_login_unavailable</c> without a password or a second factor, <c>wrong_password</c>,
-    /// <c>totp_required</c> or <c>wrong_totp</c>; 429 while the address is locked out or the slot stays taken
+    /// 403 <c>remote_login_unavailable</c> without a password or a second factor or while the login is closed,
+    /// <c>wrong_credentials</c>; 429 while the client is locked out or the slot stays taken
     /// </exception>
     public async Task<RemoteLogin> LoginRemoteAsync(IPAddress address, LoginRequest request, string deviceName)
     {
         string? hash = await this._remote.PasswordHashAsync();
         byte[]? secret = await this._remote.TotpSecretAsync();
-        if (hash is null || secret is null)
-            throw new ApiError(StatusCodes.Status403Forbidden, "remote_login_unavailable");
-        this.CheckLockout(address);
+        if (hash is null || secret is null || await this._remote.FailuresReachAsync(MaxWrongCredentials))
+            throw ApiError.RemoteLoginUnavailable();
+
+        // An IPv6 client counts its failures for the whole network it takes its addresses from
+        IPAddress client = LocalNetworks.Canonical(address);
+        if (client.AddressFamily == AddressFamily.InterNetworkV6)
+            client = LocalNetworks.Ipv6Network(client);
+        this.CheckLockout(client);
         if (!await this._passwordSlot.WaitAsync(s_slotWait))
             throw ApiError.LoginThrottled();
 
         long started = Environment.TickCount64;
-        bool slowed = this.Slowed(started);
+        bool slowed = false;
         try
         {
-            bool matches = await Task.Run(() => PasswordHash.Matches(hash, request.Password));
-            // Its own code, so that a client tells it from an expired session
-            if (!matches)
+            // The failures of the logins this one waited for may have locked the client out or closed the login
+            if (await this._remote.FailuresReachAsync(MaxWrongCredentials))
+                throw ApiError.RemoteLoginUnavailable();
+            this.CheckLockout(client);
+            slowed = this.Slowed(started);
+            bool passwordMatches = await Task.Run(() => PasswordHash.Matches(hash, request.Password));
+            long step = 0;
+            bool codeMatches = request.Totp is not null && VerifyTotp(secret, request.Totp, out step);
+            // The step of a code is used up only by a login whose password matches too
+            if (passwordMatches && codeMatches)
+                codeMatches = await this._remote.UseTotpStepAsync(step);
+            if (!passwordMatches || !codeMatches)
             {
-                this.RecordFailure(address);
-                throw new ApiError(StatusCodes.Status403Forbidden, "wrong_password");
-            }
-            if (request.Totp is null)
-                throw new ApiError(StatusCodes.Status403Forbidden, "totp_required");
-            Totp totp = new Totp(secret);
-            if (request.Totp.Length != 6 || !request.Totp.All(char.IsAsciiDigit)
-                || !totp.VerifyTotp(request.Totp, out long step, new VerificationWindow(1, 1))
-                || !await this._remote.UseTotpStepAsync(step))
-            {
-                this.RecordFailure(address);
-                throw new ApiError(StatusCodes.Status403Forbidden, "wrong_totp");
+                this.RecordFailure(client);
+                await this._remote.CountFailureAsync(!passwordMatches, !codeMatches);
+                throw ApiError.WrongCredentials();
             }
             lock (this._attemptsGate)
-                this._attempts.Remove(address);
+                this._attempts.Remove(client);
+            await this._remote.ClearFailuresAsync();
         }
         finally
         {
@@ -350,7 +366,7 @@ public sealed class AuthService
         {
             // A password changed during the verification revoked the devices: the login does not outlive it
             if (await this._remote.PasswordHashAsync() != hash)
-                throw new ApiError(StatusCodes.Status403Forbidden, "wrong_password");
+                throw ApiError.WrongCredentials();
             long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             await this._remote.PruneAsync(now - RefreshTtlSeconds);
             await this._remote.CreateFamilyAsync(familyId, name, address.ToString(), TokenHash(refreshToken), now);
@@ -407,57 +423,20 @@ public sealed class AuthService
 
     /// <summary>
     /// The session of the request's cookie that counts for its origin: a local session counts for a direct request
-    /// only. A remote session is renewed by the use
+    /// only. A remote session is renewed by the use. The session is looked up once per request, and every later call
+    /// of the same request takes that lookup
     /// </summary>
     /// <param name="request">The request</param>
     /// <returns>The session, or <see langword="null"/> without one</returns>
-    public async Task<AuthenticatedSession?> FindSessionAsync(HttpRequest request)
+    public Task<AuthenticatedSession?> FindSessionAsync(HttpRequest request)
     {
-        string? token = CookieValue(request, SessionCookie);
-        if (token is null)
-            return null;
-
-        RequestOrigin origin = request.HttpContext.Origin();
-        string hash = TokenHash(token);
-        Session? session;
-        bool renewed = false;
-        await this._sessionsGate.WaitAsync();
-        try
+        SessionLookup? lookup = request.HttpContext.Features.Get<SessionLookup>();
+        if (lookup is null)
         {
-            HashSet<string> held;
-            lock (this._holdsGate)
-                held = this._holds.Keys.ToHashSet();
-            bool changed = this._sessions.Prune(held);
-            if (this._sessions.Sessions.TryGetValue(hash, out session))
-            {
-                if (session.Kind == SessionKind.Local && origin == RequestOrigin.Proxy)
-                    return null;
-                ulong now = (ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-                if (session.Kind == SessionKind.Remote && session.ExpiresAt <= now + RemoteSessionTtlSeconds - RenewalIntervalSeconds)
-                {
-                    session = session with { ExpiresAt = now + RemoteSessionTtlSeconds };
-                    this._sessions.Sessions[hash] = session;
-                    changed = true;
-                    renewed = true;
-                }
-            }
-            if (changed)
-                await this._sessions.SaveAsync(this._logger);
+            lookup = new SessionLookup(this.LookUpSessionAsync(request));
+            request.HttpContext.Features.Set(lookup);
         }
-        finally
-        {
-            this._sessionsGate.Release();
-        }
-        if (session is null)
-            return null;
-
-        // The calls of a circuit come from this server: the address of the device stays the last one seen
-        if (renewed)
-        {
-            string? address = request.Headers.ContainsKey(CircuitSecret.SecretHeader) ? null : request.HttpContext.Connection.RemoteIpAddress?.ToString();
-            await this._remote.TouchAsync(session.FamilyId!, address, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
-        }
-        return new AuthenticatedSession(token, session.CsrfToken, session.Kind, session.FamilyId);
+        return lookup.Session;
     }
 
     /// <summary>
@@ -522,10 +501,7 @@ public sealed class AuthService
         await this._sessionsGate.WaitAsync();
         try
         {
-            HashSet<string> held;
-            lock (this._holdsGate)
-                held = this._holds.Keys.ToHashSet();
-            if (this._sessions.Prune(held))
+            if (this._sessions.Prune(this.HeldSessions()))
                 await this._sessions.SaveAsync(this._logger);
             return this._sessions.Sessions.ContainsKey(TokenHash(token));
         }
@@ -576,8 +552,14 @@ public sealed class AuthService
         return new RemoteAccess(
             await this._remote.PasswordHashAsync() is not null,
             await this._remote.TotpSecretAsync() is not null,
-            await this._remote.DevicesAsync(now - RefreshTtlSeconds));
+            await this._remote.DevicesAsync(now - RefreshTtlSeconds),
+            await this._remote.FailuresReachAsync(MaxWrongCredentials));
     }
+
+    /// <summary>
+    /// Reopens the login through the proxy: the wrong passwords and codes of all clients count again from zero
+    /// </summary>
+    public Task ReopenRemoteLoginAsync() => this._remote.ClearFailuresAsync();
 
     /// <summary>
     /// Sets the password of the remote access, which signs out every device: their families are revoked and the
@@ -631,7 +613,7 @@ public sealed class AuthService
         }
         if (bytes.Length != 20)
             throw ApiError.BadField("secret");
-        if (code.Length != 6 || !code.All(char.IsAsciiDigit) || !new Totp(bytes).VerifyTotp(code, out long step, new VerificationWindow(1, 1)))
+        if (!VerifyTotp(bytes, code, out long step))
             throw ApiError.Unprocessable("wrong_totp");
         await this._remote.SaveTotpAsync(bytes, step);
     }
@@ -684,22 +666,101 @@ public sealed class AuthService
     }
 
     /// <summary>
-    /// Refuses a login from <paramref name="address"/> while it is locked out
+    /// The session of the request's cookie that counts for its origin, read from the open sessions
     /// </summary>
-    /// <param name="address">The address of the client</param>
-    private void CheckLockout(IPAddress address)
+    /// <param name="request">The request</param>
+    /// <returns>The session, or <see langword="null"/> without one</returns>
+    private async Task<AuthenticatedSession?> LookUpSessionAsync(HttpRequest request)
+    {
+        string? token = CookieValue(request, SessionCookie);
+        if (token is null)
+            return null;
+
+        RequestOrigin origin = request.HttpContext.Origin();
+        string hash = TokenHash(token);
+        Session? session;
+        bool renewed = false;
+        await this._sessionsGate.WaitAsync();
+        try
+        {
+            bool changed = this._sessions.Prune(this.HeldSessions());
+            if (this._sessions.Sessions.TryGetValue(hash, out session))
+            {
+                if (session.Kind == SessionKind.Local && origin == RequestOrigin.Proxy)
+                    return null;
+                ulong now = (ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                if (session.Kind == SessionKind.Remote && session.ExpiresAt <= now + RemoteSessionTtlSeconds - RenewalIntervalSeconds)
+                {
+                    session = session with { ExpiresAt = now + RemoteSessionTtlSeconds };
+                    this._sessions.Sessions[hash] = session;
+                    changed = true;
+                    renewed = true;
+                }
+            }
+            if (changed)
+                await this._sessions.SaveAsync(this._logger);
+        }
+        finally
+        {
+            this._sessionsGate.Release();
+        }
+        if (session is null)
+            return null;
+
+        // The calls of a circuit come from this server: the address of the device stays the last one seen
+        if (renewed)
+        {
+            string? address = request.Headers.ContainsKey(CircuitSecret.SecretHeader) ? null : request.HttpContext.Connection.RemoteIpAddress?.ToString();
+            await this._remote.TouchAsync(session.FamilyId!, address, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+        }
+        return new AuthenticatedSession(token, session.CsrfToken, session.Kind, session.FamilyId);
+    }
+
+    /// <summary>
+    /// The hashes of the sessions that open connections hold
+    /// </summary>
+    /// <returns>A copy of the hashes</returns>
+    private HashSet<string> HeldSessions()
+    {
+        lock (this._holdsGate)
+            return this._holds.Keys.ToHashSet();
+    }
+
+    /// <summary>
+    /// Whether <paramref name="code"/> is a code of six digits of <paramref name="secret"/>, in the current step or in
+    /// the one before or after it
+    /// </summary>
+    /// <param name="secret">The secret of the second factor</param>
+    /// <param name="code">The code of the authenticator</param>
+    /// <param name="step">The step the code belongs to</param>
+    /// <returns>Whether the code matches</returns>
+    private static bool VerifyTotp(byte[] secret, string code, out long step)
+    {
+        if (code.Length != 6 || !code.All(char.IsAsciiDigit))
+        {
+            step = 0;
+            return false;
+        }
+        return new Totp(secret).VerifyTotp(code, out step, new VerificationWindow(1, 1));
+    }
+
+    /// <summary>
+    /// Refuses a login from <paramref name="client"/> while it is locked out
+    /// </summary>
+    /// <param name="client">The client, as <see cref="_attempts"/> keys it</param>
+    private void CheckLockout(IPAddress client)
     {
         lock (this._attemptsGate)
         {
             long now = Environment.TickCount64;
             this.RetainCurrentAttempts(now);
-            if (this._attempts.GetValueOrDefault(address)?.LockedUntil > now)
+            if (this._attempts.GetValueOrDefault(client)?.LockedUntil > now)
                 throw ApiError.LoginThrottled();
         }
     }
 
     /// <summary>
-    /// Whether the logins are slowed down at <paramref name="now"/>: the failures of all addresses in the window reach
+    /// Whether the logins are slowed down at <paramref name="now"/>: the failures of all clients in the window reach
     /// <see cref="SlowdownFailures"/>
     /// </summary>
     /// <param name="now">The time of the check, in milliseconds of the tick counter</param>
@@ -714,24 +775,24 @@ public sealed class AuthService
     }
 
     /// <summary>
-    /// Counts a failure of <paramref name="address"/> in its window, which locks it out at the
-    /// <see cref="MaxFailures"/>th, and among the failures of all addresses. Past <see cref="MaxTrackedAddresses"/>, the
-    /// address whose window started first is forgotten
+    /// Counts a failure of <paramref name="client"/> in its window, which locks it out at the
+    /// <see cref="MaxFailures"/>th, and among the failures of all clients. Past <see cref="MaxTrackedClients"/>, the
+    /// client whose window started first is forgotten
     /// </summary>
-    /// <param name="address">The address of the client</param>
-    private void RecordFailure(IPAddress address)
+    /// <param name="client">The client, as <see cref="_attempts"/> keys it</param>
+    private void RecordFailure(IPAddress client)
     {
         lock (this._attemptsGate)
         {
             long now = Environment.TickCount64;
             this.RetainCurrentAttempts(now);
             this._failures.Enqueue(now);
-            if (this._attempts.Count >= MaxTrackedAddresses && !this._attempts.ContainsKey(address))
+            if (this._attempts.Count >= MaxTrackedClients &&!this._attempts.ContainsKey(client))
                 this._attempts.Remove(this._attempts.MinBy(pair => pair.Value.WindowStarted).Key);
-            if (!this._attempts.TryGetValue(address, out LoginAttempts? attempts) || now - attempts.WindowStarted > FailureWindowMs)
+            if (!this._attempts.TryGetValue(client, out LoginAttempts? attempts) || now - attempts.WindowStarted > FailureWindowMs)
             {
                 attempts = new LoginAttempts { WindowStarted = now };
-                this._attempts[address] = attempts;
+                this._attempts[client] = attempts;
             }
             attempts.Failures++;
             if (attempts.Failures >= MaxFailures)
@@ -740,16 +801,16 @@ public sealed class AuthService
     }
 
     /// <summary>
-    /// Forgets the addresses outside their failure window and no longer locked out at <paramref name="now"/>, and the
-    /// failures of all addresses outside the window
+    /// Keeps the clients within their failure window or still locked out at <paramref name="now"/>, and the failures of
+    /// all clients within the window
     /// </summary>
     /// <param name="now">The time of the check, in milliseconds of the tick counter</param>
     private void RetainCurrentAttempts(long now)
     {
-        foreach ((IPAddress address, LoginAttempts attempts) in this._attempts.ToList())
+        foreach ((IPAddress client, LoginAttempts attempts) in this._attempts.ToList())
         {
             if (now - attempts.WindowStarted > FailureWindowMs && !(attempts.LockedUntil > now))
-                this._attempts.Remove(address);
+                this._attempts.Remove(client);
         }
         while (this._failures.Count > 0 && now - this._failures.Peek() > FailureWindowMs)
             this._failures.Dequeue();
@@ -770,9 +831,7 @@ public sealed class AuthService
         await this._sessionsGate.WaitAsync();
         try
         {
-            HashSet<string> held;
-            lock (this._holdsGate)
-                held = this._holds.Keys.ToHashSet();
+            HashSet<string> held = this.HeldSessions();
             this._sessions.Prune(held);
             List<KeyValuePair<string, Session>> evictable = this._sessions.Sessions.Where(pair => !held.Contains(pair.Key)).ToList();
             if (this._sessions.Sessions.Count >= MaxSessions && evictable.Count > 0)
@@ -839,7 +898,8 @@ public sealed class AuthService
 
     /// <summary>
     /// Ends a hold of the session <paramref name="hash"/>; the last one lets the session expire again. The source of
-    /// the revocation has no timer and holds nothing to dispose, so a revocation that runs meanwhile still cancels it
+    /// the revocation stays usable after the hold ends, a plain source the collector frees, so a revocation that runs
+    /// meanwhile still cancels it
     /// </summary>
     /// <param name="hash">The hash of the session</param>
     private void Release(string hash)
@@ -854,7 +914,7 @@ public sealed class AuthService
     }
 
     /// <summary>
-    /// The key of a session and the stored form of a refresh token: a token itself is never stored
+    /// The key of a session and the stored form of a refresh token: only the hash of a token is stored
     /// </summary>
     /// <param name="token">The token</param>
     /// <returns>The SHA-256 of the token, in lower-case hexadecimal</returns>
@@ -865,7 +925,7 @@ public sealed class AuthService
     #region Nested classes
 
     /// <summary>
-    /// The failed logins of an address in its failure window
+    /// The failed logins of a client in its failure window
     /// </summary>
     private sealed class LoginAttempts
     {
@@ -880,10 +940,16 @@ public sealed class AuthService
         public long WindowStarted { get; init; }
 
         /// <summary>
-        /// Until when the address is locked out, in milliseconds of the tick counter
+        /// Until when the client is locked out, in milliseconds of the tick counter
         /// </summary>
         public long? LockedUntil { get; set; }
     }
+
+    /// <summary>
+    /// The lookup of the session of a request, kept among its features
+    /// </summary>
+    /// <param name="Session">The session found, or <see langword="null"/> without one</param>
+    private sealed record SessionLookup(Task<AuthenticatedSession?> Session);
 
     /// <summary>
     /// The holds of a session

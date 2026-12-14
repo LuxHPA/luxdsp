@@ -100,6 +100,11 @@ public static class Schema
             revoked_at INTEGER,
             CHECK ((previous_hash IS NULL) = (previous_valid_until IS NULL))
         ) STRICT",
+        @"CREATE TABLE IF NOT EXISTS remote_failures (
+            id INTEGER PRIMARY KEY NOT NULL CHECK (id = 1),
+            wrong_passwords INTEGER NOT NULL CHECK (wrong_passwords >= 0),
+            wrong_codes INTEGER NOT NULL CHECK (wrong_codes >= 0)
+        ) STRICT",
     ];
 
     #endregion

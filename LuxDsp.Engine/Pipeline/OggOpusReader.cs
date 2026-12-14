@@ -48,9 +48,9 @@ internal sealed class OggOpusReader
     private readonly ArrayBufferWriter<byte> _packets = new ArrayBufferWriter<byte>();
 
     /// <summary>
-    /// The lengths of the packets in <see cref="_packets"/>
+    /// The lengths and the units of the packets in <see cref="_packets"/>
     /// </summary>
-    private readonly List<int> _lengths = new List<int>();
+    private readonly List<PacketSize> _sizes = new List<PacketSize>();
 
     /// <summary>
     /// The start of the packet that the next page continues
@@ -141,7 +141,7 @@ internal sealed class OggOpusReader
         this._nextPage++;
 
         this._packets.ResetWrittenCount();
-        this._lengths.Clear();
+        this._sizes.Clear();
         ReadOnlySequence<byte> body = buffer.Slice(PageHeaderBytes + segments, bodyBytes);
         long offset = 0;
         foreach (byte lacing in table)
@@ -207,7 +207,7 @@ internal sealed class OggOpusReader
         this._units += units;
         packet.CopyTo(this._packets.GetSpan(packet.Length));
         this._packets.Advance(packet.Length);
-        this._lengths.Add(packet.Length);
+        this._sizes.Add(new PacketSize(packet.Length, units));
     }
 
     #endregion
@@ -220,9 +220,9 @@ internal sealed class OggOpusReader
     public ReadOnlyMemory<byte> Packets => this._packets.WrittenMemory;
 
     /// <summary>
-    /// The lengths of the packets in <see cref="Packets"/>, in their order
+    /// The lengths and the units of the packets in <see cref="Packets"/>, in their order
     /// </summary>
-    public IReadOnlyList<int> Lengths => this._lengths;
+    public IReadOnlyList<PacketSize> Sizes => this._sizes;
 
     /// <summary>
     /// The last page has been read
@@ -236,3 +236,10 @@ internal sealed class OggOpusReader
 
     #endregion
 }
+
+/// <summary>
+/// The size of an Opus packet
+/// </summary>
+/// <param name="Length">Its bytes</param>
+/// <param name="Units">The units it decodes to</param>
+internal readonly record struct PacketSize(int Length, uint Units);

@@ -53,10 +53,9 @@ public static class PlayerConnectionEndpoints
         }
         using CancellationTokenRegistration revoked = hold?.Revoked.Register(context.Abort) ?? default;
 
-        // The address as the API shows it, without an IPv6 scope, and an IPv4 peer of a dual-stack listener as IPv4
         string address = string.Empty;
         if (context.Connection.RemoteIpAddress is IPAddress remote)
-            address = (remote.IsIPv4MappedToIPv6 ? remote.MapToIPv4() : new IPAddress(remote.GetAddressBytes())).ToString();
+            address = LocalNetworks.Canonical(remote).ToString();
         if (!await transport.ServeAsync(control, address, context.WebSockets.AcceptWebSocketAsync, context.RequestAborted))
             context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
     }

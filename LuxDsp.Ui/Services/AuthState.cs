@@ -97,7 +97,7 @@ public sealed class AuthState
     /// <param name="code">The code of the second factor</param>
     /// <returns>A task that completes when the session is open</returns>
     /// <exception cref="ApiException">
-    /// The server refused the password (code <c>wrong_password</c>) or the code, failed or was out of reach
+    /// The server refused the password or the code, both with the code <c>wrong_credentials</c>, failed or was out of reach
     /// </exception>
     public async Task LoginAsync(string password, string code)
     {

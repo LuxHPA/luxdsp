@@ -12,6 +12,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Net.Sockets;
 using System.Reflection;
+using SourceSettings = LuxDsp.Sources.SourceSettings;
 
 namespace LuxDsp.Server.Api;
 
@@ -168,7 +169,7 @@ public static class ControlEndpoints
         {
             Settings.RuntimeSettings saved = await settings.UpdateAsync(current =>
             {
-                LuxDsp.Sources.SourceSettings source = sources.ToDomain(update.Source, current.Source);
+                SourceSettings source =sources.ToDomain(update.Source, current.Source);
                 return new Settings.RuntimeSettings(update.Revision, source, update.MaxPipelines, update.Engine.ToDomain());
             });
             return TypedResults.Json(saved.ToModel(sources), ApiJsonContext.Relaxed.RuntimeSettings);

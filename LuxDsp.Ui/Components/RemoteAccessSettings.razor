@@ -1,4 +1,5 @@
 @using System.Globalization
+@using System.Text
 @inherits StaleAwareComponent
 @inject LuxDspApi Api
 @inject AuthState Auth
@@ -52,7 +53,18 @@
                 }
             </dd>
         </div>
-        <div><dt>@L["remote.login"]</dt><dd>@(_access.PasswordSet && _access.TotpEnabled ? L["remote.open"] : L["remote.closed"])</dd></div>
+        <div>
+            <dt id="remote-login">@L["remote.login"]</dt>
+            <dd class="row-with-actions">
+                <span class="row-value">@(_access.PasswordSet && _access.TotpEnabled && !_access.Locked ? L["remote.open"] : L["remote.closed"])</span>
+                @if (_access.Locked && !Auth.LoginRequired)
+                {
+                    <span class="row-actions">
+                        <IconButton Icon="@s_reopenIcon" Label="@L["remote.reopen"]" AccessibleName="@L["remote.reopenName"]" Disabled="@(_busy || Live.Stale)" OnClick="ReopenAsync" />
+                    </span>
+                }
+            </dd>
+        </div>
     </dl>
     <div class="card-header">
         <h3 id="remote-devices" class="data-rows-title">@L["remote.devices"]</h3>
@@ -166,6 +178,11 @@ else if (string.IsNullOrEmpty(_error))
     /// The icon of the reset of the second factor
     /// </summary>
     private static readonly Icon s_resetIcon = new Icons.Regular.Size24.ArrowReset();
+
+    /// <summary>
+    /// The icon of the reopening of the remote sign-in
+    /// </summary>
+    private static readonly Icon s_reopenIcon = new Icons.Regular.Size24.LockOpen();
 
     #endregion
 
@@ -372,6 +389,29 @@ else if (string.IsNullOrEmpty(_error))
     }
 
     /// <summary>
+    /// Reopens the remote sign-in that too many wrong passwords or codes closed
+    /// </summary>
+    private async Task ReopenAsync()
+    {
+        this._busy = true;
+        try
+        {
+            await this.Api.ReopenRemoteLoginAsync();
+            await this.ReadAsync();
+        }
+        catch (Exception failure)
+        {
+            if (!failure.IsRequestFailure())
+                throw;
+            await this.Toasts.ErrorAsync(this.L["remote.reopenFailed"], this.L.ApiErrorMessage(failure, this.L["remote.reopenFailed"]));
+        }
+        finally
+        {
+            this._busy = false;
+        }
+    }
+
+    /// <summary>
     /// Opens the confirmation of the revocation of <paramref name="device"/>, or of all the devices
     /// </summary>
     /// <param name="device">The device; null for all</param>
@@ -429,7 +469,7 @@ else if (string.IsNullOrEmpty(_error))
     /// <summary>
     /// The QR code of the new secret, as the source of an image
     /// </summary>
-    private string QrSource => "data:image/svg+xml;base64," + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(this._setup!.QrSvg));
+    private string QrSource => "data:image/svg+xml;base64," + Convert.ToBase64String(Encoding.UTF8.GetBytes(this._setup!.QrSvg));
 
     #endregion
 }

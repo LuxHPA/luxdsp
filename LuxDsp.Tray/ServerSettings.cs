@@ -43,17 +43,16 @@ public sealed class ServerSettings
         this.DataDirectory = variables[DATA_DIR];
         this.Listener = ParseEndPoint(variables[BIND]);
         // The interface answers on the loopback address when the server listens on all interfaces
-        IPEndPoint? http = this.Listener;
         string host;
-        if (http is null || http.Address.Equals(IPAddress.Any))
+        if (this.Listener is null || this.Listener.Address.Equals(IPAddress.Any))
             host = "127.0.0.1";
-        else if (http.Address.Equals(IPAddress.IPv6Any))
+        else if (this.Listener.Address.Equals(IPAddress.IPv6Any))
             host = "[::1]";
-        else if (http.Address.AddressFamily == AddressFamily.InterNetworkV6)
-            host = $"[{http.Address}]";
+        else if (this.Listener.Address.AddressFamily == AddressFamily.InterNetworkV6)
+            host = $"[{this.Listener.Address}]";
         else
-            host = http.Address.ToString();
-        this.AdminUrl = new Uri($"http://{host}:{http?.Port ?? 8790}/");
+            host = this.Listener.Address.ToString();
+        this.AdminUrl = new Uri($"http://{host}:{this.Listener?.Port ?? 8790}/");
         this.HealthUrl = new Uri(this.AdminUrl, "api/health");
     }
 

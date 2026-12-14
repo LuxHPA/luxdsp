@@ -132,15 +132,9 @@
         {
             if (!failure.IsRequestFailure())
                 throw;
-            if (failure.ApiErrorCode() == "wrong_password")
-            {
-                this._errorMessage = this.L["login.wrongPassword"];
+            this._errorMessage = this.L.ApiErrorMessage(failure, this.L["login.failed"]);
+            if (failure.ApiErrorCode() == "wrong_credentials")
                 this._password = string.Empty;
-            }
-            else
-            {
-                this._errorMessage = this.L.ApiErrorMessage(failure, this.L["login.failed"]);
-            }
             this._code = string.Empty;
             this._touched = true;
             this._submitting = false;

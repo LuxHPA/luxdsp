@@ -129,7 +129,7 @@ public sealed class SessionStore
 /// </summary>
 /// <param name="CsrfToken">The CSRF token of the session</param>
 /// <param name="ExpiresAt">When the session expires, in Unix seconds</param>
-/// <param name="Kind">The kind of the session; a session saved before the kinds is a local one</param>
+/// <param name="Kind">The kind of the session; <see cref="SessionKind.Local"/> when the saved session omits it</param>
 /// <param name="FamilyId">The family of the refresh token of a remote session; <see langword="null"/> for a local one</param>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Skip)]
 public sealed record Session(string CsrfToken, ulong ExpiresAt, SessionKind Kind = SessionKind.Local, string? FamilyId = null);

@@ -57,9 +57,31 @@ public sealed class LocalNetworks
     #region Public methods
 
     /// <summary>
+    /// The form in which addresses are compared and shown: an IPv4-mapped address as IPv4, an IPv6 address without
+    /// its scope
+    /// </summary>
+    /// <param name="address">The address</param>
+    /// <returns>The address in its canonical form</returns>
+    public static IPAddress Canonical(IPAddress address) =>
+        address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : new IPAddress(address.GetAddressBytes());
+
+    /// <summary>
+    /// The network of an IPv6 address: its prefix of <see cref="Ipv6NetworkPrefix"/> bits, from which a host takes its
+    /// addresses
+    /// </summary>
+    /// <param name="address">The IPv6 address</param>
+    /// <returns>The first address of the network, without a scope</returns>
+    public static IPAddress Ipv6Network(IPAddress address)
+    {
+        byte[] bytes = address.GetAddressBytes();
+        Array.Clear(bytes, Ipv6NetworkPrefix / 8, bytes.Length - Ipv6NetworkPrefix / 8);
+        return new IPAddress(bytes);
+    }
+
+    /// <summary>
     /// Whether <paramref name="address"/> is not public
     /// </summary>
-    /// <param name="address">The address, with IPv4-mapped addresses already mapped back to IPv4</param>
+    /// <param name="address">The address, in the form of <see cref="Canonical"/></param>
     /// <returns>Whether the address is in a network of the home</returns>
     public bool Contains(IPAddress address)
     {
@@ -85,9 +107,7 @@ public sealed class LocalNetworks
                     IPAddress own = unicast.Address;
                     if (own.AddressFamily != AddressFamily.InterNetworkV6 || own.IsIPv6LinkLocal || IPAddress.IsLoopback(own))
                         continue;
-                    byte[] bytes = own.GetAddressBytes();
-                    Array.Clear(bytes, Ipv6NetworkPrefix / 8, bytes.Length - Ipv6NetworkPrefix / 8);
-                    prefixes.Add(new IPNetwork(new IPAddress(bytes), Ipv6NetworkPrefix));
+                    prefixes.Add(new IPNetwork(Ipv6Network(own), Ipv6NetworkPrefix));
                 }
             }
             read = new ServerPrefixes(prefixes, now);

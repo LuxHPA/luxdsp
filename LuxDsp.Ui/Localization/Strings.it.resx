@@ -240,9 +240,6 @@
   <data name="login.submit" xml:space="preserve">
     <value>Accedi</value>
   </data>
-  <data name="login.wrongPassword" xml:space="preserve">
-    <value>La password non è corretta.</value>
-  </data>
   <data name="login.failed" xml:space="preserve">
     <value>Password non valida o servizio non raggiungibile.</value>
   </data>
@@ -2334,8 +2331,8 @@
   <data name="errors.codes.login_throttled" xml:space="preserve">
     <value>Troppi tentativi: riprova tra poco.</value>
   </data>
-  <data name="errors.codes.wrong_password" xml:space="preserve">
-    <value>La password non è corretta.</value>
+  <data name="errors.codes.wrong_credentials" xml:space="preserve">
+    <value>La password o il codice non sono corretti, oppure il codice è già stato usato.</value>
   </data>
   <data name="errors.codes.unsupported_profile_format" xml:space="preserve">
     <value>Il file non è un profilo LuxDSP.</value>
@@ -2640,14 +2637,11 @@
   <data name="login.codeRequired" xml:space="preserve">
     <value>Inserisci il codice dell'autenticatore.</value>
   </data>
-  <data name="errors.codes.totp_required" xml:space="preserve">
-    <value>Inserisci il codice dell'autenticatore.</value>
-  </data>
   <data name="errors.codes.wrong_totp" xml:space="preserve">
     <value>Il codice non è corretto o è già stato usato.</value>
   </data>
   <data name="errors.codes.remote_login_unavailable" xml:space="preserve">
-    <value>L'accesso remoto è chiuso: imposta la password e la verifica in due passaggi in Opzioni → Accesso remoto, dalla rete di casa.</value>
+    <value>L'accesso remoto è chiuso: imposta la password e la verifica in due passaggi, o riapri l'accesso, in Opzioni → Accesso remoto, dalla rete di casa.</value>
   </data>
   <data name="remote.title" xml:space="preserve">
     <value>Accesso remoto</value>
@@ -2768,5 +2762,14 @@
   </data>
   <data name="remote.totpRemoveName" xml:space="preserve">
     <value>Rimuovi la verifica in due passaggi</value>
+  </data>
+  <data name="remote.reopen" xml:space="preserve">
+    <value>Riapri</value>
+  </data>
+  <data name="remote.reopenName" xml:space="preserve">
+    <value>Riapri l'accesso remoto</value>
+  </data>
+  <data name="remote.reopenFailed" xml:space="preserve">
+    <value>Non è stato possibile riaprire l'accesso remoto</value>
   </data>
 </root>

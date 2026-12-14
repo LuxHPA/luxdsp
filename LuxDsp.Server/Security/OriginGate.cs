@@ -80,8 +80,7 @@ public sealed class OriginGate
             this.Refuse(context, "no peer address", "none");
             return;
         }
-        // The address without an IPv6 scope, and an IPv4 peer of a dual-stack listener as IPv4
-        peer = peer.IsIPv4MappedToIPv6 ? peer.MapToIPv4() : new IPAddress(peer.GetAddressBytes());
+        peer = LocalNetworks.Canonical(peer);
 
         RequestOrigin origin;
         string? secret = request.Headers[CircuitSecret.SecretHeader];

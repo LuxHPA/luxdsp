@@ -163,8 +163,8 @@ public sealed class UiTextTests
     [Fact]
     public void FailedRequestsReadAsTheirCode()
     {
-        Assert.Equal("The session has expired. Sign in again.", this._localizer.ApiErrorMessage(new ApiException(HttpStatusCode.Unauthorized, new ErrorBody("wrong_password", null, null))));
-        Assert.Equal("The password is not correct.", this._localizer.ApiErrorMessage(new ApiException(HttpStatusCode.BadRequest, new ErrorBody("wrong_password", null, null)), "fallback"));
+        Assert.Equal("The session has expired. Sign in again.", this._localizer.ApiErrorMessage(new ApiException(HttpStatusCode.Unauthorized, new ErrorBody("wrong_credentials", null, null))));
+        Assert.Equal("The password or the code is not correct, or the code was already used.", this._localizer.ApiErrorMessage(new ApiException(HttpStatusCode.Forbidden, new ErrorBody("wrong_credentials", null, null)), "fallback"));
         Assert.Equal("fallback", this._localizer.ApiErrorMessage(new ApiException(HttpStatusCode.BadGateway, null), "fallback"));
         Assert.Equal("An error occurred.", this._localizer.ApiErrorMessage(new HttpRequestException("down")));
     }

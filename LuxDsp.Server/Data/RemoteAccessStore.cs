@@ -1,12 +1,14 @@
 using Microsoft.Data.Sqlite;
 using LuxDsp.Engine;
+using LuxHPA.Api;
 
 namespace LuxDsp.Server.Data;
 
 /// <summary>
 /// The hash of the password of the remote access, in <c>remote_password</c>, the secret of the second factor, in
-/// <c>remote_totp</c>, and the families of refresh tokens of the devices that logged in through the proxy, in
-/// <c>remote_devices</c>. Times are Unix seconds; of a token only its SHA-256 is kept
+/// <c>remote_totp</c>, the families of refresh tokens of the devices that logged in through the proxy, in
+/// <c>remote_devices</c>, and the wrong passwords and codes of all clients, in <c>remote_failures</c>. Times are Unix
+/// seconds; of a token only its SHA-256 is kept
 /// </summary>
 public sealed class RemoteAccessStore
 {
@@ -98,6 +100,47 @@ public sealed class RemoteAccessStore
         command.CommandText = "UPDATE remote_totp SET last_step = $step WHERE id = 1 AND last_step < $step";
         command.Parameters.AddWithValue("$step", step);
         return await command.ExecuteNonQueryAsync() == 1;
+    }
+
+    /// <summary>
+    /// Whether the wrong passwords or the wrong codes of all clients reach <paramref name="limit"/>
+    /// </summary>
+    /// <param name="limit">The wrong passwords, or the wrong codes, that close the login</param>
+    /// <returns>Whether either count reaches the limit</returns>
+    public async Task<bool> FailuresReachAsync(int limit)
+    {
+        await using SqliteConnection connection = await this._database.OpenAsync();
+        await using SqliteCommand command = connection.CreateCommand();
+        command.CommandText = "SELECT EXISTS (SELECT 1 FROM remote_failures WHERE wrong_passwords >= $limit OR wrong_codes >= $limit)";
+        command.Parameters.AddWithValue("$limit", limit);
+        return (long)(await command.ExecuteScalarAsync())! == 1;
+    }
+
+    /// <summary>
+    /// Counts a wrong password, a wrong code, or both, among those of all clients
+    /// </summary>
+    /// <param name="password">The password was wrong</param>
+    /// <param name="code">The code was wrong</param>
+    public async Task CountFailureAsync(bool password, bool code)
+    {
+        await using SqliteConnection connection = await this._database.OpenAsync();
+        await using SqliteCommand command = connection.CreateCommand();
+        command.CommandText = @"INSERT INTO remote_failures (id, wrong_passwords, wrong_codes) VALUES (1, $password, $code)
+            ON CONFLICT (id) DO UPDATE SET wrong_passwords = wrong_passwords + $password, wrong_codes = wrong_codes + $code";
+        command.Parameters.AddWithValue("$password", password ? 1 : 0);
+        command.Parameters.AddWithValue("$code", code ? 1 : 0);
+        await command.ExecuteNonQueryAsync();
+    }
+
+    /// <summary>
+    /// Forgets the wrong passwords and codes of all clients
+    /// </summary>
+    public async Task ClearFailuresAsync()
+    {
+        await using SqliteConnection connection = await this._database.OpenAsync();
+        await using SqliteCommand command = connection.CreateCommand();
+        command.CommandText = "DELETE FROM remote_failures";
+        await command.ExecuteNonQueryAsync();
     }
 
     /// <summary>
@@ -228,18 +271,18 @@ public sealed class RemoteAccessStore
     /// </summary>
     /// <param name="usedAfter">The oldest last use that counts</param>
     /// <returns>The devices</returns>
-    public async Task<List<LuxHPA.Api.RemoteDevice>> DevicesAsync(long usedAfter)
+    public async Task<List<RemoteDevice>> DevicesAsync(long usedAfter)
     {
         await using SqliteConnection connection = await this._database.OpenAsync();
         await using SqliteCommand command = connection.CreateCommand();
         command.CommandText = @"SELECT family_id, device_name, created_at, last_used_at, last_ip FROM remote_devices
             WHERE revoked_at IS NULL AND last_used_at > $after ORDER BY last_used_at DESC";
         command.Parameters.AddWithValue("$after", usedAfter);
-        List<LuxHPA.Api.RemoteDevice> devices = new List<LuxHPA.Api.RemoteDevice>();
+        List<RemoteDevice> devices = new List<RemoteDevice>();
         await using SqliteDataReader rows = await command.ExecuteReaderAsync();
         while (await rows.ReadAsync())
         {
-            devices.Add(new LuxHPA.Api.RemoteDevice(
+            devices.Add(new RemoteDevice(
                 rows.GetString(0),
                 rows.GetString(1),
                 DateTimeOffset.FromUnixTimeSeconds(rows.GetInt64(2)),

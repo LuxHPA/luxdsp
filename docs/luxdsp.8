@@ -1,4 +1,4 @@
-.TH LUXDSP 8 "December 13, 2026" "LuxHPA" "LuxHPA Manual"
+.TH LUXDSP 8 "December 14, 2026" "LuxHPA" "LuxHPA Manual"
 .SH NAME
 luxdsp \- audio server of LuxHPA
 .SH SYNOPSIS
@@ -32,11 +32,34 @@ renewed with a refresh token of 30 days; a player without one gets 401.
 Both are set in Settings, Remote access, from the home network only; until
 both are set the remote sign-in is closed.
 A new password signs out every device.
+The sign-in checks the password and the code together: a wrong password, a
+wrong or missing code, or both, get the same 403
+.BR wrong_credentials .
+After 5 failed sign-ins in 15 minutes an address, or the /64 network of an
+IPv6 address, waits 5 minutes.
+After 10 wrong passwords, or 10 wrong codes, of all addresses together, the
+remote sign-in closes, also across restarts, until Reopen in Settings, Remote
+access, from the home network; a successful sign-in and a reopening count
+again from zero.
+The devices already signed in keep their sessions.
 Any other request gets 403: one from a public address, and one that carries
 .B X\-Forwarded\-*
 or
 .B Forwarded
 headers from a peer that is not a trusted proxy.
+.PP
+The server is reachable from outside the home only through an HTTP reverse
+proxy of
+.B LUXDSP_TRUSTED_PROXIES
+that sends
+.BR X\-Forwarded\-For .
+A forward that connects from an address of the home without that header
+counts as the home network and needs no login: a TCP tunnel such as frp,
+.B ssh \-R
+or HAProxy in
+.BR "mode tcp" ,
+and Docker forwarding IPv6 to a published port of a container with IPv4 only,
+which connects from its bridge, such as 172.17.0.1.
 .PP
 At start the server checks sox_ng2.
 When the check fails it keeps running with the audio disabled, and the web

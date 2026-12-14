@@ -117,6 +117,18 @@ public sealed class ApiError : Exception
     public static ApiError LoginThrottled() => new ApiError(StatusCodes.Status429TooManyRequests, "login_throttled");
 
     /// <summary>
+    /// The 403 of a login through the proxy while it is closed
+    /// </summary>
+    /// <returns>The 403 failure</returns>
+    public static ApiError RemoteLoginUnavailable() => new ApiError(StatusCodes.Status403Forbidden, "remote_login_unavailable");
+
+    /// <summary>
+    /// The 403 of a login through the proxy whose password or code is wrong, the same for either
+    /// </summary>
+    /// <returns>The 403 failure</returns>
+    public static ApiError WrongCredentials() => new ApiError(StatusCodes.Status403Forbidden, "wrong_credentials");
+
+    /// <summary>
     /// The 500 of a failure the server does not explain
     /// </summary>
     /// <returns>The 500 failure</returns>
