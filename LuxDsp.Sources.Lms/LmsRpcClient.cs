@@ -24,7 +24,7 @@ public sealed class LmsRpcClient
     /// <summary>
     /// The fields of the tracks of a status
     /// </summary>
-    public const string StatusTags = "acdelsKNtuxy";
+    public const string StatusTags = "acdelsKtuxy";
 
     /// <summary>
     /// The player id of the requests to the server
