@@ -29,6 +29,9 @@ A request from a reverse proxy of
 .B LUXDSP_TRUSTED_PROXIES
 needs a session opened with the password and the two-step verification, or
 renewed with a refresh token of 30 days; a player without one gets 401.
+Both are set in Settings, Remote access, from the home network only; until
+both are set the remote sign-in is closed.
+A new password signs out every device.
 Any other request gets 403: one from a public address, and one that carries
 .B X\-Forwarded\-*
 or
@@ -47,13 +50,6 @@ or
 .RI [ ipv6 ]: port .
 Default
 .BR 127.0.0.1:8790 .
-.TP
-.B LUXDSP_ADMIN_PASSWORD
-The password of the login through a trusted proxy, not empty, asked together
-with the code of the two-step verification set up in the web interface from
-the home network.
-Unset, or without the two-step verification, the login through the proxy is
-closed.
 .TP
 .B LUXDSP_TRUSTED_PROXIES
 The reverse proxies that reach the server from outside the home: IP addresses
@@ -140,8 +136,9 @@ An invalid value of the other variables stops the start, naming the variable.
 .SH FILES
 .TP
 .IB data /luxdsp.sqlite3
-The database: settings, profiles, FIR impulses, players, the secret of the
-two-step verification and the devices signed in from outside.
+The database: settings, profiles, FIR impulses, players, the password of the
+remote access, the secret of the two-step verification and the devices signed
+in remotely.
 .TP
 .IB data /sessions.json
 The sessions of the web interface, kept across restarts.
@@ -186,11 +183,10 @@ It is logged and printed on standard error as
 .BI "Error: " message .
 .SH EXAMPLES
 Serve the players of the network, behind a reverse proxy on 192.168.1.2, with
-a password for the login through it and a log file:
+a log file:
 .PP
 .EX
 LUXDSP_BIND=0.0.0.0:8790 LUXDSP_TRUSTED_PROXIES=192.168.1.2 \e
-LUXDSP_ADMIN_PASSWORD=secret \e
 LUXDSP_DATA_DIR=/srv/luxdsp LUXDSP_LOG_FILE=/srv/luxdsp/luxdsp.log luxdsp
 .EE
 .PP

@@ -5,23 +5,11 @@
 @inject Toasts Toasts
 
 @*
-    The access through the proxy: the password and the second factor, set and removed from the home network only, and
-    the devices that keep a refresh token, each revoked on its own or all together
+    The remote access, through the proxy: the password and the second factor, set from the home network only, and the
+    devices that keep a refresh token, each revoked on its own or all together
 *@
 <div class="card-header">
     <h2 id="remote-title">@L["remote.title"]</h2>
-    @if (!Auth.LoginRequired && _access is not null)
-    {
-        <div class="card-actions">
-            @if (_access.TotpEnabled)
-            {
-                <FluentButton Type="ButtonType.Button" Appearance="ButtonAppearance.Subtle" Class="text-action danger-text" Disabled="@(_busy || Live.Stale)" OnClick="@(() => _removeDialog!.ShowAsync())">@L["remote.totpRemove"]</FluentButton>
-            }
-            <FluentButton Type="ButtonType.Button" Appearance="ButtonAppearance.Subtle" Class="text-action" Disabled="@(_busy || Live.Stale)" OnClick="BeginTotpAsync">
-                @(_access.TotpEnabled ? L["remote.totpReset"] : L["remote.totpSetUp"])
-            </FluentButton>
-        </div>
-    }
 </div>
 @if (!string.IsNullOrEmpty(_error))
 {
@@ -30,8 +18,40 @@
 @if (_access is not null)
 {
     <dl class="data-rows" aria-labelledby="remote-title">
-        <div><dt>@L["remote.password"]</dt><dd>@(_access.PasswordSet ? L["remote.set"] : L["remote.notSet"])</dd></div>
-        <div><dt>@L["remote.totp"]</dt><dd>@(_access.TotpEnabled ? L["remote.set"] : L["remote.notSet"])</dd></div>
+        <div>
+            <dt id="remote-password">@L["remote.password"]</dt>
+            <dd class="row-with-actions">
+                <span class="row-value">@(_access.PasswordSet ? L["remote.set"] : L["remote.notSet"])</span>
+                @if (!Auth.LoginRequired)
+                {
+                    <span class="row-actions">
+                        <FluentButton Type="ButtonType.Button" Appearance="ButtonAppearance.Subtle" Class="text-action" Disabled="@(_busy || Live.Stale)" aria-describedby="remote-password" OnClick="@(() => _passwordDialog!.ShowAsync())">
+                            @(_access.PasswordSet ? L["remote.change"] : L["remote.setAction"])
+                        </FluentButton>
+                    </span>
+                }
+            </dd>
+        </div>
+        <div>
+            <dt id="remote-totp">@L["remote.totp"]</dt>
+            <dd class="row-with-actions">
+                <span class="row-value">@(_access.TotpEnabled ? L["remote.set"] : L["remote.notSet"])</span>
+                @if (!Auth.LoginRequired)
+                {
+                    <span class="row-actions">
+                        @if (_access.TotpEnabled)
+                        {
+                            <IconButton Icon="@s_resetIcon" Label="@L["remote.totpReset"]" AccessibleName="@L["remote.totpResetName"]" Disabled="@(_busy || Live.Stale)" OnClick="BeginTotpAsync" />
+                            <IconButton Icon="@s_revokeIcon" Danger Label="@L["remote.totpRemove"]" AccessibleName="@L["remote.totpRemoveName"]" Disabled="@(_busy || Live.Stale)" OnClick="@(() => _removeDialog!.ShowAsync())" />
+                        }
+                        else
+                        {
+                            <FluentButton Type="ButtonType.Button" Appearance="ButtonAppearance.Subtle" Class="text-action" Disabled="@(_busy || Live.Stale)" aria-describedby="remote-totp" OnClick="BeginTotpAsync">@L["remote.setAction"]</FluentButton>
+                        }
+                    </span>
+                }
+            </dd>
+        </div>
         <div><dt>@L["remote.login"]</dt><dd>@(_access.PasswordSet && _access.TotpEnabled ? L["remote.open"] : L["remote.closed"])</dd></div>
     </dl>
     <div class="card-header">
@@ -53,7 +73,8 @@
                 string name = DeviceName(device);
                 <li @key="device.Id" class="list-row">
                     <div class="list-text">
-                        <span class="list-headline" title="@name">@name</span>
+                        <span id="@("device-" + device.Id)" class="list-headline">@name</span>
+                        <HoverTip Anchor="@("device-" + device.Id)" Text="@name" />
                         <span class="list-supporting">@L["remote.lastUsed", device.LastUsedAt.ToLocalTime().ToString("g", CultureInfo.CurrentCulture), device.LastIp ?? "—"]</span>
                     </div>
                     <IconButton Icon="@s_revokeIcon" Danger Label="@L["remote.revoke"]" AccessibleName="@L["remote.revokeOf", name]" Disabled="@(_busy || Live.Stale)" OnClick="@(() => AskRevokeAsync(device))" />
@@ -67,6 +88,34 @@ else if (string.IsNullOrEmpty(_error))
     <FluentSpinner Size="SpinnerSize.Small" aria-label="@L["remote.reading"]" />
 }
 
+<ConfirmDialog @ref="_passwordDialog"
+               Title="@(_access?.PasswordSet == true ? L["remote.passwordChangeTitle"] : L["remote.passwordSetTitle"])"
+               CancelLabel="@L["common.cancel"]"
+               ConfirmLabel="@L["common.save"]"
+               ConfirmDisabled="@(_busy || Live.Stale || string.IsNullOrEmpty(_password) || _password != _passwordConfirmation)"
+               Danger="@(_access?.PasswordSet == true)"
+               Confirmed="SavePasswordAsync"
+               Closed="@(() => (_password, _passwordConfirmation) = (string.Empty, string.Empty))">
+    <div class="password-setup">
+        <FluentTextInput Label="@L["remote.passwordNew"]"
+                         Name="remotePassword"
+                         TextInputType="TextInputType.Password"
+                         AutoComplete="new-password"
+                         Immediate
+                         @bind-Value="_password" />
+        <FluentTextInput Label="@L["remote.passwordRepeat"]"
+                         Name="remotePasswordRepeat"
+                         TextInputType="TextInputType.Password"
+                         AutoComplete="new-password"
+                         MessageState="MessageState.Error"
+                         MessageCondition="@(_ => PasswordsDiffer)"
+                         Immediate
+                         @bind-Value="_passwordConfirmation"
+                         aria-invalid="@(PasswordsDiffer ? "true" : null)">
+            <MessageTemplate><span role="alert">@L["remote.passwordMismatch"]</span></MessageTemplate>
+        </FluentTextInput>
+    </div>
+</ConfirmDialog>
 <ConfirmDialog @ref="_totpDialog"
                Title="@L["remote.totpTitle"]"
                CancelLabel="@L["common.cancel"]"
@@ -109,9 +158,14 @@ else if (string.IsNullOrEmpty(_error))
     #region Static fields
 
     /// <summary>
-    /// The icon of the revocation
+    /// The icon of the revocation, and of the removal of the second factor
     /// </summary>
     private static readonly Icon s_revokeIcon = new Icons.Regular.Size24.Delete();
+
+    /// <summary>
+    /// The icon of the reset of the second factor
+    /// </summary>
+    private static readonly Icon s_resetIcon = new Icons.Regular.Size24.ArrowReset();
 
     #endregion
 
@@ -133,6 +187,16 @@ else if (string.IsNullOrEmpty(_error))
     private bool _busy;
 
     /// <summary>
+    /// The new password typed
+    /// </summary>
+    private string? _password = string.Empty;
+
+    /// <summary>
+    /// The new password typed again
+    /// </summary>
+    private string? _passwordConfirmation = string.Empty;
+
+    /// <summary>
     /// The new secret the dialog shows; null outside the setup
     /// </summary>
     private TotpSetup? _setup;
@@ -151,6 +215,11 @@ else if (string.IsNullOrEmpty(_error))
     /// The revocation asks about all the devices
     /// </summary>
     private bool _revokeAll;
+
+    /// <summary>
+    /// The dialog that sets the password
+    /// </summary>
+    private ConfirmDialog? _passwordDialog;
 
     /// <summary>
     /// The dialog of the setup of the second factor
@@ -182,7 +251,7 @@ else if (string.IsNullOrEmpty(_error))
     #region Private methods
 
     /// <summary>
-    /// Reads the access through the proxy
+    /// Reads the remote access
     /// </summary>
     private async Task ReadAsync()
     {
@@ -196,6 +265,33 @@ else if (string.IsNullOrEmpty(_error))
             if (!failure.IsRequestFailure())
                 throw;
             this._error = this.L.ApiErrorMessage(failure, this.L["remote.readFailed"]);
+        }
+    }
+
+    /// <summary>
+    /// Saves the new password, which signs out every device
+    /// </summary>
+    private async Task SavePasswordAsync()
+    {
+        if (string.IsNullOrEmpty(this._password) || this._password != this._passwordConfirmation)
+            return;
+        this._busy = true;
+        try
+        {
+            await this.Api.SetRemotePasswordAsync(new PasswordUpdate(this._password));
+            await this._passwordDialog!.HideAsync();
+            await this.Toasts.SuccessAsync(this.L["remote.passwordSaved"]);
+            await this.ReadAsync();
+        }
+        catch (Exception failure)
+        {
+            if (!failure.IsRequestFailure())
+                throw;
+            await this.Toasts.ErrorAsync(this.L["remote.passwordFailed"], this.L.ApiErrorMessage(failure, this.L["remote.passwordFailed"]));
+        }
+        finally
+        {
+            this._busy = false;
         }
     }
 
@@ -324,6 +420,11 @@ else if (string.IsNullOrEmpty(_error))
     #endregion
 
     #region Properties
+
+    /// <summary>
+    /// Both passwords are typed and differ
+    /// </summary>
+    private bool PasswordsDiffer => !string.IsNullOrEmpty(this._passwordConfirmation) && this._password != this._passwordConfirmation;
 
     /// <summary>
     /// The QR code of the new secret, as the source of an image

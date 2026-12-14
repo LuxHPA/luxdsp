@@ -79,6 +79,10 @@ public static class Schema
             player_id TEXT PRIMARY KEY NOT NULL,
             provider TEXT NOT NULL
         ) STRICT",
+        @"CREATE TABLE IF NOT EXISTS remote_password (
+            id INTEGER PRIMARY KEY NOT NULL CHECK (id = 1),
+            hash TEXT NOT NULL
+        ) STRICT",
         @"CREATE TABLE IF NOT EXISTS remote_totp (
             id INTEGER PRIMARY KEY NOT NULL CHECK (id = 1),
             secret BLOB NOT NULL CHECK (length(secret) = 20),

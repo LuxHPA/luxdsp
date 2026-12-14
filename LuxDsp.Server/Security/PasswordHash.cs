@@ -6,8 +6,7 @@ using System.Text;
 namespace LuxDsp.Server.Security;
 
 /// <summary>
-/// Argon2id password hashes in PHC string format, <c>$argon2id$v=19$m=…,t=…,p=…$salt$hash</c>, with the
-/// parameters and the encoding the sessions file has always held
+/// Argon2id password hashes in PHC string format, <c>$argon2id$v=19$m=…,t=…,p=…$salt$hash</c>
 /// </summary>
 public static class PasswordHash
 {
@@ -43,17 +42,12 @@ public static class PasswordHash
     #region Public methods
 
     /// <summary>
-    /// The hash of the password given in the environment: <paramref name="saved"/> while the password still matches
-    /// it, so that the saved sessions stay open, otherwise a new one with a random salt
+    /// A new hash of <paramref name="password"/>, with a random salt
     /// </summary>
-    /// <param name="password">The password of the environment</param>
-    /// <param name="saved">The hash the sessions file holds, if any</param>
+    /// <param name="password">The password</param>
     /// <returns>The PHC string of the hash</returns>
-    public static string ForEnvironment(string password, string? saved)
+    public static string Create(string password)
     {
-        if (saved is not null && Matches(saved, password))
-            return saved;
-
         byte[] salt = RandomNumberGenerator.GetBytes(SaltBytes);
         byte[] hash = Compute(password, salt, MemoryKib, Iterations, Lanes, HashBytes);
         // Base64 without padding, as PHC strings write it

@@ -27,7 +27,7 @@
                                       Appearance="ButtonAppearance.Subtle"
                                       IconOnly
                                       IconStart="@s_zoomIcon"
-                                      title="@Embedding.Tooltip(L["graph.scale"])"
+                                      Tooltip="@Embedding.Tooltip(L["graph.scale"])"
                                       aria-label="@L["graph.scale"]" />
                         <FluentMenu Trigger="@(_plotClipId + "-zoom")" PersistOnItemClick="true">
                             <FluentMenuList>
@@ -85,10 +85,6 @@
             <svg @ref="_graph" aria-busy="@(Pending ? "true" : "false")" class="@(_pointerInPlot ? "audio-graph graph-probing" : "audio-graph")"
                  viewBox="@("0 0 " + Svg(_graphWidth) + " " + Svg(_graphHeight))" role="group" aria-label="@L["graph.graph"]"
                  @onclick="ClickProbeAsync" @onpointerleave="LeavePointer">
-                @if (!Embedding.Embedded)
-                {
-                    <title>@L["graph.title"]</title>
-                }
                 <desc>@L["graph.description"]</desc>
                 <defs><clipPath id="@_plotClipId"><rect x="@Svg(_plotLeft)" y="@Svg(PlotTop)" width="@Svg(PlotWidth)" height="@Svg(PlotHeight)" /></clipPath></defs>
                 @foreach (double frequency in FrequencyTicks())

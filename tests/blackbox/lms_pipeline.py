@@ -12,7 +12,6 @@ import json
 import math
 import os
 from pathlib import Path
-import secrets
 import signal
 import socket
 import sqlite3
@@ -307,13 +306,11 @@ class Server:
         self.root = root
         self.data_dir = data_dir
         self.http_port = free_port()
-        self.password = secrets.token_urlsafe(24)
         self.log_path = data_dir / "lms-pipeline.log"
         self.log = self.log_path.open("w", encoding="utf-8")
         env = os.environ.copy()
         env.update(
             {
-                "LUXDSP_ADMIN_PASSWORD": self.password,
                 "LUXDSP_BIND": f"127.0.0.1:{self.http_port}",
                 "LUXDSP_SOX_PATH": str(sox),
                 "LUXDSP_DATA_DIR": str(data_dir),
@@ -374,7 +371,7 @@ class Server:
             time.sleep(0.05)
         else:
             raise AssertionError("server health did not become ready")
-        status, body, headers = self.request("POST", "/api/auth/login", {"password": self.password})
+        status, body, headers = self.request("POST", "/api/auth/login", {"password": ""})
         check(status == 200, (status, body))
         return headers["set-cookie"].split(";", 1)[0], str(json.loads(body)["csrf_token"])
 

@@ -5,7 +5,6 @@
 @inject LuxDspApi Api
 @inject LiveState Live
 @inject Toasts Toasts
-@inject Embedding Embedding
 
 @* The connected players, live, with their state and profile assignment, the players refused for their protocol version until they connect, and the registered players that are not connected, which can be deleted *@
 <LuxPageTitle Key="titles.players" />
@@ -31,7 +30,8 @@ else
                 <article @key="player.Id" class="card player-card" aria-labelledby="@("player-" + player.Id)">
                     <header class="card-header">
                         <span class="status-dot @card.Health" role="img" aria-label="@(player.Source.Connected ? L["players.sourceConnected"] : L["players.sourceDisconnected"])"></span>
-                        <h2 id="@("player-" + player.Id)" title="@Embedding.Tooltip(player.Id)">@card.Name</h2>
+                        <h2 id="@("player-" + player.Id)">@card.Name</h2>
+                        <HoverTip Anchor="@("player-" + player.Id)" Text="@player.Id" />
                         <div class="card-actions">
                             <IconButton Icon="@s_pathIcon" Label="@L["players.signalPath"]" AccessibleName="@L["players.signalPathOf", card.Name]" OnClick="@(() => _signalPath!.OpenAsync(player.Id))" />
                             <IconButton Icon="@s_outputIcon" Label="@L["players.output"]" AccessibleName="@L["players.outputOf", card.Name]" OnClick="@(() => _outputDialog!.OpenAsync(player))" />
@@ -116,7 +116,8 @@ else
                 {
                     <li @key="player.Id" class="list-row">
                         <div class="list-text">
-                            <span class="list-headline" title="@Embedding.Tooltip(player.Id)">@NameOf(player.Name, player.Id)</span>
+                            <span id="@("player-name-" + player.Id)" class="list-headline">@NameOf(player.Name, player.Id)</span>
+                            <HoverTip Anchor="@("player-name-" + player.Id)" Text="@player.Id" />
                             <span class="list-supporting">@L["players.rejectedVersions", player.Version ?? "—", player.PlayerProtocolVersion?.ToString(CultureInfo.InvariantCulture) ?? L["players.rejectedNoVersion"].Value, player.ServerProtocolVersion]</span>
                         </div>
                         <span class="chip"><span class="status-dot bad"></span>@L["players.update." + SnakeCaseEnumConverter<ProtocolUpdate>.Name(player.Update)]</span>

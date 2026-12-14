@@ -3,7 +3,7 @@
 addFilter("dir-or-file-in-opt")
 # .NET and sox_ng2 open ALSA, OpenSSL and ICU at run time, so the packages are named: no soname is linked.
 addFilter("explicit-lib-dependency")
-# The environment file may hold the administrator password: only root and the luxdsp group read it.
+# Only root and the luxdsp group read the environment file of the service.
 addFilter("non-readable /etc/luxdsp/luxdsp.env")
 # The changes of each version are in the notes of its release on GitHub.
 addFilter("no-changelogname-tag")

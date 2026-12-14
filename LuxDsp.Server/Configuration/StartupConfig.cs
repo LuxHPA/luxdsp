@@ -30,28 +30,6 @@ public sealed class StartupConfig
 
     #endregion
 
-    #region Fields
-
-    /// <summary>
-    /// The administrator password, until <see cref="TakeAdminPassword"/> hands it over
-    /// </summary>
-    private string? _adminPassword;
-
-    #endregion
-
-    #region Constructor
-
-    /// <summary>
-    /// Creates the configuration that holds <paramref name="adminPassword"/> until it is taken
-    /// </summary>
-    /// <param name="adminPassword">The administrator password, or <see langword="null"/> without one</param>
-    private StartupConfig(string? adminPassword)
-    {
-        this._adminPassword = adminPassword;
-    }
-
-    #endregion
-
     #region Public methods
 
     /// <summary>
@@ -61,10 +39,6 @@ public sealed class StartupConfig
     /// <exception cref="InvalidOperationException">A variable holds an invalid value</exception>
     public static StartupConfig FromEnvironment()
     {
-        string? adminPassword = Environment.GetEnvironmentVariable("LUXDSP_ADMIN_PASSWORD");
-        if (adminPassword?.Length == 0)
-            throw new InvalidOperationException("LUXDSP_ADMIN_PASSWORD must not be empty when set");
-
         IPEndPoint bind = SocketVariable("LUXDSP_BIND", "127.0.0.1:8790");
 
         ulong heartbeatMs = UnsignedVariable("LUXDSP_PLAYER_HEARTBEAT_INTERVAL_MS", 2_000);
@@ -102,7 +76,7 @@ public sealed class StartupConfig
 
         bool exitOnStdinClose = BooleanVariable("LUXDSP_EXIT_ON_STDIN_CLOSE");
 
-        return new StartupConfig(adminPassword)
+        return new StartupConfig
         {
             Bind = bind,
             PlayerHeartbeatInterval = TimeSpan.FromMilliseconds(heartbeatMs),
@@ -112,17 +86,6 @@ public sealed class StartupConfig
             TrustedProxies = trustedProxies,
             ExitOnStdinClose = exitOnStdinClose,
         };
-    }
-
-    /// <summary>
-    /// The administrator password, which the configuration hands over once; without it the API opens a session without one
-    /// </summary>
-    /// <returns>The password the first time, then <see langword="null"/></returns>
-    public string? TakeAdminPassword()
-    {
-        string? password = this._adminPassword;
-        this._adminPassword = null;
-        return password;
     }
 
     #endregion

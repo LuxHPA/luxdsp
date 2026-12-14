@@ -21,7 +21,7 @@ public sealed class AuthServiceTests : IDisposable
     #region Constants
 
     /// <summary>
-    /// The administrator password of the tests
+    /// The password of the remote access of the tests
     /// </summary>
     private const string Password = "correct horse";
 
@@ -249,19 +249,62 @@ public sealed class AuthServiceTests : IDisposable
     }
 
     /// <summary>
-    /// A new password closes the sessions and revokes every device
+    /// A new password revokes every device with its sessions and its connections, keeps the sessions of the home
+    /// network, and is the only one a login takes from then on
     /// </summary>
     [Fact]
     public async Task ANewPasswordRevokesEveryDevice()
     {
         AuthService auth = await this.CreateAsync(Password, true);
+        RemoteLogin login = await auth.LoginRemoteAsync(IPAddress.Loopback, this.Login(Password, 0), Device);
+        AuthService.SessionHold? hold = await auth.HoldAsync(login.Session);
+        AuthenticatedSession local = await auth.OpenLocalAsync();
+
+        await auth.SetPasswordAsync("another password");
+
+        Assert.Equal(StatusCodes.Status401Unauthorized, (await Assert.ThrowsAsync<ApiError>(() => auth.RefreshAsync(login.RefreshToken, IPAddress.Loopback))).Status);
+        Assert.Null(await auth.FindSessionAsync(Request(login.Session.Token, RequestOrigin.Proxy)));
+        Assert.NotNull(hold);
+        Assert.True(hold.Revoked.IsCancellationRequested);
+        Assert.Empty((await auth.RemoteAccessAsync()).Devices);
+        Assert.Equal(local, await auth.FindSessionAsync(Request(local.Token, RequestOrigin.Direct)));
+        Assert.Equal("wrong_password", (await Assert.ThrowsAsync<ApiError>(() => auth.LoginRemoteAsync(IPAddress.Loopback, this.Login(Password, 1), Device))).Code);
+        Assert.NotNull(await auth.LoginRemoteAsync(IPAddress.Loopback, this.Login("another password", 1), Device));
+        hold.Dispose();
+    }
+
+    /// <summary>
+    /// An empty password is refused and leaves the password as it was
+    /// </summary>
+    [Fact]
+    public async Task AnEmptyPasswordIsRefused()
+    {
+        AuthService auth = await this.CreateAsync(null, true);
+
+        ApiError refused = await Assert.ThrowsAsync<ApiError>(() => auth.SetPasswordAsync(string.Empty));
+
+        Assert.Equal(StatusCodes.Status400BadRequest, refused.Status);
+        Assert.False((await auth.RemoteAccessAsync()).PasswordSet);
+        await auth.SetPasswordAsync(Password);
+        Assert.True((await auth.RemoteAccessAsync()).PasswordSet);
+    }
+
+    /// <summary>
+    /// A start under a password other than the one the sessions were opened under revokes every device
+    /// </summary>
+    [Fact]
+    public async Task AStartUnderAnotherPasswordRevokesEveryDevice()
+    {
+        AuthService auth = await this.CreateAsync(Password, true);
         RemoteLogin login = await auth.LoginRemoteAsync(IPAddress.Loopback, this.Login(Password, 1), Device);
+        RemoteAccessStore remote = new RemoteAccessStore(new Database(Path.Combine(this._directory, "luxdsp.sqlite3")));
+        await remote.SavePasswordHashAsync(PasswordHash.Create("another password"));
 
-        AuthService changed = await this.CreateAsync("another password", true);
+        AuthService restarted = await this.CreateAsync(null, true);
 
-        Assert.Equal(StatusCodes.Status401Unauthorized, (await Assert.ThrowsAsync<ApiError>(() => changed.RefreshAsync(login.RefreshToken, IPAddress.Loopback))).Status);
-        Assert.Null(await changed.FindSessionAsync(Request(login.Session.Token, RequestOrigin.Proxy)));
-        Assert.Empty((await changed.RemoteAccessAsync()).Devices);
+        Assert.Equal(StatusCodes.Status401Unauthorized, (await Assert.ThrowsAsync<ApiError>(() => restarted.RefreshAsync(login.RefreshToken, IPAddress.Loopback))).Status);
+        Assert.Null(await restarted.FindSessionAsync(Request(login.Session.Token, RequestOrigin.Proxy)));
+        Assert.Empty((await restarted.RemoteAccessAsync()).Devices);
     }
 
     /// <summary>
@@ -313,10 +356,10 @@ public sealed class AuthServiceTests : IDisposable
     #region Private methods
 
     /// <summary>
-    /// The authentication with <paramref name="password"/>, hashed as the server does at its start, the sessions file
-    /// and the database of the test, and the second factor of the test when <paramref name="totp"/>
+    /// The authentication with the sessions file and the database of the test, <paramref name="password"/> stored when
+    /// the database has none, and the second factor of the test when <paramref name="totp"/>
     /// </summary>
-    /// <param name="password">The administrator password, or <see langword="null"/> without one</param>
+    /// <param name="password">The password of the remote access, or <see langword="null"/> without one</param>
     /// <param name="totp">Whether the second factor is set</param>
     /// <returns>The authentication</returns>
     private async Task<AuthService> CreateAsync(string? password, bool totp)
@@ -326,9 +369,10 @@ public sealed class AuthServiceTests : IDisposable
         RemoteAccessStore remote = new RemoteAccessStore(database);
         if (totp && await remote.TotpSecretAsync() is null)
             await remote.SaveTotpAsync(this._secret, DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 30 - 1);
+        if (password is not null && await remote.PasswordHashAsync() is null)
+            await remote.SavePasswordHashAsync(PasswordHash.Create(password));
         SessionStore sessions = SessionStore.Load(Path.Combine(this._directory, SessionStore.FileName), NullLogger.Instance);
-        string? passwordHash = password is null ? null : PasswordHash.ForEnvironment(password, sessions.PasswordHash);
-        return await AuthService.CreateAsync(passwordHash, sessions, remote, NullLogger.Instance);
+        return await AuthService.CreateAsync(sessions, remote, NullLogger.Instance);
     }
 
     /// <summary>

@@ -8,7 +8,6 @@
                        Min="1"
                        Max="65535"
                        Step="1"
-                       ReadOnly="ReadOnly"
                        Immediate
                        Value="WebPort"
                        ValueChanged="WebPortChanged" />
@@ -16,7 +15,6 @@
                      Name="lmsUsername"
                      AutoComplete="off"
                      Spellcheck="false"
-                     ReadOnly="ReadOnly"
                      Immediate
                      Value="@Username"
                      ValueChanged="UsernameChanged" />
@@ -25,7 +23,6 @@
                      TextInputType="TextInputType.Password"
                      AutoComplete="new-password"
                      Placeholder="@(KeepsPassword ? L["source.passwordSet"].Value : null)"
-                     ReadOnly="ReadOnly"
                      Immediate
                      Value="@Password"
                      ValueChanged="PasswordChanged" />
@@ -33,12 +30,6 @@
 
 @code {
     #region Properties
-
-    /// <summary>
-    /// The fields are shown and not changed
-    /// </summary>
-    [Parameter]
-    public bool ReadOnly { get; set; }
 
     /// <summary>
     /// The port of the web interface of LMS

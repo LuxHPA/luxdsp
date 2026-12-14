@@ -37,8 +37,6 @@ try
 {
     StartupConfig config = StartupConfig.FromEnvironment();
     SessionStore sessions = SessionStore.Load(Path.Combine(config.DataDirectory, SessionStore.FileName), logger);
-    string? adminPassword = config.TakeAdminPassword();
-    string? passwordHash = adminPassword is null ? null : PasswordHash.ForEnvironment(adminPassword, sessions.PasswordHash);
     try
     {
         Directory.CreateDirectory(config.DataDirectory);
@@ -61,11 +59,12 @@ try
     }
     await serverLog.RestoreLevelAsync(database);
     RemoteAccessStore remoteAccess = new RemoteAccessStore(database);
-    if (adminPassword is null || await remoteAccess.TotpSecretAsync() is null)
+    bool passwordSet = await remoteAccess.PasswordHashAsync() is not null;
+    if (!passwordSet || await remoteAccess.TotpSecretAsync() is null)
     {
         logger.LogWarning(
-            "the login through the proxy stays closed until LUXDSP_ADMIN_PASSWORD and the second factor are set password={Password}",
-            adminPassword is null ? "missing" : "set");
+            "the login through the proxy stays closed until the password and the second factor are set from the home network password={Password}",
+            passwordSet ? "set" : "missing");
     }
 
     // The files of the interface are found next to the executable, whatever the working directory
@@ -147,7 +146,7 @@ try
     builder.Services.AddSingleton(
         new ConversionChecks(players, profiles, vulkan, serverLog.CreateLogger(typeof(ConversionChecks).FullName!)));
     builder.Services.AddSingleton(
-        await AuthService.CreateAsync(passwordHash, sessions, remoteAccess, serverLog.CreateLogger(typeof(AuthService).FullName!)));
+        await AuthService.CreateAsync(sessions, remoteAccess, serverLog.CreateLogger(typeof(AuthService).FullName!)));
     builder.Services.AddSingleton<CircuitSecret>();
     builder.Services.AddSingleton<LocalNetworks>();
     // The session also authenticates the connection of the pages' circuits, whose user carries it

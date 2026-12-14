@@ -258,9 +258,18 @@ public sealed class LuxDspApi
     /// Whether a login through the proxy is possible, and the devices that keep a refresh token
     /// </summary>
     /// <param name="cancellationToken">Cancels the request</param>
-    /// <returns>The access through the proxy</returns>
+    /// <returns>The remote access</returns>
     public Task<RemoteAccess> GetRemoteAccessAsync(CancellationToken cancellationToken = default) =>
         this.SendAsync<RemoteAccess>(HttpMethod.Get, "api/remote-access", null, cancellationToken);
+
+    /// <summary>
+    /// Sets the password of the remote access, which signs out every device; from the home network only
+    /// </summary>
+    /// <param name="update">The new password</param>
+    /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>A task that completes with the request</returns>
+    public Task SetRemotePasswordAsync(PasswordUpdate update, CancellationToken cancellationToken = default) =>
+        this.SendAsync(HttpMethod.Put, "api/remote-access/password", Json(update), cancellationToken);
 
     /// <summary>
     /// A new secret of the second factor, not saved until <see cref="EnableTotpAsync"/> confirms it

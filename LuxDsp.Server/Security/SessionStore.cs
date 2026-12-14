@@ -110,7 +110,7 @@ public sealed class SessionStore
     public string Path { get; private set; } = string.Empty;
 
     /// <summary>
-    /// The hash of the password the sessions were opened under
+    /// The hash of the password of the remote access the sessions were opened under
     /// </summary>
     public string? PasswordHash { get; set; }
 

@@ -52,11 +52,9 @@ public static class ControlEndpoints
         session.MapPut("/settings", UpdateSettingsAsync);
 
         // Opens a TCP connection to the stream of a source, saved or not, and closes it: a name takes the addresses it
-        // resolves to, tried in turn. The source is checked and changed from the home network only
+        // resolves to, tried in turn
         session.MapPost("/settings/source-check", async (HttpContext http) =>
         {
-            if (http.Origin() == RequestOrigin.Proxy)
-                throw ApiError.Forbidden();
             SourceCheckRequest check = await ApiJson.ReadAsync(http, ApiJsonContext.Relaxed.SourceCheckRequest);
             if (Uri.CheckHostName(check.Host) == UriHostNameType.Unknown)
                 throw ApiError.BadField("host");
@@ -133,7 +131,7 @@ public static class ControlEndpoints
 
     /// <summary>
     /// Saves the runtime settings of the body. A Vulkan profile or the CPU reference computation is saved only once
-    /// the startup checks have run it; a request through the proxy gets 403 when it changes the source
+    /// the startup checks have run it
     /// </summary>
     /// <param name="http">The request</param>
     /// <param name="settings">The stored settings</param>
@@ -171,8 +169,6 @@ public static class ControlEndpoints
             Settings.RuntimeSettings saved = await settings.UpdateAsync(current =>
             {
                 LuxDsp.Sources.SourceSettings source = sources.ToDomain(update.Source, current.Source);
-                if (http.Origin() == RequestOrigin.Proxy && source != current.Source)
-                    throw ApiError.Forbidden();
                 return new Settings.RuntimeSettings(update.Revision, source, update.MaxPipelines, update.Engine.ToDomain());
             });
             return TypedResults.Json(saved.ToModel(sources), ApiJsonContext.Relaxed.RuntimeSettings);

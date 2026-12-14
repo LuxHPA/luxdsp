@@ -71,6 +71,9 @@ h1 { font: var(--lux-type-title); }
 h2, h3, .section-title { font: var(--lux-type-section); }
 h4 { font: var(--lux-type-label); }
 p { color: var(--colorNeutralForeground2); }
+/* Tooltips show on hover only: a device without hover, or with a touch screen, shows none, even on a tap or a long
+   press. The pages carry no native title either, which a long press would show. */
+@media (hover: none), (pointer: coarse) { fluent-tooltip { display: none !important; } }
 a { color: var(--colorBrandForegroundLink); }
 a:hover { color: var(--colorBrandForegroundLinkHover); }
 code { font-family: var(--fontFamilyMonospace); font-size: 12px; overflow-wrap: anywhere; }

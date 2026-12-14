@@ -11,16 +11,16 @@
 @inject Toasts Toasts
 @inject NavigationManager Navigation
 @inject PageScript Script
-@inject Embedding Embedding
 
 @* The saved profiles as a list: a row opens the editor, its menu duplicates, exports or deletes; the bar creates and imports *@
 <LuxPageTitle Key="titles.profiles" />
 <AppBar Title="@L["titles.profiles"]" TitleId="profiles-title" Menu>
     <Actions>
-        <label class="icon-action" title="@Embedding.Tooltip(L["profiles.import"])">
+        <label id="@(_importInputId + "-label")" class="icon-action">
             <FluentIcon Value="@s_importIcon" aria-hidden="true" />
             <InputFile id="@_importInputId" class="visually-hidden" accept=".json,application/json" aria-label="@L["profiles.import"]" OnChange="ChooseImportAsync" />
         </label>
+        <HoverTip Anchor="@(_importInputId + "-label")" Text="@L["profiles.import"]" />
         <IconButton Icon="@s_addIcon" Label="@L["profiles.create"]" OnClick="CreateAsync" />
     </Actions>
 </AppBar>

@@ -13,7 +13,6 @@ import http.client
 import json
 import os
 from pathlib import Path
-import secrets
 import signal
 import socket
 import struct
@@ -143,14 +142,12 @@ class Server:
         root: Path,
         binary: Path,
         data_dir: Path,
-        password: str,
         artifacts_dir: Path | None = None,
     ) -> None:
         self.root = root
         self.binary = binary
         self.data_dir = data_dir
         self.http_port = free_port()
-        self.password = password
         self.artifacts_dir = artifacts_dir
         self.events: list[dict[str, Any]] = []
         self.log_path = data_dir / "player-transport.log"
@@ -158,7 +155,6 @@ class Server:
         env = os.environ.copy()
         env.update(
             {
-                "LUXDSP_ADMIN_PASSWORD": password,
                 "LUXDSP_BIND": f"127.0.0.1:{self.http_port}",
                 "LUXDSP_PLAYER_HEARTBEAT_INTERVAL_MS": "250",
                 # Longer than every handshake and cleanup assertion: the
@@ -241,7 +237,7 @@ class Server:
         else:
             raise AssertionError("server health endpoint did not become ready")
         # A direct request opens a local session without checking the password
-        status, body, headers = self._request("POST", "/api/auth/login", {"password": self.password})
+        status, body, headers = self._request("POST", "/api/auth/login", {"password": ""})
         check(status == 200, f"login failed: {status}, {body!r}")
         payload = json.loads(body)
         cookie_header = headers.get("set-cookie", "")
@@ -560,8 +556,7 @@ def main() -> None:
     check(binary.is_file() and os.access(binary, os.X_OK), f"server binary not executable: {binary}")
     with tempfile.TemporaryDirectory(prefix="luxdsp-player-transport-") as temporary:
         data_dir = Path(temporary)
-        password = secrets.token_urlsafe(24)
-        server = Server(root, binary, data_dir, password, args.artifacts_dir)
+        server = Server(root, binary, data_dir, args.artifacts_dir)
         player_id = "transport-player"
         try:
             if args.control_only:

@@ -8,8 +8,8 @@ using System.Security.Cryptography;
 namespace LuxDsp.Server.Api;
 
 /// <summary>
-/// The access through the proxy: the second factor, set and removed from the home network only, and the devices that
-/// keep a refresh token
+/// The remote access, through the proxy: the password and the second factor, set from the home network only, and the
+/// devices that keep a refresh token
 /// </summary>
 public static class RemoteAccessEndpoints
 {
@@ -30,13 +30,23 @@ public static class RemoteAccessEndpoints
     #region Public methods
 
     /// <summary>
-    /// Maps the routes of the access through the proxy
+    /// Maps the routes of the remote access
     /// </summary>
     /// <param name="session">The group of the routes that need a session</param>
     public static void Map(RouteGroupBuilder session)
     {
         session.MapGetAndHead("/remote-access", async (AuthService auth) =>
             TypedResults.Json(await auth.RemoteAccessAsync(), ApiJsonContext.Relaxed.RemoteAccess));
+
+        // The password is set from the home network only, and signs out every device
+        session.MapPut("/remote-access/password", async (HttpContext http, AuthService auth) =>
+        {
+            if (http.Origin() == RequestOrigin.Proxy)
+                throw ApiError.Forbidden();
+            PasswordUpdate update = await ApiJson.ReadAsync(http, ApiJsonContext.Relaxed.PasswordUpdate);
+            await auth.SetPasswordAsync(update.Password);
+            return TypedResults.NoContent();
+        });
 
         // A new secret of 20 bytes with its URI and its QR code; nothing is saved until a code confirms it
         session.MapPost("/remote-access/totp", (HttpContext http) =>

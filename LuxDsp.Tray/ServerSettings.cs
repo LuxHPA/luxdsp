@@ -8,8 +8,7 @@ namespace LuxDsp.Tray;
 /// The environment the tray app gives the server: the listener on all interfaces, data and log in the folder
 /// of the user, and the stop of the server when the tray app closes its standard input. A <c>LUXDSP_*</c> variable
 /// already in the environment of the user takes precedence over these values, except
-/// <c>LUXDSP_EXIT_ON_STDIN_CLOSE</c>. The password of the interface is the <c>LUXDSP_ADMIN_PASSWORD</c> of the
-/// environment of the user, when it holds one
+/// <c>LUXDSP_EXIT_ON_STDIN_CLOSE</c>
 /// </summary>
 public sealed class ServerSettings
 {

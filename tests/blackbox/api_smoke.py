@@ -57,7 +57,6 @@ class ServerProcess:
         root: Path,
         server_binary: Path,
         sox_path: Path,
-        password: str,
         trusted_proxies: str = "",
     ) -> None:
         self.data_dir = data_dir
@@ -65,14 +64,12 @@ class ServerProcess:
         self.server_binary = server_binary
         self.sox_path = sox_path
         self.expected_audio_ready = sox_supports_format(sox_path)
-        self.password = password
         self.port = free_port()
         self.log_path = data_dir / f"server-{self.port}.log"
         self._log = self.log_path.open("w", encoding="utf-8")
         env = os.environ.copy()
         env.update(
             {
-                "LUXDSP_ADMIN_PASSWORD": self.password,
                 "LUXDSP_BIND": f"127.0.0.1:{self.port}",
                 "LUXDSP_DATA_DIR": str(data_dir),
                 "LUXDSP_SOX_PATH": str(sox_path),
@@ -273,7 +270,7 @@ def main() -> None:
     )
     with tempfile.TemporaryDirectory(prefix="luxdsp-api-smoke-") as temporary:
         data_dir = Path(temporary)
-        server = ServerProcess(data_dir, root, server_binary, sox_path, password)
+        server = ServerProcess(data_dir, root, server_binary, sox_path)
         first_log = ""
         try:
             status, _, body = server.request("GET", "/api/health")
@@ -364,8 +361,15 @@ def main() -> None:
             status, _, body = server.request("GET", "/api/auth/session", cookie=cookie)
             check(status == 401 and error_code(body) == "unauthorized", "logout did not revoke session")
 
-            # The second factor is set from the home network, confirmed by a code of its secret
+            # The password and the second factor are set from the home network, the second factor confirmed by a
+            # code of its secret
             cookie, csrf, _ = login(server, password)
+            status, _, body = server.request("GET", "/api/remote-access", cookie=cookie)
+            check(status == 200 and json_body(body) == {"password_set": False, "totp_enabled": False, "devices": []}, f"remote access: {status}, {body!r}")
+            status, _, body = server.request("PUT", "/api/remote-access/password", {"password": ""}, cookie=cookie, csrf=csrf)
+            check(status == 400 and error_code(body) == "invalid_request", f"empty password accepted: {status}, {body!r}")
+            status, _, body = server.request("PUT", "/api/remote-access/password", {"password": password}, cookie=cookie, csrf=csrf)
+            check(status == 204, f"password not set: {status}, {body!r}")
             status, _, body = server.request("GET", "/api/remote-access", cookie=cookie)
             check(status == 200 and json_body(body) == {"password_set": True, "totp_enabled": False, "devices": []}, f"remote access: {status}, {body!r}")
             status, _, body = server.request("POST", "/api/remote-access/totp", {}, cookie=cookie, csrf=csrf)
@@ -387,9 +391,9 @@ def main() -> None:
             local_cookie = cookie
         finally:
             first_log = server.stop()
-        check(password not in first_log, "admin password appeared in server logs")
+        check(password not in first_log, "remote access password appeared in server logs")
 
-        server = ServerProcess(data_dir, root, server_binary, sox_path, password, "127.0.0.1")
+        server = ServerProcess(data_dir, root, server_binary, sox_path, "127.0.0.1")
         try:
             status, _, body = server.request("GET", "/api/auth/session", cookie=local_cookie)
             check(status == 401, "a local session counted through the proxy")
@@ -429,14 +433,21 @@ def main() -> None:
             status, _, body = server.request("POST", "/api/auth/refresh", {}, cookie=refresh_cookie.split(";", 1)[0])
             check(status == 200, f"browser refresh: {status}, {body!r}")
 
-            # The source and the second factor do not change through the proxy
+            # The source is checked and changed through the proxy as from home; the password and the second factor
+            # are not
+            status, _, body = server.request("POST", "/api/settings/source-check", {"host": "127.0.0.1", "port": free_port()}, cookie=cookie, csrf=csrf)
+            check(status == 200 and json_body(body)["reachable"] is False, f"source check through the proxy: {status}, {body!r}")
+            status, _, body = server.request("POST", "/api/settings/roon-profiles", {"host": "not a host"}, cookie=cookie, csrf=csrf)
+            check(status == 400 and error_code(body) == "invalid_request", f"roon profiles through the proxy: {status}, {body!r}")
             status, _, body = server.request("GET", "/api/settings", cookie=cookie)
             current_settings = json_body(body)
             moved = {**current_settings, "source": {**current_settings["source"], "host": "192.0.2.10"}}
             status, _, body = server.request("PUT", "/api/settings", moved, cookie=cookie, csrf=csrf)
-            check(status == 403, f"source changed through the proxy: {status}, {body!r}")
+            check(status == 200 and json_body(body)["source"]["host"] == "192.0.2.10", f"source not changed through the proxy: {status}, {body!r}")
             status, _, body = server.request("POST", "/api/remote-access/totp", {}, cookie=cookie, csrf=csrf)
             check(status == 403, f"totp setup through the proxy: {status}, {body!r}")
+            status, _, body = server.request("PUT", "/api/remote-access/password", {"password": "another password"}, cookie=cookie, csrf=csrf)
+            check(status == 403, f"password changed through the proxy: {status}, {body!r}")
             status, _, body = server.request("GET", "/api/remote-access", cookie=cookie)
             devices = json_body(body)["devices"]
             check(status == 200 and len(devices) == 1, f"the revoked device is still listed: {devices!r}")
@@ -460,7 +471,7 @@ def main() -> None:
             check(concurrent_profile["revision"] == 2 and concurrent_profile["document"]["name"] in {"Concurrent A", "Concurrent B"}, f"concurrent winner not committed: {concurrent_profile!r}")
         finally:
             second_log = server.stop()
-        check(password not in second_log, "admin password appeared in restart logs")
+        check(password not in second_log, "remote access password appeared in restart logs")
 
     print("api_smoke: PASS")
 

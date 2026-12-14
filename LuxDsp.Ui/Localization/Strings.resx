@@ -2166,9 +2166,6 @@
   <data name="graph.graph" xml:space="preserve">
     <value>DSP response</value>
   </data>
-  <data name="graph.title" xml:space="preserve">
-    <value>Magnitude and phase response</value>
-  </data>
   <data name="graph.description" xml:space="preserve">
     <value>Magnitude in decibels on the left axis, solid line. Phase from minus 180 to plus 180 degrees on the right axis, dashed line. Logarithmic frequency scale.</value>
   </data>
@@ -2650,10 +2647,10 @@
     <value>The code is not correct or was already used.</value>
   </data>
   <data name="errors.codes.remote_login_unavailable" xml:space="preserve">
-    <value>Sign in from outside is closed: set the password and the two-step verification from the home network.</value>
+    <value>Remote sign-in is closed: set the password and the two-step verification in Settings → Remote access, from the home network.</value>
   </data>
   <data name="remote.title" xml:space="preserve">
-    <value>Access from outside</value>
+    <value>Remote access</value>
   </data>
   <data name="remote.password" xml:space="preserve">
     <value>Password</value>
@@ -2662,7 +2659,7 @@
     <value>Two-step verification</value>
   </data>
   <data name="remote.login" xml:space="preserve">
-    <value>Sign in from outside</value>
+    <value>Remote sign-in</value>
   </data>
   <data name="remote.set" xml:space="preserve">
     <value>Set</value>
@@ -2680,7 +2677,7 @@
     <value>Signed-in devices</value>
   </data>
   <data name="remote.noDevices" xml:space="preserve">
-    <value>No device is signed in from outside.</value>
+    <value>No device is signed in remotely.</value>
   </data>
   <data name="remote.lastUsed" xml:space="preserve">
     <value>Last used {0} · {1}</value>
@@ -2707,13 +2704,13 @@
     <value>The device could not be revoked</value>
   </data>
   <data name="remote.reading" xml:space="preserve">
-    <value>Reading the access from outside</value>
+    <value>Reading the remote access</value>
   </data>
   <data name="remote.readFailed" xml:space="preserve">
-    <value>The access from outside could not be read</value>
+    <value>The remote access could not be read</value>
   </data>
-  <data name="remote.totpSetUp" xml:space="preserve">
-    <value>Set up</value>
+  <data name="remote.setAction" xml:space="preserve">
+    <value>Set</value>
   </data>
   <data name="remote.totpReset" xml:space="preserve">
     <value>Reset</value>
@@ -2722,7 +2719,7 @@
     <value>Remove</value>
   </data>
   <data name="remote.totpRemoveTitle" xml:space="preserve">
-    <value>Remove the two-step verification? Sign in from outside closes.</value>
+    <value>Remove the two-step verification? Remote sign-in closes.</value>
   </data>
   <data name="remote.totpTitle" xml:space="preserve">
     <value>Two-step verification</value>
@@ -2741,5 +2738,35 @@
   </data>
   <data name="remote.totpFailed" xml:space="preserve">
     <value>The two-step verification could not be changed</value>
+  </data>
+  <data name="remote.passwordSetTitle" xml:space="preserve">
+    <value>Set the password</value>
+  </data>
+  <data name="remote.change" xml:space="preserve">
+    <value>Change</value>
+  </data>
+  <data name="remote.passwordChangeTitle" xml:space="preserve">
+    <value>Change the password? All the devices are revoked.</value>
+  </data>
+  <data name="remote.passwordNew" xml:space="preserve">
+    <value>New password</value>
+  </data>
+  <data name="remote.passwordRepeat" xml:space="preserve">
+    <value>Repeat the password</value>
+  </data>
+  <data name="remote.passwordMismatch" xml:space="preserve">
+    <value>The passwords do not match.</value>
+  </data>
+  <data name="remote.passwordSaved" xml:space="preserve">
+    <value>The password is saved</value>
+  </data>
+  <data name="remote.passwordFailed" xml:space="preserve">
+    <value>The password could not be saved</value>
+  </data>
+  <data name="remote.totpResetName" xml:space="preserve">
+    <value>Reset the two-step verification</value>
+  </data>
+  <data name="remote.totpRemoveName" xml:space="preserve">
+    <value>Remove the two-step verification</value>
   </data>
 </root>

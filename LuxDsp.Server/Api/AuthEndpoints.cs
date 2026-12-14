@@ -22,8 +22,8 @@ public static class AuthEndpoints
     public static void Map(RouteGroupBuilder api, RouteGroupBuilder session)
     {
         // A direct request opens a local session without checking anything. Through the proxy an app, which names its
-        // device, receives the refresh token in the answer; a browser receives it in its cookie and is named by its
-        // user agent
+        // device, receives the refresh token in the answer; a browser receives it in its cookie and is named by the
+        // browser and the operating system of its user agent
         api.MapPost("/auth/login", async (HttpContext http, AuthService auth) =>
         {
             LoginRequest request = LoginBody.Read(await ApiJson.ReadJsonAsync(http));
@@ -34,7 +34,7 @@ public static class AuthEndpoints
                 return TypedResults.Json(new AuthSession(true, local.CsrfToken), ApiJsonContext.Relaxed.AuthSession);
             }
 
-            string deviceName = request.DeviceName ?? http.Request.Headers.UserAgent.ToString();
+            string deviceName = request.DeviceName ?? UserAgentNames.Of(http.Request.Headers.UserAgent.ToString());
             RemoteLogin login = await auth.LoginRemoteAsync(http.Connection.RemoteIpAddress ?? IPAddress.None, request, deviceName);
             return Opened(http, login, request.DeviceName is not null);
         });

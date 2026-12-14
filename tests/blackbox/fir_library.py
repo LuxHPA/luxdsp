@@ -123,7 +123,7 @@ def run(root: Path, binary: Path, sox: Path) -> None:
             server.stop()
 
         # Everything survives a restart, including the deletion guard.
-        server = Server(root, binary, sox, data_dir, server.password)
+        server = Server(root, binary, sox, data_dir)
         try:
             check(request(server, "GET", "/api/fir-impulses") == library, "library changed across restart")
             check(gain_db(server, wav["id"], 48_000) is not None, wav)

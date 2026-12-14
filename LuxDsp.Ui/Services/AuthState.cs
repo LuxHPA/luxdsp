@@ -90,7 +90,7 @@ public sealed class AuthState
     }
 
     /// <summary>
-    /// Opens a session with the administrator password and the code of the second factor from the browser, which keeps
+    /// Opens a session with the password of the remote access and the code of the second factor from the browser, which keeps
     /// its cookies, the refresh one among them; the pages then start again to use it
     /// </summary>
     /// <param name="password">The password</param>
@@ -243,7 +243,7 @@ public sealed class AuthState
     public bool Authenticated { get; private set; }
 
     /// <summary>
-    /// The pages came through the proxy: a session needs the login, and the source and the second factor are not changed
+    /// The pages came through the proxy: a session needs the login, and the password and the second factor are not changed
     /// </summary>
     public bool LoginRequired { get; private set; } = true;
 

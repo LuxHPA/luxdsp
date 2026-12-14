@@ -28,9 +28,10 @@ public sealed record RemoteLogin(AuthenticatedSession Session, string RefreshTok
 
 /// <summary>
 /// The authentication. A direct request opens a local session without a password. Through the proxy a login needs the
-/// Argon2 password and the TOTP code, and opens a remote session that lasts <see cref="RemoteSessionTtlSeconds"/>,
+/// Argon2 password of the remote access and the TOTP code, and opens a remote session that lasts <see cref="RemoteSessionTtlSeconds"/>,
 /// renewed at every use, with a refresh token of 30 days that rotates at every refresh. The sessions are saved in the
-/// data directory, the families of refresh tokens and the secret of the second factor in SQLite. A session that an open
+/// data directory, the password, the families of refresh tokens and the secret of the second factor in SQLite. A
+/// session that an open
 /// connection holds does not expire, and its revocation ends the connection
 /// </summary>
 public sealed class AuthService
@@ -132,17 +133,12 @@ public sealed class AuthService
     #region Fields
 
     /// <summary>
-    /// The hash of <c>LUXDSP_ADMIN_PASSWORD</c>; without it no login through the proxy is possible
-    /// </summary>
-    private readonly string? _passwordHash;
-
-    /// <summary>
     /// The open sessions, saved in the data directory
     /// </summary>
     private readonly SessionStore _sessions;
 
     /// <summary>
-    /// The secret of the second factor and the families of refresh tokens
+    /// The password, the secret of the second factor and the families of refresh tokens
     /// </summary>
     private readonly RemoteAccessStore _remote;
 
@@ -152,7 +148,7 @@ public sealed class AuthService
     private readonly SemaphoreSlim _sessionsGate = new SemaphoreSlim(1, 1);
 
     /// <summary>
-    /// Held while a family of refresh tokens is read and rotated
+    /// Held while a family of refresh tokens is read and rotated, and while the password changes
     /// </summary>
     private readonly SemaphoreSlim _familiesGate = new SemaphoreSlim(1, 1);
 
@@ -199,13 +195,11 @@ public sealed class AuthService
     /// <summary>
     /// Creates the authentication
     /// </summary>
-    /// <param name="passwordHash">The hash of the administrator password, or <see langword="null"/> without one</param>
     /// <param name="sessions">The saved sessions</param>
-    /// <param name="remote">The secret of the second factor and the families of refresh tokens</param>
+    /// <param name="remote">The password, the secret of the second factor and the families of refresh tokens</param>
     /// <param name="logger">The log of the sessions that cannot be saved and of the refresh tokens used again</param>
-    private AuthService(string? passwordHash, SessionStore sessions, RemoteAccessStore remote, ILogger logger)
+    private AuthService(SessionStore sessions, RemoteAccessStore remote, ILogger logger)
     {
-        this._passwordHash = passwordHash;
         this._sessions = sessions;
         this._remote = remote;
         this._logger = logger;
@@ -216,16 +210,16 @@ public sealed class AuthService
     #region Public methods
 
     /// <summary>
-    /// Keeps the saved sessions that have not expired, provided they were opened under <paramref name="passwordHash"/>;
-    /// a password that changed also revokes every family of refresh tokens
+    /// Keeps the saved sessions that have not expired, provided they were opened under the password of the remote
+    /// access the store holds; another password also revokes every family of refresh tokens
     /// </summary>
-    /// <param name="passwordHash">The hash of the administrator password, or <see langword="null"/> without one</param>
     /// <param name="sessions">The saved sessions</param>
-    /// <param name="remote">The secret of the second factor and the families of refresh tokens</param>
+    /// <param name="remote">The password, the secret of the second factor and the families of refresh tokens</param>
     /// <param name="logger">The log of the sessions that cannot be saved and of the refresh tokens used again</param>
     /// <returns>The authentication</returns>
-    public static async Task<AuthService> CreateAsync(string? passwordHash, SessionStore sessions, RemoteAccessStore remote, ILogger logger)
+    public static async Task<AuthService> CreateAsync(SessionStore sessions, RemoteAccessStore remote, ILogger logger)
     {
+        string? passwordHash = await remote.PasswordHashAsync();
         if (sessions.PasswordHash != passwordHash)
         {
             sessions.Sessions.Clear();
@@ -234,7 +228,7 @@ public sealed class AuthService
         }
         sessions.Prune(new HashSet<string>());
         await sessions.SaveAsync(logger);
-        return new AuthService(passwordHash, sessions, remote, logger);
+        return new AuthService(sessions, remote, logger);
     }
 
     /// <summary>
@@ -305,8 +299,9 @@ public sealed class AuthService
     /// </exception>
     public async Task<RemoteLogin> LoginRemoteAsync(IPAddress address, LoginRequest request, string deviceName)
     {
+        string? hash = await this._remote.PasswordHashAsync();
         byte[]? secret = await this._remote.TotpSecretAsync();
-        if (this._passwordHash is not string hash || secret is null)
+        if (hash is null || secret is null)
             throw new ApiError(StatusCodes.Status403Forbidden, "remote_login_unavailable");
         this.CheckLockout(address);
         if (!await this._passwordSlot.WaitAsync(s_slotWait))
@@ -353,6 +348,9 @@ public sealed class AuthService
         await this._familiesGate.WaitAsync();
         try
         {
+            // A password changed during the verification revoked the devices: the login does not outlive it
+            if (await this._remote.PasswordHashAsync() != hash)
+                throw new ApiError(StatusCodes.Status403Forbidden, "wrong_password");
             long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             await this._remote.PruneAsync(now - RefreshTtlSeconds);
             await this._remote.CreateFamilyAsync(familyId, name, address.ToString(), TokenHash(refreshToken), now);
@@ -576,9 +574,42 @@ public sealed class AuthService
     {
         long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         return new RemoteAccess(
-            this._passwordHash is not null,
+            await this._remote.PasswordHashAsync() is not null,
             await this._remote.TotpSecretAsync() is not null,
             await this._remote.DevicesAsync(now - RefreshTtlSeconds));
+    }
+
+    /// <summary>
+    /// Sets the password of the remote access, which signs out every device: their families are revoked and the
+    /// sessions of the home network are kept
+    /// </summary>
+    /// <param name="password">The new password</param>
+    /// <exception cref="ApiError">400 for an empty password</exception>
+    public async Task SetPasswordAsync(string password)
+    {
+        if (string.IsNullOrEmpty(password))
+            throw ApiError.BadField("password");
+        string hash = await Task.Run(() => PasswordHash.Create(password));
+        await this._familiesGate.WaitAsync();
+        try
+        {
+            await this._remote.SavePasswordHashAsync(hash);
+            await this._sessionsGate.WaitAsync();
+            try
+            {
+                this._sessions.PasswordHash = hash;
+                await this._sessions.SaveAsync(this._logger);
+            }
+            finally
+            {
+                this._sessionsGate.Release();
+            }
+            await this.RevokeFamiliesAsync(null);
+        }
+        finally
+        {
+            this._familiesGate.Release();
+        }
     }
 
     /// <summary>

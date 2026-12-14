@@ -11,22 +11,15 @@
                   OptionValue="@(profile => profile.Id)"
                   OptionText="@(profile => profile.Name)"
                   Placeholder="@L["source.roonProfileChoose"]"
-                  Disabled="ReadOnly"
                   Value="@(Profiles.Any(profile => profile.Id == ProfileId) ? ProfileId : null)"
                   ValueChanged="@((string? id) => ProfileIdChanged.InvokeAsync(id ?? string.Empty))" />
-    <FluentButton Type="ButtonType.Button" Appearance="ButtonAppearance.Subtle" Disabled="@(Reading || !CanRead || ReadOnly)" OnClick="OnRead">
+    <FluentButton Type="ButtonType.Button" Appearance="ButtonAppearance.Subtle" Disabled="@(Reading || !CanRead)" OnClick="OnRead">
         @(Reading ? L["source.roonProfilesReading"] : L["source.roonProfilesRead"])
     </FluentButton>
 </div>
 
 @code {
     #region Properties
-
-    /// <summary>
-    /// The profile is shown and not changed
-    /// </summary>
-    [Parameter]
-    public bool ReadOnly { get; set; }
 
     /// <summary>
     /// The id of the profile chosen, empty when none is

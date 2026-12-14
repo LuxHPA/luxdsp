@@ -151,7 +151,8 @@
                                           aria-pressed="@(isSelected ? "true" : "false")"
                                           OnClick="@(() => SelectModuleAsync(module.Id))">
                                 <span class="list-text">
-                                    <span class="list-headline" title="@Embedding.Tooltip(label)">@label</span>
+                                    <span id="@("module-label-" + module.Id)" class="list-headline">@label</span>
+                                    <HoverTip Anchor="@("module-label-" + module.Id)" Text="@label" />
                                     <span class="list-supporting numeric">@ElementSummary(module)</span>
                                 </span>
                             </FluentButton>

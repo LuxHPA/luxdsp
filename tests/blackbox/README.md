@@ -1,9 +1,8 @@
 # Black-box tests
 
 Python scripts that test the published `luxdsp` from outside. Each script starts the server
-itself, on `127.0.0.1` with free ports, a temporary data directory and a generated administrator
-password, drives it through its HTTP API, its live hub and the WebSocket routes of the players, and stops it with
-`SIGTERM` at the end. The music server and the players are fakes in the scripts: a SlimProto
+itself, on `127.0.0.1` with free ports and a temporary data directory, drives it through its HTTP
+API, its live hub and the WebSocket routes of the players, and stops it with `SIGTERM` at the end. The music server and the players are fakes in the scripts: a SlimProto
 listener plays LMS, an HTTP server serves the tracks, and a client of the LuxHPA protocol plays the
 player. The audio a fake player receives is compared with direct runs of sox_ng2.
 
@@ -42,7 +41,7 @@ Options of single scripts:
 
 | Script | Option | Meaning |
 |---|---|---|
-| `api_smoke.py` | `--password` | The administrator password; a generated one by default |
+| `api_smoke.py` | `--password` | The password of the remote access, set from the home network; a generated one by default |
 | `lms_pipeline.py` | `--case` | The case to run, `happy` by default; the cases are listed below |
 | `player_transport.py` | `--player` | A LuxPlayer executable for the real player case |
 | `player_transport.py` | `--control-only`, `--delayed-attach-fragment` | Runs only that case |
@@ -57,7 +56,7 @@ audio disabled.
 
 | Script | Checks |
 |---|---|
-| `api_smoke.py` | Health, the local login, session and CSRF boundaries, cookie flags, malformed, unknown and oversized JSON, unsupported methods, the first source, profile save, validation, optimistic concurrency and delete, logout, the second factor set from the home network, persistence across a restart, the login through the proxy (`127.0.0.1` as the trusted proxy after the restart) with password and code, the refresh tokens with their rotation, grace and reuse, the browser refresh cookie, the source and the second factor refused through the proxy, the password kept out of the log, and the engine check isolated from an inherited `SOX_OPTS` |
+| `api_smoke.py` | Health, the local login, session and CSRF boundaries, cookie flags, malformed, unknown and oversized JSON, unsupported methods, the first source, profile save, validation, optimistic concurrency and delete, logout, the password and the second factor set from the home network, persistence across a restart, the login through the proxy (`127.0.0.1` as the trusted proxy after the restart) with password and code, the refresh tokens with their rotation, grace and reuse, the browser refresh cookie, the source checked and changed through the proxy, the password and the second factor refused through it, the password kept out of the log, and the engine check isolated from an inherited `SOX_OPTS` |
 | `control_plane.py` | The control-plane API against a fake LMS: session and CSRF on every mutating route, settings and their revisions, sources and transports of unknown kinds, a Roon source without a Core, a profile change applied to an active track in a new epoch, profile assignment to a second player, deletion of an assigned profile, the live hub closed when the session is revoked, logout and restart |
 | `fir_library.py` | FIR impulse import from text and WAV, peak offset, variants of several files, 2x2 matrices, generation from the nearest upload, deletion guards and persistence across a restart |
 | `fir_phase.py` | Variants generated at another rate (31 and 32 taps, 48 to 96 kHz and 96 to 44.1 kHz), played through the fake LMS and player and compared in phase and gain with a CPU run of sox_ng2 on the stored variant |

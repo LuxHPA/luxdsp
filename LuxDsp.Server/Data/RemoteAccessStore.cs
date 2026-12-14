@@ -4,8 +4,9 @@ using LuxDsp.Engine;
 namespace LuxDsp.Server.Data;
 
 /// <summary>
-/// The secret of the second factor, in <c>remote_totp</c>, and the families of refresh tokens of the devices that
-/// logged in through the proxy, in <c>remote_devices</c>. Times are Unix seconds; of a token only its SHA-256 is kept
+/// The hash of the password of the remote access, in <c>remote_password</c>, the secret of the second factor, in
+/// <c>remote_totp</c>, and the families of refresh tokens of the devices that logged in through the proxy, in
+/// <c>remote_devices</c>. Times are Unix seconds; of a token only its SHA-256 is kept
 /// </summary>
 public sealed class RemoteAccessStore
 {
@@ -32,6 +33,31 @@ public sealed class RemoteAccessStore
     #endregion
 
     #region Public methods
+
+    /// <summary>
+    /// The hash of the password of the remote access
+    /// </summary>
+    /// <returns>The PHC string of the hash, or <see langword="null"/> when the password is not set</returns>
+    public async Task<string?> PasswordHashAsync()
+    {
+        await using SqliteConnection connection = await this._database.OpenAsync();
+        await using SqliteCommand command = connection.CreateCommand();
+        command.CommandText = "SELECT hash FROM remote_password WHERE id = 1";
+        return (string?)await command.ExecuteScalarAsync();
+    }
+
+    /// <summary>
+    /// Sets the hash of the password of the remote access
+    /// </summary>
+    /// <param name="hash">The PHC string of the hash</param>
+    public async Task SavePasswordHashAsync(string hash)
+    {
+        await using SqliteConnection connection = await this._database.OpenAsync();
+        await using SqliteCommand command = connection.CreateCommand();
+        command.CommandText = "INSERT OR REPLACE INTO remote_password (id, hash) VALUES (1, $hash)";
+        command.Parameters.AddWithValue("$hash", hash);
+        await command.ExecuteNonQueryAsync();
+    }
 
     /// <summary>
     /// The secret of the second factor

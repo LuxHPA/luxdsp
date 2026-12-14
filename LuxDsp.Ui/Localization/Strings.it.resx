@@ -2166,9 +2166,6 @@
   <data name="graph.graph" xml:space="preserve">
     <value>Risposta del DSP</value>
   </data>
-  <data name="graph.title" xml:space="preserve">
-    <value>Risposta in ampiezza e fase</value>
-  </data>
   <data name="graph.description" xml:space="preserve">
     <value>Ampiezza in decibel sull’asse sinistro, linea continua. Fase da meno 180 a più 180 gradi sull’asse destro, linea tratteggiata. Scala delle frequenze logaritmica.</value>
   </data>
@@ -2650,10 +2647,10 @@
     <value>Il codice non è corretto o è già stato usato.</value>
   </data>
   <data name="errors.codes.remote_login_unavailable" xml:space="preserve">
-    <value>L'accesso da fuori è chiuso: imposta la password e la verifica in due passaggi dalla rete di casa.</value>
+    <value>L'accesso remoto è chiuso: imposta la password e la verifica in due passaggi in Opzioni → Accesso remoto, dalla rete di casa.</value>
   </data>
   <data name="remote.title" xml:space="preserve">
-    <value>Accesso da fuori</value>
+    <value>Accesso remoto</value>
   </data>
   <data name="remote.password" xml:space="preserve">
     <value>Password</value>
@@ -2662,7 +2659,7 @@
     <value>Verifica in due passaggi</value>
   </data>
   <data name="remote.login" xml:space="preserve">
-    <value>Accesso da fuori</value>
+    <value>Accesso remoto</value>
   </data>
   <data name="remote.set" xml:space="preserve">
     <value>Impostata</value>
@@ -2680,7 +2677,7 @@
     <value>Dispositivi collegati</value>
   </data>
   <data name="remote.noDevices" xml:space="preserve">
-    <value>Nessun dispositivo collegato da fuori.</value>
+    <value>Nessun dispositivo collegato da remoto.</value>
   </data>
   <data name="remote.lastUsed" xml:space="preserve">
     <value>Ultimo uso {0} · {1}</value>
@@ -2707,12 +2704,12 @@
     <value>Non è stato possibile revocare il dispositivo</value>
   </data>
   <data name="remote.reading" xml:space="preserve">
-    <value>Lettura dell'accesso da fuori</value>
+    <value>Lettura dell'accesso remoto</value>
   </data>
   <data name="remote.readFailed" xml:space="preserve">
-    <value>Non è stato possibile leggere l'accesso da fuori</value>
+    <value>Non è stato possibile leggere l'accesso remoto</value>
   </data>
-  <data name="remote.totpSetUp" xml:space="preserve">
+  <data name="remote.setAction" xml:space="preserve">
     <value>Imposta</value>
   </data>
   <data name="remote.totpReset" xml:space="preserve">
@@ -2722,7 +2719,7 @@
     <value>Rimuovi</value>
   </data>
   <data name="remote.totpRemoveTitle" xml:space="preserve">
-    <value>Rimuovere la verifica in due passaggi? L'accesso da fuori si chiude.</value>
+    <value>Rimuovere la verifica in due passaggi? L'accesso remoto si chiude.</value>
   </data>
   <data name="remote.totpTitle" xml:space="preserve">
     <value>Verifica in due passaggi</value>
@@ -2741,5 +2738,35 @@
   </data>
   <data name="remote.totpFailed" xml:space="preserve">
     <value>Non è stato possibile cambiare la verifica in due passaggi</value>
+  </data>
+  <data name="remote.passwordSetTitle" xml:space="preserve">
+    <value>Imposta la password</value>
+  </data>
+  <data name="remote.change" xml:space="preserve">
+    <value>Cambia</value>
+  </data>
+  <data name="remote.passwordChangeTitle" xml:space="preserve">
+    <value>Cambiare la password? Tutti i dispositivi vengono revocati.</value>
+  </data>
+  <data name="remote.passwordNew" xml:space="preserve">
+    <value>Nuova password</value>
+  </data>
+  <data name="remote.passwordRepeat" xml:space="preserve">
+    <value>Ripeti la password</value>
+  </data>
+  <data name="remote.passwordMismatch" xml:space="preserve">
+    <value>Le password non coincidono.</value>
+  </data>
+  <data name="remote.passwordSaved" xml:space="preserve">
+    <value>La password è salvata</value>
+  </data>
+  <data name="remote.passwordFailed" xml:space="preserve">
+    <value>Non è stato possibile salvare la password</value>
+  </data>
+  <data name="remote.totpResetName" xml:space="preserve">
+    <value>Reimposta la verifica in due passaggi</value>
+  </data>
+  <data name="remote.totpRemoveName" xml:space="preserve">
+    <value>Rimuovi la verifica in due passaggi</value>
   </data>
 </root>

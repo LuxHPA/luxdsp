@@ -33,7 +33,7 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
     #region Constants
 
     /// <summary>
-    /// The administrator password of the tests
+    /// The password of the remote access of the tests
     /// </summary>
     private const string Password = "correct horse";
 
@@ -99,7 +99,8 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
         SessionStore sessions = SessionStore.Load(Path.Combine(this._directory, SessionStore.FileName), NullLogger.Instance);
         RemoteAccessStore remote = new RemoteAccessStore(database);
         await remote.SaveTotpAsync(this._secret, DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 30 - 1);
-        this._auth = await AuthService.CreateAsync(PasswordHash.ForEnvironment(Password, null), sessions, remote, NullLogger.Instance);
+        await remote.SavePasswordHashAsync(PasswordHash.Create(Password));
+        this._auth = await AuthService.CreateAsync(sessions, remote, NullLogger.Instance);
         StartupConfig config;
         Environment.SetEnvironmentVariable("LUXDSP_TRUSTED_PROXIES", "::1");
         try

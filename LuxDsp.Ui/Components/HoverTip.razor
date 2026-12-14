@@ -1,0 +1,25 @@
+@inject Embedding Embedding
+
+@* The tooltip of the element whose id is Anchor, for the elements that are not Fluent buttons: shown on hover only, as every tooltip (ui.css), and never inside LuxDroid *@
+@if (Embedding.Tooltip(Text) is string text)
+{
+    <FluentTooltip Anchor="@Anchor">@text</FluentTooltip>
+}
+
+@code {
+    #region Properties
+
+    /// <summary>
+    /// The id of the element the tooltip belongs to
+    /// </summary>
+    [Parameter, EditorRequired]
+    public string Anchor { get; set; } = string.Empty;
+
+    /// <summary>
+    /// The text of the tooltip
+    /// </summary>
+    [Parameter, EditorRequired]
+    public string Text { get; set; } = string.Empty;
+
+    #endregion
+}
