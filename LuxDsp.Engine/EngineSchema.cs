@@ -61,8 +61,7 @@ public sealed class EngineSchema : DatabaseSchema
                 conversion_json TEXT NOT NULL
                     DEFAULT '{""bit_perfect"":false,""mode"":{""kind"":""automatic""}}',
                 pending_volume_left INTEGER,
-                pending_volume_right INTEGER,
-                roon_device_set_up INTEGER NOT NULL DEFAULT 0
+                pending_volume_right INTEGER
             ) STRICT",
         ]),
     ];

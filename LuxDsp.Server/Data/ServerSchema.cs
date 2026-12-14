@@ -4,7 +4,7 @@ namespace LuxDsp.Server.Data;
 
 /// <summary>
 /// The schema of the server's tables: the row of the instance in <c>runtime_settings</c>, the radio sources of the LMS
-/// players and the devices of the remote access
+/// players, the players whose Roon device is set up and the devices of the remote access
 /// </summary>
 public sealed class ServerSchema : DatabaseSchema
 {
@@ -34,6 +34,10 @@ public sealed class ServerSchema : DatabaseSchema
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 lms_player_key TEXT NOT NULL UNIQUE,
                 provider TEXT NOT NULL
+            ) STRICT",
+            @"CREATE TABLE IF NOT EXISTS roon_devices_set_up (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                player_id INTEGER NOT NULL UNIQUE REFERENCES registered_players(id) ON DELETE CASCADE
             ) STRICT",
             @"CREATE TABLE IF NOT EXISTS remote_devices (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
