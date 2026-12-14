@@ -21,7 +21,7 @@ public static class FirModels
             impulse.Name,
             impulse.Channels,
             [.. impulse.ChannelMap.Select(ToModel)],
-            impulse.CreatedAt,
+            impulse.CreatedAt.ToSqliteText(),
             [.. impulse.Variants.Select(variant => new M.FirVariant(
                 variant.SampleRateHz,
                 variant.Taps,
@@ -34,7 +34,7 @@ public static class FirModels
                 },
                 variant.PeakOffsetSamples,
                 variant.PeakOffsetSeconds,
-                variant.CreatedAt))]);
+                variant.CreatedAt.ToSqliteText()))]);
 
     /// <summary>
     /// Maps <paramref name="role"/> to its API model

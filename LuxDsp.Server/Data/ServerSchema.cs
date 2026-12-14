@@ -23,7 +23,7 @@ public sealed class ServerSchema : DatabaseSchema
                 revision INTEGER NOT NULL,
                 payload_json TEXT,
                 log_level TEXT,
-                setup_completed_at TEXT,
+                setup_completed_at INTEGER,
                 remote_password_hash TEXT,
                 totp_secret BLOB,
                 totp_last_step INTEGER,

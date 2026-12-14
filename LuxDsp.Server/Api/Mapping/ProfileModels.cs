@@ -120,7 +120,7 @@ public static class ProfileModels
     /// <param name="profile">The value to map</param>
     /// <returns>The API model</returns>
     public static M.AudioProfile ToModel(this Profile profile) =>
-        new M.AudioProfile(profile.Id, profile.Revision, profile.Document.ToModel(), profile.UpdatedAt);
+        new M.AudioProfile(profile.Id, profile.Revision, profile.Document.ToModel(), profile.UpdatedAt.ToSqliteText());
 
     /// <summary>
     /// Maps <paramref name="listing"/> to its API model
@@ -132,7 +132,7 @@ public static class ProfileModels
             listing.Id,
             listing.Revision,
             listing.Document.ToModel(),
-            listing.UpdatedAt,
+            listing.UpdatedAt.ToSqliteText(),
             [.. listing.Players.Select(player => new M.PlayerRef(player.Id, player.Name))]);
 
     /// <summary>

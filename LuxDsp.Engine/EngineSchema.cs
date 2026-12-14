@@ -22,7 +22,7 @@ public sealed class EngineSchema : DatabaseSchema
                 profile_key TEXT NOT NULL UNIQUE,
                 revision INTEGER NOT NULL,
                 document_json TEXT NOT NULL,
-                updated_at TEXT NOT NULL
+                updated_at INTEGER NOT NULL
             ) STRICT",
             @"CREATE TABLE IF NOT EXISTS fir_impulses (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -30,7 +30,7 @@ public sealed class EngineSchema : DatabaseSchema
                 name TEXT NOT NULL,
                 channels INTEGER NOT NULL,
                 channel_map_json TEXT NOT NULL,
-                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                created_at INTEGER NOT NULL DEFAULT (unixepoch())
             ) STRICT",
             @"CREATE TABLE IF NOT EXISTS fir_variants (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -43,7 +43,7 @@ public sealed class EngineSchema : DatabaseSchema
                 generated_from_hz INTEGER,
                 peak_offset_samples INTEGER NOT NULL,
                 peak_offset_seconds REAL NOT NULL,
-                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                created_at INTEGER NOT NULL DEFAULT (unixepoch()),
                 UNIQUE (impulse_id, sample_rate_hz)
             ) STRICT",
             @"CREATE TABLE IF NOT EXISTS profile_impulse_refs (

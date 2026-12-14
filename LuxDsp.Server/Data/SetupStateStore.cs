@@ -36,7 +36,7 @@ public sealed class SetupStateStore : SqliteStore
     /// </summary>
     /// <param name="cancellation">Cancels the write</param>
     public async Task CompleteAsync(CancellationToken cancellation) =>
-        await this.ExecuteAsync("UPDATE runtime_settings SET setup_completed_at = CURRENT_TIMESTAMP WHERE setup_completed_at IS NULL", cancellation);
+        await this.ExecuteAsync("UPDATE runtime_settings SET setup_completed_at = unixepoch() WHERE setup_completed_at IS NULL", cancellation);
 
     #endregion
 }

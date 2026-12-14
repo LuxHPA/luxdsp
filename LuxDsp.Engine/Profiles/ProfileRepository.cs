@@ -14,8 +14,8 @@ namespace LuxDsp.Engine.Profiles;
 /// <param name="Id">The id</param>
 /// <param name="Revision">Increases by one at every save, from 1</param>
 /// <param name="Document">The document</param>
-/// <param name="UpdatedAt">The last save, as SQLite writes it</param>
-public sealed record Profile(string Id, long Revision, ProfileDocument Document, string UpdatedAt);
+/// <param name="UpdatedAt">The last save, in UTC</param>
+public sealed record Profile(string Id, long Revision, ProfileDocument Document, DateTimeOffset UpdatedAt);
 
 /// <summary>
 /// A profile as listed by the API, with the players it is assigned to
@@ -23,9 +23,9 @@ public sealed record Profile(string Id, long Revision, ProfileDocument Document,
 /// <param name="Id">The id</param>
 /// <param name="Revision">Increases by one at every save, from 1</param>
 /// <param name="Document">The document</param>
-/// <param name="UpdatedAt">The last save, as SQLite writes it</param>
+/// <param name="UpdatedAt">The last save, in UTC</param>
 /// <param name="Players">The registered players the profile is assigned to, connected or not</param>
-public sealed record ProfileListing(string Id, long Revision, ProfileDocument Document, string UpdatedAt, IReadOnlyList<PlayerRef> Players);
+public sealed record ProfileListing(string Id, long Revision, ProfileDocument Document, DateTimeOffset UpdatedAt, IReadOnlyList<PlayerRef> Players);
 
 /// <summary>
 /// Id and display name of a registered player
@@ -172,20 +172,20 @@ public sealed class ProfileRepository : SqliteStore
             string id = Guid.NewGuid().ToString();
             await using SqliteConnection connection = await this.OpenAsync();
             await using SqliteTransaction transaction = connection.BeginTransaction();
-            string updatedAt;
+            long updatedAt;
             await using (SqliteCommand insert = Command(
                 connection,
                 transaction,
-                "INSERT INTO profiles (profile_key, revision, document_json, updated_at) VALUES ($id, 1, $document, CURRENT_TIMESTAMP) RETURNING updated_at",
+                "INSERT INTO profiles (profile_key, revision, document_json, updated_at) VALUES ($id, 1, $document, unixepoch()) RETURNING updated_at",
                 new CommandParameter("$id", id),
                 new CommandParameter("$document", JsonSerializer.Serialize(validated.Document, EngineJsonContext.Relaxed.ProfileDocument))))
             {
-                updatedAt = (string)(await insert.ExecuteScalarAsync())!;
+                updatedAt = (long)(await insert.ExecuteScalarAsync())!;
             }
 
             await ReplaceReferencesAsync(connection, transaction, id, Compiler.ImpulseIds(validated.Document));
             await transaction.CommitAsync();
-            return new Profile(id, 1, validated.Document, updatedAt);
+            return new Profile(id, 1, validated.Document, DateTimeOffset.FromUnixTimeSeconds(updatedAt));
         }
     }
 
@@ -208,17 +208,17 @@ public sealed class ProfileRepository : SqliteStore
             long next = revision + 1;
             await using SqliteConnection connection = await this.OpenAsync();
             await using SqliteTransaction transaction = connection.BeginTransaction();
-            string? updatedAt;
+            long? updatedAt;
             await using (SqliteCommand update = Command(
                 connection,
                 transaction,
-                "UPDATE profiles SET revision = $next, document_json = $document, updated_at = CURRENT_TIMESTAMP WHERE profile_key = $id AND revision = $revision RETURNING updated_at",
+                "UPDATE profiles SET revision = $next, document_json = $document, updated_at = unixepoch() WHERE profile_key = $id AND revision = $revision RETURNING updated_at",
                 new CommandParameter("$next", next),
                 new CommandParameter("$document", JsonSerializer.Serialize(validated.Document, EngineJsonContext.Relaxed.ProfileDocument)),
                 new CommandParameter("$id", id),
                 new CommandParameter("$revision", revision)))
             {
-                updatedAt = (string?)await update.ExecuteScalarAsync();
+                updatedAt = (long?)await update.ExecuteScalarAsync();
             }
 
             if (updatedAt is null)
@@ -232,7 +232,7 @@ public sealed class ProfileRepository : SqliteStore
 
             await ReplaceReferencesAsync(connection, transaction, id, Compiler.ImpulseIds(validated.Document));
             await transaction.CommitAsync();
-            return new Profile(id, next, validated.Document, updatedAt);
+            return new Profile(id, next, validated.Document, DateTimeOffset.FromUnixTimeSeconds(updatedAt.Value));
         }
     }
 
@@ -339,7 +339,7 @@ public sealed class ProfileRepository : SqliteStore
             throw EngineError.Internal();
         }
 
-        return new Profile(reader.GetString(0), reader.GetInt64(1), document, reader.GetString(3));
+        return new Profile(reader.GetString(0), reader.GetInt64(1), document, DateTimeOffset.FromUnixTimeSeconds(reader.GetInt64(3)));
     }
 
     /// <summary>

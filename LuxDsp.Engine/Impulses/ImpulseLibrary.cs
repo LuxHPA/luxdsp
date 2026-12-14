@@ -791,7 +791,7 @@ public sealed class ImpulseLibrary : SqliteStore
                 origin,
                 reader.GetInt64(6),
                 reader.GetDouble(7),
-                reader.GetString(8)));
+                DateTimeOffset.FromUnixTimeSeconds(reader.GetInt64(8))));
         }
         return result;
     }
@@ -831,7 +831,7 @@ public sealed class ImpulseLibrary : SqliteStore
             this._logger.LogError("invalid stored channel description error={Error}", error.Message);
             throw EngineError.Internal();
         }
-        return new FirImpulse(row.Id, row.Name, checked((ushort)row.Channels), map, row.CreatedAt, variants);
+        return new FirImpulse(row.Id, row.Name, checked((ushort)row.Channels), map, DateTimeOffset.FromUnixTimeSeconds(row.CreatedAt), variants);
     }
 
     /// <summary>
@@ -1047,14 +1047,14 @@ public sealed class ImpulseLibrary : SqliteStore
     /// <param name="Name">The name</param>
     /// <param name="Channels">The channels of its files</param>
     /// <param name="Map">The channel description, as JSON</param>
-    /// <param name="CreatedAt">The creation, as SQLite writes it</param>
-    private sealed record ImpulseRow(string Id, string Name, long Channels, string Map, string CreatedAt)
+    /// <param name="CreatedAt">The creation, in Unix seconds</param>
+    private sealed record ImpulseRow(string Id, string Name, long Channels, string Map, long CreatedAt)
     {
         /// <summary>
         /// The row the reader is positioned on, with the columns of <see cref="SelectImpulses"/>
         /// </summary>
         public static ImpulseRow Read(SqliteDataReader reader) =>
-            new ImpulseRow(reader.GetString(0), reader.GetString(1), reader.GetInt64(2), reader.GetString(3), reader.GetString(4));
+            new ImpulseRow(reader.GetString(0), reader.GetString(1), reader.GetInt64(2), reader.GetString(3), reader.GetInt64(4));
     }
 
     /// <summary>
@@ -1146,14 +1146,14 @@ public sealed record StreamRoute(ushort InputChannel, ushort OutputChannel, usho
 /// <param name="Name">The name the user gave it</param>
 /// <param name="Channels">The channels of its files</param>
 /// <param name="ChannelMap">What each file channel represents</param>
-/// <param name="CreatedAt">The creation, as SQLite writes it</param>
+/// <param name="CreatedAt">The creation, in UTC</param>
 /// <param name="Variants">The variants, by rate</param>
 public sealed record FirImpulse(
     string Id,
     string Name,
     ushort Channels,
     IReadOnlyList<ChannelRole> ChannelMap,
-    string CreatedAt,
+    DateTimeOffset CreatedAt,
     IReadOnlyList<FirVariant> Variants);
 
 /// <summary>
@@ -1165,7 +1165,7 @@ public sealed record FirImpulse(
 /// <param name="Origin">Uploaded or generated</param>
 /// <param name="PeakOffsetSamples">Distance of the main peak from the centre <c>fir</c> compensates</param>
 /// <param name="PeakOffsetSeconds">The same distance in seconds</param>
-/// <param name="CreatedAt">The creation, as SQLite writes it</param>
+/// <param name="CreatedAt">The creation, in UTC</param>
 public sealed record FirVariant(
     uint SampleRateHz,
     uint Taps,
@@ -1173,7 +1173,7 @@ public sealed record FirVariant(
     VariantOrigin Origin,
     long PeakOffsetSamples,
     double PeakOffsetSeconds,
-    string CreatedAt);
+    DateTimeOffset CreatedAt);
 
 /// <summary>
 /// Whether a variant was uploaded or resampled from another variant
