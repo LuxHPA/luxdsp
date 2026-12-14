@@ -5,6 +5,7 @@
 
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Components.Endpoints;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Data.Sqlite;
 using LuxDsp.Engine;
@@ -155,6 +156,11 @@ try
         await AuthService.CreateAsync(sessions, remoteAccess, serverLog.CreateLogger(typeof(AuthService).FullName!)));
     builder.Services.AddSingleton<CircuitSecret>();
     builder.Services.AddSingleton<LocalNetworks>();
+    // The keys of the antiforgery tokens stay in the data directory across restarts and updates; the application name,
+    // in place of the install folder, lets a moved installation read them
+    builder.Services.AddDataProtection()
+        .PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(config.DataDirectory, "keys")))
+        .SetApplicationName("LuxDSP");
     // The session also authenticates the connection of the pages' circuits, whose user carries it
     builder.Services.AddAuthentication(SessionAuthentication.SchemeName)
         .AddScheme<AuthenticationSchemeOptions, SessionAuthentication>(SessionAuthentication.SchemeName, null);
