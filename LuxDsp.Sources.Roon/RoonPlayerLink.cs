@@ -87,7 +87,7 @@ internal sealed partial class RoonPlayerLink : IPlayerLink
 
     #endregion
 
-    #region Internal methods
+    #region Private methods
 
     /// <summary>
     /// The reason Roon did not take a volume, for <see cref="Failure"/>: none while the Squeezebox of the player is not
@@ -97,17 +97,13 @@ internal sealed partial class RoonPlayerLink : IPlayerLink
     /// <param name="kind">How the request failed</param>
     /// <param name="squeezeboxConnected">Whether the Squeezebox of the player is connected to Roon</param>
     /// <returns><c>roon_unreachable</c>, <c>roon_volume_not_sent</c>, or <see langword="null"/></returns>
-    internal static string? FailureOf(ControlErrorKind kind, bool squeezeboxConnected)
+    private static string? FailureOf(ControlErrorKind kind, bool squeezeboxConnected)
     {
         if (kind == ControlErrorKind.Unavailable)
             return "roon_unreachable";
 
         return squeezeboxConnected ? "roon_volume_not_sent" : null;
     }
-
-    #endregion
-
-    #region Private methods
 
     /// <summary>
     /// Sends the volumes queued to the endpoint until the link is disposed, publishing on <see cref="Failure"/> the

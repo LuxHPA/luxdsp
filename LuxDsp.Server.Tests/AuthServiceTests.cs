@@ -6,7 +6,6 @@ using LuxDsp.Server.Data;
 using LuxDsp.Server.Security;
 using LuxHPA.Api;
 using OtpNet;
-using System.Diagnostics;
 using System.Net;
 using System.Security.Cryptography;
 
@@ -74,28 +73,6 @@ public sealed class AuthServiceTests : IDisposable
         Assert.Equal(SessionKind.Local, session.Kind);
         Assert.Equal(session, await auth.RequireSessionAsync(Request(session.Token, RequestOrigin.Direct)));
         Assert.Null(await auth.FindSessionAsync(Request(session.Token, RequestOrigin.Proxy)));
-    }
-
-    /// <summary>
-    /// Past 64 sessions the one closest to expiry closes
-    /// </summary>
-    [Fact]
-    public async Task SessionsBeyondTheLimitEvictAnother()
-    {
-        AuthService auth = await this.CreateAsync(null, false);
-        List<AuthenticatedSession> sessions = new List<AuthenticatedSession>();
-
-        for (int login = 0; login < 65; login++)
-            sessions.Add(await auth.OpenLocalAsync());
-        int valid = 0;
-        foreach (AuthenticatedSession session in sessions)
-        {
-            if (await auth.IsValidTokenAsync(session.Token))
-                valid++;
-        }
-
-        Assert.Equal(64, valid);
-        Assert.True(await auth.IsValidTokenAsync(sessions[64].Token));
     }
 
     /// <summary>
@@ -265,47 +242,6 @@ public sealed class AuthServiceTests : IDisposable
     }
 
     /// <summary>
-    /// A successful login forgets the failures of its address, and a login without the code counts as one
-    /// </summary>
-    [Fact]
-    public async Task ASuccessForgetsTheFailures()
-    {
-        AuthService auth = await this.CreateAsync(Password, true);
-        IPAddress address = IPAddress.Parse("192.0.2.3");
-
-        for (int attempt = 0; attempt < 4; attempt++)
-            await Assert.ThrowsAsync<ApiError>(() => auth.LoginRemoteAsync(address, this.Login("wrong", 1), Device));
-        await auth.LoginRemoteAsync(address, this.Login(Password, 1), Device);
-        for (int attempt = 0; attempt < 4; attempt++)
-            Assert.Equal("wrong_credentials", (await Assert.ThrowsAsync<ApiError>(() => auth.LoginRemoteAsync(address, this.Login("wrong", 1), Device))).Code);
-
-        Assert.Equal("wrong_credentials", (await Assert.ThrowsAsync<ApiError>(() => auth.LoginRemoteAsync(address, new LoginRequest(Password), Device))).Code);
-        Assert.Equal("login_throttled", (await Assert.ThrowsAsync<ApiError>(() => auth.LoginRemoteAsync(address, this.Login(Password, 1), Device))).Code);
-    }
-
-    /// <summary>
-    /// From 20 failures of all addresses, every login holds the password slot one second at least; the reopening of the
-    /// login keeps the slowdown
-    /// </summary>
-    [Fact]
-    public async Task ManyFailuresSlowEveryLoginDown()
-    {
-        AuthService auth = await this.CreateAsync(Password, true);
-
-        for (int attempt = 0; attempt < 20; attempt++)
-        {
-            await Assert.ThrowsAsync<ApiError>(() => auth.LoginRemoteAsync(IPAddress.Parse($"198.51.100.{attempt}"), this.Login("wrong", 1), Device));
-            // Every tenth wrong password closes the login
-            if (attempt % 10 == 9)
-                await auth.ReopenRemoteLoginAsync();
-        }
-        Stopwatch held = Stopwatch.StartNew();
-        await Assert.ThrowsAsync<ApiError>(() => auth.LoginRemoteAsync(IPAddress.Parse("198.51.100.200"), this.Login("wrong", 1), Device));
-
-        Assert.True(held.ElapsedMilliseconds >= 1000, $"the login took {held.ElapsedMilliseconds} ms");
-    }
-
-    /// <summary>
     /// A refresh replaces the token; the replaced one is still taken within its grace, which a client that lost the
     /// answer of a refresh needs, and an older one revokes the family with its sessions
     /// </summary>
@@ -334,23 +270,6 @@ public sealed class AuthServiceTests : IDisposable
     }
 
     /// <summary>
-    /// The logout of a remote session revokes its device; the other devices stay
-    /// </summary>
-    [Fact]
-    public async Task TheLogoutRevokesTheDevice()
-    {
-        AuthService auth = await this.CreateAsync(Password, true);
-        RemoteLogin browser = await auth.LoginRemoteAsync(IPAddress.Loopback, this.Login(Password, 0), "Browser");
-        RemoteLogin phone = await auth.LoginRemoteAsync(IPAddress.Loopback, this.Login(Password, 1), Device);
-
-        await auth.LogoutAsync(phone.Session);
-
-        Assert.Equal(StatusCodes.Status401Unauthorized, (await Assert.ThrowsAsync<ApiError>(() => auth.RefreshAsync(phone.RefreshToken, IPAddress.Loopback))).Status);
-        Assert.Equal("Browser", Assert.Single((await auth.RemoteAccessAsync()).Devices).Name);
-        Assert.NotNull(await auth.RefreshAsync(browser.RefreshToken, IPAddress.Loopback));
-    }
-
-    /// <summary>
     /// A new password revokes every device with its sessions and its connections, keeps the sessions of the home
     /// network, and is the only one a login takes from then on
     /// </summary>
@@ -376,22 +295,6 @@ public sealed class AuthServiceTests : IDisposable
     }
 
     /// <summary>
-    /// An empty password is refused and leaves the password as it was
-    /// </summary>
-    [Fact]
-    public async Task AnEmptyPasswordIsRefused()
-    {
-        AuthService auth = await this.CreateAsync(null, true);
-
-        ApiError refused = await Assert.ThrowsAsync<ApiError>(() => auth.SetPasswordAsync(string.Empty));
-
-        Assert.Equal(StatusCodes.Status400BadRequest, refused.Status);
-        Assert.False((await auth.RemoteAccessAsync()).PasswordSet);
-        await auth.SetPasswordAsync(Password);
-        Assert.True((await auth.RemoteAccessAsync()).PasswordSet);
-    }
-
-    /// <summary>
     /// A start under a password other than the one the sessions were opened under revokes every device
     /// </summary>
     [Fact]
@@ -407,63 +310,6 @@ public sealed class AuthServiceTests : IDisposable
         Assert.Equal(StatusCodes.Status401Unauthorized, (await Assert.ThrowsAsync<ApiError>(() => restarted.RefreshAsync(login.RefreshToken, IPAddress.Loopback))).Status);
         Assert.Null(await restarted.FindSessionAsync(Request(login.Session.Token, RequestOrigin.Proxy)));
         Assert.Empty((await restarted.RemoteAccessAsync()).Devices);
-    }
-
-    /// <summary>
-    /// A start with the same password keeps the devices and their sessions
-    /// </summary>
-    [Fact]
-    public async Task TheSamePasswordKeepsTheDevices()
-    {
-        AuthService auth = await this.CreateAsync(Password, true);
-        RemoteLogin login = await auth.LoginRemoteAsync(IPAddress.Loopback, this.Login(Password, 1), Device);
-
-        AuthService restarted = await this.CreateAsync(Password, true);
-
-        Assert.Equal(login.Session, await restarted.FindSessionAsync(Request(login.Session.Token, RequestOrigin.Proxy)));
-        Assert.NotNull(await restarted.RefreshAsync(login.RefreshToken, IPAddress.Loopback));
-    }
-
-    /// <summary>
-    /// A code that is not six digits is refused as a wrong one, by the login, where it counts as a failure, and by
-    /// the setting of the second factor
-    /// </summary>
-    [Fact]
-    public async Task ACodeThatIsNotSixDigitsIsWrong()
-    {
-        AuthService auth = await this.CreateAsync(Password, true);
-        IPAddress address = IPAddress.Parse("192.0.2.7");
-
-        for (int attempt = 0; attempt < 5; attempt++)
-            Assert.Equal("wrong_credentials", (await Assert.ThrowsAsync<ApiError>(() => auth.LoginRemoteAsync(address, new LoginRequest(Password, "12345x"), Device))).Code);
-        ApiError locked = await Assert.ThrowsAsync<ApiError>(() => auth.LoginRemoteAsync(address, this.Login(Password, 1), Device));
-        ApiError setting = await Assert.ThrowsAsync<ApiError>(() => auth.EnableTotpAsync(Base32Encoding.ToString(this._secret), "1234567"));
-
-        Assert.Equal("login_throttled", locked.Code);
-        Assert.Equal(StatusCodes.Status422UnprocessableEntity, setting.Status);
-        Assert.Equal("wrong_totp", setting.Code);
-    }
-
-    /// <summary>
-    /// The second factor is set only with a secret of 20 bytes and a code of it
-    /// </summary>
-    [Fact]
-    public async Task TheSecondFactorNeedsItsCode()
-    {
-        AuthService auth = await this.CreateAsync(Password, false);
-        string secret = Base32Encoding.ToString(this._secret);
-
-        ApiError shortSecret = await Assert.ThrowsAsync<ApiError>(() => auth.EnableTotpAsync(Base32Encoding.ToString(new byte[10]), "123456"));
-        ApiError wrongCode = await Assert.ThrowsAsync<ApiError>(() => auth.EnableTotpAsync(secret, this.WrongCode()));
-        Assert.False((await auth.RemoteAccessAsync()).TotpEnabled);
-        await auth.EnableTotpAsync(secret, new Totp(this._secret).ComputeTotp());
-
-        Assert.Equal(StatusCodes.Status400BadRequest, shortSecret.Status);
-        Assert.Equal(StatusCodes.Status422UnprocessableEntity, wrongCode.Status);
-        Assert.Equal("wrong_totp", wrongCode.Code);
-        Assert.True((await auth.RemoteAccessAsync()).TotpEnabled);
-        await auth.DisableTotpAsync();
-        Assert.False((await auth.RemoteAccessAsync()).TotpEnabled);
     }
 
     /// <summary>

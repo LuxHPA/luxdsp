@@ -263,7 +263,7 @@ internal static partial class Conversions
     /// <summary>
     /// The PCM source rates the server announces, enumerated by the checks
     /// </summary>
-    public static uint[] PcmSourceRatesHz => VariantGeneration.ReferenceRates;
+    private static uint[] PcmSourceRatesHz => VariantGeneration.ReferenceRates;
 
     #endregion
 

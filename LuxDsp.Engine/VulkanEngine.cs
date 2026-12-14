@@ -118,6 +118,10 @@ public sealed class VulkanEngine
             throw new InvalidOperationException($"the Vulkan {Name(profile)} profile is unavailable: {check.Reason}");
     }
 
+    #endregion
+
+    #region Private methods
+
     /// <summary>
     /// Whether the run of a profile used the requested profile and the device for <c>rate</c>; the check carries the
     /// reason when it did not. The reference profile takes only a device with <c>shaderFloat64</c>: its run that
@@ -126,7 +130,7 @@ public sealed class VulkanEngine
     /// <param name="run">The run of the profile</param>
     /// <param name="device">The device the probe found</param>
     /// <returns>The check of the profile</returns>
-    internal static VulkanProfileCheck CheckProfile(ProfileRun run, VulkanDevice device)
+    private static VulkanProfileCheck CheckProfile(ProfileRun run, VulkanDevice device)
     {
         EngineProblem? reason;
         if (run.Values is null)
@@ -158,10 +162,6 @@ public sealed class VulkanEngine
         }
         return new VulkanProfileCheck(run.Profile, reason is null, reason);
     }
-
-    #endregion
-
-    #region Private methods
 
     /// <summary>
     /// The name of <paramref name="profile"/> in the option that selects it
@@ -310,7 +310,7 @@ public sealed class VulkanEngine
     /// <param name="Values">The diagnostics the chain wrote; <see langword="null"/> when it wrote none</param>
     /// <param name="Failure">Why the chain produced no diagnostics</param>
     /// <param name="TimedOut">The chain did not finish in time</param>
-    internal sealed record ProfileRun(VulkanProfile Profile, Dictionary<string, string>? Values, EngineProblem? Failure, bool TimedOut);
+    private sealed record ProfileRun(VulkanProfile Profile, Dictionary<string, string>? Values, EngineProblem? Failure, bool TimedOut);
 
     #endregion
 }

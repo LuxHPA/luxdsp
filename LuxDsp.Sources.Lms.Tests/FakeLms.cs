@@ -53,7 +53,6 @@ internal sealed class FakeLms : IAsyncDisposable
         FakeLms? fake = null;
         app.MapPost("/jsonrpc.js", context => fake!.JsonRpc(context));
         app.MapPost("/cometd", context => fake!.Cometd(context));
-        app.MapGet("/{**path}", context => fake!.Files(context));
         await app.StartAsync();
 
         int port = new Uri(app.Urls.Single()).Port;
@@ -102,11 +101,6 @@ internal sealed class FakeLms : IAsyncDisposable
     /// Answers <c>POST /cometd</c>
     /// </summary>
     public Func<HttpContext, Task> Cometd { get; set; } = NotFound;
-
-    /// <summary>
-    /// Answers <c>GET</c> of any other path, such as the images
-    /// </summary>
-    public Func<HttpContext, Task> Files { get; set; } = NotFound;
 
     #endregion
 }

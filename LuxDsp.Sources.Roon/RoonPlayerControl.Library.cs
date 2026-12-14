@@ -399,7 +399,7 @@ public sealed partial class RoonPlayerControl
     /// <param name="characters">The first characters the Core gives</param>
     /// <param name="startOf">The index of the first item whose key starts with a character</param>
     /// <returns>The letters, in the order of the list</returns>
-    internal static async Task<IReadOnlyList<IndexLetter>> IndexOfAsync(IReadOnlyList<char> characters, Func<char, Task<int>> startOf)
+    private static async Task<IReadOnlyList<IndexLetter>> IndexOfAsync(IReadOnlyList<char> characters, Func<char, Task<int>> startOf)
     {
         List<IndexLetter> letters = new List<IndexLetter>();
 

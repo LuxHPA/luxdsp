@@ -2,8 +2,7 @@
 """Client of the live hub (/hubs/live) of the C# server, with the standard library only.
 
 It speaks the JSON protocol of SignalR over a WebSocket: negotiation, handshake and
-messages separated by 0x1E. Not a test by itself: live_shutdown.py and
-control_plane.py use it.
+messages separated by 0x1E. Not a test by itself: control_plane.py uses it.
 """
 
 from __future__ import annotations

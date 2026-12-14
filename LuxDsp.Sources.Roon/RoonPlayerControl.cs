@@ -382,24 +382,6 @@ public sealed partial class RoonPlayerControl : IPlayerControl
     #region Internal methods
 
     /// <summary>
-    /// What the control does next for the device of a player. The device is set up once in the life of the player:
-    /// a device found enabled, by the control or by the user, is recorded as set up, and from then on is left to the
-    /// user, also when the user disables it. A disabled device not set up yet is enabled at most once per connection:
-    /// a failed enable leaves it not set up, so the next connection tries again, while the same connection does not
-    /// try again at every change the Core pushes. A successful enable is recorded when the control then reads the
-    /// device enabled.
-    /// </summary>
-    /// <param name="enabled">Whether the device is enabled; <see langword="null"/> while the device or its state is missing</param>
-    /// <param name="setUp">Whether the device is set up; <see langword="null"/> while the records cannot be read</param>
-    /// <param name="attempted">Whether the control tried to enable the device on the current connection</param>
-    /// <returns>The step</returns>
-    internal static DeviceStep NextDeviceStep(bool? enabled, bool? setUp, bool attempted) =>
-        setUp != false || enabled is null ? DeviceStep.None
-        : enabled == true ? DeviceStep.Record
-        : attempted ? DeviceStep.None
-        : DeviceStep.Enable;
-
-    /// <summary>
     /// The volume of the endpoint of the device with <paramref name="mac"/>, while it is in a zone of its own
     /// </summary>
     /// <param name="mac">The MAC address of the device</param>
@@ -470,6 +452,24 @@ public sealed partial class RoonPlayerControl : IPlayerControl
     #endregion
 
     #region Private methods
+
+    /// <summary>
+    /// What the control does next for the device of a player. The device is set up once in the life of the player:
+    /// a device found enabled, by the control or by the user, is recorded as set up, and from then on is left to the
+    /// user, also when the user disables it. A disabled device not set up yet is enabled at most once per connection:
+    /// a failed enable leaves it not set up, so the next connection tries again, while the same connection does not
+    /// try again at every change the Core pushes. A successful enable is recorded when the control then reads the
+    /// device enabled.
+    /// </summary>
+    /// <param name="enabled">Whether the device is enabled; <see langword="null"/> while the device or its state is missing</param>
+    /// <param name="setUp">Whether the device is set up; <see langword="null"/> while the records cannot be read</param>
+    /// <param name="attempted">Whether the control tried to enable the device on the current connection</param>
+    /// <returns>The step</returns>
+    private static DeviceStep NextDeviceStep(bool? enabled, bool? setUp, bool attempted) =>
+        setUp != false || enabled is null ? DeviceStep.None
+        : enabled == true ? DeviceStep.Record
+        : attempted ? DeviceStep.None
+        : DeviceStep.Enable;
 
     /// <summary>
     /// The current track of a queue item
@@ -1196,7 +1196,7 @@ public sealed partial class RoonPlayerControl : IPlayerControl
     /// <summary>
     /// What the control does next for the device of a player
     /// </summary>
-    internal enum DeviceStep
+    private enum DeviceStep
     {
         /// <summary>
         /// Nothing
