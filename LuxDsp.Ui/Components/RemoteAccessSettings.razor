@@ -107,15 +107,17 @@ else if (string.IsNullOrEmpty(_error))
                ConfirmDisabled="@(_busy || Live.Stale || string.IsNullOrEmpty(_password) || _password != _passwordConfirmation)"
                Danger="@(_access?.PasswordSet == true)"
                Confirmed="SavePasswordAsync"
-               Closed="@(() => (_password, _passwordConfirmation) = (string.Empty, string.Empty))">
+               Closed="@(() => { (_password, _passwordConfirmation) = (string.Empty, string.Empty); _passwordRevision++; })">
     <div class="password-setup">
-        <FluentTextInput Label="@L["remote.passwordNew"]"
+        <FluentTextInput @key="@($"password:{_passwordRevision}")"
+                         Label="@L["remote.passwordNew"]"
                          Name="remotePassword"
                          TextInputType="TextInputType.Password"
                          AutoComplete="new-password"
                          Immediate
                          @bind-Value="_password" />
-        <FluentTextInput Label="@L["remote.passwordRepeat"]"
+        <FluentTextInput @key="@($"passwordRepeat:{_passwordRevision}")"
+                         Label="@L["remote.passwordRepeat"]"
                          Name="remotePasswordRepeat"
                          TextInputType="TextInputType.Password"
                          AutoComplete="new-password"
@@ -140,7 +142,9 @@ else if (string.IsNullOrEmpty(_error))
         <div class="totp-setup">
             <img class="totp-qr" src="@QrSource" alt="@L["remote.totpQr"]" />
             <code class="totp-secret">@_setup.Secret</code>
-            <FluentTextInput Label="@L["remote.totpCode"]"
+            <FluentTextInput @key="_codeRevision"
+                             @ref="_codeInput"
+                             Label="@L["remote.totpCode"]"
                              Name="totpCode"
                              AutoComplete="one-time-code"
                              InputMode="TextInputMode.Numeric"
@@ -224,6 +228,27 @@ else if (string.IsNullOrEmpty(_error))
     private string? _code = string.Empty;
 
     /// <summary>
+    /// Changes when the closed password dialog empties its fields, so they are drawn again empty: once typed into, a
+    /// field no longer takes the value it is given
+    /// </summary>
+    private int _passwordRevision;
+
+    /// <summary>
+    /// Changes when a refused code is emptied, so the field is drawn again empty
+    /// </summary>
+    private int _codeRevision;
+
+    /// <summary>
+    /// The field of the code in the setup; null outside the setup
+    /// </summary>
+    private FluentTextInput? _codeInput;
+
+    /// <summary>
+    /// The field of the code takes the focus after the next render
+    /// </summary>
+    private bool _focusCode;
+
+    /// <summary>
     /// The device the revocation asks about; null for all of them or outside the revocation
     /// </summary>
     private RemoteDevice? _revokeTarget;
@@ -261,6 +286,16 @@ else if (string.IsNullOrEmpty(_error))
     protected override async Task OnInitializedAsync()
     {
         await this.ReadAsync();
+    }
+
+    /// <inheritdoc />
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!this._focusCode || this._codeInput is null)
+            return;
+
+        this._focusCode = false;
+        await this._codeInput.FocusAsync();
     }
 
     #endregion
@@ -356,6 +391,8 @@ else if (string.IsNullOrEmpty(_error))
             if (!failure.IsRequestFailure())
                 throw;
             this._code = string.Empty;
+            this._codeRevision++;
+            this._focusCode = true;
             await this.Toasts.ErrorAsync(this.L["remote.totpFailed"], this.L.ApiErrorMessage(failure, this.L["remote.totpFailed"]));
         }
         finally

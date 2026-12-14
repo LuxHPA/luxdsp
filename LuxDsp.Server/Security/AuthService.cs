@@ -787,7 +787,7 @@ public sealed class AuthService
             long now = Environment.TickCount64;
             this.RetainCurrentAttempts(now);
             this._failures.Enqueue(now);
-            if (this._attempts.Count >= MaxTrackedClients &&!this._attempts.ContainsKey(client))
+            if (this._attempts.Count >= MaxTrackedClients && !this._attempts.ContainsKey(client))
                 this._attempts.Remove(this._attempts.MinBy(pair => pair.Value.WindowStarted).Key);
             if (!this._attempts.TryGetValue(client, out LoginAttempts? attempts) || now - attempts.WindowStarted > FailureWindowMs)
             {

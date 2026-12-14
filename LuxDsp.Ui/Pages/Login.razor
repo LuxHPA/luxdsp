@@ -15,7 +15,9 @@
         </div>
         <h1 id="login-title">@L["login.title"]</h1>
         <form method="post" @onsubmit="SubmitAsync" novalidate>
-            <FluentTextInput Label="@L["common.password"]"
+            <FluentTextInput @key="@($"password:{_passwordRevision}")"
+                             @ref="_passwordInput"
+                             Label="@L["common.password"]"
                              Name="password"
                              TextInputType="TextInputType.Password"
                              AutoComplete="current-password"
@@ -30,7 +32,9 @@
                              aria-describedby="@DescribedBy">
                 <MessageTemplate><span id="password-error" role="alert">@L["login.passwordRequired"]</span></MessageTemplate>
             </FluentTextInput>
-            <FluentTextInput Label="@L["login.code"]"
+            <FluentTextInput @key="@($"code:{_codeRevision}")"
+                             @ref="_codeInput"
+                             Label="@L["login.code"]"
                              Name="totp"
                              TextInputType="TextInputType.Text"
                              AutoComplete="one-time-code"
@@ -90,6 +94,46 @@
     /// </summary>
     private string? _errorMessage;
 
+    /// <summary>
+    /// Changes when a failed login empties the password, so the field is drawn again empty: once typed into, the field
+    /// no longer takes the value it is given
+    /// </summary>
+    private int _passwordRevision;
+
+    /// <summary>
+    /// Changes when a failed login empties the code, so the field is drawn again empty
+    /// </summary>
+    private int _codeRevision;
+
+    /// <summary>
+    /// The password field
+    /// </summary>
+    private FluentTextInput? _passwordInput;
+
+    /// <summary>
+    /// The code field
+    /// </summary>
+    private FluentTextInput? _codeInput;
+
+    /// <summary>
+    /// The first field a failed login emptied takes the focus after the next render
+    /// </summary>
+    private bool _focusEmptied;
+
+    #endregion
+
+    #region Protected methods
+
+    /// <inheritdoc />
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!this._focusEmptied)
+            return;
+
+        this._focusEmptied = false;
+        await (string.IsNullOrEmpty(this._password) ? this._passwordInput : this._codeInput)!.FocusAsync();
+    }
+
     #endregion
 
     #region Private methods
@@ -134,9 +178,16 @@
                 throw;
             this._errorMessage = this.L.ApiErrorMessage(failure, this.L["login.failed"]);
             if (failure.ApiErrorCode() == "wrong_credentials")
+            {
                 this._password = string.Empty;
+                this._passwordRevision++;
+            }
             this._code = string.Empty;
-            this._touched = true;
+            this._codeRevision++;
+            // The fields emptied here wait for the user again: the error above them says what went wrong
+            this._focusEmptied = true;
+            this._touched = false;
+            this._codeTouched = false;
             this._submitting = false;
         }
     }
