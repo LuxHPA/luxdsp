@@ -12,6 +12,7 @@ public sealed record EngineSettings
     /// <summary>
     /// The global options every playback SoX takes
     /// </summary>
+    /// <returns>The options; empty when none is set</returns>
     public List<string> Options()
     {
         List<string> options = new List<string>();

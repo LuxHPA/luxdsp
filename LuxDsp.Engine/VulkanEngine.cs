@@ -2,13 +2,11 @@ using LuxHPA.Common.BaseModels;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
-using System.Text.Json.Serialization;
 
 namespace LuxDsp.Engine;
 
 /// <summary>
-/// The Vulkan device of the sox_ng2 executable, which loads Vulkan at runtime, and what its probe found.
-/// Serialized, it is the Vulkan report of the settings and the diagnostics.
+/// The Vulkan device of the sox_ng2 executable, which loads Vulkan at runtime, and what its probe found
 /// </summary>
 public sealed class VulkanEngine
 {
@@ -45,6 +43,7 @@ public sealed class VulkanEngine
     /// <summary>
     /// An engine of the executable at <paramref name="path"/> that no probe has run on yet
     /// </summary>
+    /// <param name="path">The sox_ng2 executable</param>
     private VulkanEngine(string path) => this.Path = path;
 
     #endregion
@@ -60,6 +59,11 @@ public sealed class VulkanEngine
     /// verification of the same executable, which names the missing library.
     /// <paramref name="cancellation"/> kills the processes that are still running.
     /// </summary>
+    /// <param name="path">The sox_ng2 executable</param>
+    /// <param name="dataDirectory">The directory the probe files live in</param>
+    /// <param name="verified">The verification of the same executable</param>
+    /// <param name="cancellation">Kills the processes that are still running</param>
+    /// <returns>The engine with what the probe found</returns>
     public static async Task<VulkanEngine> ProbeAsync(string path, string dataDirectory, Task<SoxEngine> verified, CancellationToken cancellation)
     {
         VulkanEngine engine = new VulkanEngine(path);
@@ -106,11 +110,14 @@ public sealed class VulkanEngine
     /// <summary>
     /// The global option that selects <paramref name="profile"/>
     /// </summary>
+    /// <param name="profile">The profile</param>
+    /// <returns>The option, <c>--vulkan-</c> followed by the name of the profile</returns>
     internal static string Option(VulkanProfile profile) => "--vulkan-" + Name(profile);
 
     /// <summary>
     /// Fails with the reason when the probe did not verify <paramref name="profile"/>
     /// </summary>
+    /// <param name="profile">The profile</param>
     /// <exception cref="InvalidOperationException">The profile is unavailable</exception>
     public void EnsureAvailable(VulkanProfile profile)
     {
@@ -167,11 +174,15 @@ public sealed class VulkanEngine
     /// <summary>
     /// The name of <paramref name="profile"/> in the option that selects it
     /// </summary>
+    /// <param name="profile">The profile</param>
+    /// <returns>The name of the profile, in lowercase</returns>
     private static string Name(VulkanProfile profile) => profile.ToString().ToLowerInvariant();
 
     /// <summary>
     /// Why a probe run failed, from its diagnostics
     /// </summary>
+    /// <param name="values">The diagnostics of the run</param>
+    /// <returns>The problem, with the message of the run as detail</returns>
     private static EngineProblem Failure(Dictionary<string, string> values) =>
         EngineProblem.Of("vulkan_test_failed") with { Detail = values.GetValueOrDefault("result.message") };
 
@@ -179,6 +190,11 @@ public sealed class VulkanEngine
     /// Runs the test chain of <paramref name="profile"/> in a fresh directory of <paramref name="dataDirectory"/>.
     /// The test chain gives its diagnostics as key-value pairs, or the error sox_ng2 printed when it wrote none.
     /// </summary>
+    /// <param name="path">The sox_ng2 executable</param>
+    /// <param name="dataDirectory">The directory the run directory is created in</param>
+    /// <param name="profile">The profile the test chain runs under</param>
+    /// <param name="cancellation">Kills the process that is still running</param>
+    /// <returns>The outcome of the test chain</returns>
     private static async Task<ProfileRun> RunProfileAsync(string path, string dataDirectory, VulkanProfile profile, CancellationToken cancellation)
     {
         string directory = System.IO.Path.Combine(dataDirectory, ProbeDirectoryPrefix + Guid.NewGuid());
@@ -262,6 +278,8 @@ public sealed class VulkanEngine
     /// <summary>
     /// Every profile fails with the reason of the engine
     /// </summary>
+    /// <param name="problem">The reason of the engine</param>
+    /// <returns>This engine</returns>
     private VulkanEngine WithProfilesFailed(EngineProblem problem)
     {
         this.Problem = problem;
@@ -276,7 +294,6 @@ public sealed class VulkanEngine
     /// <summary>
     /// The executable
     /// </summary>
-    [JsonIgnore]
     public string Path { get; }
 
     /// <summary>

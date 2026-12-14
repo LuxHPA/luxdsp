@@ -1,9 +1,7 @@
 using LuxDsp.Engine.Conversion;
 using LuxDsp.Engine.Pipeline;
 using LuxDsp.Engine.SignalPath;
-using LuxHPA.Common.Converters;
 using LuxHPA.Protocol.Messages;
-using System.Text.Json.Serialization;
 
 namespace LuxDsp.Engine.Players;
 
@@ -75,7 +73,6 @@ public sealed record PlaybackPresence(
 /// <summary>
 /// Where a track failed
 /// </summary>
-[JsonConverter(typeof(SnakeCaseEnumConverter<TrackFailure>))]
 public enum TrackFailure
 {
     /// <summary>
@@ -168,6 +165,7 @@ public sealed record SignalPathPresence
     /// The measurements of the stream for <paramref name="steps"/>, the steps of the path at the snapshot
     /// </summary>
     /// <param name="steps">The steps of the path at the snapshot</param>
+    /// <returns>The measurements; <see langword="null"/> without the meters of the stream</returns>
     internal SignalLive? LiveOf(IReadOnlyList<SignalStep> steps)
     {
         if (this.Meters is null)
@@ -326,12 +324,15 @@ public abstract record LogQuery
 /// <param name="UnixMs">The server's wall clock when the reply arrived, in milliseconds since the Unix epoch</param>
 public sealed record LogReply(ControlMessage Message, uint PlayerJiffies, ulong UnixMs)
 {
+    #region Public methods
+
     /// <summary>
     /// Server wall time, in milliseconds since the Unix epoch, of <paramref name="jiffies"/> read on the player before
     /// the reply, within the 32-bit span of the clock. The jiffies of the reply are an estimate: a reading up to a
     /// second ahead of it counts as the arrival.
     /// </summary>
     /// <param name="jiffies">The player's jiffies of a reading</param>
+    /// <returns>The server wall time of the reading, in milliseconds since the Unix epoch</returns>
     public ulong UnixMsOf(uint jiffies)
     {
         uint age = unchecked(this.PlayerJiffies - jiffies);
@@ -339,6 +340,8 @@ public sealed record LogReply(ControlMessage Message, uint PlayerJiffies, ulong 
             age = 0;
         return this.UnixMs > age ? this.UnixMs - age : 0;
     }
+
+    #endregion
 }
 
 /// <summary>

@@ -186,6 +186,8 @@ public abstract record Dither
     /// <summary>
     /// The final <c>dither</c> effect at <paramref name="bits"/>; <see langword="null"/> without dither
     /// </summary>
+    /// <param name="bits">The output depth, in bits</param>
+    /// <returns>The effect and its arguments; <see langword="null"/> without dither</returns>
     internal List<string>? Effect(ushort bits)
     {
         List<string> effect;
@@ -394,9 +396,13 @@ public enum ShapingFilter
 /// <param name="Phase">The filter phase response</param>
 public sealed record Resampler(Quality Quality, Phase Phase)
 {
+    #region Internal methods
+
     /// <summary>
     /// The <c>rate</c> effect to <paramref name="rateHz"/>
     /// </summary>
+    /// <param name="rateHz">The output rate</param>
+    /// <returns>The effect and its arguments</returns>
     internal List<string> Effect(uint rateHz)
     {
         List<string> effect =
@@ -428,6 +434,8 @@ public sealed record Resampler(Quality Quality, Phase Phase)
         effect.Add(rateHz.ToString(CultureInfo.InvariantCulture));
         return effect;
     }
+
+    #endregion
 }
 
 /// <summary>
@@ -521,6 +529,7 @@ public sealed record Modulator
     /// <summary>
     /// The <c>sdm</c> or <c>sdm-vulkan</c> effect with its options
     /// </summary>
+    /// <returns>The effect and its arguments</returns>
     internal List<string> Effect()
     {
         if (this.Kind == ModulatorKind.SdmVulkan)

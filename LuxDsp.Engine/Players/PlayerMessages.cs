@@ -14,6 +14,7 @@ internal static class PlayerMessages
     /// the session exists
     /// </summary>
     /// <param name="message">The message</param>
+    /// <returns>The session; <see langword="null"/> for <c>Hello</c> and <c>Reject</c></returns>
     public static SessionId? SessionOf(ControlMessage message) => message switch
     {
         ControlMessage.Welcome welcome => welcome.Session,
@@ -58,6 +59,7 @@ internal static class PlayerMessages
     /// Whether a player may send <paramref name="message"/> once registered
     /// </summary>
     /// <param name="message">The message</param>
+    /// <returns>Whether the player may send it</returns>
     public static bool IsExpectedFromPlayer(ControlMessage message) =>
         message is ControlMessage.CapabilitiesChanged
         || message is ControlMessage.PlayerInfoChanged
@@ -81,6 +83,7 @@ internal static class PlayerMessages
     /// The wire name of a message, for the logs
     /// </summary>
     /// <param name="message">The message</param>
+    /// <returns>The wire name of the message</returns>
     public static string KindOf(ControlMessage message) => message switch
     {
         ControlMessage.Hello => "hello",

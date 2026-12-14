@@ -4,13 +4,11 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
-using System.Text.Json.Serialization;
 
 namespace LuxDsp.Engine;
 
 /// <summary>
-/// The sox_ng2 executable shipped next to the server and the capabilities its verification found.
-/// Serialized, it is the engine report of the settings and the diagnostics.
+/// The sox_ng2 executable shipped next to the server and the capabilities its verification found
 /// </summary>
 public sealed class SoxEngine
 {
@@ -122,6 +120,15 @@ public sealed class SoxEngine
     /// <summary>
     /// An engine with the result of its verification
     /// </summary>
+    /// <param name="path">The executable</param>
+    /// <param name="version">The version the executable declares; empty when it declares none</param>
+    /// <param name="problems">The failed checks</param>
+    /// <param name="effects">The effects found, the optional ones included</param>
+    /// <param name="formats">The formats the executable reads</param>
+    /// <param name="codecs">The codecs the containers decode with</param>
+    /// <param name="cpuReferenceProblem">Why the chains cannot compute in double-double on the CPU; <see langword="null"/> when the test chain ran</param>
+    /// <param name="loaderProblem">Why the dynamic loader could not start the executable; <see langword="null"/> when it started</param>
+    /// <param name="fingerprint">Content identity of the executable, empty when it could not be read</param>
     private SoxEngine(
         string path,
         string version,
@@ -151,6 +158,8 @@ public sealed class SoxEngine
     /// <summary>
     /// The location of the bundled executable <paramref name="name"/>: the directory of the server executable
     /// </summary>
+    /// <param name="name">The name of the executable, without extension</param>
+    /// <returns>The path, with <c>.exe</c> appended on Windows</returns>
     public static string DefaultPath(string name) =>
         System.IO.Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? name + ".exe" : name);
 
@@ -158,6 +167,9 @@ public sealed class SoxEngine
     /// Verifies the executable at <paramref name="path"/>. A failed check leaves the server up with audio disabled;
     /// <paramref name="cancellation"/> kills the probes that are still running.
     /// </summary>
+    /// <param name="path">The executable</param>
+    /// <param name="cancellation">Kills the probes that are still running</param>
+    /// <returns>The engine with the result of its verification</returns>
     public static async Task<SoxEngine> VerifyAsync(string path, CancellationToken cancellation)
     {
         List<EngineProblem> problems = new List<EngineProblem>();
@@ -230,12 +242,17 @@ public sealed class SoxEngine
     /// <summary>
     /// An optional effect the verification did not find
     /// </summary>
+    /// <param name="effect">The name of the effect</param>
+    /// <returns>Whether the effect is optional and the verification did not find it</returns>
     internal bool Lacks(string effect) => s_optionalEffects.Contains(effect) && !this.Effects.Contains(effect);
 
     /// <summary>
     /// Whether <paramref name="help"/>, the output of <c>--help-effect</c>, is the usage of <paramref name="effect"/>:
     /// the usage starts with a line that is the effect name, alone or followed by its arguments
     /// </summary>
+    /// <param name="help">The output of <c>--help-effect</c>; <see langword="null"/> when the run gave none</param>
+    /// <param name="effect">The name of the effect</param>
+    /// <returns>Whether the output is the usage of the effect</returns>
     internal static bool DescribesEffect([NotNullWhen(true)] string? help, string effect)
     {
         if (help is null)
@@ -252,6 +269,10 @@ public sealed class SoxEngine
     /// exit status; <see langword="null"/> when the run cannot start, does not end in time or its output cannot be
     /// read. Usage requests may exit non-zero.
     /// </summary>
+    /// <param name="path">The executable</param>
+    /// <param name="arguments">The arguments of the run</param>
+    /// <param name="cancellation">Kills the process that is still running</param>
+    /// <returns>The run; <see langword="null"/> when it cannot start, does not end in time or its output cannot be read</returns>
     internal static async Task<UsageRun?> UsageAsync(string path, string[] arguments, CancellationToken cancellation)
     {
         using Process process = new Process { StartInfo = StartInfo(path, arguments) };
@@ -286,6 +307,9 @@ public sealed class SoxEngine
     /// <summary>
     /// A run of the executable without a shell, with every stream redirected and no <c>SOX_OPTS</c>
     /// </summary>
+    /// <param name="path">The executable</param>
+    /// <param name="arguments">The arguments of the run</param>
+    /// <returns>The start information of the run</returns>
     internal static ProcessStartInfo StartInfo(string path, IEnumerable<string> arguments)
     {
         ProcessStartInfo info = new ProcessStartInfo(path)
@@ -308,6 +332,10 @@ public sealed class SoxEngine
     /// Waits for the process to exit within <paramref name="limit"/>; past it, or on cancellation, kills it and
     /// waits <see cref="ProbeReap"/> for it. Tells whether the process exited by itself.
     /// </summary>
+    /// <param name="process">The started process</param>
+    /// <param name="limit">Time the process has to exit</param>
+    /// <param name="cancellation">Kills the process</param>
+    /// <returns>Whether the process exited by itself</returns>
     internal static async Task<bool> WaitOrKillAsync(Process process, TimeSpan limit, CancellationToken cancellation)
     {
         try
@@ -338,6 +366,9 @@ public sealed class SoxEngine
     /// <summary>
     /// Reads to the end, keeping at most <paramref name="limit"/> bytes
     /// </summary>
+    /// <returns>The first bytes of the stream, at most <paramref name="limit"/></returns>
+    /// <param name="stream">The stream to read</param>
+    /// <param name="limit">The most bytes kept</param>
     internal static async Task<byte[]> ReadBoundedAsync(Stream stream, int limit)
     {
         using MemoryStream kept = new MemoryStream();
@@ -355,6 +386,9 @@ public sealed class SoxEngine
     /// Reads at most <paramref name="limit"/> bytes and closes the stream: a writer with more to say gets a broken
     /// pipe instead of filling memory
     /// </summary>
+    /// <returns>The bytes read, at most <paramref name="limit"/></returns>
+    /// <param name="stream">The stream to read, closed afterwards</param>
+    /// <param name="limit">The most bytes read</param>
     internal static async Task<byte[]> ReadAtMostAsync(Stream stream, int limit)
     {
         await using (stream)
@@ -376,6 +410,7 @@ public sealed class SoxEngine
     /// </summary>
     /// <param name="output">The reader of stdout</param>
     /// <param name="error">The reader of stderr</param>
+    /// <returns>The stderr, decoded as UTF-8; empty when the readers time out or fail</returns>
     internal static async Task<string> ReadStderrAsync(Task output, Task<byte[]> error)
     {
         try
@@ -396,6 +431,8 @@ public sealed class SoxEngine
     /// <summary>
     /// The error sox_ng2 printed after <c>FAIL</c> on <paramref name="stderr"/>, or the whole of it when there is none
     /// </summary>
+    /// <param name="stderr">The stderr of the run</param>
+    /// <returns>The error, trimmed</returns>
     internal static string FailureReason(string stderr)
     {
         foreach (string line in stderr.Split('\n'))
@@ -417,6 +454,8 @@ public sealed class SoxEngine
     /// names, on Linux with glibc, FreeBSD and macOS; <c>sox_missing_dll</c> for the Windows exit status
     /// <c>STATUS_DLL_NOT_FOUND</c>, which names none. <see langword="null"/> for any other failure.
     /// </summary>
+    /// <param name="run">The run of the executable</param>
+    /// <returns>The problem; <see langword="null"/> for any other failure</returns>
     private static EngineProblem? MissingLibrary(UsageRun run)
     {
         if (run.ExitCode == DllNotFoundStatus)
@@ -457,6 +496,13 @@ public sealed class SoxEngine
     /// double-double computation, whose failure it returns. The probes run concurrently, so an unresponsive
     /// executable delays the verification by one timeout.
     /// </summary>
+    /// <param name="path">The executable</param>
+    /// <param name="problems">Receives the failed checks</param>
+    /// <param name="effects">Receives the effects found</param>
+    /// <param name="readableFormats">Receives the formats the executable reads</param>
+    /// <param name="codecs">Receives the codecs of the general help</param>
+    /// <param name="cancellation">Kills the probes that are still running</param>
+    /// <returns>Why the double-double test chain failed; <see langword="null"/> when it ran</returns>
     private static async Task<EngineProblem?> VerifyCapabilitiesAsync(
         string path,
         List<EngineProblem> problems,
@@ -552,6 +598,9 @@ public sealed class SoxEngine
     /// Runs the test chain of the double-double computation and returns why it failed, <see langword="null"/> when it
     /// ran. The reason is the error sox_ng2 printed after <c>FAIL</c>, or the whole of stderr.
     /// </summary>
+    /// <param name="path">The executable</param>
+    /// <param name="cancellation">Kills the process that is still running</param>
+    /// <returns>Why the test chain failed; <see langword="null"/> when it ran</returns>
     private static async Task<EngineProblem?> CpuReferenceAsync(string path, CancellationToken cancellation)
     {
         using Process process = new Process { StartInfo = StartInfo(path, s_cpuReferenceProbe) };
@@ -584,7 +633,6 @@ public sealed class SoxEngine
     /// <summary>
     /// The executable
     /// </summary>
-    [JsonIgnore]
     public string Path { get; }
 
     /// <summary>
@@ -650,7 +698,6 @@ public sealed class SoxEngine
     /// Why the dynamic loader could not start the executable: the missing library or DLL. <see langword="null"/>
     /// when it started.
     /// </summary>
-    [JsonIgnore]
     internal EngineProblem? LoaderProblem { get; }
 
     #endregion

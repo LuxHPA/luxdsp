@@ -45,6 +45,9 @@ internal static class VariantGeneration
     /// <summary>
     /// The uploaded variant closest to <paramref name="target"/> by rate ratio; at equal ratios the higher rate wins
     /// </summary>
+    /// <param name="uploaded">The rates of the uploaded variants</param>
+    /// <param name="target">The rate to generate</param>
+    /// <returns>The rate of the closest uploaded variant; <see langword="null"/> when there is none</returns>
     public static uint? NearestSource(IEnumerable<uint> uploaded, uint target)
     {
         uint? best = null;
@@ -69,6 +72,11 @@ internal static class VariantGeneration
     /// <c>source / target</c>, so the sum of the coefficients, and with it the gain of the impulse, does not
     /// change
     /// </summary>
+    /// <param name="channels">The coefficients of each channel of the source</param>
+    /// <param name="source">The rate of the source, in Hz</param>
+    /// <param name="target">The rate of the variant, in Hz</param>
+    /// <param name="cancellation">Stops the generation</param>
+    /// <returns>The coefficients of each channel of the variant</returns>
     /// <remarks>
     /// The filter is a Kaiser-windowed sinc at linear phase. The variant extends on both sides of the source by
     /// the one-sided reach of the filter, so its ringing at the edges is kept; the leading side is then grown
@@ -189,6 +197,8 @@ internal static class VariantGeneration
     /// The power series of the modified Bessel function of order zero, whose terms are positive and fall below the
     /// rounding of the sum; summed with Neumaier's compensation
     /// </summary>
+    /// <returns>The value of the function at <paramref name="x"/></returns>
+    /// <param name="x">The argument</param>
     private static double BesselI0(double x)
     {
         double quarter = x * x / 4.0;
@@ -212,6 +222,9 @@ internal static class VariantGeneration
     /// <summary>
     /// Adds <paramref name="term"/> to <paramref name="sum"/> with Neumaier's compensation, kept in <paramref name="compensation"/>
     /// </summary>
+    /// <param name="sum">The running sum</param>
+    /// <param name="compensation">The running compensation of the rounding</param>
+    /// <param name="term">The value to add</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static void AddCompensated(ref double sum, ref double compensation, double term)
     {

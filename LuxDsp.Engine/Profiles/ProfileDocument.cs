@@ -116,6 +116,7 @@ public sealed record ProfileDocument(
     /// The name without surrounding whitespace, <see langword="null"/> when it is empty or longer than
     /// <see cref="MaxNameCharacters"/> characters
     /// </summary>
+    /// <returns>The trimmed name; <see langword="null"/> when it is empty or too long</returns>
     internal string? TrimmedName()
     {
         string name = this.Name.Trim();
@@ -126,6 +127,8 @@ public sealed record ProfileDocument(
     /// Structural checks of the document, independent of rate and impulses, for a stream of
     /// <paramref name="streamChannels"/> channels. Returns the document with its name trimmed.
     /// </summary>
+    /// <param name="streamChannels">The channels of the stream</param>
+    /// <returns>The document with its name trimmed</returns>
     /// <exception cref="EngineError">The document is invalid</exception>
     public ProfileDocument Validate(ushort streamChannels)
     {
@@ -154,17 +157,23 @@ public sealed record ProfileDocument(
     /// <summary>
     /// Whether <paramref name="rate"/> is a PCM sample rate a chain may be compiled for
     /// </summary>
+    /// <param name="rate">The rate</param>
+    /// <returns>Whether the rate is from 8 kHz to 768 kHz</returns>
     public static bool ValidPcmRate(uint rate) => rate >= 8_000 && rate <= 768_000;
 
     /// <summary>
     /// A document that fails the profile checks
     /// </summary>
+    /// <param name="reason">The reason of the failure</param>
+    /// <param name="parameters">The parameters of the reason</param>
+    /// <returns>The <c>invalid_profile</c> error</returns>
     internal static EngineError Invalid(string reason, params ErrorParameter[] parameters) =>
         EngineError.Unprocessable("invalid_profile", [new ErrorParameter("reason", reason), .. parameters]);
 
     /// <summary>
     /// Whether the profile changes the signal: a gain set by hand or an element not bypassed
     /// </summary>
+    /// <returns>Whether the profile changes the signal</returns>
     internal bool HasEffects() => (!this.AutoHeadroom && this.HeadroomDb != 0.0) || this.Elements.Any(element => !element.Bypass);
 
     #endregion
@@ -257,6 +266,10 @@ public sealed record ProfileDocument(
     /// <summary>
     /// Refuses a <paramref name="value"/> outside <paramref name="bounds"/>, a NaN included
     /// </summary>
+    /// <param name="value">The value</param>
+    /// <param name="bounds">The allowed range</param>
+    /// <param name="field">The field the value is in</param>
+    /// <param name="element">The id of the element the field belongs to; <see langword="null"/> for a field of the document</param>
     private static void CheckRange(double value, ValueBounds bounds, string field, string? element)
     {
         // Negated so that a NaN fails the check
@@ -293,15 +306,16 @@ public abstract record Element(string Id, string Name, bool Bypass)
     /// </summary>
     public sealed class ElementConverter : JsonConverter<Element>
     {
+        #region Static fields
+
         /// <summary>
         /// The fields every element has, whatever its type
         /// </summary>
         private static readonly string[] s_commonFields = ["id", "name", "bypass"];
 
-        /// <summary>
-        /// A <c>null</c> element is refused like any other value that is not an element
-        /// </summary>
-        public override bool HandleNull => true;
+        #endregion
+
+        #region Public methods
 
         /// <inheritdoc/>
         public override Element Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
@@ -381,6 +395,17 @@ public abstract record Element(string Id, string Name, bool Bypass)
 
             writer.WriteEndObject();
         }
+
+        #endregion
+
+        #region Properties
+
+        /// <summary>
+        /// A <c>null</c> element is refused like any other value that is not an element
+        /// </summary>
+        public override bool HandleNull => true;
+
+        #endregion
     }
 }
 
@@ -573,6 +598,8 @@ public sealed record CrossfeedPresetLevels(double CutoffHz, double FeedDb);
 /// </summary>
 public static class ProfileEnumExtensions
 {
+    #region Static fields
+
     /// <summary>
     /// Cutoff in Hz and feed in dB of the Bauer preset
     /// </summary>
@@ -588,9 +615,15 @@ public static class ProfileEnumExtensions
     /// </summary>
     public static readonly CrossfeedPresetLevels MeierLevels = new CrossfeedPresetLevels(650.0, 9.5);
 
+    #endregion
+
+    #region Public methods
+
     /// <summary>
     /// Cutoff in Hz and feed in dB of a named preset; <see langword="null"/> for custom
     /// </summary>
+    /// <param name="preset">The preset</param>
+    /// <returns>The levels; <see langword="null"/> for custom</returns>
     public static CrossfeedPresetLevels? Levels(this CrossfeedPreset preset) => preset switch
     {
         CrossfeedPreset.Bauer => BauerLevels,
@@ -602,7 +635,11 @@ public static class ProfileEnumExtensions
     /// <summary>
     /// Whether the shape takes a gain
     /// </summary>
+    /// <param name="shape">The shape</param>
+    /// <returns>Whether the shape takes a gain</returns>
     public static bool HasGain(this EqShape shape) => shape == EqShape.Peak || shape == EqShape.LowShelf || shape == EqShape.HighShelf;
+
+    #endregion
 }
 
 /// <summary>
@@ -613,14 +650,22 @@ public static class ProfileEnumExtensions
 [JsonConverter(typeof(ChannelsConverter))]
 public sealed record Channels(IReadOnlyList<ushort>? List)
 {
+    #region Static fields
+
     /// <summary>
     /// Every channel of the stream
     /// </summary>
     public static readonly Channels All = new Channels((IReadOnlyList<ushort>?)null);
 
+    #endregion
+
+    #region Public methods
+
     /// <summary>
     /// The selected indices for a stream of <paramref name="count"/> channels, ascending
     /// </summary>
+    /// <param name="count">The channels of the stream</param>
+    /// <returns>The channel indices, from 1</returns>
     /// <exception cref="EngineError">A listed channel is beyond the stream</exception>
     public IReadOnlyList<ushort> Resolve(ushort count)
     {
@@ -655,11 +700,17 @@ public sealed record Channels(IReadOnlyList<ushort>? List)
             throw ProfileDocument.Invalid("channel_beyond_stream", new ErrorParameter("element", element), new ErrorParameter("channel", beyond), new ErrorParameter("count", streamChannels));
     }
 
+    #endregion
+
+    #region Nested classes
+
     /// <summary>
     /// Reads and writes <see cref="Channels"/> as <c>"all"</c> or the list of indices
     /// </summary>
     public sealed class ChannelsConverter : JsonConverter<Channels>
     {
+        #region Public methods
+
         /// <inheritdoc/>
         public override Channels Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
         {
@@ -698,5 +749,9 @@ public sealed record Channels(IReadOnlyList<ushort>? List)
 
             writer.WriteEndArray();
         }
+
+        #endregion
     }
+
+    #endregion
 }

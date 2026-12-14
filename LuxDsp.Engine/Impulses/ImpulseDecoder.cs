@@ -1,16 +1,13 @@
 using LuxHPA.Common.BaseModels;
-using LuxHPA.Common.Converters;
 using System.Buffers.Binary;
 using System.Globalization;
 using System.Text;
-using System.Text.Json.Serialization;
 
 namespace LuxDsp.Engine.Impulses;
 
 /// <summary>
 /// Format of an uploaded impulse file, as the API names it
 /// </summary>
-[JsonConverter(typeof(SnakeCaseEnumConverter<UploadFormat>))]
 public enum UploadFormat
 {
     /// <summary>
@@ -52,6 +49,13 @@ internal static class ImpulseDecoder
     /// semicolons or blanks, and comments after <c>#</c>. A WAV is read by SoX when the engine is ready and one of
     /// its impulse jobs is free.
     /// </summary>
+    /// <param name="engine">The engine that reads a WAV</param>
+    /// <param name="storage">The storage the WAV is written to and SoX runs from</param>
+    /// <param name="format">How to read the file</param>
+    /// <param name="sampleRateHz">The rate of a text file; <see langword="null"/> for a WAV, which carries its own</param>
+    /// <param name="body">The uploaded file</param>
+    /// <param name="cancellation">Stops the decoding and kills SoX</param>
+    /// <returns>The decoded impulse</returns>
     /// <exception cref="EngineError">The file cannot be decoded</exception>
     /// <exception cref="OperationCanceledException">The decoding was cancelled</exception>
     public static async Task<DecodedImpulse> DecodeAsync(
@@ -223,6 +227,12 @@ internal static class ImpulseDecoder
     /// <summary>
     /// The output of <c>sox --i</c> with <paramref name="flag"/> for the upload at <paramref name="temporary"/>
     /// </summary>
+    /// <param name="engine">The engine that reads the file</param>
+    /// <param name="storage">The storage that runs SoX</param>
+    /// <param name="temporary">The stored upload</param>
+    /// <param name="flag">The <c>sox --i</c> option of the requested information</param>
+    /// <param name="cancellation">Kills SoX</param>
+    /// <returns>The output, decoded as UTF-8</returns>
     /// <exception cref="EngineError">SoX rejects the file or returns invalid metadata</exception>
     private static async Task<string> InfoAsync(SoxEngine engine, ImpulseStorage storage, string temporary, string flag, CancellationToken cancellation)
     {

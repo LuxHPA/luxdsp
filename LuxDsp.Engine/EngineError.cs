@@ -59,6 +59,8 @@ public sealed class EngineError : CodedError
     /// <summary>
     /// A malformed request
     /// </summary>
+    /// <param name="parameters">The values the client builds its text from</param>
+    /// <returns>The failure</returns>
     public static EngineError BadRequest(params ErrorParameter[] parameters) =>
         new EngineError(EngineOutcome.BadRequest, InvalidRequestCode, parameters);
 
@@ -66,29 +68,39 @@ public sealed class EngineError : CodedError
     /// <paramref name="resource"/> does not exist
     /// </summary>
     /// <param name="resource">The kind of the resource, in snake_case</param>
+    /// <returns>The failure</returns>
     public static EngineError NotFound(string resource) => new EngineError(EngineOutcome.NotFound, NotFoundCode, new ErrorParameter(ResourceParameter, resource));
 
     /// <summary>
     /// A save against a revision that is no longer the current one
     /// </summary>
+    /// <param name="parameters">The values the client builds its text from</param>
+    /// <returns>The failure</returns>
     public static EngineError RevisionConflict(params ErrorParameter[] parameters) =>
         new EngineError(EngineOutcome.Conflict, RevisionConflictCode, parameters);
 
     /// <summary>
     /// The resource is in a state that refuses the request
     /// </summary>
+    /// <param name="code">The machine-readable reason</param>
+    /// <param name="parameters">The values the client builds its text from</param>
+    /// <returns>The failure</returns>
     public static EngineError Conflict(string code, params ErrorParameter[] parameters) =>
         new EngineError(EngineOutcome.Conflict, code, parameters);
 
     /// <summary>
     /// A well-formed request that cannot be applied
     /// </summary>
+    /// <param name="code">The machine-readable reason</param>
+    /// <param name="parameters">The values the client builds its text from</param>
+    /// <returns>The failure</returns>
     public static EngineError Unprocessable(string code, params ErrorParameter[] parameters) =>
         new EngineError(EngineOutcome.Unprocessable, code, parameters);
 
     /// <summary>
     /// A failure of the engine, logged where it happened
     /// </summary>
+    /// <returns>The failure</returns>
     public static EngineError Internal() => new EngineError(EngineOutcome.Internal, InternalErrorCode);
 
     #endregion

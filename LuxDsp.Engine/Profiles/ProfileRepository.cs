@@ -59,6 +59,8 @@ public sealed class ProfileRepository : SqliteStore
     /// <summary>
     /// Creates the repository over <paramref name="database"/>, whose profiles refer to the impulses of <paramref name="library"/>
     /// </summary>
+    /// <param name="database">The database</param>
+    /// <param name="library">The impulses the profiles refer to</param>
     public ProfileRepository(SqliteDatabase database, ImpulseLibrary library)
         : base(database)
     {
@@ -72,6 +74,7 @@ public sealed class ProfileRepository : SqliteStore
     /// <summary>
     /// The saved profiles, by name, each with the registered players it is assigned to
     /// </summary>
+    /// <returns>The profiles with their players</returns>
     public async Task<List<ProfileListing>> ListAsync()
     {
         await using SqliteConnection connection = await this.OpenAsync();
@@ -110,6 +113,8 @@ public sealed class ProfileRepository : SqliteStore
     /// <summary>
     /// The saved profile <paramref name="id"/>
     /// </summary>
+    /// <param name="id">The profile</param>
+    /// <returns>The profile</returns>
     /// <exception cref="EngineError">The profile does not exist</exception>
     public async Task<Profile> GetAsync(string id)
     {
@@ -124,6 +129,8 @@ public sealed class ProfileRepository : SqliteStore
     /// Whether <paramref name="document"/> would save: the error a save would fail with, <see langword="null"/>
     /// when it is valid. Returns the document with its name normalized.
     /// </summary>
+    /// <param name="document">The document to check</param>
+    /// <returns>The document with its name normalized and the error a save would fail with</returns>
     public async Task<ProfileCheck> CheckAsync(ProfileDocument document)
     {
         try
@@ -144,6 +151,8 @@ public sealed class ProfileRepository : SqliteStore
     /// <summary>
     /// Validates and saves a new profile at revision 1
     /// </summary>
+    /// <param name="document">The document to save</param>
+    /// <returns>The saved profile</returns>
     /// <exception cref="EngineError">The document is invalid</exception>
     public async Task<Profile> CreateAsync(ProfileDocument document)
     {
@@ -182,6 +191,10 @@ public sealed class ProfileRepository : SqliteStore
     /// Validates and saves the document if the stored profile is still at <paramref name="revision"/>; otherwise
     /// the update is refused with a conflict.
     /// </summary>
+    /// <param name="id">The profile</param>
+    /// <param name="revision">The revision the document was edited from</param>
+    /// <param name="document">The document to save</param>
+    /// <returns>The saved profile, at the next revision</returns>
     /// <exception cref="EngineError">The document is invalid, the profile does not exist or changed</exception>
     public async Task<Profile> UpdateAsync(string id, long revision, ProfileDocument document)
     {
@@ -238,6 +251,7 @@ public sealed class ProfileRepository : SqliteStore
     /// <summary>
     /// Deletes a profile and removes it from the registered players it is assigned to, which then have no profile
     /// </summary>
+    /// <param name="id">The profile</param>
     /// <returns>The ids of the players the profile was assigned to</returns>
     /// <exception cref="EngineError">The profile does not exist</exception>
     public async Task<IReadOnlyList<string>> DeleteAsync(string id)
@@ -269,6 +283,8 @@ public sealed class ProfileRepository : SqliteStore
     /// <summary>
     /// The stored profile <paramref name="id"/> with the impulses it refers to, leased until the resolver is disposed
     /// </summary>
+    /// <param name="id">The profile</param>
+    /// <returns>The document and the resolver of its impulses</returns>
     /// <exception cref="InvalidOperationException">The profile cannot be read, or no longer validates</exception>
     internal async Task<LoadedProfile> LoadAsync(string id)
     {
@@ -296,6 +312,8 @@ public sealed class ProfileRepository : SqliteStore
     /// Structural checks plus the impulses the document refers to. Returns the document with its name normalized,
     /// and the impulses it refers to, leased until the resolver is disposed.
     /// </summary>
+    /// <param name="document">The document to validate</param>
+    /// <returns>The document with its name normalized and the resolver of its impulses</returns>
     /// <exception cref="EngineError">The document is invalid</exception>
     internal async Task<LoadedProfile> ValidateAsync(ProfileDocument document)
     {

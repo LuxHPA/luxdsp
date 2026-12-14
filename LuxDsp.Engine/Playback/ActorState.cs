@@ -20,6 +20,8 @@ namespace LuxDsp.Engine.Playback;
 /// <param name="Stage">How the front becomes the output</param>
 internal sealed record Compatibility(ProfileAssignment? Profile, string Identity, Front Front, AudioFormat Output, Stage Stage)
 {
+    #region Public methods
+
     /// <summary>
     /// What <paramref name="plan"/>, resolved with <paramref name="profile"/>, asks of the tracks that join it
     /// </summary>
@@ -43,6 +45,8 @@ internal sealed record Compatibility(ProfileAssignment? Profile, string Identity
             return this.Front is Front.Dsd;
         return this.Front is Front.Pcm;
     }
+
+    #endregion
 }
 
 /// <summary>
@@ -423,6 +427,8 @@ internal enum TransportKind
 /// <param name="Value">Its milliseconds, or the jiffies of a resume</param>
 internal readonly record struct Transport(TransportKind Kind, uint Value)
 {
+    #region Public methods
+
     /// <summary>
     /// Sends the control to <paramref name="player"/> for <paramref name="epoch"/>, recording a finite one in
     /// <paramref name="finite"/>
@@ -467,6 +473,8 @@ internal readonly record struct Transport(TransportKind Kind, uint Value)
             throw PlayerActor.HandleFailure(error);
         }
     }
+
+    #endregion
 }
 
 /// <summary>
@@ -756,12 +764,18 @@ internal sealed class CurrentTrack
 /// </summary>
 internal abstract record NextTrack
 {
+    #region Constructor
+
     /// <summary>
     /// Only the nested requests derive from it
     /// </summary>
     private NextTrack()
     {
     }
+
+    #endregion
+
+    #region Nested types
 
     /// <summary>
     /// The format is not declared yet
@@ -794,6 +808,8 @@ internal abstract record NextTrack
     /// </summary>
     /// <param name="TrackId">The track</param>
     public sealed record QueuedGroup(ulong TrackId) : NextTrack;
+
+    #endregion
 }
 
 /// <summary>
@@ -865,6 +881,8 @@ internal sealed class GroupPreparation
 /// <param name="Error">The track's error, which fails it when it starts</param>
 internal sealed record OpenedSource(SourceConnection? Connection, OpenedInput? Input, Exception? Error)
 {
+    #region Public methods
+
     /// <summary>
     /// Closes what was opened
     /// </summary>
@@ -874,6 +892,8 @@ internal sealed record OpenedSource(SourceConnection? Connection, OpenedInput? I
         if (this.Input is OpenedInput input)
             await input.Track.ShutdownAsync();
     }
+
+    #endregion
 }
 
 /// <summary>
@@ -908,11 +928,17 @@ internal sealed record PendingGroupRequest(TrackRequest Start, WireU64 Stream, u
 /// <param name="Stream">The stream</param>
 internal abstract record TrackEvent(WireU64 Stream)
 {
+    #region Public methods
+
     /// <summary>
     /// Lets go what the event carries when the actor does not take it
     /// </summary>
     /// <returns>A task that completes once what the event carries is let go</returns>
     public virtual Task DiscardAsync() => Task.CompletedTask;
+
+    #endregion
+
+    #region Nested types
 
     /// <summary>
     /// The source of a track answered
@@ -937,12 +963,16 @@ internal abstract record TrackEvent(WireU64 Stream)
     /// <param name="State">The actor's side of the stream</param>
     public sealed record StreamReady(WireU64 Stream, StreamState State) : TrackEvent(Stream)
     {
+        #region Public methods
+
         /// <inheritdoc/>
         public override Task DiscardAsync()
         {
             this.State.Handle.Close();
             return Task.CompletedTask;
         }
+
+        #endregion
     }
 
     /// <summary>
@@ -961,12 +991,16 @@ internal abstract record TrackEvent(WireU64 Stream)
     /// <param name="Acknowledged">Completed once the actor has taken the epoch</param>
     public sealed record Prepared(WireU64 Stream, WireU64 Epoch, AudioFormat Format, bool Start, TaskCompletionSource Acknowledged) : TrackEvent(Stream)
     {
+        #region Public methods
+
         /// <inheritdoc/>
         public override Task DiscardAsync()
         {
             this.Acknowledged.TrySetCanceled();
             return Task.CompletedTask;
         }
+
+        #endregion
     }
 
     /// <summary>
@@ -977,12 +1011,16 @@ internal abstract record TrackEvent(WireU64 Stream)
     /// <param name="Acknowledged">Completed once the actor has taken the swap</param>
     public sealed record Swapping(WireU64 Stream, WireU64 Epoch, TaskCompletionSource Acknowledged) : TrackEvent(Stream)
     {
+        #region Public methods
+
         /// <inheritdoc/>
         public override Task DiscardAsync()
         {
             this.Acknowledged.TrySetCanceled();
             return Task.CompletedTask;
         }
+
+        #endregion
     }
 
     /// <summary>
@@ -1011,8 +1049,12 @@ internal abstract record TrackEvent(WireU64 Stream)
     public sealed record NextGroupPrepared(WireU64 Stream, Compatibility Compatibility, PreparedTrack Track, List<SignalStep> Source, bool Autoplay)
         : TrackEvent(Stream)
     {
+        #region Public methods
+
         /// <inheritdoc/>
         public override Task DiscardAsync() => this.Track.ShutdownAsync();
+
+        #endregion
     }
 
     /// <summary>
@@ -1030,8 +1072,12 @@ internal abstract record TrackEvent(WireU64 Stream)
     /// <param name="Opened">What was opened for it</param>
     public sealed record GroupBreak(WireU64 Stream, TrackRequest Start, OpenedSource Opened) : TrackEvent(Stream)
     {
+        #region Public methods
+
         /// <inheritdoc/>
         public override Task DiscardAsync() => this.Opened.ShutdownAsync();
+
+        #endregion
     }
 
     /// <summary>
@@ -1048,6 +1094,8 @@ internal abstract record TrackEvent(WireU64 Stream)
     /// <param name="Message">Why</param>
     /// <param name="Issues">Why the conversion refused the track, shown on the player card</param>
     public sealed record Failed(WireU64 Stream, string Message, List<Issue> Issues) : TrackEvent(Stream);
+
+    #endregion
 }
 
 /// <summary>
@@ -1058,6 +1106,8 @@ internal abstract record TrackEvent(WireU64 Stream)
 /// <param name="State">The state observed; ended once observed ended</param>
 internal readonly record struct PendingGroupObservation(WireU64 Epoch, ulong Position, PlaybackState State)
 {
+    #region Public methods
+
     /// <summary>
     /// Merges an observation into the pending one of the same epoch, keeping the furthest position and the ended
     /// state
@@ -1080,6 +1130,8 @@ internal readonly record struct PendingGroupObservation(WireU64 Epoch, ulong Pos
 
         return new PendingGroupObservation(epoch, position, state);
     }
+
+    #endregion
 }
 
 /// <summary>

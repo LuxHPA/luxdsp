@@ -46,6 +46,9 @@ internal static class FirBank
     /// <summary>
     /// The impulse exists and its routes fit a stream of <paramref name="channels"/> channels
     /// </summary>
+    /// <param name="impulseId">The impulse</param>
+    /// <param name="channels">The channels of the stream</param>
+    /// <param name="resolver">The impulses the profile refers to</param>
     /// <exception cref="EngineError">The impulse is missing or does not fit</exception>
     public static void Validate(string impulseId, ushort channels, ImpulseResolver resolver)
     {
@@ -56,6 +59,11 @@ internal static class FirBank
     /// <summary>
     /// Compiles the FIR element for a stage at <paramref name="rate"/> with <paramref name="channels"/> channels
     /// </summary>
+    /// <param name="impulseId">The impulse</param>
+    /// <param name="rate">The rate of the stage</param>
+    /// <param name="channels">The channels of the stream</param>
+    /// <param name="resolver">The impulses the profile refers to</param>
+    /// <returns>The SoX effects of the stage, its description and the kernels to bind</returns>
     /// <remarks>
     /// Routes that keep every channel on itself filter the channels in place, each with its file channel. Otherwise
     /// each route gets its own branch: <c>remix</c> splits the inputs, <c>fir</c> filters every branch with its file
@@ -144,6 +152,9 @@ internal static class FirBank
     /// <summary>
     /// The stream paths of <paramref name="impulse"/> on a stream of <paramref name="channels"/> channels
     /// </summary>
+    /// <param name="impulse">The impulse</param>
+    /// <param name="channels">The channels of the stream</param>
+    /// <returns>The stream paths</returns>
     /// <exception cref="EngineError">The channel map does not fit the stream</exception>
     private static List<StreamRoute> StreamRoutes(ResolvedImpulse impulse, ushort channels)
     {

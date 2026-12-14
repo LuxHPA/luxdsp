@@ -7,7 +7,6 @@ using LuxHPA.Common.Database;
 using System.Numerics;
 using System.Text;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 
 namespace LuxDsp.Engine.Impulses;
 
@@ -107,6 +106,10 @@ public sealed class ImpulseLibrary : SqliteStore
     /// <summary>
     /// The library of <paramref name="database"/>, with its files under <paramref name="dataDirectory"/>
     /// </summary>
+    /// <param name="database">The database of the catalog</param>
+    /// <param name="dataDirectory">The data directory of the server</param>
+    /// <param name="engine">The engine that decodes uploads and whose jobs the library shares</param>
+    /// <param name="logger">The log of the failures of the library</param>
     public ImpulseLibrary(SqliteDatabase database, string dataDirectory, SoxEngine engine, ILogger logger)
         : base(database)
     {
@@ -122,6 +125,9 @@ public sealed class ImpulseLibrary : SqliteStore
     /// <summary>
     /// The paths an impulse filters in a stream of <paramref name="streamChannels"/> channels
     /// </summary>
+    /// <param name="map">What each file channel represents</param>
+    /// <param name="streamChannels">The channels of the stream</param>
+    /// <returns>The paths, in the order of the file channels</returns>
     /// <exception cref="ArgumentException">A route goes beyond the stream</exception>
     internal static List<StreamRoute> StreamRoutes(IReadOnlyList<ChannelRole> map, ushort streamChannels)
     {
@@ -148,6 +154,11 @@ public sealed class ImpulseLibrary : SqliteStore
     /// <summary>
     /// Creates an impulse from its first uploaded variant, with the default channel description for its channel count
     /// </summary>
+    /// <param name="name">The name of the impulse</param>
+    /// <param name="upload">The uploaded file and how to read it</param>
+    /// <param name="body">The content of the file</param>
+    /// <param name="cancellation">Stops the decoding</param>
+    /// <returns>The new impulse</returns>
     /// <exception cref="EngineError">The upload is invalid</exception>
     public async Task<FirImpulse> CreateAsync(string name, Upload upload, byte[] body, CancellationToken cancellation)
     {
@@ -195,6 +206,11 @@ public sealed class ImpulseLibrary : SqliteStore
     /// <summary>
     /// Adds an uploaded variant at a rate the impulse does not have yet
     /// </summary>
+    /// <param name="id">The id of the impulse</param>
+    /// <param name="upload">The uploaded file and how to read it</param>
+    /// <param name="body">The content of the file</param>
+    /// <param name="cancellation">Stops the decoding</param>
+    /// <returns>The impulse with the new variant</returns>
     /// <exception cref="EngineError">The upload is invalid, or the impulse cannot take it</exception>
     public async Task<FirImpulse> AddVariantAsync(string id, Upload upload, byte[] body, CancellationToken cancellation)
     {
@@ -213,6 +229,7 @@ public sealed class ImpulseLibrary : SqliteStore
     /// <summary>
     /// Every impulse with its variants, by name
     /// </summary>
+    /// <returns>The impulses, by name</returns>
     public async Task<List<FirImpulse>> ListAsync()
     {
         await using SqliteConnection connection = await this.OpenAsync();
@@ -238,6 +255,8 @@ public sealed class ImpulseLibrary : SqliteStore
     /// <summary>
     /// The impulse <paramref name="id"/> with its variants
     /// </summary>
+    /// <param name="id">The id of the impulse</param>
+    /// <returns>The impulse</returns>
     /// <exception cref="EngineError">The impulse does not exist</exception>
     public async Task<FirImpulse> GetAsync(string id)
     {
@@ -262,6 +281,10 @@ public sealed class ImpulseLibrary : SqliteStore
     /// Renames an impulse or changes its channel description; an impulse used by a profile must keep fitting a
     /// stream of <paramref name="streamChannels"/> channels
     /// </summary>
+    /// <param name="id">The id of the impulse</param>
+    /// <param name="update">The fields to change</param>
+    /// <param name="streamChannels">The channels of the stream the profiles play</param>
+    /// <returns>The updated impulse</returns>
     /// <exception cref="EngineError">The update is invalid, or the impulse is in use</exception>
     public async Task<FirImpulse> UpdateAsync(string id, ImpulseUpdate update, ushort streamChannels)
     {
@@ -318,6 +341,7 @@ public sealed class ImpulseLibrary : SqliteStore
     /// <summary>
     /// Deletes an impulse no profile uses, with its files
     /// </summary>
+    /// <param name="id">The id of the impulse</param>
     /// <exception cref="EngineError">The impulse does not exist or is in use</exception>
     public async Task DeleteAsync(string id)
     {
@@ -345,6 +369,8 @@ public sealed class ImpulseLibrary : SqliteStore
     /// Removes one variant. An uploaded variant is protected like the impulse while a profile uses it, and the
     /// last uploaded variant cannot go.
     /// </summary>
+    /// <param name="id">The id of the impulse</param>
+    /// <param name="sampleRateHz">The rate of the variant</param>
     /// <exception cref="EngineError">The variant does not exist or cannot be removed</exception>
     public async Task DeleteVariantAsync(string id, uint sampleRateHz)
     {
@@ -380,6 +406,8 @@ public sealed class ImpulseLibrary : SqliteStore
     /// <summary>
     /// Reference rates without a variant
     /// </summary>
+    /// <param name="id">The id of the impulse</param>
+    /// <returns>The rates, in the order of the reference rates</returns>
     /// <exception cref="EngineError">The impulse does not exist</exception>
     public async Task<List<uint>> MissingRatesAsync(string id)
     {
@@ -392,6 +420,10 @@ public sealed class ImpulseLibrary : SqliteStore
     /// <summary>
     /// Generates the requested missing reference rates, each from the closest uploaded variant
     /// </summary>
+    /// <param name="id">The id of the impulse</param>
+    /// <param name="rates">The rates to generate</param>
+    /// <param name="cancellation">Stops the generation</param>
+    /// <returns>The impulse with the generated variants</returns>
     /// <exception cref="EngineError">A rate cannot be generated</exception>
     public async Task<FirImpulse> GenerateAsync(string id, IReadOnlyList<uint> rates, CancellationToken cancellation)
     {
@@ -443,6 +475,11 @@ public sealed class ImpulseLibrary : SqliteStore
     /// The frequency response of each file channel of a variant on <paramref name="grid"/>, by default the grid for
     /// its rate
     /// </summary>
+    /// <param name="id">The id of the impulse</param>
+    /// <param name="sampleRateHz">The rate of the variant</param>
+    /// <param name="grid">The requested frequencies; <see langword="null"/> for the grid of the rate</param>
+    /// <param name="cancellation">Stops the analysis</param>
+    /// <returns>The response of the variant</returns>
     /// <exception cref="EngineError">The grid is invalid, or the variant does not exist</exception>
     public async Task<VariantResponse> VariantResponseAsync(string id, uint sampleRateHz, Grid? grid, CancellationToken cancellation)
     {
@@ -472,6 +509,8 @@ public sealed class ImpulseLibrary : SqliteStore
     /// Leases and resolves the impulses <paramref name="ids"/>, checking that every channel file is a private
     /// regular file. The leases keep the impulses from being deleted until the resolver is disposed.
     /// </summary>
+    /// <param name="ids">The ids of the impulses</param>
+    /// <returns>The resolver, holding the leases</returns>
     /// <exception cref="EngineError">An impulse does not exist or its files are not private</exception>
     internal async Task<ImpulseResolver> ResolverForIdsAsync(IReadOnlyList<string> ids)
     {
@@ -512,6 +551,9 @@ public sealed class ImpulseLibrary : SqliteStore
     /// <summary>
     /// An impulse that fails the library checks
     /// </summary>
+    /// <param name="reason">The failed check, as the <c>reason</c> parameter</param>
+    /// <param name="parameters">The other values of the failure</param>
+    /// <returns>The failure</returns>
     internal static EngineError Invalid(string reason, params ErrorParameter[] parameters) =>
         EngineError.Unprocessable("invalid_impulse", [new ErrorParameter("reason", reason), .. parameters]);
 
@@ -522,17 +564,21 @@ public sealed class ImpulseLibrary : SqliteStore
     /// <summary>
     /// The conflict of an impulse that a profile uses
     /// </summary>
+    /// <returns>The conflict</returns>
     private static EngineError UsedByProfile() => EngineError.Conflict("impulse_in_use");
 
     /// <summary>
     /// The conflict of an impulse that already has a variant at <paramref name="sampleRateHz"/>
     /// </summary>
+    /// <param name="sampleRateHz">The rate of the variant</param>
+    /// <returns>The conflict</returns>
     private static EngineError VariantExists(uint sampleRateHz) =>
         EngineError.Conflict("variant_exists", new ErrorParameter("rate", sampleRateHz));
 
     /// <summary>
     /// The failure of an impulse that would hold more than <see cref="MaxVariants"/> variants
     /// </summary>
+    /// <returns>The failure</returns>
     private static EngineError TooManyVariants() => Invalid("too_many_variants", new ErrorParameter("max", MaxVariants));
 
     /// <summary>
@@ -599,6 +645,10 @@ public sealed class ImpulseLibrary : SqliteStore
     /// <summary>
     /// The coefficients of each file channel of the variant stored under <paramref name="fileStem"/>
     /// </summary>
+    /// <param name="impulseId">The id of the impulse</param>
+    /// <param name="fileStem">The common start of the file names of the variant</param>
+    /// <param name="channels">The channels of the impulse files</param>
+    /// <returns>The coefficients, in the order of the file channels</returns>
     private async Task<double[][]> ReadVariantAsync(string impulseId, string fileStem, int channels)
     {
         double[][] result = new double[channels][];
@@ -613,6 +663,10 @@ public sealed class ImpulseLibrary : SqliteStore
     /// <summary>
     /// Decodes an upload and checks its size, sample rate and coefficients
     /// </summary>
+    /// <param name="upload">The uploaded file and how to read it</param>
+    /// <param name="body">The content of the file</param>
+    /// <param name="cancellation">Stops the decoding</param>
+    /// <returns>The decoded impulse</returns>
     /// <exception cref="EngineError">The upload is invalid</exception>
     private async Task<DecodedImpulse> DecodeUploadAsync(Upload upload, byte[] body, CancellationToken cancellation)
     {
@@ -628,6 +682,8 @@ public sealed class ImpulseLibrary : SqliteStore
     /// <summary>
     /// Checks that the channels hold 1 to <paramref name="maxTaps"/> finite coefficients each, all of the same length
     /// </summary>
+    /// <param name="channels">The coefficients of each channel</param>
+    /// <param name="maxTaps">The most taps per channel</param>
     /// <exception cref="EngineError">The coefficients are invalid</exception>
     private static void ValidateCoefficients(double[][] channels, int maxTaps)
     {
@@ -645,6 +701,8 @@ public sealed class ImpulseLibrary : SqliteStore
     /// <summary>
     /// Checks that <paramref name="impulse"/> has no variant at <paramref name="sampleRateHz"/> and room for one
     /// </summary>
+    /// <param name="impulse">The impulse</param>
+    /// <param name="sampleRateHz">The rate of the new variant</param>
     /// <exception cref="EngineError">The variant exists or the impulse is full</exception>
     private static void CheckNewVariant(FirImpulse impulse, uint sampleRateHz)
     {
@@ -657,6 +715,9 @@ public sealed class ImpulseLibrary : SqliteStore
     /// <summary>
     /// Writes the canonical coefficient files of a new variant
     /// </summary>
+    /// <param name="impulseId">The id of the impulse</param>
+    /// <param name="channels">The coefficients of each channel</param>
+    /// <returns>The files written, with their identity and the offset of the main peak</returns>
     private async Task<StoredVariant> WriteVariantAsync(string impulseId, double[][] channels)
     {
         ValidateCoefficients(channels, MaxVariantTaps);
@@ -706,6 +767,10 @@ public sealed class ImpulseLibrary : SqliteStore
     /// <summary>
     /// Records the stored variant in the catalog; its files go when the record fails
     /// </summary>
+    /// <param name="impulseId">The id of the impulse</param>
+    /// <param name="sampleRateHz">The rate of the variant</param>
+    /// <param name="stored">The files of the variant</param>
+    /// <param name="origin">Uploaded or generated</param>
     private async Task CommitVariantAsync(string impulseId, uint sampleRateHz, StoredVariant stored, VariantOrigin origin)
     {
         try
@@ -725,6 +790,12 @@ public sealed class ImpulseLibrary : SqliteStore
     /// <summary>
     /// Inserts the catalog row of a stored variant
     /// </summary>
+    /// <param name="connection">The open connection</param>
+    /// <param name="transaction">The transaction of the insert</param>
+    /// <param name="impulseId">The id of the impulse</param>
+    /// <param name="sampleRateHz">The rate of the variant</param>
+    /// <param name="stored">The files of the variant</param>
+    /// <param name="origin">Uploaded or generated</param>
     /// <exception cref="EngineError">The variant exists, or the impulse does not</exception>
     private static async Task InsertVariantAsync(
         SqliteConnection connection,
@@ -767,6 +838,10 @@ public sealed class ImpulseLibrary : SqliteStore
     /// <summary>
     /// The variants of the impulse <paramref name="id"/>, or of every impulse when it is <see langword="null"/>, by impulse id
     /// </summary>
+    /// <param name="connection">The open connection</param>
+    /// <param name="transaction">The transaction of the read; <see langword="null"/> for none</param>
+    /// <param name="id">The id of the impulse; <see langword="null"/> for every impulse</param>
+    /// <returns>The variants of each impulse that has any, in order of rate, by impulse id</returns>
     private static async Task<Dictionary<string, List<FirVariant>>> VariantsByImpulseAsync(
         SqliteConnection connection,
         SqliteTransaction? transaction,
@@ -816,6 +891,8 @@ public sealed class ImpulseLibrary : SqliteStore
     /// <summary>
     /// The file stem of each variant of the impulse, by sample rate
     /// </summary>
+    /// <param name="id">The id of the impulse</param>
+    /// <returns>The file stems, by sample rate</returns>
     private async Task<Dictionary<uint, string>> VariantStemsAsync(string id)
     {
         await using SqliteConnection connection = await this.OpenAsync();
@@ -836,6 +913,10 @@ public sealed class ImpulseLibrary : SqliteStore
     /// <summary>
     /// The impulse of a catalog row, with its channel description and its variants
     /// </summary>
+    /// <param name="row">The catalog row</param>
+    /// <param name="map">What each file channel represents</param>
+    /// <param name="variants">The variants of the impulse</param>
+    /// <returns>The impulse</returns>
     private static FirImpulse ImpulseFromRow(ImpulseRow row, List<ChannelRole> map, List<FirVariant> variants) =>
         new FirImpulse(row.Id, row.Name, checked((ushort)row.Channels), map, DateTimeOffset.FromUnixTimeSeconds(row.CreatedAt), variants);
 
@@ -843,6 +924,10 @@ public sealed class ImpulseLibrary : SqliteStore
     /// The channel description of the impulse <paramref name="id"/>, or of every impulse when it is
     /// <see langword="null"/>, by impulse id, in the order of the file channels
     /// </summary>
+    /// <param name="connection">The open connection</param>
+    /// <param name="transaction">The transaction of the read; <see langword="null"/> for none</param>
+    /// <param name="id">The id of the impulse; <see langword="null"/> for every impulse</param>
+    /// <returns>The channel descriptions, by impulse id</returns>
     private async Task<Dictionary<string, List<ChannelRole>>> ChannelMapsAsync(SqliteConnection connection, SqliteTransaction? transaction, string? id)
     {
         await using SqliteCommand command = Command(
@@ -877,6 +962,10 @@ public sealed class ImpulseLibrary : SqliteStore
     /// <summary>
     /// Writes <paramref name="map"/> as the rows of the file channels of the impulse <paramref name="id"/>, which has none
     /// </summary>
+    /// <param name="connection">The open connection</param>
+    /// <param name="transaction">The transaction of the write</param>
+    /// <param name="id">The id of the impulse</param>
+    /// <param name="map">What each file channel represents</param>
     private async Task WriteChannelMapAsync(SqliteConnection connection, SqliteTransaction transaction, string id, IReadOnlyList<ChannelRole> map)
     {
         for (int index = 0; index < map.Count; index++)
@@ -905,6 +994,10 @@ public sealed class ImpulseLibrary : SqliteStore
     /// <summary>
     /// The number of profiles that refer to the impulse
     /// </summary>
+    /// <param name="connection">The open connection</param>
+    /// <param name="transaction">The transaction of the read; <see langword="null"/> for none</param>
+    /// <param name="id">The id of the impulse</param>
+    /// <returns>The number of profiles</returns>
     private static async Task<long> ReferenceCountAsync(SqliteConnection connection, SqliteTransaction? transaction, string id)
     {
         await using SqliteCommand command = Command(
@@ -919,6 +1012,9 @@ public sealed class ImpulseLibrary : SqliteStore
     /// <summary>
     /// Deletes the first <paramref name="channels"/> channel files of a variant; a file that is missing or not private stays
     /// </summary>
+    /// <param name="impulseId">The id of the impulse</param>
+    /// <param name="fileStem">The common start of the file names of the variant</param>
+    /// <param name="channels">How many channel files to delete, from the first</param>
     private void RemoveFiles(string impulseId, string fileStem, int channels)
     {
         for (int channel = 1; channel <= channels; channel++)
@@ -948,6 +1044,7 @@ public sealed class ImpulseLibrary : SqliteStore
     /// <summary>
     /// Deletes the directory of an impulse when it is private
     /// </summary>
+    /// <param name="impulseId">The id of the impulse</param>
     private void RemoveDirectory(string impulseId)
     {
         string directory = this.Storage.ImpulseDirectory(impulseId);
@@ -979,6 +1076,8 @@ public sealed class ImpulseLibrary : SqliteStore
     /// A shared lease of the impulse, as readers take it: it waits while a deletion or a channel-description
     /// change holds the impulse
     /// </summary>
+    /// <param name="id">The id of the impulse</param>
+    /// <returns>The lease, which ends when disposed</returns>
     private async Task<IDisposable> ReadLeaseAsync(string id)
     {
         while (true)
@@ -1002,6 +1101,8 @@ public sealed class ImpulseLibrary : SqliteStore
     /// <summary>
     /// The impulse taken exclusively, as deletions and channel-description changes need it
     /// </summary>
+    /// <param name="id">The id of the impulse</param>
+    /// <returns>The lease, which ends when disposed</returns>
     /// <exception cref="EngineError">Someone holds the impulse</exception>
     private IDisposable ExclusiveLease(string id)
     {
@@ -1018,6 +1119,8 @@ public sealed class ImpulseLibrary : SqliteStore
     /// <summary>
     /// The lock state of <paramref name="id"/>, created when missing; the caller holds <see cref="_locks"/>
     /// </summary>
+    /// <param name="id">The id of the impulse</param>
+    /// <returns>The lock state</returns>
     private ImpulseLock LockEntry(string id)
     {
         if (!this._locks.TryGetValue(id, out ImpulseLock? entry))
@@ -1031,6 +1134,9 @@ public sealed class ImpulseLibrary : SqliteStore
     /// <summary>
     /// Ends a lease; the state of an impulse nobody holds is dropped
     /// </summary>
+    /// <param name="id">The id of the impulse</param>
+    /// <param name="entry">The lock state of the impulse</param>
+    /// <param name="reader">Whether the lease is shared; otherwise it is the exclusive one</param>
     private void Leave(string id, ImpulseLock entry, bool reader)
     {
         lock (this._locks)
@@ -1053,6 +1159,8 @@ public sealed class ImpulseLibrary : SqliteStore
     /// <summary>
     /// The trimmed impulse name, when it has 1 to <see cref="MaxNameCharacters"/> characters
     /// </summary>
+    /// <param name="name">The name as given</param>
+    /// <returns>The trimmed name</returns>
     /// <exception cref="EngineError">The name is invalid</exception>
     private static string ValidateName(string name)
     {
@@ -1065,6 +1173,8 @@ public sealed class ImpulseLibrary : SqliteStore
     /// <summary>
     /// The trimmed upload name, when it is 1 to <see cref="MaxFilenameCharacters"/> printable characters and no path
     /// </summary>
+    /// <param name="filename">The name of the uploaded file as given</param>
+    /// <returns>The trimmed filename</returns>
     /// <exception cref="EngineError">The filename is invalid</exception>
     private static string ValidateFilename(string filename)
     {
@@ -1118,11 +1228,17 @@ public sealed class ImpulseLibrary : SqliteStore
     /// <param name="CreatedAt">The creation, in Unix seconds</param>
     private sealed record ImpulseRow(string Id, string Name, long Channels, long CreatedAt)
     {
+        #region Public methods
+
         /// <summary>
         /// The row the reader is positioned on, with the columns of <see cref="SelectImpulses"/>
         /// </summary>
+        /// <param name="reader">The reader of the impulse rows</param>
+        /// <returns>The row</returns>
         public static ImpulseRow Read(SqliteDataReader reader) =>
             new ImpulseRow(reader.GetString(0), reader.GetString(1), reader.GetInt64(2), reader.GetInt64(3));
+
+        #endregion
     }
 
     /// <summary>
@@ -1152,6 +1268,8 @@ public sealed class ImpulseLibrary : SqliteStore
     /// </summary>
     private sealed class Lease : IDisposable
     {
+        #region Fields
+
         /// <summary>
         /// Called once, when the lease ends
         /// </summary>
@@ -1162,10 +1280,19 @@ public sealed class ImpulseLibrary : SqliteStore
         /// </summary>
         private int _done;
 
+        #endregion
+
+        #region Constructor
+
         /// <summary>
         /// Creates a lease that calls <paramref name="release"/> when it ends
         /// </summary>
+        /// <param name="release">Called once, when the lease ends</param>
         public Lease(Action release) => this._release = release;
+
+        #endregion
+
+        #region Public methods
 
         /// <inheritdoc/>
         public void Dispose()
@@ -1173,6 +1300,8 @@ public sealed class ImpulseLibrary : SqliteStore
             if (Interlocked.Exchange(ref this._done, 1) == 0)
                 this._release();
         }
+
+        #endregion
     }
 
     #endregion
@@ -1243,9 +1372,6 @@ public sealed record FirVariant(
 /// <summary>
 /// Whether a variant was uploaded or resampled from another variant
 /// </summary>
-[JsonPolymorphic(TypeDiscriminatorPropertyName = "kind")]
-[JsonDerivedType(typeof(Uploaded), "uploaded")]
-[JsonDerivedType(typeof(Generated), "generated")]
 public abstract record VariantOrigin
 {
     /// <summary>
@@ -1332,19 +1458,13 @@ internal sealed record ResolvedImpulse(string Id, string Name, IReadOnlyList<Cha
 /// </summary>
 internal sealed class ImpulseResolver : IDisposable
 {
-    /// <summary>
-    /// The leases the resolver holds
-    /// </summary>
-    public List<IDisposable> Leases { get; } = [];
-
-    /// <summary>
-    /// The resolved impulses, by id
-    /// </summary>
-    public Dictionary<string, ResolvedImpulse> Entries { get; } = new Dictionary<string, ResolvedImpulse>(StringComparer.Ordinal);
+    #region Public methods
 
     /// <summary>
     /// The resolved impulse <paramref name="id"/>
     /// </summary>
+    /// <param name="id">The id of the impulse</param>
+    /// <returns>The resolved impulse</returns>
     /// <exception cref="EngineError">The impulse is not resolved: <c>not_found</c>, as when the library looks it up</exception>
     public ResolvedImpulse Resolve(string id) =>
         this.Entries.GetValueOrDefault(id) ?? throw EngineError.NotFound("fir_impulse");
@@ -1356,4 +1476,20 @@ internal sealed class ImpulseResolver : IDisposable
             lease.Dispose();
         this.Leases.Clear();
     }
+
+    #endregion
+
+    #region Properties
+
+    /// <summary>
+    /// The leases the resolver holds
+    /// </summary>
+    public List<IDisposable> Leases { get; } = [];
+
+    /// <summary>
+    /// The resolved impulses, by id
+    /// </summary>
+    public Dictionary<string, ResolvedImpulse> Entries { get; } = new Dictionary<string, ResolvedImpulse>(StringComparer.Ordinal);
+
+    #endregion
 }

@@ -91,6 +91,7 @@ internal sealed class RegistrationException : Exception
     /// <summary>
     /// The player id already has an active connection
     /// </summary>
+    /// <returns>The exception</returns>
     public static RegistrationException Duplicate() => new RegistrationException(
         RejectCode.DuplicatePlayerId,
         "player id already has an active connection",
@@ -99,6 +100,7 @@ internal sealed class RegistrationException : Exception
     /// <summary>
     /// The MAC derived from the player id belongs to another id
     /// </summary>
+    /// <returns>The exception</returns>
     public static RegistrationException Collision() => new RegistrationException(
         RejectCode.IdentityCollision,
         "player id collides with a registered identity",
@@ -107,12 +109,14 @@ internal sealed class RegistrationException : Exception
     /// <summary>
     /// The registry holds as many players as it takes
     /// </summary>
+    /// <returns>The exception</returns>
     public static RegistrationException Full() =>
         new RegistrationException(RejectCode.ServerBusy, "player registry capacity is exhausted", "player registry is full");
 
     /// <summary>
     /// No connection generation is left
     /// </summary>
+    /// <returns>The exception</returns>
     public static RegistrationException GenerationExhausted() =>
         new RegistrationException(RejectCode.ServerBusy, Unavailable, "connection generation is exhausted");
 
@@ -120,12 +124,14 @@ internal sealed class RegistrationException : Exception
     /// The database failed
     /// </summary>
     /// <param name="error">The failure of the database</param>
+    /// <returns>The exception</returns>
     public static RegistrationException Storage(Exception error) =>
         new RegistrationException(RejectCode.ServerBusy, Unavailable, $"player registry storage failed: {error.Message}", error);
 
     /// <summary>
     /// The operating system gave no random bytes
     /// </summary>
+    /// <returns>The exception</returns>
     public static RegistrationException Random() =>
         new RegistrationException(RejectCode.ServerBusy, Unavailable, "operating-system randomness is unavailable");
 
@@ -388,6 +394,7 @@ public sealed partial class PlayerRegistry
     /// <param name="playerId">The player</param>
     /// <param name="profileId">The profile; <see langword="null"/> removes the assigned one</param>
     /// <param name="cancellation">Cancels the assignment</param>
+    /// <returns>The assigned revision and whether the player is connected, or why the assignment failed</returns>
     /// <exception cref="SqliteException">The database failed</exception>
     public async Task<AssignmentResult> AssignProfileAsync(
         string playerId,
@@ -415,6 +422,7 @@ public sealed partial class PlayerRegistry
     /// </summary>
     /// <param name="playerId">The player</param>
     /// <param name="cancellation">Cancels the read</param>
+    /// <returns>The saved conversion and profile, with the capabilities; <see langword="null"/> when the player is not registered</returns>
     /// <exception cref="SqliteException">The database failed</exception>
     public async Task<ConversionContext?> ConversionContextAsync(string playerId, CancellationToken cancellation)
     {
@@ -456,6 +464,7 @@ public sealed partial class PlayerRegistry
     /// Every registered player, connected or not, by name
     /// </summary>
     /// <param name="cancellation">Cancels the read</param>
+    /// <returns>The registered players, by name</returns>
     /// <exception cref="SqliteException">The database failed</exception>
     public Task<List<RegisteredPlayer>> RegisteredAsync(CancellationToken cancellation) => this._store.ListAsync(cancellation);
 
@@ -465,6 +474,7 @@ public sealed partial class PlayerRegistry
     /// </summary>
     /// <param name="playerId">The player</param>
     /// <param name="cancellation">Cancels the removal</param>
+    /// <returns>Why the player could not be removed; <see langword="null"/> when it was</returns>
     /// <exception cref="SqliteException">The database failed</exception>
     public async Task<ForgetError?> ForgetAsync(string playerId, CancellationToken cancellation)
     {
@@ -493,6 +503,7 @@ public sealed partial class PlayerRegistry
     /// </summary>
     /// <param name="backend">The SoX build the chains run on</param>
     /// <param name="vulkan">The Vulkan engine of the chains</param>
+    /// <returns>The active players, sorted by id</returns>
     public List<PlayerPresence> Snapshot(Backend backend, VulkanEngine vulkan)
     {
         ChainBackend chainBackend = ChainBackend.For(backend, vulkan);
@@ -512,6 +523,7 @@ public sealed partial class PlayerRegistry
     /// <summary>
     /// The players refused for their protocol version that have not connected since, the most recent first
     /// </summary>
+    /// <returns>The refused players, the most recent first</returns>
     public List<RejectedPlayer> Rejected()
     {
         lock (this._state)
@@ -526,6 +538,7 @@ public sealed partial class PlayerRegistry
     /// <param name="playerId">The player</param>
     /// <param name="query">The request</param>
     /// <param name="cancellation">Cancels the wait for the reply</param>
+    /// <returns>The reply, or why there is none</returns>
     public async Task<LogExchangeResult> ExchangeLogsAsync(string playerId, LogQuery query, CancellationToken cancellation)
     {
         TaskCompletionSource<LogReply> reply;
@@ -708,6 +721,7 @@ public sealed partial class PlayerRegistry
     /// </summary>
     /// <param name="playerId">The player</param>
     /// <param name="generation">The connection of the track</param>
+    /// <returns>What the track needs; <see langword="null"/> when the connection is gone</returns>
     internal TrackSetup? TrackSetup(string playerId, ulong generation)
     {
         lock (this._state)
@@ -745,6 +759,7 @@ public sealed partial class PlayerRegistry
     /// </summary>
     /// <param name="hello">What the player declared</param>
     /// <param name="cancellation">Cancels the registration</param>
+    /// <returns>What the control connection needs</returns>
     /// <exception cref="RegistrationException">The player cannot register</exception>
     internal async Task<ControlLease> ReserveControlAsync(HelloData hello, CancellationToken cancellation)
     {
@@ -816,6 +831,7 @@ public sealed partial class PlayerRegistry
     /// <param name="address">The address of the audio connection, as text</param>
     /// <param name="lease">What the audio connection needs, when attached</param>
     /// <param name="error">Why the connection could not be attached</param>
+    /// <returns>Whether the audio connection was attached</returns>
     internal bool TryAttachAudio(
         SessionId session,
         AudioToken token,
@@ -860,24 +876,22 @@ public sealed partial class PlayerRegistry
     }
 
     /// <summary>
-    /// Removes the player and cancels its connections, unless a newer connection of the same player has replaced it.
-    /// Returns whether it did.
+    /// Removes the player and cancels its connections, unless a newer connection of the same player has replaced it
     /// </summary>
     /// <param name="playerId">The player</param>
     /// <param name="generation">The connection to remove</param>
-    internal bool DisconnectIfGeneration(string playerId, ulong generation)
+    internal void DisconnectIfGeneration(string playerId, ulong generation)
     {
         Entry? entry;
         lock (this._state)
         {
             if (!this._byPlayer.TryGetValue(playerId, out entry) || entry.Generation != generation)
-                return false;
+                return;
             this._byPlayer.Remove(playerId);
             this._bySession.Remove(entry.Session);
             this.PublishLifecycle();
         }
         entry.Close();
-        return true;
     }
 
     /// <summary>
@@ -903,6 +917,7 @@ public sealed partial class PlayerRegistry
     /// <param name="playerId">The player that sent the message</param>
     /// <param name="generation">The connection it came on</param>
     /// <param name="message">The message</param>
+    /// <returns>What the control connection does after the message</returns>
     internal async ValueTask<InboundDisposition> HandleInboundAsync(string playerId, ulong generation, ControlMessage message)
     {
         InboundDisposition disposition = this.Apply(playerId, generation, message, out Entry? device);
@@ -945,6 +960,7 @@ public sealed partial class PlayerRegistry
     /// <param name="hello">What the player declared</param>
     /// <param name="mac">The MAC derived from the player id</param>
     /// <param name="cancellation">Cancels the registration</param>
+    /// <returns>The saved profile, at its current revision, the conversion and the pending device gains</returns>
     /// <exception cref="RegistrationException">The MAC belongs to another id, or the database failed</exception>
     private async Task<StoredRegistration> PersistIdentityAsync(HelloData hello, byte[] mac, CancellationToken cancellation)
     {
@@ -977,6 +993,7 @@ public sealed partial class PlayerRegistry
     /// <param name="audioToken">The token the audio connection presents</param>
     /// <param name="control">The queue towards the player</param>
     /// <param name="cancel">Fires when the player is removed</param>
+    /// <returns>What the control connection needs</returns>
     /// <exception cref="RegistrationException">No session id or connection generation is left</exception>
     private ControlLease AddEntry(
         HelloData hello,
@@ -1052,6 +1069,7 @@ public sealed partial class PlayerRegistry
     /// <param name="generation">The connection it came on</param>
     /// <param name="message">The message</param>
     /// <param name="device">The entry of a device volume change to store and publish, otherwise <see langword="null"/></param>
+    /// <returns>What the control connection does after the message</returns>
     private InboundDisposition Apply(string playerId, ulong generation, ControlMessage message, out Entry? device)
     {
         device = null;
@@ -1218,6 +1236,7 @@ public sealed partial class PlayerRegistry
     /// <param name="entry">The entry of the player that replied</param>
     /// <param name="requestId">The request id of the reply</param>
     /// <param name="reply">The reply</param>
+    /// <returns><see cref="InboundDisposition.Keep"/> when a request waited for the reply, otherwise <see cref="InboundDisposition.IgnoredStale"/></returns>
     private static InboundDisposition CompleteLogExchange(Entry entry, ulong requestId, ControlMessage reply)
     {
         if (!entry.LogExchanges.Remove(requestId, out TaskCompletionSource<LogReply>? exchange))
@@ -1236,6 +1255,7 @@ public sealed partial class PlayerRegistry
     /// </summary>
     /// <param name="entry">The entry of the player</param>
     /// <param name="chainBackend">The backend the conversion is checked for</param>
+    /// <returns>The player as the API shows it</returns>
     private static PlayerPresence PresenceOf(Entry entry, ChainBackend chainBackend)
     {
         DsdCause? dsdCause = Conversions.DsdCauseOf(entry.Info, entry.Capabilities);
@@ -1298,6 +1318,7 @@ public sealed partial class PlayerRegistry
     /// <summary>
     /// 16 random bytes of the operating system
     /// </summary>
+    /// <returns>The 16 bytes</returns>
     /// <exception cref="RegistrationException">The operating system gave none</exception>
     private static byte[] Random128()
     {
@@ -1314,24 +1335,33 @@ public sealed partial class PlayerRegistry
     /// <summary>
     /// Logs that a profile change reached the players it is assigned to
     /// </summary>
+    /// <param name="logger">The log</param>
+    /// <param name="profileId">The profile</param>
+    /// <param name="revision">Its new revision; <see langword="null"/> when it is removed</param>
     [LoggerMessage(Level = Microsoft.Extensions.Logging.LogLevel.Debug, Message = "assigned profile revision changed profile_id={ProfileId} revision={Revision}")]
     private static partial void LogProfileRevisionChanged(ILogger logger, string profileId, long? revision);
 
     /// <summary>
     /// Logs that the device gains of a player could not be stored
     /// </summary>
+    /// <param name="logger">The log</param>
+    /// <param name="playerId">The player</param>
+    /// <param name="error">The reason</param>
     [LoggerMessage(Level = Microsoft.Extensions.Logging.LogLevel.Warning, Message = "pending device volume not stored player_id={PlayerId} error={Error}")]
     private static partial void LogPendingVolumeNotStored(ILogger logger, string playerId, string error);
 
     /// <summary>
     /// Logs an audio connection for a session the registry does not hold
     /// </summary>
+    /// <param name="logger">The log</param>
     [LoggerMessage(Level = Microsoft.Extensions.Logging.LogLevel.Warning, Message = "audio attachment referenced an unknown session")]
     private static partial void LogUnknownSession(ILogger logger);
 
     /// <summary>
     /// Logs an audio connection whose token does not match its session
     /// </summary>
+    /// <param name="logger">The log</param>
+    /// <param name="playerId">The player</param>
     [LoggerMessage(Level = Microsoft.Extensions.Logging.LogLevel.Warning, Message = "audio attachment token did not match pending session player_id={PlayerId}")]
     private static partial void LogTokenMismatch(ILogger logger, string playerId);
 

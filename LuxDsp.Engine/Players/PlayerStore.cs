@@ -57,6 +57,7 @@ internal sealed class PlayerStore : SqliteStore
     /// <param name="name">The name the player declared</param>
     /// <param name="mac">The MAC derived from the player id</param>
     /// <param name="cancellation">Cancels the registration</param>
+    /// <returns>The saved settings of the player; <see langword="null"/> when the MAC belongs to another id</returns>
     /// <exception cref="SqliteException">The database failed</exception>
     public async Task<StoredPlayer?> RegisterAsync(string playerId, string name, byte[] mac, CancellationToken cancellation)
     {
@@ -113,6 +114,7 @@ internal sealed class PlayerStore : SqliteStore
     /// </summary>
     /// <param name="profileId">The profile id</param>
     /// <param name="cancellation">Cancels the read</param>
+    /// <returns>The profile at its current revision; <see langword="null"/> when it does not exist</returns>
     /// <exception cref="SqliteException">The database failed</exception>
     public async Task<ProfileAssignment?> ProfileAsync(string profileId, CancellationToken cancellation)
     {
@@ -126,6 +128,7 @@ internal sealed class PlayerStore : SqliteStore
     /// <param name="playerId">The player</param>
     /// <param name="profileId">The profile; <see langword="null"/> removes the assigned one</param>
     /// <param name="cancellation">Cancels the assignment</param>
+    /// <returns>The assigned profile, or why the assignment failed</returns>
     /// <exception cref="SqliteException">The database failed</exception>
     public async Task<StoredAssignment> AssignProfileAsync(string playerId, string? profileId, CancellationToken cancellation)
     {
@@ -153,6 +156,7 @@ internal sealed class PlayerStore : SqliteStore
     /// </summary>
     /// <param name="playerId">The player</param>
     /// <param name="cancellation">Cancels the read</param>
+    /// <returns>The saved profile id and conversion; <see langword="null"/> when the player is not registered</returns>
     /// <exception cref="SqliteException">The database failed</exception>
     public async Task<StoredSettings?> SettingsAsync(string playerId, CancellationToken cancellation)
     {
@@ -185,6 +189,7 @@ internal sealed class PlayerStore : SqliteStore
     /// <param name="playerId">The player</param>
     /// <param name="conversion">The conversion</param>
     /// <param name="cancellation">Cancels the save</param>
+    /// <returns>Whether the player is registered</returns>
     /// <exception cref="SqliteException">The database failed</exception>
     public async Task<bool> SetConversionAsync(string playerId, PlayerConversion conversion, CancellationToken cancellation)
     {
@@ -221,6 +226,7 @@ internal sealed class PlayerStore : SqliteStore
     /// Every registered player, by name
     /// </summary>
     /// <param name="cancellation">Cancels the read</param>
+    /// <returns>The registered players, by name</returns>
     /// <exception cref="SqliteException">The database failed</exception>
     public async Task<List<RegisteredPlayer>> ListAsync(CancellationToken cancellation)
     {
@@ -241,6 +247,7 @@ internal sealed class PlayerStore : SqliteStore
     /// </summary>
     /// <param name="playerId">The player</param>
     /// <param name="cancellation">Cancels the removal</param>
+    /// <returns>Whether the player was registered</returns>
     /// <exception cref="SqliteException">The database failed</exception>
     public async Task<bool> DeleteAsync(string playerId, CancellationToken cancellation)
     {
@@ -512,6 +519,7 @@ internal sealed class PlayerStore : SqliteStore
     /// <param name="connection">The open connection</param>
     /// <param name="profileId">The profile id</param>
     /// <param name="cancellation">Cancels the read</param>
+    /// <returns>The profile at its current revision; <see langword="null"/> when it does not exist</returns>
     private static async Task<ProfileAssignment?> ReadProfileAsync(SqliteConnection connection, string profileId, CancellationToken cancellation)
     {
         await using SqliteCommand read = Command(connection, null, "SELECT revision FROM profiles WHERE profile_key = $id", new CommandParameter("$id", profileId));

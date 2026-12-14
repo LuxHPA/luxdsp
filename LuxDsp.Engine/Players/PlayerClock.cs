@@ -87,6 +87,7 @@ internal sealed class PlayerClock
     /// <summary>
     /// The player's jiffies at this instant
     /// </summary>
+    /// <returns>The player's jiffies</returns>
     public uint Now()
     {
         long offset = long.MinValue;

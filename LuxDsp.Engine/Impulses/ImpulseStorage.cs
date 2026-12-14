@@ -41,11 +41,17 @@ internal sealed class ImpulseStorage
     /// <summary>
     /// Directory of one impulse
     /// </summary>
+    /// <param name="impulseId">The id of the impulse</param>
+    /// <returns>The path of the directory, under the library directory</returns>
     public string ImpulseDirectory(string impulseId) => Path.Combine(this.LibraryDirectory, impulseId);
 
     /// <summary>
     /// File of one channel of a variant, under the data directory as configured
     /// </summary>
+    /// <param name="impulseId">The id of the impulse</param>
+    /// <param name="fileStem">The common start of the file names of the variant</param>
+    /// <param name="channel">The file channel, from 1</param>
+    /// <returns>The path of the file</returns>
     public string ChannelPath(string impulseId, string fileStem, int channel) =>
         Path.Combine(this.ImpulseDirectory(impulseId), $"{fileStem}-{channel}.txt");
 
@@ -53,6 +59,8 @@ internal sealed class ImpulseStorage
     /// The stored form of a channel: one coefficient per line, in exponent notation with full precision, as
     /// <c>1.25000000000000000e-3</c>
     /// </summary>
+    /// <param name="coefficients">The coefficients of the channel</param>
+    /// <returns>The text, each line ending with <c>\n</c></returns>
     public static string CanonicalText(IReadOnlyList<double> coefficients)
     {
         StringBuilder output = new StringBuilder(coefficients.Count * 26);
@@ -73,6 +81,8 @@ internal sealed class ImpulseStorage
     /// Creates <paramref name="directory"/> under the data directory if needed, refusing symbolic links and paths
     /// that leave the data directory; returns its canonical path
     /// </summary>
+    /// <param name="directory">The directory, under the data directory as configured</param>
+    /// <returns>The canonical path of the directory</returns>
     /// <exception cref="EngineError">The storage is not private, or the file system failed</exception>
     public string EnsurePrivateDirectory(string directory)
     {
@@ -123,6 +133,8 @@ internal sealed class ImpulseStorage
     /// Checks that <paramref name="path"/> is a regular file of the library reached without symbolic links, and
     /// returns its canonical path
     /// </summary>
+    /// <param name="path">The file, under the library directory as configured</param>
+    /// <returns>The canonical path of the file</returns>
     /// <exception cref="EngineError">The file is missing, linked or not regular, or the file system failed</exception>
     public string ValidatePrivateRegularFile(string path)
     {
@@ -157,6 +169,8 @@ internal sealed class ImpulseStorage
     /// Creates <paramref name="path"/> with owner-only permissions, writes <paramref name="bytes"/> and syncs
     /// them; the file must not exist yet and is removed if writing fails
     /// </summary>
+    /// <param name="path">The file to create</param>
+    /// <param name="bytes">The content of the file</param>
     /// <exception cref="EngineError">The file system failed</exception>
     public async Task WriteNewPrivateAsync(string path, ReadOnlyMemory<byte> bytes)
     {
@@ -195,6 +209,8 @@ internal sealed class ImpulseStorage
     /// Reads a stored coefficient file, one finite value per line, at least one and at most
     /// <see cref="ImpulseLibrary.MaxVariantTaps"/>
     /// </summary>
+    /// <param name="path">The coefficient file</param>
+    /// <returns>The coefficients, in the order of the lines</returns>
     /// <exception cref="EngineError">The file cannot be read or is not a coefficient file</exception>
     public async Task<double[]> ReadCoefficientsAsync(string path)
     {
@@ -236,6 +252,12 @@ internal sealed class ImpulseStorage
     /// Runs SoX with <paramref name="arguments"/> and no inherited options, reading at most
     /// <paramref name="limit"/> bytes of stdout within <paramref name="budget"/>
     /// </summary>
+    /// <param name="sox">The SoX executable</param>
+    /// <param name="arguments">The arguments of the run</param>
+    /// <param name="limit">The most bytes of stdout accepted</param>
+    /// <param name="budget">Time the run has to finish</param>
+    /// <param name="cancellation">Kills SoX</param>
+    /// <returns>The stdout of the run, or why it gave none</returns>
     /// <exception cref="EngineError">SoX could not be started</exception>
     /// <exception cref="OperationCanceledException">The run was cancelled; SoX was killed</exception>
     public async Task<SoxRun> RunSoxAsync(
@@ -290,6 +312,8 @@ internal sealed class ImpulseStorage
     /// <summary>
     /// The lines of <paramref name="text"/>, each without its <c>\n</c> or <c>\r\n</c>
     /// </summary>
+    /// <param name="text">The text</param>
+    /// <returns>The lines, in order; none for an empty text</returns>
     public static IEnumerable<string> Lines(string text)
     {
         int start = 0;
@@ -309,6 +333,7 @@ internal sealed class ImpulseStorage
     /// <summary>
     /// Fails when <paramref name="path"/> is a symbolic link or cannot be inspected
     /// </summary>
+    /// <param name="path">The path to inspect</param>
     /// <exception cref="EngineError">The path is a symbolic link, or it cannot be inspected</exception>
     private void RejectSymlink(string path)
     {
@@ -321,6 +346,9 @@ internal sealed class ImpulseStorage
     /// <summary>
     /// A failure of the file system, logged; the client receives an internal error
     /// </summary>
+    /// <param name="context">What the storage was doing, for the log</param>
+    /// <param name="error">The failure of the file system</param>
+    /// <returns>The internal error</returns>
     private EngineError Failure(string context, Exception error)
     {
         this._logger.LogError("impulse I/O failed context={Context} error={Error}", context, error.Message);
@@ -330,6 +358,8 @@ internal sealed class ImpulseStorage
     /// <summary>
     /// The absolute path of <paramref name="path"/> with every symbolic link resolved
     /// </summary>
+    /// <param name="path">The path</param>
+    /// <returns>The canonical path</returns>
     /// <exception cref="IOException">The path does not exist</exception>
     private static string Canonical(string path)
     {
@@ -347,6 +377,9 @@ internal sealed class ImpulseStorage
     /// <summary>
     /// Whether <paramref name="path"/> is <paramref name="ancestor"/> or lies under it, component by component
     /// </summary>
+    /// <param name="path">The path</param>
+    /// <param name="ancestor">The directory it should lie in</param>
+    /// <returns>Whether the path is the directory or lies under it</returns>
     private static bool IsWithin(string path, string ancestor) =>
         path == ancestor
         || path.StartsWith(ancestor.EndsWith(Path.DirectorySeparatorChar) ? ancestor : ancestor + Path.DirectorySeparatorChar, StringComparison.Ordinal);
@@ -376,6 +409,7 @@ internal abstract record SoxRun
     /// <summary>
     /// The run succeeded with this stdout
     /// </summary>
+    /// <param name="Bytes">The stdout</param>
     public sealed record Output(byte[] Bytes) : SoxRun;
 
     /// <summary>

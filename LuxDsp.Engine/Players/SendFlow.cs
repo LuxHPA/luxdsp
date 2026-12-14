@@ -117,12 +117,14 @@ internal sealed class PlayerHandleException : Exception
     /// A failure without details
     /// </summary>
     /// <param name="error">What failed</param>
+    /// <returns>The exception</returns>
     public static PlayerHandleException Of(HandleError error) => new PlayerHandleException(error, error.ToString());
 
     /// <summary>
     /// The subscription lost <paramref name="count"/> messages
     /// </summary>
     /// <param name="count">The messages lost</param>
+    /// <returns>The exception</returns>
     public static PlayerHandleException EventLagged(ulong count) =>
         new PlayerHandleException(HandleError.EventLagged, $"EventLagged count={count}");
 
@@ -131,6 +133,7 @@ internal sealed class PlayerHandleException : Exception
     /// </summary>
     /// <param name="code">The code of the failure</param>
     /// <param name="message">The reason the player gave</param>
+    /// <returns>The exception</returns>
     public static PlayerHandleException PrepareFailed(ErrorCode code, string message) =>
         new PlayerHandleException(HandleError.PrepareFailed, $"PrepareFailed code={code} message={message}");
 
@@ -139,6 +142,7 @@ internal sealed class PlayerHandleException : Exception
     /// </summary>
     /// <param name="code">The code of the error</param>
     /// <param name="message">The reason the player gave</param>
+    /// <returns>The exception</returns>
     public static PlayerHandleException RemoteError(ErrorCode code, string message) =>
         new PlayerHandleException(HandleError.RemoteError, $"RemoteError code={code} message={message}");
 
@@ -369,6 +373,7 @@ internal sealed class RecentMessages
     /// <summary>
     /// The kept messages in arrival order
     /// </summary>
+    /// <returns>The kept messages, in arrival order</returns>
     public List<ControlMessage> Snapshot()
     {
         List<RecentMessage> recent = new List<RecentMessage>(this._receipts.Count + 2);
@@ -505,18 +510,21 @@ internal sealed class SendFlow
     /// Whether queued audio of <paramref name="epoch"/> may still be written
     /// </summary>
     /// <param name="epoch">The epoch of the audio</param>
+    /// <returns>Whether the epoch is the current one and it is prepared</returns>
     public bool AcceptsQueuedEpoch(WireU64 epoch) => this.Epoch is not null && this.Epoch.Prepared && this.Epoch.Epoch == epoch.Value;
 
     /// <summary>
     /// Whether a status of <paramref name="epoch"/> applies: it is the current epoch
     /// </summary>
     /// <param name="epoch">The epoch of the status</param>
+    /// <returns>Whether the epoch is the current one</returns>
     public bool AcceptsStatusEpoch(WireU64 epoch) => this.Epoch is not null && this.Epoch.Epoch == epoch.Value;
 
     /// <summary>
     /// Whether <paramref name="epoch"/> is the current epoch, or the one a Flush or Stop is ending
     /// </summary>
     /// <param name="epoch">The epoch of the message</param>
+    /// <returns>Whether the epoch is the current one or the one of the pending Flush or Stop</returns>
     public bool AcceptsAnyEpoch(WireU64 epoch) =>
         this.AcceptsStatusEpoch(epoch) || (this._pendingTerminal is not null && this._pendingTerminal.Epoch == epoch.Value);
 
@@ -782,6 +790,7 @@ internal sealed class SendFlow
     /// The current epoch if it is <paramref name="epoch"/>, otherwise <see langword="null"/>
     /// </summary>
     /// <param name="epoch">The epoch</param>
+    /// <returns>The current epoch; <see langword="null"/> when it is not <paramref name="epoch"/></returns>
     public EpochState? CurrentEpoch(WireU64 epoch)
     {
         if (this.Epoch is null || this.Epoch.Epoch != epoch.Value)
@@ -837,6 +846,7 @@ internal sealed class SendFlow
     /// Whether the player declares <paramref name="format"/> now
     /// </summary>
     /// <param name="format">The format</param>
+    /// <returns>Whether the capabilities of the player list the format</returns>
     private bool Declares(AudioFormat format)
     {
         ValueList<AudioFormat> formats = this.Capabilities.Formats;

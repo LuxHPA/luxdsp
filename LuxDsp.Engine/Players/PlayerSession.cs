@@ -36,37 +36,44 @@ internal sealed class PlayerSessionException : Exception
     /// The connection failed
     /// </summary>
     /// <param name="error">The failure of the connection</param>
+    /// <returns>The exception</returns>
     public static PlayerSessionException Io(Exception error) => new PlayerSessionException($"I/O error: {error.Message}", error);
 
     /// <summary>
     /// The frames broke the protocol
     /// </summary>
     /// <param name="error">The violation</param>
+    /// <returns>The exception</returns>
     public static PlayerSessionException Protocol(ProtocolException error) => new PlayerSessionException($"protocol error: {error.Message}", error);
 
     /// <summary>
     /// A message the session does not accept at this point
     /// </summary>
+    /// <returns>The exception</returns>
     public static PlayerSessionException InvalidControl() => new PlayerSessionException("protocol error: control JSON is invalid or non-canonical");
 
     /// <summary>
     /// The peer closed the connection
     /// </summary>
+    /// <returns>The exception</returns>
     public static PlayerSessionException Closed() => new PlayerSessionException("connection closed");
 
     /// <summary>
     /// The peer was silent, or a write did not complete, in time
     /// </summary>
+    /// <returns>The exception</returns>
     public static PlayerSessionException Timeout() => new PlayerSessionException("connection timed out");
 
     /// <summary>
     /// The handshake was refused and the player was sent a <c>Reject</c>
     /// </summary>
+    /// <returns>The exception</returns>
     public static PlayerSessionException Rejected() => new PlayerSessionException("connection rejected");
 
     /// <summary>
     /// The bounded queue towards the player's writer is full
     /// </summary>
+    /// <returns>The exception</returns>
     public static PlayerSessionException QueueFull() => new PlayerSessionException("bounded writer queue is full");
 
     #endregion
@@ -459,6 +466,7 @@ internal sealed partial class PlayerSession
     /// <param name="timedOut">The reason of the <c>Reject</c> of a handshake out of time</param>
     /// <param name="control">The connection is a control one, otherwise an audio one</param>
     /// <param name="shutdown">Ends the connection</param>
+    /// <returns>The first frame; <see langword="null"/> when <paramref name="shutdown"/> ends the connection first</returns>
     /// <exception cref="PlayerSessionException">The handshake failed</exception>
     private async Task<DecodedFrame?> HandshakeAsync(
         WebSocket socket,
@@ -529,6 +537,7 @@ internal sealed partial class PlayerSession
     /// </summary>
     /// <param name="reader">The frames from the peer</param>
     /// <param name="cancellation">Cancels the read</param>
+    /// <returns>The control frame; <see langword="null"/> when the peer closed on a frame boundary</returns>
     /// <exception cref="PlayerSessionException">The connection failed, the frames broke the protocol, or an audio frame arrived</exception>
     private static async ValueTask<DecodedFrame?> ReadFrameAsync(FrameReader reader, CancellationToken cancellation)
     {
@@ -785,6 +794,7 @@ internal sealed partial class PlayerSession
     /// connection's
     /// </summary>
     /// <param name="error">The failure of the write</param>
+    /// <returns>The end of the connection; <see langword="null"/> for a failure that is not the connection's</returns>
     private static PlayerSessionException? WriteFailureOf(Exception error)
     {
         switch (error)
@@ -804,42 +814,57 @@ internal sealed partial class PlayerSession
     /// <summary>
     /// Logs that the registry refused a player
     /// </summary>
+    /// <param name="logger">The log of the connections</param>
+    /// <param name="error">The message of the refusal</param>
     [LoggerMessage(Level = Microsoft.Extensions.Logging.LogLevel.Warning, Message = "player registration rejected error={Error}")]
     private static partial void LogRegistrationRejected(ILogger logger, string error);
 
     /// <summary>
     /// Logs a player refused for its protocol version, with the reason it receives
     /// </summary>
+    /// <param name="logger">The log of the connections</param>
+    /// <param name="playerId">The id the player declared</param>
+    /// <param name="reason">The reason the player receives</param>
     [LoggerMessage(Level = Microsoft.Extensions.Logging.LogLevel.Warning, Message = "player rejected for its protocol version player_id={PlayerId} reason={Reason}")]
     private static partial void LogProtocolVersionRejected(ILogger logger, string playerId, string reason);
 
     /// <summary>
     /// Logs that the control writer failed
     /// </summary>
+    /// <param name="logger">The log of the connections</param>
+    /// <param name="error">The message of the failure of the writer</param>
     [LoggerMessage(Level = Microsoft.Extensions.Logging.LogLevel.Warning, Message = "player control writer failed error={Error}")]
     private static partial void LogWriterFailed(ILogger logger, string error);
 
     /// <summary>
     /// Logs that the control reader failed
     /// </summary>
+    /// <param name="logger">The log of the connections</param>
+    /// <param name="error">The message of the failure of the reader</param>
     [LoggerMessage(Level = Microsoft.Extensions.Logging.LogLevel.Warning, Message = "player control reader failed error={Error}")]
     private static partial void LogReaderFailed(ILogger logger, string error);
 
     /// <summary>
     /// Logs a control message a player does not send
     /// </summary>
+    /// <param name="logger">The log of the connections</param>
+    /// <param name="kind">The kind of the message</param>
     [LoggerMessage(Level = Microsoft.Extensions.Logging.LogLevel.Warning, Message = "unexpected player control message kind={Kind}")]
     private static partial void LogUnexpectedMessage(ILogger logger, string kind);
 
     /// <summary>
     /// Logs a control message that does not fit the state of the session
     /// </summary>
+    /// <param name="logger">The log of the connections</param>
+    /// <param name="kind">The kind of the message</param>
     [LoggerMessage(Level = Microsoft.Extensions.Logging.LogLevel.Warning, Message = "player control message violated session state kind={Kind}")]
     private static partial void LogSessionViolation(ILogger logger, string kind);
 
     /// <summary>
     /// Logs that the registry refused an audio connection
     /// </summary>
+    /// <param name="logger">The log of the connections</param>
+    /// <param name="error">Why the registry refused the connection</param>
     [LoggerMessage(Level = Microsoft.Extensions.Logging.LogLevel.Warning, Message = "player audio attachment rejected error={Error}")]
     private static partial void LogAttachRejected(ILogger logger, AttachError error);
 

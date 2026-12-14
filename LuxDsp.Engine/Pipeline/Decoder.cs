@@ -14,12 +14,18 @@ namespace LuxDsp.Engine.Pipeline;
 /// </summary>
 internal abstract record DecoderInput
 {
+    #region Constructor
+
     /// <summary>
     /// Only the nested inputs derive from it
     /// </summary>
     private DecoderInput()
     {
     }
+
+    #endregion
+
+    #region Nested classes
 
     /// <summary>
     /// An encoded stream of this SoX type. SoX writes a WAV header first, which tells the rate; the data that follows
@@ -33,6 +39,8 @@ internal abstract record DecoderInput
     /// </summary>
     /// <param name="Layout">The layout the source declares</param>
     public sealed record Raw(PcmLayout Layout) : DecoderInput;
+
+    #endregion
 }
 
 /// <summary>

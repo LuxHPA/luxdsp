@@ -1,15 +1,11 @@
 using LuxHPA.Common.Converters;
 using System.Text;
-using System.Text.Json.Serialization;
 
 namespace LuxDsp.Engine.Conversion;
 
 /// <summary>
 /// A source as the conversion sees it
 /// </summary>
-[JsonPolymorphic(TypeDiscriminatorPropertyName = "kind")]
-[JsonDerivedType(typeof(Pcm), "pcm")]
-[JsonDerivedType(typeof(Dsd), "dsd")]
 public abstract record Source
 {
     /// <summary>
@@ -28,13 +24,11 @@ public abstract record Source
     /// <summary>
     /// Whether the source is PCM or DSD
     /// </summary>
-    [JsonIgnore]
     public SourceKind Kind => this is Pcm ? SourceKind.Pcm : SourceKind.Dsd;
 
     /// <summary>
     /// The sample rate of a PCM source, the bit rate of a DSD one
     /// </summary>
-    [JsonIgnore]
     public uint RateHz => this switch
     {
         Pcm pcm => pcm.SampleRateHz,
@@ -46,7 +40,6 @@ public abstract record Source
 /// <summary>
 /// The kind of a source, and of the settings section that applies to it
 /// </summary>
-[JsonConverter(typeof(SnakeCaseEnumConverter<SourceKind>))]
 public enum SourceKind
 {
     /// <summary>
@@ -63,7 +56,6 @@ public enum SourceKind
 /// <summary>
 /// The settings field an issue concerns
 /// </summary>
-[JsonConverter(typeof(SnakeCaseEnumConverter<Field>))]
 public enum Field
 {
     /// <summary>
@@ -120,7 +112,6 @@ public enum Field
 /// <summary>
 /// Why a conversion cannot work
 /// </summary>
-[JsonConverter(typeof(SnakeCaseEnumConverter<IssueCode>))]
 public enum IssueCode
 {
     /// <summary>
@@ -207,7 +198,6 @@ public enum IssueCode
 /// <summary>
 /// Why a player declares no DSD
 /// </summary>
-[JsonConverter(typeof(SnakeCaseEnumConverter<DsdCause>))]
 public enum DsdCause
 {
     /// <summary>
@@ -276,18 +266,25 @@ public sealed record Issue(IssueCode Code)
     /// <summary>
     /// An impulse of the profile has no variant at <paramref name="rateHz"/>
     /// </summary>
+    /// <param name="impulse">Name of the FIR impulse</param>
+    /// <param name="rateHz">The rate</param>
+    /// <returns>The issue</returns>
     internal static Issue MissingVariant(string impulse, uint rateHz) =>
         new Issue(IssueCode.FirVariantMissing) { Field = Conversion.Field.Profile, Impulse = impulse, RateHz = rateHz };
 
     /// <summary>
     /// The engine lacks the optional <paramref name="effect"/> the profile uses
     /// </summary>
+    /// <param name="effect">Name of the SoX effect</param>
+    /// <returns>The issue</returns>
     internal static Issue MissingEffect(string effect) =>
         new Issue(IssueCode.EngineEffectMissing) { Field = Conversion.Field.Profile, Effect = effect };
 
     /// <summary>
     /// Gives <paramref name="cause"/> to the <see cref="IssueCode.NoDsdOutput"/> issues among <paramref name="issues"/>
     /// </summary>
+    /// <param name="issues">The issues</param>
+    /// <param name="cause">Why the player takes no DSD; <see langword="null"/> when it is not known</param>
     internal static void ExplainDsd(List<Issue> issues, DsdCause? cause)
     {
         for (int index = 0; index < issues.Count; index++)
@@ -300,21 +297,29 @@ public sealed record Issue(IssueCode Code)
     /// <summary>
     /// The issue for <paramref name="field"/> of the settings of <paramref name="section"/> sources
     /// </summary>
+    /// <param name="section">The source kind whose settings are concerned</param>
+    /// <param name="field">The settings field concerned</param>
+    /// <returns>The issue</returns>
     internal Issue At(SourceKind section, Field field) => this with { Section = section, Field = field };
 
     /// <summary>
     /// The issue for the rate of <paramref name="source"/>
     /// </summary>
+    /// <param name="source">The source</param>
+    /// <returns>The issue</returns>
     internal Issue For(Source source) => this with { SourceRatesHz = [source.RateHz] };
 
     /// <summary>
     /// The issue at the output rate <paramref name="rateHz"/>
     /// </summary>
+    /// <param name="rateHz">The output rate</param>
+    /// <returns>The issue</returns>
     internal Issue Rate(uint rateHz) => this with { RateHz = rateHz };
 
     /// <summary>
     /// Adds the issue to <paramref name="issues"/>, joining its source rates to an equal one
     /// </summary>
+    /// <param name="issues">The issues</param>
     internal void MergeInto(List<Issue> issues)
     {
         foreach (Issue existing in issues)
@@ -339,6 +344,8 @@ public sealed record Issue(IssueCode Code)
     /// <summary>
     /// Whether <paramref name="other"/> carries the same values, the source rates aside
     /// </summary>
+    /// <param name="other">The other issue</param>
+    /// <returns>Whether the values are the same</returns>
     private bool SameExceptRates(Issue other) =>
         this.Code == other.Code
         && this.Section == other.Section
@@ -431,11 +438,15 @@ internal sealed class ConversionRefusal : Exception
     /// <summary>
     /// The refusal of one issue
     /// </summary>
+    /// <param name="issue">The issue</param>
+    /// <returns>The refusal</returns>
     public static ConversionRefusal One(Issue issue) => new ConversionRefusal([issue]);
 
     /// <summary>
     /// The issues of a refusal anywhere in the chain of <paramref name="error"/>
     /// </summary>
+    /// <param name="error">The failure</param>
+    /// <returns>The issues; empty when the chain holds no refusal</returns>
     public static List<Issue> IssuesOf(Exception error)
     {
         for (Exception? cause = error; cause is not null; cause = cause.InnerException)

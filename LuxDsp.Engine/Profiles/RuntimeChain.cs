@@ -18,9 +18,13 @@ namespace LuxDsp.Engine.Profiles;
 /// <param name="Resolver">The impulses of its FIR elements</param>
 internal sealed record LoadedProfile(ProfileDocument Document, ImpulseResolver Resolver)
 {
+    #region Public methods
+
     /// <summary>
     /// One issue for each active impulse without a variant at one of <paramref name="rates"/>
     /// </summary>
+    /// <param name="rates">The working rates</param>
+    /// <returns>The issues; empty when every active impulse has a variant at every rate</returns>
     public List<Issue> MissingVariants(IEnumerable<uint> rates)
     {
         List<Issue> issues = new List<Issue>();
@@ -34,6 +38,8 @@ internal sealed record LoadedProfile(ProfileDocument Document, ImpulseResolver R
 
         return issues;
     }
+
+    #endregion
 }
 
 /// <summary>
@@ -123,6 +129,12 @@ internal sealed class RuntimeChain
     /// Builds the chain for <paramref name="source"/> from the player conversion and profile. <paramref name="backend"/>
     /// is where the chain runs.
     /// </summary>
+    /// <param name="profile">The profile of the player; <see langword="null"/> when it has none</param>
+    /// <param name="conversion">The conversion of the player</param>
+    /// <param name="source">The source</param>
+    /// <param name="capabilities">The capabilities of the player</param>
+    /// <param name="backend">Where the chain runs</param>
+    /// <returns>The chain</returns>
     /// <exception cref="ConversionRefusal">
     /// The capabilities no longer allow the conversion, or the conversion cannot play the source
     /// </exception>
@@ -232,6 +244,10 @@ internal sealed class RuntimeChain
     /// headroom, analysed on the CPU engine, and seals the identity with that engine and the contents of the files.
     /// <paramref name="cancellation"/> stops the headroom analysis.
     /// </summary>
+    /// <param name="playback">The engines the player plays with</param>
+    /// <param name="library">The impulses the profile refers to</param>
+    /// <param name="analyzer">The analyzer of the headroom</param>
+    /// <param name="cancellation">Stops the headroom analysis</param>
     /// <exception cref="ConversionRefusal">The SoX of the chains lacks an effect of the profile</exception>
     /// <exception cref="InvalidOperationException">
     /// The CPU engine failed its verification, an impulse file is invalid or the headroom cannot be computed
@@ -280,6 +296,8 @@ internal sealed class RuntimeChain
     /// <summary>
     /// The JSON of <paramref name="format"/> as the player protocol writes it, with its fields in wire order
     /// </summary>
+    /// <param name="format">The format</param>
+    /// <returns>The JSON</returns>
     private static string FormatJson(AudioFormat format)
     {
         ArrayBufferWriter<byte> buffer = new ArrayBufferWriter<byte>(256);
@@ -323,6 +341,7 @@ internal sealed class RuntimeChain
     /// <summary>
     /// The SoX effect arguments of the whole chain, in order
     /// </summary>
+    /// <returns>The SoX arguments</returns>
     private List<string> EffectArgs()
     {
         List<string> args = new List<string>();
@@ -369,6 +388,9 @@ internal sealed class RuntimeChain
     /// <summary>
     /// The rate conversion to <paramref name="rateHz"/>
     /// </summary>
+    /// <param name="resampler">The resampler</param>
+    /// <param name="rateHz">The target rate</param>
+    /// <returns>The effect</returns>
     private static ConversionEffect Resample(Resampler resampler, uint rateHz) =>
         new ConversionEffect(new ConversionAction.Resample(rateHz, resampler), resampler.Effect(rateHz));
 

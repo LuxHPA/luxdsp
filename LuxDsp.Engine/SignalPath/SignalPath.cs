@@ -1,13 +1,11 @@
 using LuxDsp.Engine.Conversion;
 using LuxDsp.Engine.Pipeline;
 using LuxDsp.Engine.Profiles;
-using LuxHPA.Common.Converters;
 using LuxHPA.Protocol;
 using LuxHPA.Protocol.Messages;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 
 namespace LuxDsp.Engine.SignalPath;
@@ -15,7 +13,6 @@ namespace LuxDsp.Engine.SignalPath;
 /// <summary>
 /// What a stage of the signal path does
 /// </summary>
-[JsonConverter(typeof(SnakeCaseEnumConverter<StepKind>))]
 public enum StepKind
 {
     /// <summary>
@@ -123,10 +120,6 @@ public enum StepKind
 /// <summary>
 /// The signal format at the output of a stage
 /// </summary>
-[JsonPolymorphic(TypeDiscriminatorPropertyName = "format")]
-[JsonDerivedType(typeof(Pcm), "pcm")]
-[JsonDerivedType(typeof(Dsd), "dsd")]
-[JsonDerivedType(typeof(Opus), "opus")]
 public abstract record StepFormat
 {
     #region Internal methods

@@ -85,6 +85,8 @@ internal readonly record struct Anchor(WireU64 Epoch, ulong Output, ulong Unit, 
 /// </summary>
 internal abstract record TimelineEvent
 {
+    #region Constructor
+
     /// <summary>
     /// Only the nested events derive from it
     /// </summary>
@@ -92,10 +94,18 @@ internal abstract record TimelineEvent
     {
     }
 
+    #endregion
+
+    #region Properties
+
     /// <summary>
     /// The track the boundary belongs to
     /// </summary>
     public abstract ulong TrackId { get; }
+
+    #endregion
+
+    #region Nested classes
 
     /// <summary>
     /// The player has played the start of a track
@@ -116,6 +126,8 @@ internal abstract record TimelineEvent
         /// <inheritdoc/>
         public override ulong TrackId { get; } = TrackId;
     }
+
+    #endregion
 }
 
 /// <summary>

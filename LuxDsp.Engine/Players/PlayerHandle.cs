@@ -70,6 +70,7 @@ internal sealed class AudioQueue
     /// slot freed or by <see cref="WakeWaiters"/>.
     /// </summary>
     /// <param name="wake">Woken when a slot may be free</param>
+    /// <returns>Whether it took a slot</returns>
     public bool TryReserve(Notify? wake = null)
     {
         lock (this._gate)
@@ -127,6 +128,7 @@ internal sealed class AudioQueue
     /// Waits for the next frame and frees its slot; <see langword="null"/> once the queue is closed and empty
     /// </summary>
     /// <param name="cancellation">Cancels the wait</param>
+    /// <returns>The frame; <see langword="null"/> once the queue is closed and empty</returns>
     /// <exception cref="OperationCanceledException"><paramref name="cancellation"/> was cancelled</exception>
     [AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder<>))]
     public async ValueTask<AudioOutbound?> ReadAsync(CancellationToken cancellation)
@@ -289,6 +291,7 @@ internal sealed class PlayerHandle
     /// <summary>
     /// The formats the player accepts now
     /// </summary>
+    /// <returns>The capabilities of the player</returns>
     public Capabilities Capabilities()
     {
         lock (this._flow.Gate)
@@ -301,6 +304,7 @@ internal sealed class PlayerHandle
     /// The format and granted credit of <paramref name="epoch"/>, once prepared
     /// </summary>
     /// <param name="epoch">The epoch</param>
+    /// <returns>The format and granted credit; <see langword="null"/> when <paramref name="epoch"/> is not the current epoch or is not prepared</returns>
     public EpochReporting? ReportingState(WireU64 epoch)
     {
         lock (this._flow.Gate)
@@ -315,6 +319,7 @@ internal sealed class PlayerHandle
     /// <summary>
     /// The player's jiffies at this instant, from the model of its clock
     /// </summary>
+    /// <returns>The player's jiffies</returns>
     public uint PlayerJiffies()
     {
         lock (this._flow.Gate)
@@ -327,6 +332,7 @@ internal sealed class PlayerHandle
     /// The level the player last took on its device, in this connection or an earlier one, until
     /// <see cref="PlayerRegistry.ClearDeviceVolumeAsync"/> forgets it
     /// </summary>
+    /// <returns>The device level; <see langword="null"/> when there is none</returns>
     public PendingVolume? DeviceVolume()
     {
         lock (this._flow.Gate)
@@ -370,6 +376,7 @@ internal sealed class PlayerHandle
     /// <summary>
     /// The epoch number after the last one prepared
     /// </summary>
+    /// <returns>The epoch number</returns>
     /// <exception cref="PlayerHandleException"><see cref="HandleError.Overflow"/> past the last number</exception>
     public ulong NextEpoch()
     {
@@ -391,6 +398,7 @@ internal sealed class PlayerHandle
     /// <see cref="Notify"/> the subscription wakes, shared with other waits of the same task
     /// </summary>
     /// <param name="wake">The <see cref="Notify"/> the subscription wakes</param>
+    /// <returns>The subscription</returns>
     public PlayerEvents Subscribe(Notify? wake = null) => new PlayerEvents(this._events, this._events.Tail, wake ?? new Notify());
 
     /// <summary>
@@ -399,6 +407,7 @@ internal sealed class PlayerHandle
     /// same task.
     /// </summary>
     /// <param name="wake">The <see cref="Notify"/> the feed wakes</param>
+    /// <returns>The feed</returns>
     public PlayerFeed Feed(Notify? wake = null)
     {
         Notify notify = wake ?? new Notify();
@@ -411,6 +420,7 @@ internal sealed class PlayerHandle
     /// The subscription wakes <paramref name="wake"/>.
     /// </summary>
     /// <param name="wake">The <see cref="Notify"/> the subscription wakes</param>
+    /// <returns>The subscription and the recent messages</returns>
     public Resubscription Resubscribe(Notify wake)
     {
         lock (this._flow.Gate)
@@ -427,6 +437,7 @@ internal sealed class PlayerHandle
     /// <param name="startPosition">The position of the first audio block</param>
     /// <param name="latencyUnits">The common delay of the DSP chain, in output units</param>
     /// <param name="processing">Identifies the conversion and the profile the epoch is processed with</param>
+    /// <returns>The subscription taken before <c>Prepare</c></returns>
     /// <exception cref="PlayerHandleException">The command cannot be sent</exception>
     public PlayerEvents Prepare(WireU64 epoch, AudioFormat format, WireU64 startPosition, WireU64 latencyUnits, WireU64 processing)
     {
@@ -470,6 +481,7 @@ internal sealed class PlayerHandle
     /// </summary>
     /// <param name="epoch">The epoch</param>
     /// <param name="durationMs">The length of the pause, in milliseconds</param>
+    /// <returns>The command id</returns>
     /// <exception cref="PlayerHandleException">The command cannot be sent</exception>
     public WireU64 PauseFor(WireU64 epoch, uint durationMs) => this.SendFiniteControl(epoch, commandId =>
         new ControlMessage.PauseFor { Session = this._session, Epoch = epoch, CommandId = commandId, DurationMs = durationMs });
@@ -479,6 +491,7 @@ internal sealed class PlayerHandle
     /// </summary>
     /// <param name="epoch">The epoch</param>
     /// <param name="durationMs">The output to skip, in milliseconds</param>
+    /// <returns>The command id</returns>
     /// <exception cref="PlayerHandleException">The command cannot be sent</exception>
     public WireU64 Skip(WireU64 epoch, uint durationMs) => this.SendFiniteControl(epoch, commandId =>
         new ControlMessage.Skip { Session = this._session, Epoch = epoch, CommandId = commandId, DurationMs = durationMs });
@@ -488,6 +501,7 @@ internal sealed class PlayerHandle
     /// </summary>
     /// <param name="epoch">The epoch</param>
     /// <param name="deadlineJiffies">The player clock at which the resume point is presented</param>
+    /// <returns>The command id</returns>
     /// <exception cref="PlayerHandleException">The command cannot be sent</exception>
     public WireU64 ResumeAt(WireU64 epoch, uint deadlineJiffies) => this.SendFiniteControl(epoch, commandId =>
         new ControlMessage.ResumeAt { Session = this._session, Epoch = epoch, CommandId = commandId, DeadlineJiffies = deadlineJiffies });
@@ -548,6 +562,9 @@ internal sealed class PlayerHandle
     /// over the buffer of <paramref name="block"/>, whatever the outcome. A wait for room is woken through
     /// <paramref name="wake"/>, which no other wait of the caller may use meanwhile.
     /// </summary>
+    /// <param name="block">The audio block</param>
+    /// <param name="wake">Wakes the wait for room in the audio queue</param>
+    /// <param name="trackCancel">Cancels the send</param>
     /// <exception cref="PlayerHandleException">
     /// <see cref="HandleError.Cancelled"/> when <paramref name="trackCancel"/> fires, or why the block cannot be sent
     /// </exception>
@@ -650,6 +667,7 @@ internal sealed class PlayerHandle
     /// </summary>
     /// <param name="epoch">The epoch</param>
     /// <param name="requiredTotal">The bytes the audio needs granted since the start of the epoch</param>
+    /// <returns>Whether the credit is granted</returns>
     public bool HasCredit(WireU64 epoch, WireU64 requiredTotal)
     {
         lock (this._flow.Gate)
@@ -666,6 +684,7 @@ internal sealed class PlayerHandle
     /// <param name="events">The subscription that wakes the wait</param>
     /// <param name="epoch">The epoch</param>
     /// <param name="requiredTotal">The bytes the audio needs granted since the start of the epoch</param>
+    /// <returns>Whether the credit is granted</returns>
     /// <exception cref="PlayerHandleException">The epoch ended or failed, or the player disconnected</exception>
     public bool TryCredit(PlayerEvents events, WireU64 epoch, WireU64 requiredTotal)
     {
@@ -705,6 +724,7 @@ internal sealed class PlayerHandle
     /// </summary>
     /// <param name="left">The left gain the source holds</param>
     /// <param name="right">The right gain the source holds</param>
+    /// <returns>Whether it forgot them</returns>
     internal bool ForgetDeviceVolume(int left, int right)
     {
         lock (this._flow.Gate)
@@ -733,6 +753,7 @@ internal sealed class PlayerHandle
     /// </summary>
     /// <param name="epoch">The epoch</param>
     /// <param name="make">Builds the command from its id</param>
+    /// <returns>The command id</returns>
     private WireU64 SendFiniteControl(WireU64 epoch, Func<WireU64, ControlMessage> make)
     {
         if (this.IsDisconnected)

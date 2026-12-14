@@ -72,6 +72,9 @@ public sealed partial class ConversionChecks
     /// <summary>
     /// The conversion context of <paramref name="playerId"/>
     /// </summary>
+    /// <param name="playerId">The player</param>
+    /// <param name="cancellation">Cancels the read</param>
+    /// <returns>The saved settings of the player and, when it is connected, its capabilities</returns>
     /// <exception cref="EngineError"><c>not_found</c>, or an internal error when the database fails</exception>
     public async Task<ConversionContext> ContextAsync(string playerId, CancellationToken cancellation)
     {
@@ -93,6 +96,9 @@ public sealed partial class ConversionChecks
     /// <summary>
     /// Like <see cref="ContextAsync"/>, failing with <c>player_offline</c> when the player is not connected
     /// </summary>
+    /// <param name="playerId">The player</param>
+    /// <param name="cancellation">Cancels the read</param>
+    /// <returns>The saved settings and the capabilities of the player</returns>
     /// <exception cref="EngineError"><c>not_found</c>, <c>player_offline</c>, or an internal error</exception>
     public async Task<ConversionContext> ConnectedContextAsync(string playerId, CancellationToken cancellation)
     {
@@ -106,6 +112,11 @@ public sealed partial class ConversionChecks
     /// Checks <paramref name="conversion"/> against the player's profile and, when connected, its capabilities, for
     /// the chains on <paramref name="backend"/>
     /// </summary>
+    /// <param name="playerId">The player</param>
+    /// <param name="context">The saved settings of the player and, when it is connected, its capabilities</param>
+    /// <param name="conversion">The conversion to check</param>
+    /// <param name="backend">Where the chains run</param>
+    /// <returns>The conversion with its options and issues</returns>
     /// <exception cref="EngineError">An internal error when the assigned profile cannot be loaded</exception>
     public async Task<ConversionView> EvaluateAsync(string playerId, ConversionContext context, PlayerConversion conversion, Backend backend)
     {
@@ -128,6 +139,8 @@ public sealed partial class ConversionChecks
     /// <summary>
     /// Saves the conversion of a view without issues; a connected player uses it from the next track
     /// </summary>
+    /// <param name="view">The checked conversion of the player</param>
+    /// <param name="cancellation">Cancels the save</param>
     /// <exception cref="EngineError">An internal error when the conversion cannot be saved</exception>
     public async Task SaveAsync(ConversionView view, CancellationToken cancellation)
     {
@@ -149,6 +162,10 @@ public sealed partial class ConversionChecks
     /// or an impulse without the variant at a rate the conversion may run the profile at. The variants are checked
     /// only on a connected player.
     /// </summary>
+    /// <param name="context">The saved settings of the player and, when it is connected, its capabilities</param>
+    /// <param name="profileId">The profile to assign</param>
+    /// <param name="backend">Where the chains run</param>
+    /// <returns>The issues; empty when the profile can be assigned</returns>
     /// <exception cref="EngineError"><c>invalid_assignment</c> when the profile does not exist, or an internal error</exception>
     public async Task<List<Issue>> AssignmentIssuesAsync(ConversionContext context, string profileId, Backend backend)
     {
@@ -174,6 +191,11 @@ public sealed partial class ConversionChecks
     /// <summary>
     /// Issues for the FIR variants the profile lacks at the conversion's working rates
     /// </summary>
+    /// <param name="profileId">The profile</param>
+    /// <param name="conversion">The conversion of the player</param>
+    /// <param name="capabilities">The capabilities of the player</param>
+    /// <param name="backend">Where the chains run</param>
+    /// <returns>The issues; empty when the profile has every variant</returns>
     /// <exception cref="EngineError">An internal error when the profile cannot be loaded</exception>
     private async Task<List<Issue>> MissingVariantsAsync(
         string profileId,
@@ -200,18 +222,24 @@ public sealed partial class ConversionChecks
     /// <summary>
     /// Logs that the conversion of a player could not be read
     /// </summary>
+    /// <param name="logger">The log</param>
+    /// <param name="error">The message of the failure</param>
     [LoggerMessage(Level = Microsoft.Extensions.Logging.LogLevel.Error, Message = "player conversion could not be read error={Error}")]
     private static partial void LogContextFailed(ILogger logger, string error);
 
     /// <summary>
     /// Logs that the conversion of a player could not be saved
     /// </summary>
+    /// <param name="logger">The log</param>
+    /// <param name="error">The message of the failure</param>
     [LoggerMessage(Level = Microsoft.Extensions.Logging.LogLevel.Error, Message = "player conversion could not be saved error={Error}")]
     private static partial void LogSaveFailed(ILogger logger, string error);
 
     /// <summary>
     /// Logs that the profile assigned to a player could not be loaded
     /// </summary>
+    /// <param name="logger">The log</param>
+    /// <param name="error">The message of the failure</param>
     [LoggerMessage(Level = Microsoft.Extensions.Logging.LogLevel.Error, Message = "assigned profile could not be loaded error={Error}")]
     private static partial void LogProfileLoadFailed(ILogger logger, string error);
 

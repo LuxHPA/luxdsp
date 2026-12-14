@@ -11,7 +11,7 @@ using System.Text.Json.Serialization.Metadata;
 namespace LuxDsp.Engine;
 
 /// <summary>
-/// JSON of the documents the engine stores and hashes, with the conventions of the API
+/// JSON of the documents the engine hashes and of the parameters of the signal path, with the conventions of the API
 /// </summary>
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower,
@@ -21,7 +21,6 @@ namespace LuxDsp.Engine;
     AllowOutOfOrderMetadataProperties = true,
     AllowDuplicateProperties = false,
     Converters = [typeof(ShortestDoubleConverter)])]
-[JsonSerializable(typeof(ProfileDocument))]
 [JsonSerializable(typeof(EqElement))]
 [JsonSerializable(typeof(FirElement))]
 [JsonSerializable(typeof(GainElement))]
@@ -44,9 +43,6 @@ namespace LuxDsp.Engine;
 [JsonSerializable(typeof(DsdRate.Source), TypeInfoPropertyName = "DsdRateSource")]
 [JsonSerializable(typeof(DsdRate.DacMaximum), TypeInfoPropertyName = "DsdRateDacMaximum")]
 [JsonSerializable(typeof(DsdRate.Fixed), TypeInfoPropertyName = "DsdRateFixed")]
-[JsonSerializable(typeof(Section))]
-[JsonSerializable(typeof(ConversionOptions))]
-[JsonSerializable(typeof(List<Issue>))]
 [JsonSerializable(typeof(Element))]
 [JsonSerializable(typeof(double))]
 [JsonSerializable(typeof(double?))]

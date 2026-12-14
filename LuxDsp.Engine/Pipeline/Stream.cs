@@ -11,12 +11,18 @@ namespace LuxDsp.Engine.Pipeline;
 /// </summary>
 internal abstract record StreamEvent
 {
+    #region Constructor
+
     /// <summary>
     /// Only the nested events derive from it
     /// </summary>
     private StreamEvent()
     {
     }
+
+    #endregion
+
+    #region Nested types
 
     /// <summary>
     /// A track source has been read to its end
@@ -58,6 +64,8 @@ internal abstract record StreamEvent
     /// <param name="Start">Playback starts as soon as it is prepared</param>
     /// <param name="Acknowledged">Completed by the actor</param>
     public sealed record Prepared(WireU64 Epoch, AudioFormat Format, bool Start, TaskCompletionSource Acknowledged) : StreamEvent;
+
+    #endregion
 }
 
 /// <summary>

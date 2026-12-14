@@ -30,14 +30,18 @@ internal sealed record CompiledChain(
     ulong TailSamples,
     bool AutoHeadroom)
 {
+    #region Public methods
+
     /// <summary>
     /// Every effect of every stage, flattened into one SoX argument list
     /// </summary>
+    /// <returns>The SoX arguments</returns>
     public List<string> EffectArgs() => this.Stages.SelectMany(stage => stage.Effects.SelectMany(effect => effect)).ToList();
 
     /// <summary>
     /// Samples the FIR stages need to reach their steady state
     /// </summary>
+    /// <returns>The taps of every stage, summed</returns>
     public ulong SettlingSamples()
     {
         ulong samples = 0;
@@ -52,11 +56,14 @@ internal sealed record CompiledChain(
     /// <summary>
     /// Whether no stage has an effect
     /// </summary>
+    /// <returns>Whether the chain has no effect</returns>
     public bool IsEmpty() => this.Stages.All(stage => stage.Effects.Count == 0);
 
     /// <summary>
     /// Puts the headroom gain at the start of the chain, after the padding; a gain of 0 dB adds nothing
     /// </summary>
+    /// <param name="gainDb">The gain</param>
+    /// <param name="automatic">Whether the gain is computed</param>
     public void AddHeadroom(double gainDb, bool automatic)
     {
         if (gainDb == 0.0)
@@ -65,6 +72,8 @@ internal sealed record CompiledChain(
         int index = this.Stages.FirstOrDefault()?.Role is StageRole.Pad ? 1 : 0;
         this.Stages.Insert(index, new Stage(null, new StageRole.Headroom(gainDb, automatic), [["gain", Compiler.Number(gainDb)]]));
     }
+
+    #endregion
 }
 
 /// <summary>
@@ -109,6 +118,8 @@ internal abstract record StageRole
     /// <summary>
     /// The gain at the start of the chain, set by hand or computed
     /// </summary>
+    /// <param name="GainDb">The gain</param>
+    /// <param name="Automatic">Whether the gain is computed</param>
     public sealed record Headroom(double GainDb, bool Automatic) : StageRole;
 
     /// <summary>
@@ -119,6 +130,7 @@ internal abstract record StageRole
     /// <summary>
     /// An element of the document
     /// </summary>
+    /// <param name="Element">The element</param>
     public sealed record Of(Element Element) : StageRole;
 }
 
@@ -143,6 +155,9 @@ internal static class Compiler
     /// Saving checks that do not depend on the working rate: every referenced impulse exists and its routes fit
     /// the stream
     /// </summary>
+    /// <param name="document">The document</param>
+    /// <param name="channels">The channels of the stream</param>
+    /// <param name="resolver">The impulses the FIR elements filter with</param>
     /// <exception cref="EngineError">An impulse is missing or does not fit</exception>
     public static void ValidateImpulses(ProfileDocument document, ushort channels, ImpulseResolver resolver)
     {
@@ -155,6 +170,8 @@ internal static class Compiler
     /// <summary>
     /// Impulses the document refers to, bypassed elements included, in ordinal order
     /// </summary>
+    /// <param name="document">The document</param>
+    /// <returns>The impulse ids</returns>
     public static List<string> ImpulseIds(ProfileDocument document) =>
         document.Elements.OfType<FirElement>()
             .Select(element => element.ImpulseId)
@@ -165,6 +182,10 @@ internal static class Compiler
     /// <summary>
     /// Names of the active impulses with no variant at <paramref name="rate"/>, in ordinal order
     /// </summary>
+    /// <param name="document">The document</param>
+    /// <param name="rate">The working rate</param>
+    /// <param name="resolver">The impulses the FIR elements filter with</param>
+    /// <returns>The impulse names</returns>
     public static List<string> MissingVariants(ProfileDocument document, uint rate, ImpulseResolver resolver) =>
         document.Elements.OfType<FirElement>()
             .Where(element => !element.Bypass)
@@ -179,6 +200,11 @@ internal static class Compiler
     /// <summary>
     /// Compiles the document for a stream at <paramref name="rate"/> Hz with <paramref name="channels"/> channels
     /// </summary>
+    /// <param name="document">The document</param>
+    /// <param name="rate">The working rate</param>
+    /// <param name="channels">The channels of the stream</param>
+    /// <param name="resolver">The impulses the FIR elements filter with</param>
+    /// <returns>The chain</returns>
     /// <exception cref="EngineError">The document cannot be compiled for that stream</exception>
     public static CompiledChain Compile(ProfileDocument document, uint rate, ushort channels, ImpulseResolver resolver)
     {
@@ -221,6 +247,8 @@ internal static class Compiler
     /// <summary>
     /// Formats an effect argument with at most nine decimals and no trailing zeros
     /// </summary>
+    /// <param name="value">The value</param>
+    /// <returns>The argument</returns>
     public static string Number(double value)
     {
         string trimmed = value.ToString("F9", CultureInfo.InvariantCulture).TrimEnd('0').TrimEnd('.');
@@ -427,6 +455,8 @@ internal static class Compiler
     /// <summary>
     /// Delays every channel to the latest one, if they differ
     /// </summary>
+    /// <param name="stages">The stages compiled so far, which the alignment is appended to</param>
+    /// <param name="lags">Delay of each channel accumulated by the FIR stages, in samples; on return, the latest one for every channel</param>
     private static void AddAlignment(List<Stage> stages, ulong[] lags)
     {
         if (lags.Length == 0)

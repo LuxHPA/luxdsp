@@ -40,16 +40,23 @@ public abstract record Scope
 /// <param name="Points">The frequencies, from 2 to 1024</param>
 public sealed record Grid(double MinimumHz, double MaximumHz, ulong Points)
 {
+    #region Public methods
+
     /// <summary>
     /// The default grid: 20 Hz to 20 kHz or Nyquist, 512 points
     /// </summary>
+    /// <param name="rate">The rate of the chain</param>
+    /// <returns>The grid</returns>
     public static Grid ForPcmRate(uint rate) => new Grid(20.0, Math.Min(rate / 2.0, 20_000.0), 512);
 
     /// <summary>
     /// Whether the bounds and the point count are valid: 0 &lt; minimum_hz &lt; maximum_hz and 2 to 1024 points
     /// </summary>
+    /// <returns>Whether the grid is valid</returns>
     public bool Valid() =>
         double.IsFinite(this.MinimumHz) && double.IsFinite(this.MaximumHz) && this.MinimumHz > 0.0 && this.MaximumHz > this.MinimumHz && this.Points >= 2 && this.Points <= 1024;
+
+    #endregion
 }
 
 /// <summary>
@@ -232,6 +239,8 @@ public sealed class ResponseAnalyzer
     /// <summary>
     /// Creates the analyzer of the documents of <paramref name="repository"/> over the impulses of <paramref name="library"/>
     /// </summary>
+    /// <param name="repository">The profile repository that validates the analysed documents</param>
+    /// <param name="library">The impulses and the SoX engine of the analyses</param>
     public ResponseAnalyzer(ProfileRepository repository, ImpulseLibrary library)
     {
         this._repository = repository;
@@ -246,6 +255,12 @@ public sealed class ResponseAnalyzer
     /// The response of <paramref name="document"/> compiled at <paramref name="rate"/>, on <paramref name="grid"/>
     /// or the grid for the rate. Identical concurrent requests wait for the first one and read its cached result.
     /// </summary>
+    /// <param name="document">The document</param>
+    /// <param name="scope">What the analysis covers: the whole chain or one element</param>
+    /// <param name="rate">The analysis rate</param>
+    /// <param name="grid">The frequency grid; <see langword="null"/> for the grid for the rate</param>
+    /// <param name="cancellation">Cancels the analysis</param>
+    /// <returns>The response, with the headroom of the chain</returns>
     /// <exception cref="EngineError">The document is invalid, or the analysis failed</exception>
     public async Task<DocumentAnalysis> AnalyzeDocumentAsync(ProfileDocument document, Scope scope, uint rate, Grid? grid, CancellationToken cancellation)
     {
@@ -346,6 +361,10 @@ public sealed class ResponseAnalyzer
     /// <summary>
     /// FFT bins nearest to a logarithmic grid, deduplicated, with their frequencies
     /// </summary>
+    /// <param name="grid">The grid</param>
+    /// <param name="rate">The rate of the chain</param>
+    /// <param name="fftLength">The FFT length</param>
+    /// <returns>The bins, ascending and distinct, with their frequencies</returns>
     internal static GridSampling GridBins(Grid grid, uint rate, int fftLength)
     {
         SortedSet<int> bins = new SortedSet<int>();
@@ -363,6 +382,10 @@ public sealed class ResponseAnalyzer
     /// Response of FIR coefficients at each block of bins, the bin of largest magnitude standing for the block,
     /// referred to the nominal centre <c>len-1-(len&gt;&gt;1)</c> that the SoX <c>fir</c> effect compensates
     /// </summary>
+    /// <param name="coefficients">The FIR coefficients</param>
+    /// <param name="blocks">The blocks of bins</param>
+    /// <param name="fftLength">The FFT length</param>
+    /// <returns>The response at each block</returns>
     internal static List<Complex> FirSpectrum(double[] coefficients, IReadOnlyList<BinBlock> blocks, int fftLength)
     {
         int prePeak = coefficients.Length - 1 - (coefficients.Length >> 1);
@@ -399,12 +422,16 @@ public sealed class ResponseAnalyzer
     /// The JSON array of <paramref name="values"/>, escaped as <see cref="JsonString"/> escapes, so that a key does
     /// not depend on the JSON encoder
     /// </summary>
+    /// <param name="values">The strings</param>
+    /// <returns>The JSON array</returns>
     internal static string JsonStrings(IEnumerable<string> values) => $"[{string.Join(',', values.Select(JsonString))}]";
 
     /// <summary>
     /// The JSON string of <paramref name="value"/>, escaping only quotes, backslashes and control characters: the
     /// analysis hash a client receives does not change with the JSON encoder
     /// </summary>
+    /// <param name="value">The string</param>
+    /// <returns>The JSON string, quoted</returns>
     internal static string JsonString(string value)
     {
         StringBuilder output = new StringBuilder(value.Length + 2).Append('"');
@@ -455,6 +482,10 @@ public sealed class ResponseAnalyzer
     /// that feed it, at its worst frequency from DC to Nyquist. The headroom and the padding do not count.
     /// <paramref name="key"/> identifies the chain with its bound impulses and engine; the result is cached under it.
     /// </summary>
+    /// <param name="chain">The compiled chain, with its impulses bound</param>
+    /// <param name="key">The key of the chain in the cache</param>
+    /// <param name="cancellation">Cancels the computation</param>
+    /// <returns>The peak gain, in dB</returns>
     /// <exception cref="InvalidOperationException">The response cannot be computed</exception>
     internal async Task<double> PeakGainDbAsync(CompiledChain chain, string key, CancellationToken cancellation)
     {
@@ -689,6 +720,8 @@ public sealed class ResponseAnalyzer
     /// <summary>
     /// The cached analysis under <paramref name="key"/>; the caller holds the lock of the cache
     /// </summary>
+    /// <param name="key">The key of the analysis</param>
+    /// <returns>The node of the analysis; <see langword="null"/> when it is not cached</returns>
     private LinkedListNode<CacheEntry>? FindCached(string key)
     {
         for (LinkedListNode<CacheEntry>? node = this._cache.First; node is not null; node = node.Next)
@@ -703,6 +736,10 @@ public sealed class ResponseAnalyzer
     /// <summary>
     /// The linear description of each effect, with the FFT length that holds the longest FIR
     /// </summary>
+    /// <param name="effects">The SoX effects with their arguments</param>
+    /// <param name="chain">The compiled chain the effects belong to</param>
+    /// <param name="cancellation">Cancels the description</param>
+    /// <returns>The descriptions, the padding left out, and the FFT length</returns>
     /// <exception cref="InvalidOperationException">An effect has no linear description, or it cannot be read</exception>
     private async Task<DescribedEffects> DescribeAsync(
         IEnumerable<List<string>> effects,
@@ -893,6 +930,12 @@ public sealed class ResponseAnalyzer
     /// <see langword="null"/> when the effect exports none. Plot mode exits 2 after writing the coefficients, so the
     /// caller validates the whole output before accepting that status.
     /// </summary>
+    /// <param name="sox">The path of the SoX executable</param>
+    /// <param name="rate">The rate of the chain</param>
+    /// <param name="channels">The channels of the chain</param>
+    /// <param name="effect">The effect with its arguments</param>
+    /// <param name="cancellation">Cancels the export</param>
+    /// <returns>The exported coefficients; <see langword="null"/> when the effect exports none</returns>
     /// <exception cref="InvalidOperationException">The export failed</exception>
     private static async Task<string?> PlotCoefficientsAsync(string sox, uint rate, ushort channels, List<string> effect, CancellationToken cancellation)
     {
@@ -994,6 +1037,14 @@ public sealed class ResponseAnalyzer
     /// The transfer matrix holds, for each output channel and analysed frequency, the response to a unit excitation
     /// of every input channel
     /// </summary>
+    /// <param name="descriptions">The linear description of each effect, in chain order</param>
+    /// <param name="channels">The channels of the chain</param>
+    /// <param name="bins">The blocks of FFT bins analysed</param>
+    /// <param name="frequency">The frequency of each block</param>
+    /// <param name="rate">The rate of the chain</param>
+    /// <param name="fftLength">The FFT length</param>
+    /// <param name="cancellation">Cancels the evaluation</param>
+    /// <returns>The response of every input to every output</returns>
     /// <exception cref="InvalidOperationException">The chain cannot be evaluated</exception>
     private static List<Transfer> Evaluate(
         List<Description> descriptions,
@@ -1259,6 +1310,9 @@ public sealed class ResponseAnalyzer
     /// <summary>
     /// Decodes the SoX data export of one filter, requiring exact dimensions and nothing else in the output
     /// </summary>
+    /// <param name="output">The output of the export</param>
+    /// <param name="rate">The rate the export must state</param>
+    /// <returns>The coefficients of the filter</returns>
     /// <exception cref="InvalidOperationException">The export is malformed</exception>
     private static PlotCoefficients ParsePlot(string output, uint rate)
     {
@@ -1299,6 +1353,10 @@ public sealed class ResponseAnalyzer
     /// Reads the matrix <paramref name="name"/> that starts at <paramref name="index"/> of the export
     /// <paramref name="lines"/> and moves <paramref name="index"/> past it
     /// </summary>
+    /// <param name="lines">The trimmed lines of the export</param>
+    /// <param name="name">The name of the matrix</param>
+    /// <param name="index">The line the matrix starts at; on return, the line after it</param>
+    /// <returns>The values of the matrix</returns>
     /// <exception cref="InvalidOperationException">The matrix is malformed</exception>
     private static double[] ReadMatrix(List<string> lines, string name, ref int index)
     {
@@ -1328,6 +1386,8 @@ public sealed class ResponseAnalyzer
     /// The channel expressions of a manual (<c>-m</c>) remix: each output lists its inputs from 0, optionally with
     /// a <c>v</c> (linear), <c>p</c> (dB) or <c>i</c> (inverted dB) gain
     /// </summary>
+    /// <param name="specifications">The channel expression of each output</param>
+    /// <returns>The inputs of each output</returns>
     /// <exception cref="InvalidOperationException">An expression is malformed</exception>
     private static List<List<RemixInput>> Remix(IEnumerable<string> specifications)
     {
@@ -1384,6 +1444,8 @@ public sealed class ResponseAnalyzer
     /// <summary>
     /// A finite number of an effect argument or of a coefficient export
     /// </summary>
+    /// <param name="token">The text</param>
+    /// <returns>The number</returns>
     /// <exception cref="InvalidOperationException">The text is not a finite number</exception>
     private static double Parse(string token)
     {
@@ -1399,6 +1461,9 @@ public sealed class ResponseAnalyzer
     /// <summary>
     /// The value of the polynomial with <paramref name="coefficients"/> in <paramref name="z"/>, by Horner's rule
     /// </summary>
+    /// <param name="coefficients">The coefficients, from the constant term</param>
+    /// <param name="z">The point</param>
+    /// <returns>The value</returns>
     private static Complex Polynomial(double[] coefficients, Complex z)
     {
         Complex sum = Complex.Zero;
@@ -1415,6 +1480,9 @@ public sealed class ResponseAnalyzer
     /// The quotient by the plain formula: the <see cref="Complex"/> operator scales the operands first, which changes
     /// the rounding
     /// </summary>
+    /// <param name="left">The dividend</param>
+    /// <param name="right">The divisor</param>
+    /// <returns>The quotient</returns>
     private static Complex Divide(Complex left, Complex right)
     {
         double norm = right.Real * right.Real + right.Imaginary * right.Imaginary;
@@ -1435,26 +1503,33 @@ public sealed class ResponseAnalyzer
         /// <summary>
         /// A gain by a linear factor
         /// </summary>
+        /// <param name="Factor">The linear factor</param>
         public sealed record Gain(double Factor) : Description;
 
         /// <summary>
         /// For each output channel, its input channels from 0 with their weights
         /// </summary>
+        /// <param name="Outputs">The input channels of each output channel</param>
         public sealed record Remix(List<List<RemixInput>> Outputs) : Description;
 
         /// <summary>
         /// A delay of each channel, in samples
         /// </summary>
+        /// <param name="Samples">The delay of each channel, in samples</param>
         public sealed record Delay(double[] Samples) : Description;
 
         /// <summary>
         /// Each branch from 1 with its coefficients
         /// </summary>
+        /// <param name="Routes">The branches</param>
         public sealed record Fir(List<FirRoute> Routes) : Description;
 
         /// <summary>
         /// A biquad; <paramref name="Channels"/> are the channels filtered, from 1, or every channel when absent
         /// </summary>
+        /// <param name="B">The numerator coefficients</param>
+        /// <param name="A">The denominator coefficients</param>
+        /// <param name="Channels">The channels filtered, from 1</param>
         public sealed record Iir(double[] B, double[] A, List<int>? Channels) : Description;
 
         /// <summary>
@@ -1464,9 +1539,14 @@ public sealed class ResponseAnalyzer
         /// </summary>
         public sealed record Crossfeed : Description
         {
+            #region Constructor
+
             /// <summary>
             /// The coefficients of the crossfeed at <paramref name="cutoffHz"/> and <paramref name="feedDb"/> for <paramref name="rate"/>
             /// </summary>
+            /// <param name="cutoffHz">The cutoff frequency</param>
+            /// <param name="feedDb">The crossfeed level, in dB</param>
+            /// <param name="rate">The rate of the chain</param>
             public Crossfeed(double cutoffHz, double feedDb, uint rate)
             {
                 double gbLo = feedDb * -5.0 / 6.0 - 3.0;
@@ -1483,6 +1563,10 @@ public sealed class ResponseAnalyzer
                 this.B1Hi = xHi;
                 this.Scale = 1.0 / (1.0 - gHi + gLo);
             }
+
+            #endregion
+
+            #region Properties
 
             /// <summary>
             /// Numerator of the low pass
@@ -1513,6 +1597,8 @@ public sealed class ResponseAnalyzer
             /// The factor that scales both paths back
             /// </summary>
             public double Scale { get; }
+
+            #endregion
         }
     }
 

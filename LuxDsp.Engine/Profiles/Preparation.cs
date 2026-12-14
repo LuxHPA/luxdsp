@@ -15,6 +15,9 @@ internal static class Preparation
     /// Binds the chain to the impulse files it reads: every FIR argument is replaced by the validated private
     /// file. Returns the digest of each bound file, in chain order.
     /// </summary>
+    /// <param name="storage">The storage of the impulse files</param>
+    /// <param name="chain">The compiled chain</param>
+    /// <returns>The digest of each bound file, in chain order</returns>
     /// <exception cref="InvalidOperationException">An impulse file is invalid</exception>
     public static List<string> BindImpulseFiles(ImpulseStorage storage, CompiledChain chain)
     {
@@ -50,6 +53,13 @@ internal static class Preparation
     /// <paramref name="digests"/> are the bound files and <paramref name="fingerprint"/> the engine that exports
     /// the filter coefficients. Returns the headroom in dB.
     /// </summary>
+    /// <param name="analyzer">The analyzer of the peak gain</param>
+    /// <param name="chain">The compiled chain, with its impulse files bound</param>
+    /// <param name="digests">The digests of the bound files</param>
+    /// <param name="fingerprint">The engine that exports the filter coefficients</param>
+    /// <param name="marginDb">The margin added to the peak gain</param>
+    /// <param name="cancellation">Cancels the analysis</param>
+    /// <returns>The headroom, in dB; 0 when the chain needs none</returns>
     /// <exception cref="InvalidOperationException">The response of the chain cannot be computed</exception>
     public static async Task<double> AddAutoHeadroomAsync(
         ResponseAnalyzer analyzer,

@@ -98,6 +98,7 @@ internal sealed class EventBroadcast
     /// <param name="wake">Woken by the next message or the disconnect</param>
     /// <param name="lagged">The messages lost</param>
     /// <param name="closed">The player disconnected</param>
+    /// <returns>The message; <see langword="null"/> when it is gone or not sent yet</returns>
     public ControlMessage? TryReceive(ref ulong next, Notify wake, out ulong lagged, out bool closed)
     {
         lock (this._gate)
@@ -190,6 +191,7 @@ internal sealed class PlayerEvents
     /// disconnect, those already received and then <see cref="HandleError.Disconnected"/>.
     /// </summary>
     /// <param name="lagged">The messages lost</param>
+    /// <returns>The message; <see langword="null"/> when none is there yet or messages were lost</returns>
     /// <exception cref="PlayerHandleException"><see cref="HandleError.Disconnected"/> once the player is gone</exception>
     public ControlMessage? TryRecv(out ulong lagged)
     {
@@ -203,6 +205,7 @@ internal sealed class PlayerEvents
     /// The next message; after a disconnect, those already received and then <see cref="HandleError.Disconnected"/>
     /// </summary>
     /// <param name="cancellation">Cancels the wait</param>
+    /// <returns>The message</returns>
     /// <exception cref="PlayerHandleException">
     /// <see cref="HandleError.EventLagged"/> when messages were lost, <see cref="HandleError.Disconnected"/> once the
     /// player is gone
@@ -286,6 +289,7 @@ internal sealed partial class PlayerFeed
     /// The next message without waiting: <see langword="null"/> when none is there yet, and the next one wakes the
     /// <see cref="Notify"/> of the feed
     /// </summary>
+    /// <returns>The message; <see langword="null"/> when none is there yet</returns>
     /// <exception cref="PlayerHandleException"><see cref="HandleError.Disconnected"/> once the player is gone</exception>
     public ControlMessage? TryRecv()
     {
@@ -309,8 +313,9 @@ internal sealed partial class PlayerFeed
     /// <summary>
     /// The next message; a cancelled receive loses nothing
     /// </summary>
-    /// <exception cref="PlayerHandleException"><see cref="HandleError.Disconnected"/> once the player is gone</exception>
     /// <param name="cancellation">Cancels the wait</param>
+    /// <returns>The message</returns>
+    /// <exception cref="PlayerHandleException"><see cref="HandleError.Disconnected"/> once the player is gone</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellation"/> was cancelled</exception>
     public async Task<ControlMessage> RecvAsync(CancellationToken cancellation)
     {
@@ -333,6 +338,8 @@ internal sealed partial class PlayerFeed
     /// <summary>
     /// Logs that the feed lost messages and resynchronizes from the flow
     /// </summary>
+    /// <param name="logger">The log</param>
+    /// <param name="count">The messages lost</param>
     [LoggerMessage(Level = Microsoft.Extensions.Logging.LogLevel.Debug, Message = "player events lagged; resynchronizing from the flow count={Count}")]
     private static partial void LogLagged(ILogger logger, ulong count);
 

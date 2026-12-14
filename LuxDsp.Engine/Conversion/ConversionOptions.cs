@@ -133,6 +133,10 @@ internal static partial class Conversions
     /// <paramref name="backend"/>. Each choice is checked by putting it into the draft and running the validation
     /// used on save, so the rules live in one place.
     /// </summary>
+    /// <param name="capabilities">The capabilities of the player</param>
+    /// <param name="draft">The conversion being edited</param>
+    /// <param name="backend">Where the chains run</param>
+    /// <returns>The valid choices</returns>
     public static ConversionOptions Options(Capabilities capabilities, PlayerConversion draft, ChainBackend backend)
     {
         return new ConversionOptions(
@@ -157,6 +161,11 @@ internal static partial class Conversions
     /// <summary>
     /// The choices for the settings of sources of <paramref name="kind"/>, from the section <paramref name="draft"/> holds for them
     /// </summary>
+    /// <param name="capabilities">The capabilities of the player</param>
+    /// <param name="draft">The conversion being edited</param>
+    /// <param name="kind">The kind of the sources</param>
+    /// <param name="backend">Where the chains run</param>
+    /// <returns>The valid choices of the section</returns>
     private static SectionOptions SectionOptionsFor(Capabilities capabilities, PlayerConversion draft, SourceKind kind, ChainBackend backend)
     {
         List<DsdRate> dsdRates = DsdRates(capabilities, kind, Modulator.Default, backend);
@@ -186,18 +195,34 @@ internal static partial class Conversions
     /// <summary>
     /// Whether <paramref name="section"/> plays every announced source of <paramref name="kind"/>
     /// </summary>
+    /// <param name="capabilities">The capabilities of the player</param>
+    /// <param name="kind">The kind of the sources</param>
+    /// <param name="section">The output section</param>
+    /// <param name="backend">Where the chains run</param>
+    /// <returns>Whether the section has no issues</returns>
     private static bool Valid(Capabilities capabilities, SourceKind kind, Section section, ChainBackend backend) =>
         SectionIssues(capabilities, kind, section, backend).Count == 0;
 
     /// <summary>
     /// A PCM section with the default resampler of <paramref name="backend"/>
     /// </summary>
+    /// <param name="rate">The rate choice</param>
+    /// <param name="rateLimitHz">The highest rate allowed; <see langword="null"/> without a limit</param>
+    /// <param name="depth">The depth choice</param>
+    /// <param name="dither">The dither</param>
+    /// <param name="backend">Where the chains run</param>
+    /// <returns>The section</returns>
     private static Section.Pcm PcmSection(PcmRate rate, uint? rateLimitHz, Depth depth, Dither dither, ChainBackend backend) =>
         new Section.Pcm { Rate = rate, RateLimitHz = rateLimitHz, Depth = depth, Dither = dither, Resampler = backend.DefaultResampler };
 
     /// <summary>
     /// Ceilings that make <paramref name="rate"/> valid, <see langword="null"/> first
     /// </summary>
+    /// <param name="capabilities">The capabilities of the player</param>
+    /// <param name="kind">The kind of the sources</param>
+    /// <param name="rate">The rate choice</param>
+    /// <param name="backend">Where the chains run</param>
+    /// <returns>The ceilings, <see langword="null"/> first and then descending; empty for a fixed rate</returns>
     private static List<uint?> RateLimits(Capabilities capabilities, SourceKind kind, PcmRate rate, ChainBackend backend)
     {
         List<uint?> limits = new List<uint?>();
@@ -215,6 +240,10 @@ internal static partial class Conversions
     /// <summary>
     /// Rates valid with no ceiling or with one
     /// </summary>
+    /// <param name="capabilities">The capabilities of the player</param>
+    /// <param name="kind">The kind of the sources</param>
+    /// <param name="backend">Where the chains run</param>
+    /// <returns>The rate choices</returns>
     private static List<PcmRate> PcmRates(Capabilities capabilities, SourceKind kind, ChainBackend backend)
     {
         List<PcmRate> candidates = new List<PcmRate>();
@@ -231,6 +260,11 @@ internal static partial class Conversions
     /// <summary>
     /// DSD rates valid with <paramref name="modulator"/>
     /// </summary>
+    /// <param name="capabilities">The capabilities of the player</param>
+    /// <param name="kind">The kind of the sources</param>
+    /// <param name="modulator">The modulator</param>
+    /// <param name="backend">Where the chains run</param>
+    /// <returns>The rate choices</returns>
     private static List<DsdRate> DsdRates(Capabilities capabilities, SourceKind kind, Modulator modulator, ChainBackend backend)
     {
         List<DsdRate> candidates = new List<DsdRate>();
@@ -244,6 +278,13 @@ internal static partial class Conversions
     /// <summary>
     /// Dithers valid with the rate, ceiling and depth; none when no output there is narrower than 24 bits
     /// </summary>
+    /// <param name="capabilities">The capabilities of the player</param>
+    /// <param name="kind">The kind of the sources</param>
+    /// <param name="rate">The rate choice</param>
+    /// <param name="limit">The highest rate allowed; <see langword="null"/> without a limit</param>
+    /// <param name="depth">The depth choice</param>
+    /// <param name="backend">Where the chains run</param>
+    /// <returns>The dithers</returns>
     private static List<Dither> Dithers(
         Capabilities capabilities,
         SourceKind kind,
@@ -267,6 +308,12 @@ internal static partial class Conversions
     /// <summary>
     /// The choices of one section, the dependent ones following the draft section or, without one, the default PCM section
     /// </summary>
+    /// <param name="capabilities">The capabilities of the player</param>
+    /// <param name="kind">The kind of the sources</param>
+    /// <param name="current">The section the draft holds for <paramref name="kind"/>; <see langword="null"/> when it holds none</param>
+    /// <param name="defaults">The default sections</param>
+    /// <param name="backend">Where the chains run</param>
+    /// <returns>The valid choices of the section</returns>
     private static SectionOptions SectionOptionsOf(
         Capabilities capabilities,
         SourceKind kind,

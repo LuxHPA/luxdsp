@@ -109,6 +109,7 @@ internal sealed class Dac
     /// <summary>
     /// The formats of <paramref name="capabilities"/>
     /// </summary>
+    /// <param name="capabilities">The capabilities of the player</param>
     public Dac(Capabilities capabilities)
     {
         foreach (AudioFormat format in capabilities.Formats)
@@ -135,11 +136,14 @@ internal sealed class Dac
     /// <summary>
     /// The declared PCM rates, ascending
     /// </summary>
+    /// <returns>The rates</returns>
     public SortedSet<uint> PcmRates() => [.. this._pcm.Select(format => format.SampleRateHz)];
 
     /// <summary>
     /// The highest declared PCM rate <paramref name="accept"/> takes
     /// </summary>
+    /// <param name="accept">Whether a rate is acceptable</param>
+    /// <returns>The rate; <see langword="null"/> when <paramref name="accept"/> takes none</returns>
     public uint? HighestPcm(Func<uint, bool> accept)
     {
         foreach (uint rate in this.PcmRates().Reverse())
@@ -154,29 +158,40 @@ internal sealed class Dac
     /// The highest declared rate up to <paramref name="ceiling"/> in <paramref name="familyHz"/>, when the source has a
     /// family
     /// </summary>
+    /// <param name="familyHz">The family of the source; <see langword="null"/> when it has none</param>
+    /// <param name="ceiling">The highest rate allowed</param>
+    /// <returns>The rate; <see langword="null"/> when none is declared</returns>
     public uint? HighestInFamily(uint? familyHz, uint ceiling) =>
         this.HighestPcm(rate => rate <= ceiling && familyHz is not null && Conversions.Family(rate) == familyHz);
 
     /// <summary>
     /// The depths declared at <paramref name="rateHz"/>, ascending
     /// </summary>
+    /// <param name="rateHz">The rate</param>
+    /// <returns>The depths, in bits</returns>
     public SortedSet<ushort> Depths(uint rateHz) =>
         [.. this._pcm.Where(format => format.SampleRateHz == rateHz).Select(format => format.ValidBits)];
 
     /// <summary>
     /// The PCM format at <paramref name="rateHz"/> with <paramref name="bits"/>, if declared
     /// </summary>
+    /// <param name="rateHz">The rate</param>
+    /// <param name="bits">The depth</param>
+    /// <returns>The format; <see langword="null"/> when it is not declared</returns>
     public AudioFormat.Pcm? PcmFormat(uint rateHz, ushort bits) =>
         this._pcm.Find(format => format.SampleRateHz == rateHz && format.ValidBits == bits);
 
     /// <summary>
     /// The DSD format at <paramref name="rateHz"/>, if declared
     /// </summary>
+    /// <param name="rateHz">The DSD bit rate</param>
+    /// <returns>The format; <see langword="null"/> when it is not declared</returns>
     public AudioFormat.Dsd? DsdFormat(uint rateHz) => this._dsd.Find(format => format.BitRateHz == rateHz);
 
     /// <summary>
     /// Declared DSD rates the modulator can produce, ascending
     /// </summary>
+    /// <returns>The rates</returns>
     public List<uint> ModulatedRates() => [.. Conversions.DsdRatesHz.Where(rate => this.DsdFormat(rate) is not null)];
 
     #endregion
@@ -226,6 +241,8 @@ internal static partial class Conversions
     /// <summary>
     /// The family of a rate, from <see cref="s_families"/>
     /// </summary>
+    /// <param name="rateHz">The rate</param>
+    /// <returns>The family, named by its common rate; <see langword="null"/> when the rate is in none</returns>
     public static uint? Family(uint rateHz)
     {
         foreach (RateFamily family in s_families)
@@ -243,6 +260,11 @@ internal static partial class Conversions
     /// The output for <paramref name="source"/>. <paramref name="profile"/> is the profile of the player,
     /// <paramref name="backend"/> where the chain runs.
     /// </summary>
+    /// <param name="conversion">The conversion of the player</param>
+    /// <param name="capabilities">The capabilities of the player</param>
+    /// <param name="source">The source</param>
+    /// <param name="profile">The profile of the player</param>
+    /// <param name="backend">Where the chain runs</param>
     /// <returns>The decision, or the issue that keeps the source from playing</returns>
     public static DecisionOutcome Decide(
         PlayerConversion conversion,
@@ -267,6 +289,10 @@ internal static partial class Conversions
     /// What keeps a saved conversion from playing every announced source on a player with these capabilities and
     /// this backend. Bit-perfect is checked per track.
     /// </summary>
+    /// <param name="conversion">The saved conversion</param>
+    /// <param name="capabilities">The capabilities of the player</param>
+    /// <param name="backend">Where the chain runs</param>
+    /// <returns>The issues; empty when the conversion plays every source</returns>
     public static List<Issue> Validate(PlayerConversion conversion, Capabilities capabilities, ChainBackend backend)
     {
         if (conversion.BitPerfect)
@@ -289,6 +315,11 @@ internal static partial class Conversions
     /// <summary>
     /// What keeps <paramref name="section"/> from playing every announced source of <paramref name="kind"/>
     /// </summary>
+    /// <param name="capabilities">The capabilities of the player</param>
+    /// <param name="kind">The kind of the sources</param>
+    /// <param name="section">The output section</param>
+    /// <param name="backend">Where the chain runs</param>
+    /// <returns>The issues; empty when the section plays every source</returns>
     public static List<Issue> SectionIssues(Capabilities capabilities, SourceKind kind, Section section, ChainBackend backend)
     {
         Dac dac = new Dac(capabilities);
@@ -312,6 +343,10 @@ internal static partial class Conversions
     /// The rates the profile chain may run at with this conversion: every announced source that reaches a converted
     /// output, as with a profile
     /// </summary>
+    /// <param name="conversion">The conversion of the player</param>
+    /// <param name="capabilities">The capabilities of the player</param>
+    /// <param name="backend">Where the chain runs</param>
+    /// <returns>The working rates, ascending</returns>
     public static SortedSet<uint> WorkingRates(PlayerConversion conversion, Capabilities capabilities, ChainBackend backend)
     {
         SortedSet<uint> rates = new SortedSet<uint>();
@@ -330,6 +365,9 @@ internal static partial class Conversions
     /// <summary>
     /// The untouched output of a bit-perfect conversion, or why the player cannot take the source as it is
     /// </summary>
+    /// <param name="dac">The formats of the player</param>
+    /// <param name="source">The source</param>
+    /// <returns>The decision, or the issue that keeps the source from playing</returns>
     private static DecisionOutcome BitPerfect(Dac dac, Source source)
     {
         Issue refused = new Issue(IssueCode.SourceNotAccepted).At(source.Kind, Field.BitPerfect).For(source);
@@ -355,6 +393,11 @@ internal static partial class Conversions
     /// The output the server picks by itself: the source rate where the player takes it, the highest of its family
     /// otherwise, native or modulated DSD for DSD sources
     /// </summary>
+    /// <param name="dac">The formats of the player</param>
+    /// <param name="source">The source</param>
+    /// <param name="profile">The profile of the player</param>
+    /// <param name="resampler">The default resampler of the chains</param>
+    /// <returns>The decision, or the issue that keeps the source from playing</returns>
     private static DecisionOutcome Automatic(Dac dac, Source source, AttachedProfile profile, Resampler resampler)
     {
         if (source is Source.Pcm pcm)
@@ -399,6 +442,10 @@ internal static partial class Conversions
     /// <summary>
     /// The PCM output at <paramref name="rate"/>: the highest depth, TPDF below 24 bits, the default resampler of the chains
     /// </summary>
+    /// <param name="dac">The formats of the player</param>
+    /// <param name="rate">The declared rate</param>
+    /// <param name="resampler">The default resampler of the chains</param>
+    /// <returns>The decision</returns>
     private static Decision AutomaticPcmAt(Dac dac, uint rate, Resampler resampler)
     {
         ushort bits = dac.Depths(rate).Max;
@@ -408,6 +455,11 @@ internal static partial class Conversions
     /// <summary>
     /// The PCM output at the highest rate of the family, otherwise at the highest of all
     /// </summary>
+    /// <param name="dac">The formats of the player</param>
+    /// <param name="familyHz">The family of the source; <see langword="null"/> when it has none</param>
+    /// <param name="source">The source</param>
+    /// <param name="resampler">The default resampler of the chains</param>
+    /// <returns>The decision, or the issue when the player declares no PCM rate</returns>
     private static DecisionOutcome AutomaticPcmInFamily(Dac dac, uint? familyHz, Source source, Resampler resampler)
     {
         uint? rate = dac.HighestInFamily(familyHz, uint.MaxValue) ?? dac.HighestPcm(_ => true);
@@ -419,6 +471,12 @@ internal static partial class Conversions
     /// <summary>
     /// The output <paramref name="section"/> asks for, or why the player cannot take it
     /// </summary>
+    /// <param name="dac">The formats of the player</param>
+    /// <param name="section">The output section for the kind of <paramref name="source"/></param>
+    /// <param name="source">The source</param>
+    /// <param name="profile">The profile of the player</param>
+    /// <param name="backend">Where the chain runs</param>
+    /// <returns>The decision, or the issue that keeps the source from playing</returns>
     private static DecisionOutcome PerSource(Dac dac, Section section, Source source, AttachedProfile profile, ChainBackend backend)
     {
         SourceKind kind = source.Kind;
@@ -533,6 +591,12 @@ internal static partial class Conversions
     /// <summary>
     /// The PCM output rate the choice leads to, or why it leads to none the player declares
     /// </summary>
+    /// <param name="dac">The formats of the player</param>
+    /// <param name="kind">The kind of the source</param>
+    /// <param name="rate">The rate choice</param>
+    /// <param name="limit">The highest rate allowed; <see langword="null"/> without a limit</param>
+    /// <param name="source">The source</param>
+    /// <returns>The rate, or the issue that keeps the choice from a declared rate</returns>
     private static RateOutcome PcmOutputRate(Dac dac, SourceKind kind, PcmRate rate, uint? limit, Source source)
     {
         if (limit is not null && rate is PcmRate.Fixed)
@@ -572,6 +636,12 @@ internal static partial class Conversions
     /// <summary>
     /// A PCM output at a declared rate and depth, dithered when it is narrower than 24 bits and a dither is chosen
     /// </summary>
+    /// <param name="dac">The formats of the player</param>
+    /// <param name="rateHz">The declared rate</param>
+    /// <param name="bits">The declared depth</param>
+    /// <param name="dither">The chosen dither</param>
+    /// <param name="resampler">The rate conversions of the path</param>
+    /// <returns>The decision</returns>
     private static Decision PcmDecision(Dac dac, uint rateHz, ushort bits, Dither dither, Resampler resampler)
     {
         Quantizer quantizer = bits < UnditheredBits && dither is not Dither.None
@@ -586,6 +656,13 @@ internal static partial class Conversions
     /// DSD rate; otherwise the signal passes through the DSD working rate, where the profile runs and where a DSD
     /// source is decimated at a lower cost than straight to the DSD rate.
     /// </summary>
+    /// <param name="dac">The formats of the player</param>
+    /// <param name="source">The source</param>
+    /// <param name="profile">The profile of the player</param>
+    /// <param name="rateHz">The declared DSD rate</param>
+    /// <param name="modulator">The modulator</param>
+    /// <param name="resampler">The rate conversions of the path</param>
+    /// <returns>The decision</returns>
     private static Decision DsdDecision(Dac dac, Source source, AttachedProfile profile, uint rateHz, Modulator modulator, Resampler resampler)
     {
         AudioFormat.Dsd output = dac.DsdFormat(rateHz) ?? throw new InvalidOperationException("modulated rate is declared");
@@ -596,6 +673,7 @@ internal static partial class Conversions
     /// <summary>
     /// Every source the server announces, PCM first
     /// </summary>
+    /// <returns>The sources</returns>
     private static IEnumerable<Source> Sources()
     {
         foreach (uint rate in PcmSourceRatesHz)

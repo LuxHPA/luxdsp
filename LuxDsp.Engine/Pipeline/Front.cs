@@ -97,12 +97,18 @@ internal abstract record Front
 /// </summary>
 internal abstract record TrackInput
 {
+    #region Constructor
+
     /// <summary>
     /// Only the nested inputs derive from it
     /// </summary>
     private TrackInput()
     {
     }
+
+    #endregion
+
+    #region Nested classes
 
     /// <summary>
     /// A PCM source that SoX reads
@@ -116,6 +122,8 @@ internal abstract record TrackInput
     /// <param name="Reader">The reader of the source</param>
     /// <param name="BitRateHz">The DSD bit rate</param>
     public sealed record Dsd(DsdReader Reader, uint BitRateHz) : TrackInput;
+
+    #endregion
 }
 
 /// <summary>
@@ -694,6 +702,8 @@ internal sealed class FrontBuffer
 /// </summary>
 internal abstract record FeedCommand
 {
+    #region Constructor
+
     /// <summary>
     /// Only the nested commands derive from it
     /// </summary>
@@ -701,10 +711,18 @@ internal abstract record FeedCommand
     {
     }
 
+    #endregion
+
+    #region Properties
+
     /// <summary>
     /// No track follows the current one
     /// </summary>
     public static FeedCommand Finish { get; } = new FinishCommand();
+
+    #endregion
+
+    #region Nested classes
 
     /// <summary>
     /// The next track to feed once the current one ends
@@ -716,6 +734,8 @@ internal abstract record FeedCommand
     /// The command behind <see cref="Finish"/>
     /// </summary>
     private sealed record FinishCommand : FeedCommand;
+
+    #endregion
 }
 
 /// <summary>

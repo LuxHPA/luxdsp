@@ -221,18 +221,27 @@ public sealed partial class PlayerTransport
     /// <summary>
     /// Logs that a connection was refused because too many are in their handshake
     /// </summary>
+    /// <param name="logger">The log</param>
+    /// <param name="kind">The connection, <c>control</c> or <c>audio</c></param>
+    /// <param name="peer">The address of the peer</param>
     [LoggerMessage(Level = LogLevel.Warning, Message = "dropping player {Kind} handshake: capacity exhausted peer={Peer}")]
     private static partial void LogHandshakeDropped(ILogger logger, string kind, string peer);
 
     /// <summary>
     /// Logs why a connection ended
     /// </summary>
+    /// <param name="logger">The log</param>
+    /// <param name="kind">The connection, <c>control</c> or <c>audio</c></param>
+    /// <param name="peer">The address of the peer</param>
+    /// <param name="error">The reason</param>
     [LoggerMessage(Level = LogLevel.Warning, Message = "player {Kind} connection ended with error peer={Peer} error={Error}")]
     private static partial void LogConnectionEnded(ILogger logger, string kind, string peer, string error);
 
     /// <summary>
     /// Logs that a connection failed with an unexpected exception
     /// </summary>
+    /// <param name="logger">The log</param>
+    /// <param name="error">The exception</param>
     [LoggerMessage(Level = LogLevel.Error, Message = "player connection crashed")]
     private static partial void LogConnectionCrashed(ILogger logger, Exception error);
 

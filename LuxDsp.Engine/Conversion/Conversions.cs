@@ -9,6 +9,8 @@ namespace LuxDsp.Engine.Conversion;
 /// </summary>
 internal abstract record ChainBackend
 {
+    #region Static fields
+
     /// <summary>
     /// The resampler qualities within the 24 bits of the fast device profile, from the lowest
     /// </summary>
@@ -42,6 +44,55 @@ internal abstract record ChainBackend
     /// </summary>
     private static readonly Quality[] s_referenceDsdQualities = s_referenceQualities.Skip(1).ToArray();
 
+    #endregion
+
+    #region Public methods
+
+    /// <summary>
+    /// The resampler qualities the chains run for sources of <paramref name="kind"/>, from the lowest
+    /// </summary>
+    /// <param name="kind">The kind of the sources</param>
+    /// <returns>The qualities, from the lowest</returns>
+    public IReadOnlyList<Quality> QualitiesFor(SourceKind kind) => kind == SourceKind.Dsd ? this.Qualities.Dsd : this.Qualities.Pcm;
+
+    /// <summary>
+    /// The chains of <paramref name="backend"/>, with what the probe of <paramref name="vulkan"/> found
+    /// </summary>
+    /// <param name="backend">Where the chains run</param>
+    /// <param name="vulkan">The Vulkan probe</param>
+    /// <returns>The chains</returns>
+    public static ChainBackend For(Backend backend, VulkanEngine vulkan) => backend switch
+    {
+        VulkanBackend { Profile: VulkanProfile profile } => new Vulkan(profile, vulkan.DeviceModulator),
+        CpuReferenceBackend => new Cpu(true),
+        _ => new Cpu(false),
+    };
+
+    #endregion
+
+    #region Properties
+
+    /// <summary>
+    /// The resampler qualities the chains run, from the lowest, for PCM and for DSD sources
+    /// </summary>
+    private QualitySets Qualities => this switch
+    {
+        Vulkan { Profile: VulkanProfile.Fast } => new QualitySets(s_fastQualities, s_fastDsdQualities),
+        Vulkan { Profile: VulkanProfile.Reference } => new QualitySets(s_referenceQualities, s_referenceDsdQualities),
+        Cpu { Reference: true } => new QualitySets(s_referenceQualities, s_referenceDsdQualities),
+        _ => new QualitySets(s_doubleQualities, s_doubleDsdQualities),
+    };
+
+    /// <summary>
+    /// The resampler of the automatic choices and of the dialog defaults, linear phase: very high, or extreme where the
+    /// chains do not run very high
+    /// </summary>
+    public Resampler DefaultResampler => new Resampler(this.Qualities.Pcm.Contains(Quality.VeryHigh) ? Quality.VeryHigh : Quality.Extreme, Phase.Linear);
+
+    #endregion
+
+    #region Nested types
+
     /// <summary>
     /// The chains run on the CPU
     /// </summary>
@@ -56,43 +107,13 @@ internal abstract record ChainBackend
     public sealed record Vulkan(VulkanProfile Profile, bool DeviceModulator) : ChainBackend;
 
     /// <summary>
-    /// The resampler qualities the chains run, from the lowest, for PCM and for DSD sources
-    /// </summary>
-    private QualitySets Qualities => this switch
-    {
-        Vulkan { Profile: VulkanProfile.Fast } => new QualitySets(s_fastQualities, s_fastDsdQualities),
-        Vulkan { Profile: VulkanProfile.Reference } => new QualitySets(s_referenceQualities, s_referenceDsdQualities),
-        Cpu { Reference: true } => new QualitySets(s_referenceQualities, s_referenceDsdQualities),
-        _ => new QualitySets(s_doubleQualities, s_doubleDsdQualities),
-    };
-
-    /// <summary>
-    /// The resampler qualities the chains run for sources of <paramref name="kind"/>, from the lowest
-    /// </summary>
-    public IReadOnlyList<Quality> QualitiesFor(SourceKind kind) => kind == SourceKind.Dsd ? this.Qualities.Dsd : this.Qualities.Pcm;
-
-    /// <summary>
-    /// The resampler of the automatic choices and of the dialog defaults, linear phase: very high, or extreme where the
-    /// chains do not run very high
-    /// </summary>
-    public Resampler DefaultResampler => new Resampler(this.Qualities.Pcm.Contains(Quality.VeryHigh) ? Quality.VeryHigh : Quality.Extreme, Phase.Linear);
-
-    /// <summary>
-    /// The chains of <paramref name="backend"/>, with what the probe of <paramref name="vulkan"/> found
-    /// </summary>
-    public static ChainBackend For(Backend backend, VulkanEngine vulkan) => backend switch
-    {
-        VulkanBackend { Profile: VulkanProfile profile } => new Vulkan(profile, vulkan.DeviceModulator),
-        CpuReferenceBackend => new Cpu(true),
-        _ => new Cpu(false),
-    };
-
-    /// <summary>
     /// The resampler qualities of a backend
     /// </summary>
     /// <param name="Pcm">The qualities for PCM sources, from the lowest</param>
     /// <param name="Dsd">The qualities for DSD sources, from the lowest</param>
     private sealed record QualitySets(Quality[] Pcm, Quality[] Dsd);
+
+    #endregion
 }
 
 /// <summary>
@@ -208,6 +229,9 @@ internal static partial class Conversions
     /// <summary>
     /// Whether <paramref name="filter"/> has a design within 5% of <paramref name="rateHz"/>
     /// </summary>
+    /// <param name="filter">The noise-shaping filter</param>
+    /// <param name="rateHz">The rate</param>
+    /// <returns>Whether the filter has a design for the rate</returns>
     public static bool AvailableAt(this ShapingFilter filter, uint rateHz)
     {
         foreach (ShapingDesign design in s_shapingRates)
@@ -221,6 +245,8 @@ internal static partial class Conversions
     /// <summary>
     /// The rates of the families at which <paramref name="filter"/> is available, from the lowest
     /// </summary>
+    /// <param name="filter">The noise-shaping filter</param>
+    /// <returns>The rates, from the lowest</returns>
     public static List<uint> RatesOf(this ShapingFilter filter)
     {
         List<uint> rates = new List<uint>();
@@ -243,6 +269,9 @@ internal static partial class Conversions
     /// Why a player that declares <paramref name="capabilities"/> with <paramref name="info"/> takes no DSD, when it
     /// declares none and the cause is one of the known ones
     /// </summary>
+    /// <param name="info">The information the player declares</param>
+    /// <param name="capabilities">The capabilities the player declares</param>
+    /// <returns>The cause; <see langword="null"/> when the player declares DSD or the cause is not a known one</returns>
     public static DsdCause? DsdCauseOf(PlayerInfo info, Capabilities capabilities)
     {
         if (capabilities.Formats.Any(format => format is AudioFormat.Dsd))
