@@ -105,7 +105,7 @@ else if (string.IsNullOrEmpty(_error))
                ConfirmDisabled="@(_busy || Live.Stale || string.IsNullOrEmpty(_password) || _password != _passwordConfirmation)"
                Danger="@(_access?.PasswordSet == true)"
                Confirmed="SavePasswordAsync"
-               Closed="@(() => { (_password, _passwordConfirmation) = (string.Empty, string.Empty); _passwordRevision++; })">
+               Closed="@(() => { _password = string.Empty; _passwordConfirmation = string.Empty; _passwordRevision++; })">
     <div class="password-setup">
         <FluentTextInput @key="@($"password:{_passwordRevision}")"
                          Label="@L["remote.passwordNew"]"
