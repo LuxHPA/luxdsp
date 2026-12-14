@@ -1,6 +1,6 @@
 using Microsoft.Data.Sqlite;
-using LuxDsp.Engine;
 using LuxDsp.Sources.Lms;
+using LuxHPA.Common.Database;
 
 namespace LuxDsp.Server.Data;
 
@@ -14,7 +14,7 @@ public sealed class LmsRadioSourceStore : ILmsRadioSources
     /// <summary>
     /// The database that holds the table
     /// </summary>
-    private readonly Database _database;
+    private readonly SqliteDatabase _database;
 
     #endregion
 
@@ -24,7 +24,7 @@ public sealed class LmsRadioSourceStore : ILmsRadioSources
     /// Creates the store
     /// </summary>
     /// <param name="database">The database</param>
-    public LmsRadioSourceStore(Database database)
+    public LmsRadioSourceStore(SqliteDatabase database)
     {
         this._database = database;
     }

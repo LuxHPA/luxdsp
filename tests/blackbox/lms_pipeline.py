@@ -1052,8 +1052,9 @@ def run_sox(sox: Path, args: list[str], body: bytes) -> bytes:
 def assign_profile(server: Server, player_id: str, profile_id: str) -> None:
     with sqlite3.connect(server.data_dir / "luxdsp.sqlite3") as connection:
         connection.execute(
-            "INSERT INTO registered_players(player_id,mac,display_name,profile_id) VALUES(?,?,?,?) "
-            "ON CONFLICT(player_id) DO UPDATE SET profile_id=excluded.profile_id",
+            "INSERT INTO registered_players(player_key,mac,display_name,profile_id) "
+            "VALUES(?,?,?,(SELECT id FROM profiles WHERE profile_key=?)) "
+            "ON CONFLICT(player_key) DO UPDATE SET profile_id=excluded.profile_id",
             (player_id, lms_mac(player_id), player_id, profile_id),
         )
         connection.commit()
@@ -1062,8 +1063,8 @@ def assign_profile(server: Server, player_id: str, profile_id: str) -> None:
 def set_conversion(server: Server, player_id: str, conversion: dict[str, Any]) -> None:
     with sqlite3.connect(server.data_dir / "luxdsp.sqlite3") as connection:
         connection.execute(
-            "INSERT INTO registered_players(player_id,mac,display_name,conversion_json) VALUES(?,?,?,?) "
-            "ON CONFLICT(player_id) DO UPDATE SET conversion_json=excluded.conversion_json",
+            "INSERT INTO registered_players(player_key,mac,display_name,conversion_json) VALUES(?,?,?,?) "
+            "ON CONFLICT(player_key) DO UPDATE SET conversion_json=excluded.conversion_json",
             (player_id, lms_mac(player_id), player_id, json.dumps(conversion)),
         )
         connection.commit()

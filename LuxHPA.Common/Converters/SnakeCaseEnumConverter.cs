@@ -42,6 +42,17 @@ public sealed class SnakeCaseEnumConverter<T> : JsonConverter<T>
     /// </summary>
     public static string Name(T value) => s_names[value];
 
+    /// <summary>
+    /// The member whose JSON name is <paramref name="name"/>
+    /// </summary>
+    /// <param name="name">The JSON name</param>
+    /// <returns>The member</returns>
+    /// <exception cref="InvalidOperationException">No member has the name</exception>
+    public static T Value(string name) =>
+        s_values.TryGetValue(name, out T value)
+            ? value
+            : throw new InvalidOperationException($"unknown {typeof(T).Name} `{name}`, expected one of {s_expected}");
+
     /// <inheritdoc/>
     public override T Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {

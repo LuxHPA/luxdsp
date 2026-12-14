@@ -29,6 +29,7 @@ using LuxDsp.Sources.Roon;
 using LuxDsp.Transports.SlimProto;
 using LuxDsp.Ui;
 using LuxHPA.Api.Json;
+using LuxHPA.Common.Database;
 
 // The log starts before the rest of the configuration, so that a failed start reaches its file
 ServerLog serverLog = ServerLog.Install(Environment.GetEnvironmentVariable("LUXDSP_LOG_FILE"));
@@ -48,7 +49,7 @@ try
         throw new InvalidOperationException($"create data directory {config.DataDirectory}: {error.Message}", error);
     }
 
-    Database database = new Database(Path.Combine(config.DataDirectory, "luxdsp.sqlite3"));
+    SqliteDatabase database = new SqliteDatabase(Path.Combine(config.DataDirectory, "luxdsp.sqlite3"));
     try
     {
         await Schema.CreateAsync(database);

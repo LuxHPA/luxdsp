@@ -1,8 +1,8 @@
 using Microsoft.Data.Sqlite;
-using LuxDsp.Engine;
 using LuxDsp.Server.Security;
 using LuxHPA.Api;
 using LuxHPA.Api.Json;
+using LuxHPA.Common.Database;
 
 namespace LuxDsp.Server.Api;
 
@@ -20,7 +20,7 @@ public static class SetupEndpoints
     /// <param name="session">The group of the routes that need a session</param>
     public static void Map(RouteGroupBuilder api, RouteGroupBuilder session)
     {
-        api.MapGetAndHead("/setup", async (HttpContext http, Database database) =>
+        api.MapGetAndHead("/setup", async (HttpContext http, SqliteDatabase database) =>
         {
             await using SqliteConnection connection = await database.OpenAsync();
             await using SqliteCommand command = connection.CreateCommand();
@@ -29,7 +29,7 @@ public static class SetupEndpoints
             return TypedResults.Json(new SetupState(http.Origin() == RequestOrigin.Proxy, !completed), ApiJsonContext.Relaxed.SetupState);
         });
 
-        session.MapPut("/setup/wizard", async (Database database) =>
+        session.MapPut("/setup/wizard", async (SqliteDatabase database) =>
         {
             await using SqliteConnection connection = await database.OpenAsync();
             await using SqliteCommand command = connection.CreateCommand();

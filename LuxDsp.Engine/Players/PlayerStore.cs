@@ -1,5 +1,7 @@
 using Microsoft.Data.Sqlite;
 using LuxDsp.Engine.Conversion;
+using LuxHPA.Common.BaseModels;
+using LuxHPA.Common.Database;
 using System.Text.Json;
 
 namespace LuxDsp.Engine.Players;
@@ -30,26 +32,17 @@ internal sealed record StoredAssignment(ProfileAssignment? Profile, AssignmentEr
 /// <summary>
 /// The <c>registered_players</c> table, with the revisions of the <c>profiles</c> it refers to
 /// </summary>
-internal sealed class PlayerStore
+internal sealed class PlayerStore : SqliteStore
 {
-    #region Fields
-
-    /// <summary>
-    /// The database of the registered players
-    /// </summary>
-    private readonly Database _database;
-
-    #endregion
-
     #region Constructor
 
     /// <summary>
     /// The registered players of <paramref name="database"/>
     /// </summary>
     /// <param name="database">The database of the registered players</param>
-    public PlayerStore(Database database)
+    public PlayerStore(SqliteDatabase database)
+        : base(database)
     {
-        this._database = database;
     }
 
     #endregion
@@ -68,9 +61,9 @@ internal sealed class PlayerStore
     /// <exception cref="JsonException">The stored conversion is invalid</exception>
     public async Task<StoredPlayer?> RegisterAsync(string playerId, string name, byte[] mac, CancellationToken cancellation)
     {
-        await using SqliteConnection connection = await this._database.OpenAsync();
+        await using SqliteConnection connection = await this.OpenAsync();
         await using SqliteTransaction transaction = connection.BeginTransaction();
-        await using (SqliteCommand owner = connection.Command(transaction, "SELECT player_id FROM registered_players WHERE mac = $mac", new CommandParameter("$mac", mac)))
+        await using (SqliteCommand owner = Command(connection, transaction, "SELECT player_key FROM registered_players WHERE mac = $mac", new CommandParameter("$mac", mac)))
         {
             if (await owner.ExecuteScalarAsync(cancellation) is string id && id != playerId)
             {
@@ -78,11 +71,12 @@ internal sealed class PlayerStore
                 return null;
             }
         }
-        await using SqliteCommand upsert = connection.Command(
+        await using SqliteCommand upsert = Command(
+            connection,
             transaction,
-            "INSERT INTO registered_players (player_id, mac, display_name) VALUES ($player, $mac, $name) "
-            + "ON CONFLICT(player_id) DO UPDATE SET display_name = excluded.display_name "
-            + "RETURNING mac, profile_id, conversion_json, pending_volume_left, pending_volume_right",
+            "INSERT INTO registered_players (player_key, mac, display_name) VALUES ($player, $mac, $name) "
+            + "ON CONFLICT(player_key) DO UPDATE SET display_name = excluded.display_name "
+            + "RETURNING mac, (SELECT profile_key FROM profiles WHERE id = profile_id), conversion_json, pending_volume_left, pending_volume_right",
             new CommandParameter("$player", playerId),
             new CommandParameter("$mac", mac),
             new CommandParameter("$name", name));
@@ -116,7 +110,7 @@ internal sealed class PlayerStore
     /// <exception cref="SqliteException">The database failed</exception>
     public async Task<ProfileAssignment?> ProfileAsync(string profileId, CancellationToken cancellation)
     {
-        await using SqliteConnection connection = await this._database.OpenAsync();
+        await using SqliteConnection connection = await this.OpenAsync();
         return await ReadProfileAsync(connection, profileId, cancellation);
     }
 
@@ -129,7 +123,7 @@ internal sealed class PlayerStore
     /// <exception cref="SqliteException">The database failed</exception>
     public async Task<StoredAssignment> AssignProfileAsync(string playerId, string? profileId, CancellationToken cancellation)
     {
-        await using SqliteConnection connection = await this._database.OpenAsync();
+        await using SqliteConnection connection = await this.OpenAsync();
         ProfileAssignment? profile = null;
         if (profileId is not null)
         {
@@ -137,9 +131,10 @@ internal sealed class PlayerStore
             if (profile is null)
                 return new StoredAssignment(null, AssignmentError.ProfileNotFound);
         }
-        await using SqliteCommand update = connection.Command(
+        await using SqliteCommand update = Command(
+            connection,
             null,
-            "UPDATE registered_players SET profile_id = $profile WHERE player_id = $player",
+            "UPDATE registered_players SET profile_id = (SELECT id FROM profiles WHERE profile_key = $profile) WHERE player_key = $player",
             new CommandParameter("$profile", profileId),
             new CommandParameter("$player", playerId));
         if (await update.ExecuteNonQueryAsync(cancellation) != 1)
@@ -156,10 +151,11 @@ internal sealed class PlayerStore
     /// <exception cref="JsonException">The stored conversion is invalid</exception>
     public async Task<StoredSettings?> SettingsAsync(string playerId, CancellationToken cancellation)
     {
-        await using SqliteConnection connection = await this._database.OpenAsync();
-        await using SqliteCommand read = connection.Command(
+        await using SqliteConnection connection = await this.OpenAsync();
+        await using SqliteCommand read = Command(
+            connection,
             null,
-            "SELECT profile_id, conversion_json FROM registered_players WHERE player_id = $player",
+            "SELECT (SELECT profile_key FROM profiles WHERE id = profile_id), conversion_json FROM registered_players WHERE player_key = $player",
             new CommandParameter("$player", playerId));
         await using SqliteDataReader reader = await read.ExecuteReaderAsync(cancellation);
         if (!await reader.ReadAsync(cancellation))
@@ -178,10 +174,11 @@ internal sealed class PlayerStore
     /// <exception cref="SqliteException">The database failed</exception>
     public async Task<bool> SetConversionAsync(string playerId, PlayerConversion conversion, CancellationToken cancellation)
     {
-        await using SqliteConnection connection = await this._database.OpenAsync();
-        await using SqliteCommand update = connection.Command(
+        await using SqliteConnection connection = await this.OpenAsync();
+        await using SqliteCommand update = Command(
+            connection,
             null,
-            "UPDATE registered_players SET conversion_json = $conversion WHERE player_id = $player",
+            "UPDATE registered_players SET conversion_json = $conversion WHERE player_key = $player",
             new CommandParameter("$conversion", JsonSerializer.Serialize(conversion, EngineJsonContext.Relaxed.PlayerConversion)),
             new CommandParameter("$player", playerId));
         return await update.ExecuteNonQueryAsync(cancellation) == 1;
@@ -197,10 +194,11 @@ internal sealed class PlayerStore
     /// <exception cref="SqliteException">The database failed</exception>
     public async Task SetPendingVolumeAsync(string playerId, int? left, int? right)
     {
-        await using SqliteConnection connection = await this._database.OpenAsync();
-        await using SqliteCommand update = connection.Command(
+        await using SqliteConnection connection = await this.OpenAsync();
+        await using SqliteCommand update = Command(
+            connection,
             null,
-            "UPDATE registered_players SET pending_volume_left = $left, pending_volume_right = $right WHERE player_id = $player",
+            "UPDATE registered_players SET pending_volume_left = $left, pending_volume_right = $right WHERE player_key = $player",
             new CommandParameter("$left", left),
             new CommandParameter("$right", right),
             new CommandParameter("$player", playerId));
@@ -214,10 +212,11 @@ internal sealed class PlayerStore
     /// <exception cref="SqliteException">The database failed</exception>
     public async Task<List<RegisteredPlayer>> ListAsync(CancellationToken cancellation)
     {
-        await using SqliteConnection connection = await this._database.OpenAsync();
-        await using SqliteCommand read = connection.Command(
+        await using SqliteConnection connection = await this.OpenAsync();
+        await using SqliteCommand read = Command(
+            connection,
             null,
-            "SELECT player_id, display_name, profile_id FROM registered_players ORDER BY display_name COLLATE NOCASE, player_id");
+            "SELECT player_key, display_name, (SELECT profile_key FROM profiles WHERE id = profile_id) FROM registered_players ORDER BY display_name COLLATE NOCASE, player_key");
         await using SqliteDataReader reader = await read.ExecuteReaderAsync(cancellation);
         List<RegisteredPlayer> players = new List<RegisteredPlayer>();
         while (await reader.ReadAsync(cancellation))
@@ -233,8 +232,8 @@ internal sealed class PlayerStore
     /// <exception cref="SqliteException">The database failed</exception>
     public async Task<bool> DeleteAsync(string playerId, CancellationToken cancellation)
     {
-        await using SqliteConnection connection = await this._database.OpenAsync();
-        await using SqliteCommand delete = connection.Command(null, "DELETE FROM registered_players WHERE player_id = $player", new CommandParameter("$player", playerId));
+        await using SqliteConnection connection = await this.OpenAsync();
+        await using SqliteCommand delete = Command(connection, null, "DELETE FROM registered_players WHERE player_key = $player", new CommandParameter("$player", playerId));
         return await delete.ExecuteNonQueryAsync(cancellation) != 0;
     }
 
@@ -251,7 +250,7 @@ internal sealed class PlayerStore
     /// <param name="cancellation">Cancels the read</param>
     private static async Task<ProfileAssignment?> ReadProfileAsync(SqliteConnection connection, string profileId, CancellationToken cancellation)
     {
-        await using SqliteCommand read = connection.Command(null, "SELECT revision FROM profiles WHERE id = $id", new CommandParameter("$id", profileId));
+        await using SqliteCommand read = Command(connection, null, "SELECT revision FROM profiles WHERE profile_key = $id", new CommandParameter("$id", profileId));
         if (await read.ExecuteScalarAsync(cancellation) is long revision)
             return new ProfileAssignment(profileId, revision);
         return null;

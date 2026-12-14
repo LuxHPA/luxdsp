@@ -6,6 +6,7 @@ using LuxDsp.Server.Data;
 using LuxDsp.Server.Security;
 using LuxHPA.Api;
 using OtpNet;
+using LuxHPA.Common.Database;
 using System.Net;
 using System.Security.Cryptography;
 
@@ -302,7 +303,7 @@ public sealed class AuthServiceTests : IDisposable
     {
         AuthService auth = await this.CreateAsync(Password, true);
         RemoteLogin login = await auth.LoginRemoteAsync(IPAddress.Loopback, this.Login(Password, 1), Device);
-        RemoteAccessStore remote = new RemoteAccessStore(new Database(Path.Combine(this._directory, "luxdsp.sqlite3")));
+        RemoteAccessStore remote = new RemoteAccessStore(new SqliteDatabase(Path.Combine(this._directory, "luxdsp.sqlite3")));
         await remote.SavePasswordHashAsync(PasswordHash.Create("another password"));
 
         AuthService restarted = await this.CreateAsync(null, true);
@@ -333,7 +334,7 @@ public sealed class AuthServiceTests : IDisposable
     /// <returns>The authentication</returns>
     private async Task<AuthService> CreateAsync(string? password, bool totp)
     {
-        Database database = new Database(Path.Combine(this._directory, "luxdsp.sqlite3"));
+        SqliteDatabase database = new SqliteDatabase(Path.Combine(this._directory, "luxdsp.sqlite3"));
         await Schema.CreateAsync(database);
         RemoteAccessStore remote = new RemoteAccessStore(database);
         if (totp && await remote.TotpSecretAsync() is null)

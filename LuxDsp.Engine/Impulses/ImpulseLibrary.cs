@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using LuxDsp.Engine.Profiles;
 using LuxHPA.Common;
 using LuxHPA.Common.BaseModels;
+using LuxHPA.Common.Database;
 using System.Numerics;
 using System.Text;
 using System.Text.Json;
@@ -15,7 +16,7 @@ namespace LuxDsp.Engine.Impulses;
 /// channel of its files represents. The coefficients are private files under the data directory; the database
 /// holds the catalog.
 /// </summary>
-public sealed class ImpulseLibrary
+public sealed class ImpulseLibrary : SqliteStore
 {
     #region Constants
 
@@ -58,7 +59,7 @@ public sealed class ImpulseLibrary
     /// <summary>
     /// The query of the impulse rows; each caller adds its own condition and order
     /// </summary>
-    private const string SelectImpulses = "SELECT id, name, channels, channel_map_json, created_at FROM fir_impulses";
+    private const string SelectImpulses = "SELECT impulse_key, name, channels, channel_map_json, created_at FROM fir_impulses";
 
     #endregion
 
@@ -85,11 +86,6 @@ public sealed class ImpulseLibrary
     #region Fields
 
     /// <summary>
-    /// The database that holds the catalog
-    /// </summary>
-    private readonly Database _database;
-
-    /// <summary>
     /// The engine that decodes uploads and whose jobs the library shares
     /// </summary>
     private readonly SoxEngine _engine;
@@ -111,9 +107,9 @@ public sealed class ImpulseLibrary
     /// <summary>
     /// The library of <paramref name="database"/>, with its files under <paramref name="dataDirectory"/>
     /// </summary>
-    public ImpulseLibrary(Database database, string dataDirectory, SoxEngine engine, ILogger logger)
+    public ImpulseLibrary(SqliteDatabase database, string dataDirectory, SoxEngine engine, ILogger logger)
+        : base(database)
     {
-        this._database = database;
         this._engine = engine;
         this._logger = logger;
         this.Storage = new ImpulseStorage(dataDirectory, logger);
@@ -172,11 +168,12 @@ public sealed class ImpulseLibrary
         }
         try
         {
-            await using SqliteConnection connection = await this._database.OpenAsync();
+            await using SqliteConnection connection = await this.OpenAsync();
             await using SqliteTransaction transaction = connection.BeginTransaction();
-            await using (SqliteCommand insert = connection.Command(
+            await using (SqliteCommand insert = Command(
+                connection,
                 transaction,
-                "INSERT INTO fir_impulses (id, name, channels, channel_map_json) VALUES ($id, $name, $channels, $map)",
+                "INSERT INTO fir_impulses (impulse_key, name, channels, channel_map_json) VALUES ($id, $name, $channels, $map)",
                 new CommandParameter("$id", id),
                 new CommandParameter("$name", name),
                 new CommandParameter("$channels", (long)channelMap.Count),
@@ -218,13 +215,14 @@ public sealed class ImpulseLibrary
     /// </summary>
     public async Task<List<FirImpulse>> ListAsync()
     {
-        await using SqliteConnection connection = await this._database.OpenAsync();
+        await using SqliteConnection connection = await this.OpenAsync();
         // One read transaction: the impulses and their variants are of the same moment
         await using SqliteTransaction transaction = connection.BeginTransaction(deferred: true);
         List<ImpulseRow> rows = new List<ImpulseRow>();
-        await using (SqliteCommand command = connection.Command(
+        await using (SqliteCommand command = Command(
+            connection,
             transaction,
-            SelectImpulses + " ORDER BY name COLLATE NOCASE, id"))
+            SelectImpulses + " ORDER BY name COLLATE NOCASE, impulse_key"))
         await using (SqliteDataReader reader = await command.ExecuteReaderAsync())
         {
             while (await reader.ReadAsync())
@@ -242,10 +240,11 @@ public sealed class ImpulseLibrary
     /// <exception cref="EngineError">The impulse does not exist</exception>
     public async Task<FirImpulse> GetAsync(string id)
     {
-        await using SqliteConnection connection = await this._database.OpenAsync();
-        await using SqliteCommand command = connection.Command(
+        await using SqliteConnection connection = await this.OpenAsync();
+        await using SqliteCommand command = Command(
+            connection,
             null,
-            SelectImpulses + " WHERE id = $id",
+            SelectImpulses + " WHERE impulse_key = $id",
             new CommandParameter("$id", id));
         ImpulseRow row;
         await using (SqliteDataReader reader = await command.ExecuteReaderAsync())
@@ -272,7 +271,7 @@ public sealed class ImpulseLibrary
         if (update.ChannelMap is IReadOnlyList<ChannelRole> map)
         {
             ValidateChannelMap(impulse, map);
-            await using SqliteConnection connection = await this._database.OpenAsync();
+            await using SqliteConnection connection = await this.OpenAsync();
             if (await ReferenceCountAsync(connection, null, id) != 0)
             {
                 try
@@ -285,10 +284,11 @@ public sealed class ImpulseLibrary
                 }
             }
         }
-        await using (SqliteConnection connection = await this._database.OpenAsync())
-        await using (SqliteCommand command = connection.Command(
+        await using (SqliteConnection connection = await this.OpenAsync())
+        await using (SqliteCommand command = Command(
+            connection,
             null,
-            "UPDATE fir_impulses SET name = COALESCE($name, name), channel_map_json = COALESCE($map, channel_map_json) WHERE id = $id",
+            "UPDATE fir_impulses SET name = COALESCE($name, name), channel_map_json = COALESCE($map, channel_map_json) WHERE impulse_key = $id",
             new CommandParameter("$name", name),
             new CommandParameter("$map", update.ChannelMap is null ? null : JsonSerializer.Serialize(update.ChannelMap, EngineJsonContext.Relaxed.IReadOnlyListChannelRole)),
             new CommandParameter("$id", id)))
@@ -305,17 +305,17 @@ public sealed class ImpulseLibrary
     public async Task DeleteAsync(string id)
     {
         using IDisposable exclusive = this.ExclusiveLease(id);
-        await using (SqliteConnection connection = await this._database.OpenAsync())
+        await using (SqliteConnection connection = await this.OpenAsync())
         await using (SqliteTransaction transaction = connection.BeginTransaction())
         {
-            await using (SqliteCommand exists = connection.Command(transaction, "SELECT id FROM fir_impulses WHERE id = $id", new CommandParameter("$id", id)))
+            await using (SqliteCommand exists = Command(connection, transaction, "SELECT id FROM fir_impulses WHERE impulse_key = $id", new CommandParameter("$id", id)))
             {
                 if (await exists.ExecuteScalarAsync() is null)
                     throw EngineError.NotFound("fir_impulse");
             }
             if (await ReferenceCountAsync(connection, transaction, id) != 0)
                 throw UsedByProfile();
-            await using (SqliteCommand delete = connection.Command(transaction, "DELETE FROM fir_impulses WHERE id = $id", new CommandParameter("$id", id)))
+            await using (SqliteCommand delete = Command(connection, transaction, "DELETE FROM fir_impulses WHERE impulse_key = $id", new CommandParameter("$id", id)))
             {
                 await delete.ExecuteNonQueryAsync();
             }
@@ -336,7 +336,7 @@ public sealed class ImpulseLibrary
         FirVariant variant = impulse.Variants.FirstOrDefault(variant => variant.SampleRateHz == sampleRateHz)
             ?? throw EngineError.NotFound("fir_variant");
         string fileStem;
-        await using (SqliteConnection connection = await this._database.OpenAsync())
+        await using (SqliteConnection connection = await this.OpenAsync())
         await using (SqliteTransaction transaction = connection.BeginTransaction())
         {
             if (variant.Origin is VariantOrigin.Uploaded)
@@ -346,9 +346,10 @@ public sealed class ImpulseLibrary
                 if (impulse.Variants.Count(candidate => candidate.Origin is VariantOrigin.Uploaded) == 1)
                     throw EngineError.Conflict("last_uploaded_variant");
             }
-            await using (SqliteCommand delete = connection.Command(
+            await using (SqliteCommand delete = Command(
+                connection,
                 transaction,
-                "DELETE FROM fir_variants WHERE impulse_id = $id AND sample_rate_hz = $rate RETURNING file_stem",
+                "DELETE FROM fir_variants WHERE impulse_id = (SELECT id FROM fir_impulses WHERE impulse_key = $id) AND sample_rate_hz = $rate RETURNING file_stem",
                 new CommandParameter("$id", id),
                 new CommandParameter("$rate", (long)sampleRateHz)))
             {
@@ -692,7 +693,7 @@ public sealed class ImpulseLibrary
     {
         try
         {
-            await using SqliteConnection connection = await this._database.OpenAsync();
+            await using SqliteConnection connection = await this.OpenAsync();
             await using SqliteTransaction transaction = connection.BeginTransaction();
             await InsertVariantAsync(connection, transaction, impulseId, sampleRateHz, stored, origin);
             await transaction.CommitAsync();
@@ -716,9 +717,10 @@ public sealed class ImpulseLibrary
         StoredVariant stored,
         VariantOrigin origin)
     {
-        await using SqliteCommand command = connection.Command(
+        await using SqliteCommand command = Command(
+            connection,
             transaction,
-            "INSERT INTO fir_variants (impulse_id, sample_rate_hz, file_stem, taps, sha256, filename, generated_from_hz, peak_offset_samples, peak_offset_seconds) VALUES ($impulse, $rate, $stem, $taps, $sha256, $filename, $generated, $offset, $seconds)",
+            "INSERT INTO fir_variants (impulse_id, sample_rate_hz, file_stem, taps, sha256, filename, generated_from_hz, peak_offset_samples, peak_offset_seconds) SELECT id, $rate, $stem, $taps, $sha256, $filename, $generated, $offset, $seconds FROM fir_impulses WHERE impulse_key = $impulse",
             new CommandParameter("$impulse", impulseId),
             new CommandParameter("$rate", (long)sampleRateHz),
             new CommandParameter("$stem", stored.FileStem),
@@ -728,19 +730,21 @@ public sealed class ImpulseLibrary
             new CommandParameter("$generated", (origin as VariantOrigin.Generated)?.FromSampleRateHz is uint generatedFrom ? (long)generatedFrom : null),
             new CommandParameter("$offset", stored.PeakOffset),
             new CommandParameter("$seconds", (double)stored.PeakOffset / sampleRateHz));
+        int inserted;
         try
         {
-            await command.ExecuteNonQueryAsync();
+            inserted = await command.ExecuteNonQueryAsync();
         }
         catch (SqliteException error)
         {
-            // A unique or primary key violation means the variant exists; a foreign key violation, that the impulse is gone
-            if (error.SqliteExtendedErrorCode == 2067 || error.SqliteExtendedErrorCode == 1555)
+            // A unique violation means the variant exists
+            if (error.SqliteExtendedErrorCode == 2067)
                 throw VariantExists(sampleRateHz);
-            if (error.SqliteExtendedErrorCode == 787)
-                throw EngineError.NotFound("fir_impulse");
             throw;
         }
+        // Without the row of the impulse nothing is inserted: the impulse is gone
+        if (inserted == 0)
+            throw EngineError.NotFound("fir_impulse");
     }
 
     /// <summary>
@@ -751,9 +755,10 @@ public sealed class ImpulseLibrary
         SqliteTransaction? transaction,
         string? id)
     {
-        await using SqliteCommand command = connection.Command(
+        await using SqliteCommand command = Command(
+            connection,
             transaction,
-            "SELECT impulse_id, sample_rate_hz, taps, sha256, filename, generated_from_hz, peak_offset_samples, peak_offset_seconds, created_at FROM fir_variants WHERE $id IS NULL OR impulse_id = $id ORDER BY sample_rate_hz",
+            "SELECT i.impulse_key, v.sample_rate_hz, v.taps, v.sha256, v.filename, v.generated_from_hz, v.peak_offset_samples, v.peak_offset_seconds, v.created_at FROM fir_variants AS v JOIN fir_impulses AS i ON i.id = v.impulse_id WHERE $id IS NULL OR i.impulse_key = $id ORDER BY v.sample_rate_hz",
             new CommandParameter("$id", id));
         await using SqliteDataReader reader = await command.ExecuteReaderAsync();
         Dictionary<string, List<FirVariant>> result = new Dictionary<string, List<FirVariant>>(StringComparer.Ordinal);
@@ -796,10 +801,11 @@ public sealed class ImpulseLibrary
     /// </summary>
     private async Task<Dictionary<uint, string>> VariantStemsAsync(string id)
     {
-        await using SqliteConnection connection = await this._database.OpenAsync();
-        await using SqliteCommand command = connection.Command(
+        await using SqliteConnection connection = await this.OpenAsync();
+        await using SqliteCommand command = Command(
+            connection,
             null,
-            "SELECT sample_rate_hz, file_stem FROM fir_variants WHERE impulse_id = $id",
+            "SELECT sample_rate_hz, file_stem FROM fir_variants WHERE impulse_id = (SELECT id FROM fir_impulses WHERE impulse_key = $id)",
             new CommandParameter("$id", id));
         await using SqliteDataReader reader = await command.ExecuteReaderAsync();
         Dictionary<uint, string> stems = new Dictionary<uint, string>();
@@ -833,9 +839,10 @@ public sealed class ImpulseLibrary
     /// </summary>
     private static async Task<long> ReferenceCountAsync(SqliteConnection connection, SqliteTransaction? transaction, string id)
     {
-        await using SqliteCommand command = connection.Command(
+        await using SqliteCommand command = Command(
+            connection,
             transaction,
-            "SELECT COUNT(*) FROM profile_impulse_refs WHERE impulse_id = $id",
+            "SELECT COUNT(*) FROM profile_impulse_refs WHERE impulse_id = (SELECT id FROM fir_impulses WHERE impulse_key = $id)",
             new CommandParameter("$id", id));
         return (long)(await command.ExecuteScalarAsync())!;
     }

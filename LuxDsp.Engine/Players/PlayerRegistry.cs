@@ -5,6 +5,7 @@ using LuxDsp.Engine.SignalPath;
 using LuxDsp.Sources;
 using LuxHPA.Protocol.Identity;
 using LuxHPA.Protocol.Messages;
+using LuxHPA.Common.Database;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
@@ -316,7 +317,7 @@ public sealed partial class PlayerRegistry
     /// source it joins; <see langword="null"/> while no music server is configured
     /// </param>
     /// <param name="logger">The log of the registry and of the players' handles</param>
-    public PlayerRegistry(Database database, Func<VolumeCurve?> volumeCurve, ILogger logger)
+    public PlayerRegistry(SqliteDatabase database, Func<VolumeCurve?> volumeCurve, ILogger logger)
     {
         this._store = new PlayerStore(database);
         this._volumeCurve = volumeCurve;

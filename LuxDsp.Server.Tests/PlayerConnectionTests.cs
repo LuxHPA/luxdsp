@@ -19,6 +19,7 @@ using OtpNet;
 using System.Security.Cryptography;
 using LuxHPA.Protocol.Framing;
 using LuxHPA.Protocol.Messages;
+using LuxHPA.Common.Database;
 
 namespace LuxDsp.Server.Tests;
 
@@ -86,7 +87,7 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
     public async Task InitializeAsync()
     {
         Directory.CreateDirectory(this._directory);
-        Database database = new Database(Path.Combine(this._directory, "luxdsp.sqlite3"));
+        SqliteDatabase database = new SqliteDatabase(Path.Combine(this._directory, "luxdsp.sqlite3"));
         await Schema.CreateAsync(database);
         PlayerRegistry registry = new PlayerRegistry(database, () => null, NullLogger.Instance);
         PlayerTransport transport = new PlayerTransport(registry, TimeSpan.FromMilliseconds(250), TimeSpan.FromSeconds(1), NullLogger.Instance);

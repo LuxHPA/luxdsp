@@ -245,14 +245,14 @@ def run(root: Path, binary: Path, sox: Path) -> list[str]:
             assert_error(server, "DELETE", f"/api/fir-impulses/{mono['id']}", None, 409, "impulse_in_use")
             assigned = "assigned-player"
             with sqlite3.connect(Path(temporary) / "luxdsp.sqlite3") as connection:
-                connection.execute("INSERT INTO registered_players(player_id,mac,display_name,profile_id) VALUES(?,?,?,?)", (assigned, b"\x02\x11\x22\x33\x44\x55", "Assigned player", profile_id))
+                connection.execute("INSERT INTO registered_players(player_key,mac,display_name,profile_id) VALUES(?,?,?,(SELECT id FROM profiles WHERE profile_key = ?))", (assigned, b"\x02\x11\x22\x33\x44\x55", "Assigned player", profile_id))
                 connection.commit()
             status, _, response = server.request("DELETE", f"/api/profiles/{profile_id}", cookie=server.cookie, csrf=server.csrf)
             check(status == 204, response)
             with sqlite3.connect(Path(temporary) / "luxdsp.sqlite3") as connection:
-                row = connection.execute("SELECT profile_id FROM registered_players WHERE player_id = ?", (assigned,)).fetchone()
+                row = connection.execute("SELECT profile_id FROM registered_players WHERE player_key = ?", (assigned,)).fetchone()
                 check(row == (None,), row)
-                connection.execute("DELETE FROM registered_players WHERE player_id = ?", (assigned,))
+                connection.execute("DELETE FROM registered_players WHERE player_key = ?", (assigned,))
                 connection.commit()
             status, _, response = server.request("DELETE", f"/api/profiles/{fir_profile_id}", cookie=server.cookie, csrf=server.csrf)
             check(status == 204, response)

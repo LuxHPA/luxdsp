@@ -2,6 +2,7 @@ using Microsoft.Data.Sqlite;
 using LuxDsp.Engine;
 using LuxDsp.Engine.Playback;
 using LuxDsp.Sources;
+using LuxHPA.Common.Database;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 
@@ -47,7 +48,7 @@ public sealed class SettingsStore
     /// <summary>
     /// The database that holds the settings
     /// </summary>
-    private readonly Database _database;
+    private readonly SqliteDatabase _database;
 
     /// <summary>
     /// The providers of the registered sources, by kind
@@ -80,7 +81,7 @@ public sealed class SettingsStore
     /// <param name="providers">The providers of the registered sources, by kind</param>
     /// <param name="json">The JSON of the stored settings</param>
     /// <param name="current">The settings in force</param>
-    private SettingsStore(Database database, Dictionary<string, ISourceProvider> providers, JsonTypeInfo<RuntimeSettings> json, RuntimeSettings current)
+    private SettingsStore(SqliteDatabase database, Dictionary<string, ISourceProvider> providers, JsonTypeInfo<RuntimeSettings> json, RuntimeSettings current)
     {
         this._database = database;
         this._providers = providers;
@@ -100,7 +101,7 @@ public sealed class SettingsStore
     /// <param name="providers">The providers of the registered sources</param>
     /// <returns>The store</returns>
     /// <exception cref="InvalidOperationException">The stored settings are not valid</exception>
-    public static async Task<SettingsStore> LoadAsync(Database database, IReadOnlyList<ISourceProvider> providers)
+    public static async Task<SettingsStore> LoadAsync(SqliteDatabase database, IReadOnlyList<ISourceProvider> providers)
     {
         Dictionary<string, ISourceProvider> registered = providers.ToDictionary(provider => provider.Kind);
         JsonTypeInfo<RuntimeSettings> json = SettingsJson.For(providers);

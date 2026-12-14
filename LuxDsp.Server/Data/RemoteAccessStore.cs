@@ -1,6 +1,6 @@
 using Microsoft.Data.Sqlite;
-using LuxDsp.Engine;
 using LuxHPA.Api;
+using LuxHPA.Common.Database;
 
 namespace LuxDsp.Server.Data;
 
@@ -17,7 +17,7 @@ public sealed class RemoteAccessStore
     /// <summary>
     /// The database that holds the tables
     /// </summary>
-    private readonly Database _database;
+    private readonly SqliteDatabase _database;
 
     #endregion
 
@@ -27,7 +27,7 @@ public sealed class RemoteAccessStore
     /// Creates the store
     /// </summary>
     /// <param name="database">The database</param>
-    public RemoteAccessStore(Database database)
+    public RemoteAccessStore(SqliteDatabase database)
     {
         this._database = database;
     }

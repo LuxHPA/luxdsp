@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using LuxDsp.Engine.Impulses;
 using LuxDsp.Engine.Pipeline;
 using LuxHPA.Common.BaseModels;
+using LuxHPA.Common.Database;
 using System.Text.Json;
 
 namespace LuxDsp.Engine.Profiles;
@@ -43,14 +44,9 @@ public sealed record ProfileCheck(ProfileDocument Document, EngineError? Error);
 /// <summary>
 /// Profile persistence in SQLite, with the impulse references of each profile kept alongside
 /// </summary>
-public sealed class ProfileRepository
+public sealed class ProfileRepository : SqliteStore
 {
     #region Fields
-
-    /// <summary>
-    /// The engine database
-    /// </summary>
-    private readonly Database _database;
 
     /// <summary>
     /// The impulses the profiles refer to
@@ -69,9 +65,9 @@ public sealed class ProfileRepository
     /// <summary>
     /// Creates the repository over <paramref name="database"/>, whose profiles refer to the impulses of <paramref name="library"/>
     /// </summary>
-    public ProfileRepository(Database database, ImpulseLibrary library, ILogger logger)
+    public ProfileRepository(SqliteDatabase database, ImpulseLibrary library, ILogger logger)
+        : base(database)
     {
-        this._database = database;
         this._library = library;
         this._logger = logger;
     }
@@ -85,12 +81,12 @@ public sealed class ProfileRepository
     /// </summary>
     public async Task<List<ProfileListing>> ListAsync()
     {
-        await using SqliteConnection connection = await this._database.OpenAsync();
+        await using SqliteConnection connection = await this.OpenAsync();
 
         // One read transaction: the profiles and their players are of the same moment
         await using SqliteTransaction transaction = connection.BeginTransaction(deferred: true);
         List<Profile> profiles = new List<Profile>();
-        await using (SqliteCommand command = connection.Command(transaction, "SELECT id, revision, document_json, updated_at FROM profiles"))
+        await using (SqliteCommand command = Command(connection, transaction, "SELECT profile_key, revision, document_json, updated_at FROM profiles"))
         await using (SqliteDataReader reader = await command.ExecuteReaderAsync())
         {
             while (await reader.ReadAsync())
@@ -100,9 +96,10 @@ public sealed class ProfileRepository
         }
 
         List<Assignment> assignments = new List<Assignment>();
-        await using (SqliteCommand command = connection.Command(
+        await using (SqliteCommand command = Command(
+            connection,
             transaction,
-            "SELECT player_id, display_name, profile_id FROM registered_players WHERE profile_id IS NOT NULL ORDER BY display_name COLLATE NOCASE, player_id"))
+            "SELECT r.player_key, r.display_name, p.profile_key FROM registered_players AS r JOIN profiles AS p ON p.id = r.profile_id ORDER BY r.display_name COLLATE NOCASE, r.player_key"))
         await using (SqliteDataReader reader = await command.ExecuteReaderAsync())
         {
             while (await reader.ReadAsync())
@@ -131,10 +128,11 @@ public sealed class ProfileRepository
     /// <exception cref="EngineError">The profile does not exist</exception>
     public async Task<Profile> GetAsync(string id)
     {
-        await using SqliteConnection connection = await this._database.OpenAsync();
-        await using SqliteCommand command = connection.Command(
+        await using SqliteConnection connection = await this.OpenAsync();
+        await using SqliteCommand command = Command(
+            connection,
             null,
-            "SELECT id, revision, document_json, updated_at FROM profiles WHERE id = $id",
+            "SELECT profile_key, revision, document_json, updated_at FROM profiles WHERE profile_key = $id",
             new CommandParameter("$id", id));
         await using SqliteDataReader reader = await command.ExecuteReaderAsync();
         return await reader.ReadAsync() ? this.ProfileFromRow(reader) : throw EngineError.NotFound("profile");
@@ -172,12 +170,13 @@ public sealed class ProfileRepository
         using (validated.Resolver)
         {
             string id = Guid.NewGuid().ToString();
-            await using SqliteConnection connection = await this._database.OpenAsync();
+            await using SqliteConnection connection = await this.OpenAsync();
             await using SqliteTransaction transaction = connection.BeginTransaction();
             string updatedAt;
-            await using (SqliteCommand insert = connection.Command(
+            await using (SqliteCommand insert = Command(
+                connection,
                 transaction,
-                "INSERT INTO profiles (id, revision, document_json, updated_at) VALUES ($id, 1, $document, CURRENT_TIMESTAMP) RETURNING updated_at",
+                "INSERT INTO profiles (profile_key, revision, document_json, updated_at) VALUES ($id, 1, $document, CURRENT_TIMESTAMP) RETURNING updated_at",
                 new CommandParameter("$id", id),
                 new CommandParameter("$document", JsonSerializer.Serialize(validated.Document, EngineJsonContext.Relaxed.ProfileDocument))))
             {
@@ -207,12 +206,13 @@ public sealed class ProfileRepository
                 throw EngineError.BadRequest(new ErrorParameter("field", "revision"));
 
             long next = revision + 1;
-            await using SqliteConnection connection = await this._database.OpenAsync();
+            await using SqliteConnection connection = await this.OpenAsync();
             await using SqliteTransaction transaction = connection.BeginTransaction();
             string? updatedAt;
-            await using (SqliteCommand update = connection.Command(
+            await using (SqliteCommand update = Command(
+                connection,
                 transaction,
-                "UPDATE profiles SET revision = $next, document_json = $document, updated_at = CURRENT_TIMESTAMP WHERE id = $id AND revision = $revision RETURNING updated_at",
+                "UPDATE profiles SET revision = $next, document_json = $document, updated_at = CURRENT_TIMESTAMP WHERE profile_key = $id AND revision = $revision RETURNING updated_at",
                 new CommandParameter("$next", next),
                 new CommandParameter("$document", JsonSerializer.Serialize(validated.Document, EngineJsonContext.Relaxed.ProfileDocument)),
                 new CommandParameter("$id", id),
@@ -223,7 +223,7 @@ public sealed class ProfileRepository
 
             if (updatedAt is null)
             {
-                await using SqliteCommand current = connection.Command(transaction, "SELECT revision FROM profiles WHERE id = $id", new CommandParameter("$id", id));
+                await using SqliteCommand current = Command(connection, transaction, "SELECT revision FROM profiles WHERE profile_key = $id", new CommandParameter("$id", id));
                 if (await current.ExecuteScalarAsync() is long stored)
                     throw EngineError.RevisionConflict(new ErrorParameter("expected", revision), new ErrorParameter("current", stored));
 
@@ -243,12 +243,13 @@ public sealed class ProfileRepository
     /// <exception cref="EngineError">The profile does not exist</exception>
     public async Task<IReadOnlyList<string>> DeleteAsync(string id)
     {
-        await using SqliteConnection connection = await this._database.OpenAsync();
+        await using SqliteConnection connection = await this.OpenAsync();
         await using SqliteTransaction transaction = connection.BeginTransaction();
         List<string> players = new List<string>();
-        await using (SqliteCommand cleared = connection.Command(
+        await using (SqliteCommand cleared = Command(
+            connection,
             transaction,
-            "UPDATE registered_players SET profile_id = NULL WHERE profile_id = $id RETURNING player_id",
+            "UPDATE registered_players SET profile_id = NULL WHERE profile_id = (SELECT id FROM profiles WHERE profile_key = $id) RETURNING player_key",
             new CommandParameter("$id", id)))
         await using (SqliteDataReader reader = await cleared.ExecuteReaderAsync())
         {
@@ -256,7 +257,7 @@ public sealed class ProfileRepository
                 players.Add(reader.GetString(0));
         }
 
-        await using (SqliteCommand delete = connection.Command(transaction, "DELETE FROM profiles WHERE id = $id", new CommandParameter("$id", id)))
+        await using (SqliteCommand delete = Command(connection, transaction, "DELETE FROM profiles WHERE profile_key = $id", new CommandParameter("$id", id)))
         {
             if (await delete.ExecuteNonQueryAsync() == 0)
                 throw EngineError.NotFound("profile");
@@ -346,16 +347,17 @@ public sealed class ProfileRepository
     /// </summary>
     private static async Task ReplaceReferencesAsync(SqliteConnection connection, SqliteTransaction transaction, string profileId, List<string> impulseIds)
     {
-        await using (SqliteCommand delete = connection.Command(transaction, "DELETE FROM profile_impulse_refs WHERE profile_id = $id", new CommandParameter("$id", profileId)))
+        await using (SqliteCommand delete = Command(connection, transaction, "DELETE FROM profile_impulse_refs WHERE profile_id = (SELECT id FROM profiles WHERE profile_key = $id)", new CommandParameter("$id", profileId)))
         {
             await delete.ExecuteNonQueryAsync();
         }
 
         foreach (string impulseId in impulseIds)
         {
-            await using SqliteCommand insert = connection.Command(
+            await using SqliteCommand insert = Command(
+                connection,
                 transaction,
-                "INSERT INTO profile_impulse_refs (profile_id, impulse_id) VALUES ($profile, $impulse)",
+                "INSERT INTO profile_impulse_refs (profile_id, impulse_id) VALUES ((SELECT id FROM profiles WHERE profile_key = $profile), (SELECT id FROM fir_impulses WHERE impulse_key = $impulse))",
                 new CommandParameter("$profile", profileId),
                 new CommandParameter("$impulse", impulseId));
             await insert.ExecuteNonQueryAsync();

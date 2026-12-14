@@ -1,7 +1,7 @@
 using Microsoft.Data.Sqlite;
-using LuxDsp.Engine;
 using LuxDsp.Server.Data;
 using LuxHPA.Api;
+using LuxHPA.Common.Database;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
@@ -168,7 +168,7 @@ public sealed class ServerLog : ILoggerProvider, ISupportExternalScope
     /// Applies the level last saved, unless <c>LUXDSP_LOG_LEVEL</c> sets the filter
     /// </summary>
     /// <param name="database">The database that holds the level</param>
-    public async Task RestoreLevelAsync(Database database)
+    public async Task RestoreLevelAsync(SqliteDatabase database)
     {
         if (this.Level is null)
             return;
@@ -185,7 +185,7 @@ public sealed class ServerLog : ILoggerProvider, ISupportExternalScope
     /// </summary>
     /// <param name="database">The database that holds the level</param>
     /// <param name="level">The level to save</param>
-    public async Task SaveLevelAsync(Database database, ServerLogLevel level)
+    public async Task SaveLevelAsync(SqliteDatabase database, ServerLogLevel level)
     {
         await using SqliteConnection connection = await database.OpenAsync();
         await using SqliteCommand command = connection.CreateCommand();
