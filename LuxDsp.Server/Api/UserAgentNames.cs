@@ -22,34 +22,34 @@ public static class UserAgentNames
     /// The browsers by the token of their <c>User-Agent</c>, in the order they are tried: the browsers built on
     /// Chromium name Chrome too, and Chrome names Safari
     /// </summary>
-    private static readonly (string Token, string Name)[] s_browsers =
+    private static readonly UserAgentToken[] s_browsers =
     [
-        ("Edg/", "Edge"),
-        ("EdgA/", "Edge"),
-        ("EdgiOS/", "Edge"),
-        ("OPR/", "Opera"),
-        ("OPiOS/", "Opera"),
-        ("SamsungBrowser/", "Samsung Internet"),
-        ("Firefox/", "Firefox"),
-        ("FxiOS/", "Firefox"),
-        ("CriOS/", "Chrome"),
-        ("Chrome/", "Chrome"),
-        ("Safari/", "Safari"),
+        new UserAgentToken("Edg/", "Edge"),
+        new UserAgentToken("EdgA/", "Edge"),
+        new UserAgentToken("EdgiOS/", "Edge"),
+        new UserAgentToken("OPR/", "Opera"),
+        new UserAgentToken("OPiOS/", "Opera"),
+        new UserAgentToken("SamsungBrowser/", "Samsung Internet"),
+        new UserAgentToken("Firefox/", "Firefox"),
+        new UserAgentToken("FxiOS/", "Firefox"),
+        new UserAgentToken("CriOS/", "Chrome"),
+        new UserAgentToken("Chrome/", "Chrome"),
+        new UserAgentToken("Safari/", "Safari"),
     ];
 
     /// <summary>
     /// The operating systems by the token of their <c>User-Agent</c>, in the order they are tried: Android names Linux,
     /// and the iPhone and the iPad name Mac OS X
     /// </summary>
-    private static readonly (string Token, string Name)[] s_systems =
+    private static readonly UserAgentToken[] s_systems =
     [
-        ("Windows NT", "Windows"),
-        ("Android", "Android"),
-        ("iPhone", "iOS"),
-        ("iPad", "iPadOS"),
-        ("CrOS", "ChromeOS"),
-        ("Macintosh", "macOS"),
-        ("Linux", "Linux"),
+        new UserAgentToken("Windows NT", "Windows"),
+        new UserAgentToken("Android", "Android"),
+        new UserAgentToken("iPhone", "iOS"),
+        new UserAgentToken("iPad", "iPadOS"),
+        new UserAgentToken("CrOS", "ChromeOS"),
+        new UserAgentToken("Macintosh", "macOS"),
+        new UserAgentToken("Linux", "Linux"),
     ];
 
     #endregion
@@ -64,14 +64,25 @@ public static class UserAgentNames
     /// <returns>The name, empty for an empty <c>User-Agent</c></returns>
     public static string Of(string userAgent)
     {
-        string? browser = s_browsers.FirstOrDefault(entry => userAgent.Contains(entry.Token, StringComparison.Ordinal)).Name;
-        string? system = s_systems.FirstOrDefault(entry => userAgent.Contains(entry.Token, StringComparison.Ordinal)).Name;
+        string? browser = s_browsers.FirstOrDefault(entry => userAgent.Contains(entry.Token, StringComparison.Ordinal))?.Name;
+        string? system = s_systems.FirstOrDefault(entry => userAgent.Contains(entry.Token, StringComparison.Ordinal))?.Name;
         if (browser is not null && system is not null)
             return $"{browser} · {system}";
 
         string trimmed = userAgent.Trim();
         return trimmed.Length > MaxRawLength ? trimmed.Substring(0, MaxRawLength - 1) + "…" : trimmed;
     }
+
+    #endregion
+
+    #region Nested classes
+
+    /// <summary>
+    /// A token of a <c>User-Agent</c> and the name of the browser or operating system it stands for
+    /// </summary>
+    /// <param name="Token">The text the <c>User-Agent</c> contains</param>
+    /// <param name="Name">The name shown</param>
+    private sealed record UserAgentToken(string Token, string Name);
 
     #endregion
 }

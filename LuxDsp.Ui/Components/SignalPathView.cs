@@ -14,17 +14,64 @@ namespace LuxDsp.Ui.Components;
 /// </summary>
 internal enum SignalPathIcon
 {
+    /// <summary>
+    /// The source of the track
+    /// </summary>
     Source,
+
+    /// <summary>
+    /// The decoding of the track
+    /// </summary>
     Decode,
+
+    /// <summary>
+    /// A change of sample rate
+    /// </summary>
     Resample,
+
+    /// <summary>
+    /// The headroom
+    /// </summary>
     Headroom,
+
+    /// <summary>
+    /// A filter of the profile, or another step that processes the samples
+    /// </summary>
     Filter,
+
+    /// <summary>
+    /// A reduction of the bit depth, with or without dither
+    /// </summary>
     Quantize,
+
+    /// <summary>
+    /// The modulation to DSD
+    /// </summary>
     Modulate,
+
+    /// <summary>
+    /// The transport of the stream to the player
+    /// </summary>
     Transport,
+
+    /// <summary>
+    /// The volume control
+    /// </summary>
     Volume,
+
+    /// <summary>
+    /// The output device of the player
+    /// </summary>
     Device,
+
+    /// <summary>
+    /// The processing on the CPU
+    /// </summary>
     Cpu,
+
+    /// <summary>
+    /// The processing on the GPU
+    /// </summary>
     Gpu,
 }
 
@@ -66,15 +113,23 @@ internal sealed record SignalPathRow(
     bool Problem,
     IReadOnlyList<SignalPathRow> Steps)
 {
+    #region Constants
+
     /// <summary>
     /// The key of the heading of the chain of SoX
     /// </summary>
     public const string ChainKey = "chain";
 
+    #endregion
+
+    #region Properties
+
     /// <summary>
     /// The row is the heading of the chain of SoX
     /// </summary>
     public bool IsChainHeading => this.Key == ChainKey;
+
+    #endregion
 }
 
 /// <summary>

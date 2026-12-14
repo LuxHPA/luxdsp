@@ -11,6 +11,8 @@ namespace LuxDsp.Ui.Services;
 /// </summary>
 public static class ApiErrorText
 {
+    #region Public methods
+
     /// <summary>
     /// The message for a failed request: the text of an expired session, else the text of its code and values, else
     /// <paramref name="fallback"/>
@@ -98,4 +100,6 @@ public static class ApiErrorText
     /// <param name="error">What the request threw</param>
     /// <returns>The code, or <see langword="null"/></returns>
     public static string? ApiErrorCode(this Exception error) => (error as ApiException)?.Code;
+
+    #endregion
 }

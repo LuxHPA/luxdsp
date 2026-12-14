@@ -1812,6 +1812,8 @@ public sealed partial class ResponseGraph : IAsyncDisposable
     /// </summary>
     private sealed class GraphSeries
     {
+        #region Constructor
+
         /// <summary>
         /// Builds a curve and finds out whether it has any signal
         /// </summary>
@@ -1831,6 +1833,10 @@ public sealed partial class ResponseGraph : IAsyncDisposable
             for (int index = 0; index < magnitude.Count && index < frequencies.Count && !this.HasSignal; index++)
                 this.HasSignal = magnitude[index] is double db && double.IsFinite(db) && frequencies[index] > 0;
         }
+
+        #endregion
+
+        #region Properties
 
         /// <summary>
         /// What identifies the curve
@@ -1861,6 +1867,8 @@ public sealed partial class ResponseGraph : IAsyncDisposable
         /// The curve has a finite magnitude at a frequency above 0 Hz
         /// </summary>
         public bool HasSignal { get; }
+
+        #endregion
     }
 
     /// <summary>
@@ -1883,6 +1891,8 @@ public sealed partial class ResponseGraph : IAsyncDisposable
     /// </summary>
     private sealed class CurveGroup
     {
+        #region Constructor
+
         /// <summary>
         /// Builds a group of curves
         /// </summary>
@@ -1899,6 +1909,10 @@ public sealed partial class ResponseGraph : IAsyncDisposable
             this.Indices = indices;
             this.InnerWidth = innerWidth;
         }
+
+        #endregion
+
+        #region Properties
 
         /// <summary>
         /// What identifies the group
@@ -1924,6 +1938,8 @@ public sealed partial class ResponseGraph : IAsyncDisposable
         /// The stroke width of the innermost curve
         /// </summary>
         public double InnerWidth { get; set; }
+
+        #endregion
     }
 
     /// <summary>
@@ -1958,6 +1974,8 @@ public sealed partial class ResponseGraph : IAsyncDisposable
     /// </summary>
     private sealed class PointDrag
     {
+        #region Constructor
+
         /// <summary>
         /// Starts a drag
         /// </summary>
@@ -1975,6 +1993,10 @@ public sealed partial class ResponseGraph : IAsyncDisposable
             this.PointX = pointX;
             this.PointY = pointY;
         }
+
+        #endregion
+
+        #region Properties
 
         /// <summary>
         /// The key of the hit area that captured the pointer
@@ -2010,6 +2032,8 @@ public sealed partial class ResponseGraph : IAsyncDisposable
         /// The pointer moved far enough to count as a drag
         /// </summary>
         public bool Moved { get; set; }
+
+        #endregion
     }
 
     #endregion

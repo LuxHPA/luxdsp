@@ -18,7 +18,7 @@ namespace LuxDsp.Tray;
 /// </summary>
 public sealed class App : Application
 {
-    #region Constants
+    #region Static fields
 
     /// <summary>
     /// The interval between two reads of the health of the server

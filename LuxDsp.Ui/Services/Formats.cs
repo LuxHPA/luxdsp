@@ -202,14 +202,6 @@ public sealed partial class Formats
     }
 
     /// <summary>
-    /// A short local date and time
-    /// </summary>
-    /// <param name="unixMs">The time in Unix milliseconds</param>
-    /// <returns>The label</returns>
-    public string DateTimeLabel(long unixMs) =>
-        DateTimeOffset.FromUnixTimeMilliseconds(unixMs).ToLocalTime().ToString(ShortDateTimePattern, CultureInfo.CurrentCulture);
-
-    /// <summary>
     /// A short local date and time of a server timestamp, or the timestamp itself when it is not one
     /// </summary>
     /// <param name="timestamp">An ISO 8601 time, or a SQLite one, which is UTC without a zone; empty for none</param>
@@ -266,13 +258,6 @@ public sealed partial class Formats
             return this._localizer["formats.uptimeMinutes", time.Minutes, time.Seconds.ToString("00", CultureInfo.CurrentCulture)];
         return this._localizer["formats.uptimeSeconds", time.Seconds];
     }
-
-    /// <summary>
-    /// A volume level in dB with one decimal, <c>−∞ dB</c> for silence
-    /// </summary>
-    /// <param name="level">The level, <see langword="null"/> for silence</param>
-    /// <returns>The label</returns>
-    public string LevelLabel(double? level) => level.HasValue ? this.DbLabel(level.Value) : "−∞ dB";
 
     /// <summary>
     /// The parts of a line that have a text, joined by a middle dot: <c>Mira Volante · Northern Lights</c>

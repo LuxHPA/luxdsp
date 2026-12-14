@@ -9,6 +9,8 @@ namespace LuxDsp.Ui.Services;
 /// </summary>
 public static class UiServiceCollectionExtensions
 {
+    #region Public methods
+
     /// <summary>
     /// Registers FluentUI, the texts and the services of the interface. The host registers in addition the
     /// <see cref="HttpClient"/> of the server API with the session of the pages, an <see cref="ILiveChannel"/>, an
@@ -42,4 +44,6 @@ public static class UiServiceCollectionExtensions
         services.AddScoped<Embedding>();
         return services;
     }
+
+    #endregion
 }

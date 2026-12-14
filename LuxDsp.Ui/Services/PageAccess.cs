@@ -27,6 +27,8 @@ public enum PageAccess
 [AttributeUsage(AttributeTargets.Class, Inherited = false)]
 public sealed class PageAccessAttribute : Attribute
 {
+    #region Constructor
+
     /// <summary>
     /// Declares who may open the page
     /// </summary>
@@ -36,8 +38,14 @@ public sealed class PageAccessAttribute : Attribute
         this.Access = access;
     }
 
+    #endregion
+
+    #region Properties
+
     /// <summary>
     /// Who may open the page
     /// </summary>
     public PageAccess Access { get; }
+
+    #endregion
 }

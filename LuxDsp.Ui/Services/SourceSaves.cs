@@ -7,6 +7,8 @@ namespace LuxDsp.Ui.Services;
 /// </summary>
 public static class SourceSaves
 {
+    #region Public methods
+
     /// <summary>
     /// The source as a save that keeps it as it is: the stored LMS password stays
     /// </summary>
@@ -30,4 +32,6 @@ public static class SourceSaves
                 throw new InvalidOperationException($"no save for the source {source.GetType().Name}");
         }
     }
+
+    #endregion
 }

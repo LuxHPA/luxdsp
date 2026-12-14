@@ -965,6 +965,8 @@ public sealed class AuthService
     /// </summary>
     public sealed class SessionHold : IDisposable
     {
+        #region Fields
+
         /// <summary>
         /// The authentication that keeps the hold
         /// </summary>
@@ -980,6 +982,10 @@ public sealed class AuthService
         /// </summary>
         private bool _released;
 
+        #endregion
+
+        #region Constructor
+
         /// <summary>
         /// Creates the hold
         /// </summary>
@@ -993,10 +999,9 @@ public sealed class AuthService
             this.Revoked = revoked;
         }
 
-        /// <summary>
-        /// Cancelled when the session is revoked
-        /// </summary>
-        public CancellationToken Revoked { get; }
+        #endregion
+
+        #region Public methods
 
         /// <summary>
         /// Ends the hold
@@ -1008,6 +1013,17 @@ public sealed class AuthService
             this._released = true;
             this._owner.Release(this._hash);
         }
+
+        #endregion
+
+        #region Properties
+
+        /// <summary>
+        /// Cancelled when the session is revoked
+        /// </summary>
+        public CancellationToken Revoked { get; }
+
+        #endregion
     }
 
     #endregion

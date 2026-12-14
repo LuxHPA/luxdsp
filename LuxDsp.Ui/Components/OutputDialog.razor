@@ -401,6 +401,7 @@
     /// <summary>
     /// A choice of a field, with why its current value cannot be saved: the issue of the field, or a value the player no longer offers
     /// </summary>
+    /// <typeparam name="T">The type of the values of the field</typeparam>
     /// <param name="name">The name of the field</param>
     /// <param name="label">The label of the field</param>
     /// <param name="items">The choices</param>
@@ -769,6 +770,7 @@
     /// <summary>
     /// The options of a field; a current value no longer offered is added as unavailable
     /// </summary>
+    /// <typeparam name="T">The type of the values of the field</typeparam>
     /// <param name="values">The values the player offers</param>
     /// <param name="current">The value of the draft</param>
     /// <param name="label">The text of an option</param>
@@ -833,6 +835,7 @@
     /// <summary>
     /// An option of a field
     /// </summary>
+    /// <typeparam name="T">The type of the value</typeparam>
     /// <param name="Label">The text of the option</param>
     /// <param name="Value">The value it chooses</param>
     /// <param name="Offered">The player accepts the value</param>
@@ -858,6 +861,23 @@
     /// </summary>
     private sealed class SectionChoices
     {
+        #region Private methods
+
+        /// <summary>
+        /// The value of an option is not offered
+        /// </summary>
+        /// <typeparam name="T">The type of the value</typeparam>
+        /// <param name="choice">The option</param>
+        /// <returns><see langword="true"/> when the player does not offer the value</returns>
+        private static bool Unavailable<T>(Choice<T> choice)
+        {
+            return !choice.Offered;
+        }
+
+        #endregion
+
+        #region Properties
+
         /// <summary>
         /// The output formats
         /// </summary>
@@ -916,14 +936,7 @@
             || this.Dithers.Exists(Unavailable) || this.DsdRates.Exists(Unavailable) || this.Modulators.Exists(Unavailable) || this.Filters.Exists(Unavailable)
             || this.Qualities.Exists(Unavailable) || this.Phases.Exists(Unavailable);
 
-        /// <summary>
-        /// The value of an option is not offered
-        /// </summary>
-        /// <param name="choice">The option</param>
-        private static bool Unavailable<T>(Choice<T> choice)
-        {
-            return !choice.Offered;
-        }
+        #endregion
     }
 
     #endregion
