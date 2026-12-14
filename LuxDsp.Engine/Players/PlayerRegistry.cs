@@ -1396,7 +1396,7 @@ public sealed partial class PlayerRegistry
 
     #endregion
 
-    #region Nested types
+    #region Nested classes
 
     /// <summary>
     /// The saved settings a registering player starts from

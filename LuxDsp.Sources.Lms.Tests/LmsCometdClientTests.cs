@@ -235,7 +235,7 @@ public sealed class LmsCometdClientTests : IAsyncLifetime
 
     #endregion
 
-    #region Nested types
+    #region Nested classes
 
     /// <summary>
     /// A subscription received by the fake server

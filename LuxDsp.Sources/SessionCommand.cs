@@ -49,7 +49,7 @@ public abstract record SessionCommand
 
     #endregion
 
-    #region Nested types
+    #region Nested classes
 
     /// <summary>
     /// Starts a track

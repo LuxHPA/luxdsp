@@ -99,7 +99,7 @@ internal sealed class PlayerClock
 
     #endregion
 
-    #region Nested types
+    #region Nested classes
 
     /// <summary>
     /// A reading of the player's clock

@@ -161,7 +161,7 @@ public abstract record StepFormat
 
     #endregion
 
-    #region Nested types
+    #region Nested classes
 
     /// <summary>
     /// PCM samples

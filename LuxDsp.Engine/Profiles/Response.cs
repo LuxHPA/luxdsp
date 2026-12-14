@@ -358,6 +358,10 @@ public sealed class ResponseAnalyzer
         }
     }
 
+    #endregion
+
+    #region Internal methods
+
     /// <summary>
     /// FFT bins nearest to a logarithmic grid, deduplicated, with their frequencies
     /// </summary>

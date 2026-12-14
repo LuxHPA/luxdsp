@@ -305,7 +305,7 @@ internal sealed class StreamLeases
 
     #endregion
 
-    #region Nested types
+    #region Nested classes
 
     /// <summary>
     /// The leases of the plan of a swap not taken yet
@@ -775,7 +775,7 @@ internal abstract record NextTrack
 
     #endregion
 
-    #region Nested types
+    #region Nested classes
 
     /// <summary>
     /// The format is not declared yet
@@ -938,7 +938,7 @@ internal abstract record TrackEvent(WireU64 Stream)
 
     #endregion
 
-    #region Nested types
+    #region Nested classes
 
     /// <summary>
     /// The source of a track answered

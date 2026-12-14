@@ -133,7 +133,7 @@ public sealed class LogFilter
 
     #endregion
 
-    #region Nested types
+    #region Nested classes
 
     /// <summary>
     /// A directive: the categories it covers and the least severe level they log

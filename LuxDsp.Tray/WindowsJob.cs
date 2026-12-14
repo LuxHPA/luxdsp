@@ -94,7 +94,7 @@ public static class WindowsJob
 
     #endregion
 
-    #region Nested types
+    #region Nested classes
 
     /// <summary>
     /// <c>JOBOBJECT_BASIC_LIMIT_INFORMATION</c>

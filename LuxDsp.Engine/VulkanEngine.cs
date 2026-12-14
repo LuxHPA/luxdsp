@@ -108,13 +108,6 @@ public sealed class VulkanEngine
     }
 
     /// <summary>
-    /// The global option that selects <paramref name="profile"/>
-    /// </summary>
-    /// <param name="profile">The profile</param>
-    /// <returns>The option, <c>--vulkan-</c> followed by the name of the profile</returns>
-    internal static string Option(VulkanProfile profile) => "--vulkan-" + Name(profile);
-
-    /// <summary>
     /// Fails with the reason when the probe did not verify <paramref name="profile"/>
     /// </summary>
     /// <param name="profile">The profile</param>
@@ -125,6 +118,17 @@ public sealed class VulkanEngine
         if (!check.Available)
             throw new InvalidOperationException($"the Vulkan {Name(profile)} profile is unavailable: {check.Reason}");
     }
+
+    #endregion
+
+    #region Internal methods
+
+    /// <summary>
+    /// The global option that selects <paramref name="profile"/>
+    /// </summary>
+    /// <param name="profile">The profile</param>
+    /// <returns>The option, <c>--vulkan-</c> followed by the name of the profile</returns>
+    internal static string Option(VulkanProfile profile) => "--vulkan-" + Name(profile);
 
     #endregion
 

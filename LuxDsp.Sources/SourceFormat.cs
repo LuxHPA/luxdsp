@@ -62,7 +62,7 @@ public abstract record SourceFormat
 
     #endregion
 
-    #region Nested types
+    #region Nested classes
 
     /// <summary>
     /// PCM with this layout when the stream carries no WAV or AIFF header

@@ -219,16 +219,6 @@ public sealed class SoxEngine
     }
 
     /// <summary>
-    /// Fails with the verification problems when the engine is not ready
-    /// </summary>
-    /// <exception cref="InvalidOperationException">The engine failed its verification</exception>
-    internal void EnsureReady()
-    {
-        if (!this.Ready)
-            throw new InvalidOperationException($"SoX failed startup verification: {string.Join("; ", this.Problems)}");
-    }
-
-    /// <summary>
     /// Fails with the reason when the chains cannot compute in double-double on the CPU
     /// </summary>
     /// <exception cref="InvalidOperationException">The double-double computation is unavailable</exception>
@@ -237,6 +227,20 @@ public sealed class SoxEngine
         this.EnsureReady();
         if (this.CpuReferenceProblem is EngineProblem problem)
             throw new InvalidOperationException($"the CPU reference computation is unavailable: {problem}");
+    }
+
+    #endregion
+
+    #region Internal methods
+
+    /// <summary>
+    /// Fails with the verification problems when the engine is not ready
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The engine failed its verification</exception>
+    internal void EnsureReady()
+    {
+        if (!this.Ready)
+            throw new InvalidOperationException($"SoX failed startup verification: {string.Join("; ", this.Problems)}");
     }
 
     /// <summary>
@@ -702,7 +706,7 @@ public sealed class SoxEngine
 
     #endregion
 
-    #region Nested types
+    #region Nested classes
 
     /// <summary>
     /// An effect the profile compiler and the pipelines emit, with the usage tokens they rely on

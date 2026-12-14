@@ -235,7 +235,7 @@ internal static class VariantGeneration
 
     #endregion
 
-    #region Nested types
+    #region Nested classes
 
     /// <summary>
     /// The grids of a resampling

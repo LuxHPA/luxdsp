@@ -41,7 +41,7 @@ internal abstract record Stage
 
     #endregion
 
-    #region Nested types
+    #region Nested classes
 
     /// <summary>
     /// A SoX process per epoch with these arguments: the front, the output and the effects of working rate, profile

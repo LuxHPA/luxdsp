@@ -870,7 +870,7 @@ internal static class TrackTask
 
     #endregion
 
-    #region Nested types
+    #region Nested classes
 
     /// <summary>
     /// The input of a source, with what the signal path shows of it

@@ -113,17 +113,6 @@ public sealed record ProfileDocument(
     }
 
     /// <summary>
-    /// The name without surrounding whitespace, <see langword="null"/> when it is empty or longer than
-    /// <see cref="MaxNameCharacters"/> characters
-    /// </summary>
-    /// <returns>The trimmed name; <see langword="null"/> when it is empty or too long</returns>
-    internal string? TrimmedName()
-    {
-        string name = this.Name.Trim();
-        return name.Length == 0 || name.EnumerateRunes().Count() > MaxNameCharacters ? null : name;
-    }
-
-    /// <summary>
     /// Structural checks of the document, independent of rate and impulses, for a stream of
     /// <paramref name="streamChannels"/> channels. Returns the document with its name trimmed.
     /// </summary>
@@ -160,6 +149,21 @@ public sealed record ProfileDocument(
     /// <param name="rate">The rate</param>
     /// <returns>Whether the rate is from 8 kHz to 768 kHz</returns>
     public static bool ValidPcmRate(uint rate) => rate >= 8_000 && rate <= 768_000;
+
+    #endregion
+
+    #region Internal methods
+
+    /// <summary>
+    /// The name without surrounding whitespace, <see langword="null"/> when it is empty or longer than
+    /// <see cref="MaxNameCharacters"/> characters
+    /// </summary>
+    /// <returns>The trimmed name; <see langword="null"/> when it is empty or too long</returns>
+    internal string? TrimmedName()
+    {
+        string name = this.Name.Trim();
+        return name.Length == 0 || name.EnumerateRunes().Count() > MaxNameCharacters ? null : name;
+    }
 
     /// <summary>
     /// A document that fails the profile checks

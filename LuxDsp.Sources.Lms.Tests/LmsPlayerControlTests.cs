@@ -172,7 +172,7 @@ public sealed class LmsPlayerControlTests : IAsyncLifetime
 
     #endregion
 
-    #region Nested types
+    #region Nested classes
 
     /// <summary>
     /// The references of a queue item

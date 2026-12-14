@@ -22,7 +22,7 @@ internal abstract record StreamEvent
 
     #endregion
 
-    #region Nested types
+    #region Nested classes
 
     /// <summary>
     /// A track source has been read to its end
@@ -771,7 +771,7 @@ internal sealed class Stream
 
     #endregion
 
-    #region Nested types
+    #region Nested classes
 
     /// <summary>
     /// Where a new chain resumes the stream after a swap

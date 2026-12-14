@@ -159,7 +159,7 @@ public sealed record SignalPathPresence
 
     #endregion
 
-    #region Public methods
+    #region Internal methods
 
     /// <summary>
     /// The measurements of the stream for <paramref name="steps"/>, the steps of the path at the snapshot

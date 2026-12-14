@@ -75,7 +75,7 @@ internal abstract record Front
 
     #endregion
 
-    #region Nested types
+    #region Nested classes
 
     /// <summary>
     /// Interleaved stereo float 64, little endian; one unit is one frame of 16 bytes
@@ -685,7 +685,7 @@ internal sealed class FrontBuffer
 
     #endregion
 
-    #region Nested types
+    #region Nested classes
 
     /// <summary>
     /// A track boundary at its front unit

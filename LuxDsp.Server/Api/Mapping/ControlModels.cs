@@ -334,7 +334,7 @@ public static class ControlModels
 
     #endregion
 
-    #region Nested types
+    #region Nested classes
 
     /// <summary>
     /// The flag of a transport command of the control, with the command of the API

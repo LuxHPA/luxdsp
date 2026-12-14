@@ -405,7 +405,7 @@ public sealed partial class RoonPlayerControl
 
     #endregion
 
-    #region Nested types
+    #region Nested classes
 
     /// <summary>
     /// Reads the genres of a streaming service under a genre, the top genres without one

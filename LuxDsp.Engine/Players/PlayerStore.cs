@@ -530,7 +530,7 @@ internal sealed class PlayerStore : SqliteStore
 
     #endregion
 
-    #region Nested types
+    #region Nested classes
 
     /// <summary>
     /// The conversion columns of a row of <c>registered_players</c>

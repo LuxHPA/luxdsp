@@ -123,35 +123,6 @@ public sealed class ImpulseLibrary : SqliteStore
     #region Public methods
 
     /// <summary>
-    /// The paths an impulse filters in a stream of <paramref name="streamChannels"/> channels
-    /// </summary>
-    /// <param name="map">What each file channel represents</param>
-    /// <param name="streamChannels">The channels of the stream</param>
-    /// <returns>The paths, in the order of the file channels</returns>
-    /// <exception cref="ArgumentException">A route goes beyond the stream</exception>
-    internal static List<StreamRoute> StreamRoutes(IReadOnlyList<ChannelRole> map, ushort streamChannels)
-    {
-        List<StreamRoute> routes = new List<StreamRoute>();
-        for (int index = 0; index < map.Count; index++)
-        {
-            ushort fileChannel = (ushort)(index + 1);
-            switch (map[index])
-            {
-                case ChannelRole.EveryChannel:
-                    routes.AddRange(Enumerable.Range(1, streamChannels)
-                        .Select(channel => new StreamRoute((ushort)channel, (ushort)channel, fileChannel)));
-                    break;
-                case ChannelRole.Route(ushort input, ushort output):
-                    if (input > streamChannels || output > streamChannels)
-                        throw new ArgumentException($"file channel {fileChannel} routes {input}→{output}, beyond the {streamChannels} channels of the stream");
-                    routes.Add(new StreamRoute(input, output, fileChannel));
-                    break;
-            }
-        }
-        return routes;
-    }
-
-    /// <summary>
     /// Creates an impulse from its first uploaded variant, with the default channel description for its channel count
     /// </summary>
     /// <param name="name">The name of the impulse</param>
@@ -503,6 +474,39 @@ public sealed class ImpulseLibrary : SqliteStore
         {
             this._engine.AnalysisJobs.Release();
         }
+    }
+
+    #endregion
+
+    #region Internal methods
+
+    /// <summary>
+    /// The paths an impulse filters in a stream of <paramref name="streamChannels"/> channels
+    /// </summary>
+    /// <param name="map">What each file channel represents</param>
+    /// <param name="streamChannels">The channels of the stream</param>
+    /// <returns>The paths, in the order of the file channels</returns>
+    /// <exception cref="ArgumentException">A route goes beyond the stream</exception>
+    internal static List<StreamRoute> StreamRoutes(IReadOnlyList<ChannelRole> map, ushort streamChannels)
+    {
+        List<StreamRoute> routes = new List<StreamRoute>();
+        for (int index = 0; index < map.Count; index++)
+        {
+            ushort fileChannel = (ushort)(index + 1);
+            switch (map[index])
+            {
+                case ChannelRole.EveryChannel:
+                    routes.AddRange(Enumerable.Range(1, streamChannels)
+                        .Select(channel => new StreamRoute((ushort)channel, (ushort)channel, fileChannel)));
+                    break;
+                case ChannelRole.Route(ushort input, ushort output):
+                    if (input > streamChannels || output > streamChannels)
+                        throw new ArgumentException($"file channel {fileChannel} routes {input}→{output}, beyond the {streamChannels} channels of the stream");
+                    routes.Add(new StreamRoute(input, output, fileChannel));
+                    break;
+            }
+        }
+        return routes;
     }
 
     /// <summary>

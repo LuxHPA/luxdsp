@@ -259,7 +259,7 @@ public sealed class PlaybackService
 
     #endregion
 
-    #region Nested types
+    #region Nested classes
 
     /// <summary>
     /// Identifies an actor: a change of the player id, the registry generation or the settings revision restarts it

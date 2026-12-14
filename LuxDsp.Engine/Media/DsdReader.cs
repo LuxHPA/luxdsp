@@ -590,7 +590,7 @@ internal sealed class DsdReader : IDisposable
 
     #endregion
 
-    #region Nested types
+    #region Nested classes
 
     /// <summary>
     /// What the DSF fmt chunk declares beyond the layout of the payload

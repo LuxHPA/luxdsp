@@ -568,7 +568,7 @@ internal static class ContainerDetection
 
     #endregion
 
-    #region Nested types
+    #region Nested classes
 
     /// <summary>
     /// What examining the bytes read so far concluded

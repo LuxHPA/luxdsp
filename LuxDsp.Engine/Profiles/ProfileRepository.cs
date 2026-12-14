@@ -280,6 +280,10 @@ public sealed class ProfileRepository : SqliteStore
         return players;
     }
 
+    #endregion
+
+    #region Internal methods
+
     /// <summary>
     /// The stored profile <paramref name="id"/> with the impulses it refers to, leased until the resolver is disposed
     /// </summary>
@@ -679,7 +683,7 @@ public sealed class ProfileRepository : SqliteStore
 
     #endregion
 
-    #region Nested types
+    #region Nested classes
 
     /// <summary>
     /// A registered player with the profile assigned to it

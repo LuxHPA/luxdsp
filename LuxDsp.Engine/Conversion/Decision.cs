@@ -688,7 +688,7 @@ internal static partial class Conversions
 
     #endregion
 
-    #region Nested types
+    #region Nested classes
 
     /// <summary>
     /// A rate family and its bases

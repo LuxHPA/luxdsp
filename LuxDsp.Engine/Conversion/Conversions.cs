@@ -91,7 +91,7 @@ internal abstract record ChainBackend
 
     #endregion
 
-    #region Nested types
+    #region Nested classes
 
     /// <summary>
     /// The chains run on the CPU
@@ -296,7 +296,7 @@ internal static partial class Conversions
 
     #endregion
 
-    #region Nested types
+    #region Nested classes
 
     /// <summary>
     /// A design rate of a noise-shaping filter

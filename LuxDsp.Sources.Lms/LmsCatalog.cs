@@ -536,7 +536,7 @@ internal sealed partial class LmsCatalog
 
     #endregion
 
-    #region Nested types
+    #region Nested classes
 
     /// <summary>
     /// A level or an item of a menu, and whether it is of a catalog of internet radio

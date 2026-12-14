@@ -693,7 +693,7 @@ internal sealed class LmsLibrary
 
     #endregion
 
-    #region Nested types
+    #region Nested classes
 
     /// <summary>
     /// The format of a track of an album

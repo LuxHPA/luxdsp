@@ -224,7 +224,7 @@ public abstract record Dither
 
     #endregion
 
-    #region Nested types
+    #region Nested classes
 
     /// <summary>
     /// No dither: the samples are rounded

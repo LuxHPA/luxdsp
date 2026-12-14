@@ -1858,7 +1858,7 @@ internal sealed class Connection
 
     #endregion
 
-    #region Nested types
+    #region Nested classes
 
     /// <summary>
     /// The gains of the two channels of a volume, in Q16.16
@@ -2113,7 +2113,7 @@ internal sealed class Connection
 
         #endregion
 
-        #region Nested types
+        #region Nested classes
 
         /// <summary>
         /// An armed timer of the close of the stream
