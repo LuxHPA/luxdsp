@@ -2,6 +2,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging;
 using LuxDsp.Engine.Impulses;
 using LuxDsp.Engine.Pipeline;
+using LuxHPA.Common.BaseModels;
 using System.Text.Json;
 
 namespace LuxDsp.Engine.Profiles;

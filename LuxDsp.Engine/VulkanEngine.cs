@@ -1,3 +1,4 @@
+using LuxHPA.Common.BaseModels;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;

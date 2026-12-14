@@ -1,4 +1,4 @@
-using System.Globalization;
+using LuxHPA.Common.BaseModels;
 
 namespace LuxDsp.Engine;
 
@@ -7,9 +7,9 @@ namespace LuxDsp.Engine;
 /// text, and the detail the tool printed, which only the log of the server shows
 /// </summary>
 /// <param name="Code">The code of the problem</param>
-/// <param name="Params">The values of the text by name, written in the invariant culture; <see langword="null"/> without values</param>
+/// <param name="Parameters">The values of the text by name, written in the invariant culture; <see langword="null"/> without values</param>
 /// <param name="Detail">What the tool printed, for the log; <see langword="null"/> when it printed nothing</param>
-public sealed record EngineProblem(string Code, IReadOnlyDictionary<string, string>? Params, string? Detail)
+public sealed record EngineProblem(string Code, IReadOnlyDictionary<string, string>? Parameters, string? Detail)
 {
     #region Public methods
 
@@ -20,10 +20,7 @@ public sealed record EngineProblem(string Code, IReadOnlyDictionary<string, stri
     /// <param name="parameters">The values of the text</param>
     /// <returns>The problem, without detail</returns>
     public static EngineProblem Of(string code, params ErrorParameter[] parameters) =>
-        new EngineProblem(
-            code,
-            parameters.Length == 0 ? null : parameters.ToDictionary(parameter => parameter.Name, parameter => Convert.ToString(parameter.Value, CultureInfo.InvariantCulture) ?? string.Empty),
-            null);
+        new EngineProblem(code, ErrorParameter.Write(parameters), null);
 
     /// <summary>
     /// The problem as the log shows it: the code, the values and the detail
@@ -32,9 +29,9 @@ public sealed record EngineProblem(string Code, IReadOnlyDictionary<string, stri
     public override string ToString()
     {
         List<string> words = new List<string> { this.Code };
-        if (this.Params is not null)
+        if (this.Parameters is not null)
         {
-            foreach (KeyValuePair<string, string> pair in this.Params)
+            foreach (KeyValuePair<string, string> pair in this.Parameters)
                 words.Add($"{pair.Key}={pair.Value}");
         }
         if (this.Detail is not null)

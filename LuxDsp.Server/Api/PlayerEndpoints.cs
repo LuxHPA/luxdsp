@@ -4,6 +4,7 @@ using LuxDsp.Engine.Conversion;
 using LuxDsp.Engine.Players;
 using LuxDsp.Server.Settings;
 using LuxHPA.Api.Json;
+using LuxHPA.Common.BaseModels;
 using LuxHPA.Protocol;
 using LuxHPA.Protocol.Messages;
 using System.Globalization;

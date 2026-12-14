@@ -1,4 +1,5 @@
 using LuxHPA.Common;
+using LuxHPA.Common.BaseModels;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;

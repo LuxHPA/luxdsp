@@ -1,15 +1,13 @@
-using LuxDsp.Engine;
 using LuxDsp.Engine.Conversion;
-using System.Globalization;
+using LuxHPA.Common.BaseModels;
 
 namespace LuxDsp.Server.Api;
 
 /// <summary>
 /// An API failure, sent as <c>{"error":{"code","params"}}</c> with its status, plus <c>issues</c> when a player's
-/// conversion caused it. The failure carries no text: the client builds it from the code and the parameters, and the
-/// exception message is the code, for the logs. Handlers and filters throw it; <see cref="ApiErrorMiddleware"/> writes it
+/// conversion caused it. Handlers and filters throw it; <see cref="ApiErrorMiddleware"/> writes it
 /// </summary>
-public sealed class ApiError : Exception
+public sealed class ApiError : CodedError
 {
     #region Constructor
 
@@ -20,9 +18,7 @@ public sealed class ApiError : Exception
     /// <param name="code">The code the client tells the failure by</param>
     /// <param name="parameters">The values the client builds its text from, in the order the body lists them</param>
     public ApiError(int status, string code, params ErrorParameter[] parameters)
-        : this(status, code, parameters.Length == 0
-            ? null
-            : parameters.ToDictionary(parameter => parameter.Name, parameter => Convert.ToString(parameter.Value, CultureInfo.InvariantCulture) ?? string.Empty))
+        : this(status, code, ErrorParameter.Write(parameters))
     {
     }
 
@@ -33,11 +29,9 @@ public sealed class ApiError : Exception
     /// <param name="code">The code the client tells the failure by</param>
     /// <param name="parameters">The values the client builds its text from, or <see langword="null"/></param>
     public ApiError(int status, string code, IReadOnlyDictionary<string, string>? parameters)
-        : base(code)
+        : base(code, parameters)
     {
         this.Status = status;
-        this.Code = code;
-        this.Parameters = parameters;
     }
 
     #endregion
@@ -66,7 +60,7 @@ public sealed class ApiError : Exception
     /// <param name="parameters">What the client can tell of the request, such as the <c>field</c> that is wrong</param>
     /// <returns>The 400 failure</returns>
     public static ApiError BadRequest(params ErrorParameter[] parameters) =>
-        new ApiError(StatusCodes.Status400BadRequest, "invalid_request", parameters);
+        new ApiError(StatusCodes.Status400BadRequest, InvalidRequestCode, parameters);
 
     /// <summary>
     /// The 400 of a request whose <paramref name="field"/> is wrong
@@ -93,13 +87,13 @@ public sealed class ApiError : Exception
     /// <param name="resource">The kind of the resource, in snake_case</param>
     /// <returns>The 404 failure</returns>
     public static ApiError NotFound(string resource) =>
-        new ApiError(StatusCodes.Status404NotFound, "not_found", new ErrorParameter("resource", resource));
+        new ApiError(StatusCodes.Status404NotFound, NotFoundCode, new ErrorParameter(ResourceParameter, resource));
 
     /// <summary>
     /// The 409 of an update that carries a stale revision
     /// </summary>
     /// <returns>The 409 failure</returns>
-    public static ApiError Conflict() => new ApiError(StatusCodes.Status409Conflict, "revision_conflict");
+    public static ApiError Conflict() => new ApiError(StatusCodes.Status409Conflict, RevisionConflictCode);
 
     /// <summary>
     /// The 422 of a request that is well formed and cannot be carried out
@@ -132,7 +126,7 @@ public sealed class ApiError : Exception
     /// The 500 of a failure the server does not explain
     /// </summary>
     /// <returns>The 500 failure</returns>
-    public static ApiError Internal() => new ApiError(StatusCodes.Status500InternalServerError, "internal_error");
+    public static ApiError Internal() => new ApiError(StatusCodes.Status500InternalServerError, InternalErrorCode);
 
     #endregion
 
@@ -142,16 +136,6 @@ public sealed class ApiError : Exception
     /// The HTTP status
     /// </summary>
     public int Status { get; }
-
-    /// <summary>
-    /// The code the client tells the failure by
-    /// </summary>
-    public string Code { get; }
-
-    /// <summary>
-    /// The values the client builds its text from; <see langword="null"/> when the code says it all
-    /// </summary>
-    public IReadOnlyDictionary<string, string>? Parameters { get; }
 
     /// <summary>
     /// The conversion issues the client explains; empty for the other failures

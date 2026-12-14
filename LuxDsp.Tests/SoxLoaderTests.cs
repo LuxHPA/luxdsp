@@ -20,7 +20,7 @@ public sealed class SoxLoaderTests
         EngineProblem? problem = SoxEngine.MissingLibrary(new SoxEngine.UsageRun(output, 127));
 
         Assert.Equal("sox_missing_library", problem?.Code);
-        Assert.Equal("libasound.so.2", problem?.Params?["library"]);
+        Assert.Equal("libasound.so.2", problem?.Parameters?["library"]);
         Assert.Equal(output.Trim(), problem?.Detail);
     }
 
@@ -35,7 +35,7 @@ public sealed class SoxLoaderTests
         EngineProblem? problem = SoxEngine.MissingLibrary(new SoxEngine.UsageRun(output, 1));
 
         Assert.Equal("sox_missing_library", problem?.Code);
-        Assert.Equal("libmissing.so.2", problem?.Params?["library"]);
+        Assert.Equal("libmissing.so.2", problem?.Parameters?["library"]);
     }
 
     /// <summary>
@@ -49,7 +49,7 @@ public sealed class SoxLoaderTests
         EngineProblem? problem = SoxEngine.MissingLibrary(new SoxEngine.UsageRun(output, 134));
 
         Assert.Equal("sox_missing_library", problem?.Code);
-        Assert.Equal(library, problem?.Params?["library"]);
+        Assert.Equal(library, problem?.Parameters?["library"]);
     }
 
     /// <summary>
@@ -61,7 +61,7 @@ public sealed class SoxLoaderTests
         EngineProblem? problem = SoxEngine.MissingLibrary(new SoxEngine.UsageRun("", SoxEngine.DllNotFoundStatus));
 
         Assert.Equal("sox_missing_dll", problem?.Code);
-        Assert.Null(problem?.Params);
+        Assert.Null(problem?.Parameters);
     }
 
     /// <summary>

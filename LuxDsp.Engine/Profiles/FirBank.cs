@@ -1,4 +1,5 @@
 using LuxDsp.Engine.Impulses;
+using LuxHPA.Common.BaseModels;
 
 namespace LuxDsp.Engine.Profiles;
 

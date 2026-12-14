@@ -2,6 +2,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging;
 using LuxDsp.Engine.Profiles;
 using LuxHPA.Common;
+using LuxHPA.Common.BaseModels;
 using System.Numerics;
 using System.Text;
 using System.Text.Json;

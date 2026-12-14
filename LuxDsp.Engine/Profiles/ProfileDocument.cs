@@ -1,3 +1,4 @@
+using LuxHPA.Common.BaseModels;
 using LuxHPA.Common.Converters;
 using System.Buffers;
 using System.Text;

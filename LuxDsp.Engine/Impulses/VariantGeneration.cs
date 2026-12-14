@@ -1,3 +1,4 @@
+using LuxHPA.Common.BaseModels;
 using System.Runtime.CompilerServices;
 
 namespace LuxDsp.Engine.Impulses;

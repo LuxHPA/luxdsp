@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Net.Http.Headers;
-using LuxDsp.Engine;
+using LuxHPA.Common.BaseModels;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 
@@ -47,7 +47,7 @@ public static class ApiJson
             && (mediaType.SubType.Equals("json", StringComparison.OrdinalIgnoreCase)
                 || mediaType.Suffix.Equals("json", StringComparison.OrdinalIgnoreCase));
         if (!isJson)
-            throw new ApiError(StatusCodes.Status415UnsupportedMediaType, "invalid_request");
+            throw new ApiError(StatusCodes.Status415UnsupportedMediaType, CodedError.InvalidRequestCode);
 
         byte[] body = await ReadBytesAsync(context, limit);
         try
@@ -87,7 +87,7 @@ public static class ApiJson
     /// <param name="parameters">What the client can tell of the document, such as the <c>field</c> that is wrong</param>
     /// <returns>The 422 failure</returns>
     public static ApiError ShapeError(params ErrorParameter[] parameters) =>
-        new ApiError(StatusCodes.Status422UnprocessableEntity, "invalid_request", parameters);
+        new ApiError(StatusCodes.Status422UnprocessableEntity, CodedError.InvalidRequestCode, parameters);
 
     /// <summary>
     /// The body of <paramref name="context"/>, whatever its content type: 413 over <paramref name="limit"/> bytes
@@ -105,7 +105,7 @@ public static class ApiJson
         IHttpMaxRequestBodySizeFeature size = context.Features.GetRequiredFeature<IHttpMaxRequestBodySizeFeature>();
         if (!size.IsReadOnly)
             size.MaxRequestBodySize = null;
-        ApiError tooLarge = new ApiError(StatusCodes.Status413PayloadTooLarge, "invalid_request", new ErrorParameter("max_bytes", limit));
+        ApiError tooLarge = new ApiError(StatusCodes.Status413PayloadTooLarge, CodedError.InvalidRequestCode, new ErrorParameter("max_bytes", limit));
         if (context.Request.ContentLength > limit)
             throw tooLarge;
 

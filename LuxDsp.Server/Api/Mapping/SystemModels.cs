@@ -23,7 +23,7 @@ public static class SystemModels
     /// </summary>
     /// <param name="problem">The value to map</param>
     /// <returns>The API model</returns>
-    public static M.EngineProblem ToModel(this EngineProblem problem) => new M.EngineProblem(problem.Code, problem.Params);
+    public static M.EngineProblem ToModel(this EngineProblem problem) => new M.EngineProblem(problem.Code, problem.Parameters);
 
     /// <summary>
     /// Maps <paramref name="vulkan"/> to its API model

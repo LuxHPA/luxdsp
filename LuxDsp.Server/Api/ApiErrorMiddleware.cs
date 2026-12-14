@@ -2,6 +2,7 @@ using LuxDsp.Control;
 using LuxDsp.Engine;
 using LuxHPA.Api;
 using LuxHPA.Api.Json;
+using LuxHPA.Common.BaseModels;
 
 namespace LuxDsp.Server.Api;
 
@@ -87,7 +88,7 @@ public sealed class ApiErrorMiddleware
             this._logger.LogWarning("{Method} {Path} control error={Error}", context.Request.Method, context.Request.Path, thrown.Message);
             error = thrown.Kind switch
             {
-                ControlErrorKind.NotFound => new ApiError(StatusCodes.Status404NotFound, "not_found"),
+                ControlErrorKind.NotFound => new ApiError(StatusCodes.Status404NotFound, CodedError.NotFoundCode),
                 ControlErrorKind.NotSupported => ApiError.Unprocessable("not_supported"),
                 ControlErrorKind.Unavailable => ApiError.Unavailable("control_unavailable"),
                 _ => new ApiError(StatusCodes.Status502BadGateway, "control_failed"),
