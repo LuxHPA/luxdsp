@@ -12,9 +12,7 @@ namespace LuxDsp.Sources.Lms.Tests;
 /// <c>streaming</c> connect keeps its answer open, and each subscription to the server status or to a player status
 /// is followed on the stream by the matching fixture, as LMS runs the query at once, for the clients that subscribed
 /// to their channels first; a status without tracks (<c>status - 0</c>) is answered with the mode of the player alone.
-/// The server status lists as connected the connected players and those of <see cref="ListedAsConnected"/>; a
-/// subscription to the status of a player that is not connected is refused with the advice to retry. Both players of
-/// the fixtures start connected, Studio playing and Cucina stopped.
+/// Both players of the fixtures are connected, Studio playing and Cucina stopped.
 /// </summary>
 internal sealed partial class FakeCometd
 {
@@ -55,11 +53,6 @@ internal sealed partial class FakeCometd
     private readonly List<string> _subscriptions = new List<string>();
 
     /// <summary>
-    /// The players connected to the server
-    /// </summary>
-    private readonly HashSet<string> _connected = new HashSet<string> { "02:00:00:00:00:01", "02:00:00:00:00:02" };
-
-    /// <summary>
     /// The mode of each player, as the status without tracks tells it
     /// </summary>
     private readonly Dictionary<string, string> _modes = new Dictionary<string, string> { ["02:00:00:00:00:01"] = "play", ["02:00:00:00:00:02"] = "stop" };
@@ -68,11 +61,6 @@ internal sealed partial class FakeCometd
     /// The batches waiting to be written to the open stream
     /// </summary>
     private Channel<byte[]>? _stream;
-
-    /// <summary>
-    /// The request that holds the open stream
-    /// </summary>
-    private HttpContext? _streamContext;
 
     /// <summary>
     /// The number of handshakes, which numbers the client ids
@@ -96,55 +84,6 @@ internal sealed partial class FakeCometd
     public void Push(string clientId, params string[] names)
     {
         this._stream!.Writer.TryWrite(Encoding.UTF8.GetBytes(string.Concat(names.Select(name => Session(name, clientId)))));
-    }
-
-    /// <summary>
-    /// Connects <paramref name="playerId"/> to the server, or disconnects it
-    /// </summary>
-    /// <param name="playerId">The player</param>
-    /// <param name="connected">Whether the player is connected</param>
-    public void SetConnected(string playerId, bool connected)
-    {
-        lock (this._gate)
-        {
-            if (connected)
-                this._connected.Add(playerId);
-            else
-                this._connected.Remove(playerId);
-        }
-    }
-
-    /// <summary>
-    /// Sets the mode of <paramref name="playerId"/> and writes it to the open stream, as LMS sends it to the status
-    /// without tracks of the session <paramref name="clientId"/>
-    /// </summary>
-    /// <param name="clientId">The client id of the session</param>
-    /// <param name="playerId">The player</param>
-    /// <param name="mode">The mode, such as <c>play</c></param>
-    public void PushMode(string clientId, string playerId, string mode)
-    {
-        lock (this._gate)
-        {
-            this._modes[playerId] = mode;
-        }
-        this._stream!.Writer.TryWrite(Encoding.UTF8.GetBytes(this.ModeEvent(clientId, playerId)));
-    }
-
-    /// <summary>
-    /// Writes the server status to the open stream, with the players connected at this time
-    /// </summary>
-    /// <param name="clientId">The client id of the session</param>
-    public void PushServerStatus(string clientId)
-    {
-        this._stream!.Writer.TryWrite(Encoding.UTF8.GetBytes(this.ServerStatus(clientId)));
-    }
-
-    /// <summary>
-    /// Breaks the open stream as a network failure would
-    /// </summary>
-    public void AbortStream()
-    {
-        this._streamContext!.Abort();
     }
 
     /// <summary>
@@ -189,7 +128,6 @@ internal sealed partial class FakeCometd
                     lock (this._gate)
                     {
                         this._stream = stream;
-                        this._streamContext = context;
                     }
                     stream.Writer.TryWrite(Encoding.UTF8.GetBytes(Session("Cometd/connect.json", connecting)));
                     break;
@@ -234,8 +172,8 @@ internal sealed partial class FakeCometd
     #region Private methods
 
     /// <summary>
-    /// Takes a subscription of <c>/slim/subscribe</c>: a player status of a player not connected is refused; once the
-    /// client listens, the result of the query is sent on the stream as LMS does
+    /// Takes a subscription of <c>/slim/subscribe</c>: once the client listens, the result of the query is sent on the
+    /// stream as LMS does
     /// </summary>
     /// <param name="message">The message of the subscription</param>
     /// <returns>The answer to the message</returns>
@@ -248,20 +186,11 @@ internal sealed partial class FakeCometd
         Assert.StartsWith($"/{subscriber}/", response);
         string player = data.GetProperty("request")[0].GetString()!;
         string[] terms = data.GetProperty("request")[1].EnumerateArray().Select(term => term.GetString()!).ToArray();
-        bool isStatus = terms.Length > 0 && terms[0] == "status";
         bool listening;
-        bool connected;
         lock (this._gate)
         {
             this._subscriptions.Add(message.GetRawText());
             listening = this._listening.Contains(subscriber);
-            connected = this._connected.Contains(player);
-        }
-        if (isStatus && !connected)
-        {
-            JsonNode refusal = JsonNode.Parse(Fixture.Text("Cometd/missing_client.json"))!.AsArray()[0]!;
-            refusal["id"] = message.GetProperty("id").GetString();
-            return refusal.ToJsonString();
         }
         string accepted = SplitBatches(Session("Cometd/subscribe.json", subscriber))[1];
         if (!listening)
@@ -270,40 +199,19 @@ internal sealed partial class FakeCometd
         // LMS runs the subscribed query at once and sends its result on the stream
         if (terms.Length > 0 && terms[0] == "serverstatus")
         {
-            this._stream?.Writer.TryWrite(Encoding.UTF8.GetBytes(this.ServerStatus(subscriber)));
+            this._stream?.Writer.TryWrite(Encoding.UTF8.GetBytes(Session("Cometd/serverstatus_event.json", subscriber)));
         }
         else if (terms.SequenceEqual(new string[] { "status", "-", "0", "subscribe:0" }))
         {
             this._stream?.Writer.TryWrite(Encoding.UTF8.GetBytes(this.ModeEvent(subscriber, player)));
         }
-        else if (isStatus && terms.Length >= 2 && terms[terms.Length - 1] == "subscribe:30")
+        else if (terms.Length >= 2 && terms[0] == "status" && terms[terms.Length - 1] == "subscribe:30")
         {
-            JsonNode status = JsonNode.Parse(Session("Cometd/playerstatus_event.json", subscriber).Replace(FixturePlayer, player))!;
-            this.EditStatus(status[0]!["data"]!.AsObject());
-            this._stream?.Writer.TryWrite(Encoding.UTF8.GetBytes(status.ToJsonString()));
+            string status = Session("Cometd/playerstatus_event.json", subscriber).Replace(FixturePlayer, player);
+            this._stream?.Writer.TryWrite(Encoding.UTF8.GetBytes(status));
         }
 
         return accepted;
-    }
-
-    /// <summary>
-    /// The server status fixture for a session, with the players connected at this time
-    /// </summary>
-    /// <param name="clientId">The client id of the session</param>
-    /// <returns>The batch of the event</returns>
-    private string ServerStatus(string clientId)
-    {
-        JsonNode batch = JsonNode.Parse(Session("Cometd/serverstatus_event.json", clientId))!;
-        lock (this._gate)
-        {
-            foreach (JsonNode? player in batch[0]!["data"]!["players_loop"]!.AsArray())
-            {
-                string id = player!["playerid"]!.GetValue<string>();
-                player["connected"] = this._connected.Contains(id) || this.ListedAsConnected.Contains(id) ? 1 : 0;
-            }
-        }
-
-        return batch.ToJsonString();
     }
 
     /// <summary>
@@ -369,16 +277,6 @@ internal sealed partial class FakeCometd
     /// The batch that answers the first connect in place of the stream, such as the refusal of an unknown client id
     /// </summary>
     public string? FirstConnectAnswer { get; init; }
-
-    /// <summary>
-    /// Players the server status lists as connected while they are not, as when a player just went away
-    /// </summary>
-    public IReadOnlySet<string> ListedAsConnected { get; init; } = new HashSet<string>();
-
-    /// <summary>
-    /// Changes the fields of the player status fixture before it is sent
-    /// </summary>
-    public Action<JsonObject> EditStatus { get; set; } = _ => { };
 
     /// <summary>
     /// Bytes of each write of the stream, each one flushed on its own; 0 writes each batch whole

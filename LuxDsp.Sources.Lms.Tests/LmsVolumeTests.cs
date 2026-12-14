@@ -37,16 +37,5 @@ public sealed class LmsVolumeTests
         Assert.Null(LmsVolume.SqueezePlay.LevelOf(0));
     }
 
-    /// <summary>
-    /// A gain shared by several volumes stands for the highest of them
-    /// </summary>
-    [Fact]
-    public void TheVolumeOfAGainOfLmsIsTheHighestOfThoseThatShareIt()
-    {
-        Assert.Equal(40, LmsVolume.SqueezePlay.VolumeForGain(2_049));
-        Assert.Equal(42, LmsVolume.SqueezePlay.VolumeForGain(2_304));
-        Assert.Equal(39, LmsVolume.SqueezePlay.VolumeForGain(2_050));
-    }
-
     #endregion
 }

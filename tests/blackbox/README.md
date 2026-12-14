@@ -18,7 +18,7 @@ player. The audio a fake player receives is compared with direct runs of sox_ng2
   of the server.
 
 The scripts start everything they test themselves. `server_player_e2e.py` also needs a LuxPlayer
-executable, and `player_transport.py` takes one optionally.
+executable.
 
 ## Options
 
@@ -29,9 +29,9 @@ executable, and `player_transport.py` takes one optionally.
 | `--cwd` | The working directory of the server; the repository root by default |
 
 `--cwd` is required by `control_plane.py` and `lms_pre_prepare_controls.py`. `--server` is
-optional in `api_smoke.py`, `fir_phase.py`, `lms_pipeline.py`, `player_transport.py`,
-`process_budget.py`, `profile_api_harness.py` and `server_player_e2e.py`, and required in the
-others. `--help` lists the options of each script. From the repository root:
+optional in `api_smoke.py`, `fir_phase.py`, `lms_pipeline.py`, `process_budget.py`,
+`profile_api_harness.py` and `server_player_e2e.py`, and required in the others. `--help` lists
+the options of each script. From the repository root:
 
 ```sh
 python3 tests/blackbox/api_smoke.py --server publish/luxdsp --sox publish/sox_ng2
@@ -43,14 +43,8 @@ Options of single scripts:
 |---|---|---|
 | `api_smoke.py` | `--password` | The password of the remote access, set from the home network; a generated one by default |
 | `lms_pipeline.py` | `--case` | The case to run, `happy` by default; the cases are listed below |
-| `player_transport.py` | `--player` | A LuxPlayer executable for the real player case |
-| `player_transport.py` | `--control-only`, `--delayed-attach-fragment` | Runs only that case |
-| `player_transport.py` | `--artifacts-dir` | Keeps the server log and the wire events of the run in that folder |
 | `profile_channels.py` | `--sox-old` | A sox_ng2 without the `--channels` option, `work/sox-channel-before/sox` under `--cwd` by default; its checks are skipped when the file is missing |
 | `server_player_e2e.py` | `--player` | The LuxPlayer executable, required |
-
-`player_transport.py` takes no `--sox`: it gives the server `/bin/false` as sox_ng2 and expects
-audio disabled.
 
 ## Scripts
 
@@ -61,11 +55,9 @@ audio disabled.
 | `fir_library.py` | FIR impulse import from text and WAV, peak offset, variants of several files, 2x2 matrices, generation from the nearest upload, deletion guards and persistence across a restart |
 | `fir_phase.py` | Variants generated at another rate (31 and 32 taps, 48 to 96 kHz and 96 to 44.1 kHz), played through the fake LMS and player and compared in phase and gain with a CPU run of sox_ng2 on the stored variant |
 | `group_notifications.py` | 140 gapless tracks with a slow LMS reader: one `STMs` per track, one `STMu`, and a Flush that reaches the player ahead of the pending events |
-| `live_hub.py` | The client of the live hub `/hubs/live` that the other scripts share: SignalR JSON over a WebSocket |
-| `live_shutdown.py` | Refusal of a live hub connection without a session, the first snapshot, and the authenticated connection closed when the server stops on `SIGINT` and `SIGTERM` |
+| `live_hub.py` | The client of the live hub `/hubs/live` that `control_plane.py` uses: SignalR JSON over a WebSocket |
 | `lms_pipeline.py` | One case per run of the path LMS → HTTP source → sox_ng2 → player, and the fixtures the other scripts import (see below) |
 | `lms_pre_prepare_controls.py` | A volume and a Quit from LMS that arrive before the player has the `prepare` of the track |
-| `player_transport.py` | The WebSocket routes of the players: refusal of a request that is not an upgrade, refusal of another protocol version, a duplicate player id, teardown on bad magic, invalid audio, a control frame truncated by the close and the close of the audio connection, reconnection; with `--player`, the presence of a real LuxPlayer |
 | `process_budget.py` | Two players sharing one pipeline: the continuation of an encoded track of the first player plays while the second waits, and both receive their exact PCM |
 | `profile_api_harness.py` | The server fixture of the profile scripts; run directly, the profile and FIR impulse API: authentication, concurrency, text and WAV impulses, channel descriptions, deletion guards, size limit and path traversal |
 | `profile_channels.py` | Channel selection of profile elements in the response graph and at runtime, bounded and reaped startup probes of a hanging or noisy sox_ng2, and, with `--sox-old`, the refusal of a profile on an engine without `--channels` |

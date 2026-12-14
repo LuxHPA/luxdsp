@@ -39,7 +39,7 @@ public sealed class SoxEngine
     /// <summary>
     /// The exit status of a Windows process whose loader did not find a DLL, <c>STATUS_DLL_NOT_FOUND</c>
     /// </summary>
-    internal const int DllNotFoundStatus = unchecked((int)0xC0000135);
+    private const int DllNotFoundStatus = unchecked((int)0xC0000135);
 
     #endregion
 
@@ -248,47 +248,6 @@ public sealed class SoxEngine
     }
 
     /// <summary>
-    /// The problem of an executable that the dynamic loader could not start because a shared library is missing,
-    /// from the run that printed <paramref name="run"/>: <c>sox_missing_library</c> with the library the loader
-    /// names, on Linux with glibc, FreeBSD and macOS; <c>sox_missing_dll</c> for the Windows exit status
-    /// <c>STATUS_DLL_NOT_FOUND</c>, which names none. <see langword="null"/> for any other failure.
-    /// </summary>
-    internal static EngineProblem? MissingLibrary(UsageRun run)
-    {
-        if (run.ExitCode == DllNotFoundStatus)
-            return EngineProblem.Of("sox_missing_dll");
-
-        foreach (string line in run.Output.Split('\n'))
-        {
-            // glibc: "<program>: error while loading shared libraries: <library>: cannot open shared object file: ..."
-            // FreeBSD: "ld-elf.so.1: Shared object "<library>" not found, required by "<program>""
-            // macOS: "dyld[<pid>]: Library not loaded: <install name>", shown by its file name
-            string? library = null;
-            int at = line.IndexOf("error while loading shared libraries: ", StringComparison.Ordinal);
-            int end = line.IndexOf(": cannot open shared object file", StringComparison.Ordinal);
-            if (at >= 0 && end > at)
-            {
-                at += "error while loading shared libraries: ".Length;
-                library = line.Substring(at, end - at);
-            }
-            at = line.IndexOf("Shared object \"", StringComparison.Ordinal);
-            end = line.IndexOf("\" not found", StringComparison.Ordinal);
-            if (at >= 0 && end > at)
-            {
-                at += "Shared object \"".Length;
-                library = line.Substring(at, end - at);
-            }
-            at = line.IndexOf("Library not loaded: ", StringComparison.Ordinal);
-            if (at >= 0)
-                library = System.IO.Path.GetFileName(line.Substring(at + "Library not loaded: ".Length).Trim());
-
-            if (!string.IsNullOrEmpty(library))
-                return EngineProblem.Of("sox_missing_library", new ErrorParameter("library", library)) with { Detail = line.Trim() };
-        }
-        return null;
-    }
-
-    /// <summary>
     /// The combined stdout and stderr of a short informational run, without the inherited <c>SOX_OPTS</c>, with its
     /// exit status; <see langword="null"/> when the run cannot start, does not end in time or its output cannot be
     /// read. Usage requests may exit non-zero.
@@ -451,6 +410,47 @@ public sealed class SoxEngine
     #endregion
 
     #region Private methods
+
+    /// <summary>
+    /// The problem of an executable that the dynamic loader could not start because a shared library is missing,
+    /// from the run that printed <paramref name="run"/>: <c>sox_missing_library</c> with the library the loader
+    /// names, on Linux with glibc, FreeBSD and macOS; <c>sox_missing_dll</c> for the Windows exit status
+    /// <c>STATUS_DLL_NOT_FOUND</c>, which names none. <see langword="null"/> for any other failure.
+    /// </summary>
+    private static EngineProblem? MissingLibrary(UsageRun run)
+    {
+        if (run.ExitCode == DllNotFoundStatus)
+            return EngineProblem.Of("sox_missing_dll");
+
+        foreach (string line in run.Output.Split('\n'))
+        {
+            // glibc: "<program>: error while loading shared libraries: <library>: cannot open shared object file: ..."
+            // FreeBSD: "ld-elf.so.1: Shared object "<library>" not found, required by "<program>""
+            // macOS: "dyld[<pid>]: Library not loaded: <install name>", shown by its file name
+            string? library = null;
+            int at = line.IndexOf("error while loading shared libraries: ", StringComparison.Ordinal);
+            int end = line.IndexOf(": cannot open shared object file", StringComparison.Ordinal);
+            if (at >= 0 && end > at)
+            {
+                at += "error while loading shared libraries: ".Length;
+                library = line.Substring(at, end - at);
+            }
+            at = line.IndexOf("Shared object \"", StringComparison.Ordinal);
+            end = line.IndexOf("\" not found", StringComparison.Ordinal);
+            if (at >= 0 && end > at)
+            {
+                at += "Shared object \"".Length;
+                library = line.Substring(at, end - at);
+            }
+            at = line.IndexOf("Library not loaded: ", StringComparison.Ordinal);
+            if (at >= 0)
+                library = System.IO.Path.GetFileName(line.Substring(at + "Library not loaded: ".Length).Trim());
+
+            if (!string.IsNullOrEmpty(library))
+                return EngineProblem.Of("sox_missing_library", new ErrorParameter("library", library)) with { Detail = line.Trim() };
+        }
+        return null;
+    }
 
     /// <summary>
     /// Checks the global options, the codecs, the effects and the formats, and runs the test chain of the

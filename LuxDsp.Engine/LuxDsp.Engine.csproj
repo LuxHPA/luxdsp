@@ -12,7 +12,4 @@
     <ProjectReference Include="..\LuxDsp.Sources\LuxDsp.Sources.csproj" />
     <ProjectReference Include="..\LuxHPA.Common\LuxHPA.Common.csproj" />
   </ItemGroup>
-  <ItemGroup>
-    <InternalsVisibleTo Include="LuxDsp.Tests" />
-  </ItemGroup>
 </Project>

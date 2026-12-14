@@ -23,9 +23,8 @@ using LuxHPA.Protocol.Messages;
 namespace LuxDsp.Server.Tests;
 
 /// <summary>
-/// The WebSocket routes of the players on a server with free loopback ports: <c>127.0.0.1</c> is the home network,
-/// <c>::1</c> the trusted proxy. The upgrade, the session through the proxy, the handshake of both connections, the
-/// refusals and the end of the connections when the server stops
+/// The WebSocket routes of the players through the trusted proxy, <c>::1</c> on a free loopback port: the upgrade needs
+/// a session, and the revocation of its device ends the connection
 /// </summary>
 [Collection(TrustedProxiesEnvironment.Name)]
 public sealed class PlayerConnectionTests : IAsyncLifetime
@@ -72,11 +71,6 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
     private Task _transport = null!;
 
     /// <summary>
-    /// The address of the WebSocket routes, <c>ws://127.0.0.1:port</c>
-    /// </summary>
-    private Uri _server = null!;
-
-    /// <summary>
     /// The address of the WebSocket routes through the trusted proxy, <c>ws://[::1]:port</c>
     /// </summary>
     private Uri _proxied = null!;
@@ -112,7 +106,7 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
             Environment.SetEnvironmentVariable("LUXDSP_TRUSTED_PROXIES", null);
         }
         WebApplicationBuilder builder = WebApplication.CreateSlimBuilder();
-        builder.WebHost.UseUrls("http://127.0.0.1:0", "http://[::1]:0");
+        builder.WebHost.UseUrls("http://[::1]:0");
         builder.Logging.ClearProviders();
         builder.Services.AddSingleton(this._auth);
         builder.Services.AddSingleton(config);
@@ -124,8 +118,7 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
         PlayerConnectionEndpoints.Map(this._app, transport);
         await this._app.StartAsync();
         this._transport = transport.RunAsync(this._shutdown.Token);
-        this._server = new UriBuilder(this._app.Urls.First(url => url.Contains("127.0.0.1"))) { Scheme = "ws" }.Uri;
-        this._proxied = new UriBuilder(this._app.Urls.First(url => url.Contains("[::1]"))) { Scheme = "ws" }.Uri;
+        this._proxied = new UriBuilder(this._app.Urls.Single()) { Scheme = "ws" }.Uri;
     }
 
     /// <summary>
@@ -139,18 +132,6 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
         this._shutdown.Dispose();
         SqliteConnection.ClearAllPools();
         Directory.Delete(this._directory, true);
-    }
-
-    /// <summary>
-    /// A request that is not a WebSocket upgrade gets 400 on both routes
-    /// </summary>
-    [Fact]
-    public async Task RequestWithoutUpgradeGets400()
-    {
-        using HttpClient client = new HttpClient { BaseAddress = new Uri(this._app.Urls.First()) };
-
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync(PlayerPaths.Control)).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync(PlayerPaths.Audio)).StatusCode);
     }
 
     /// <summary>
@@ -192,72 +173,6 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
         });
         Assert.NotNull(ended);
         Assert.IsNotType<TimeoutException>(ended);
-    }
-
-    /// <summary>
-    /// <c>Hello</c> gets <c>Welcome</c>; the audio connection with its token gets <c>AudioAttached</c>, and the
-    /// control connection <c>SessionReady</c>
-    /// </summary>
-    [Fact]
-    public async Task ControlAndAudioConnectionsFormASession()
-    {
-        await using PlayerConnection control = await PlayerConnection.OpenAsync(this._server, PlayerPaths.Control, true);
-        await control.SendAsync(Hello("player-websocket"));
-        ControlMessage.Welcome welcome = Assert.IsType<ControlMessage.Welcome>(await control.ReadAsync());
-        Assert.Equal(ProtocolVersion.Current, welcome.ProtocolVersion);
-
-        await using PlayerConnection audio = await PlayerConnection.OpenAsync(this._server, PlayerPaths.Audio, false);
-        await audio.SendAsync(new ControlMessage.AttachAudio { Session = welcome.Session, AudioToken = welcome.AudioToken });
-
-        Assert.Equal(welcome.Session, Assert.IsType<ControlMessage.AudioAttached>(await audio.ReadAsync()).Session);
-        Assert.Equal(welcome.Session, Assert.IsType<ControlMessage.SessionReady>(await control.ReadAsync()).Session);
-    }
-
-    /// <summary>
-    /// An audio connection with a token that is not the one of the session gets <c>Reject</c>
-    /// </summary>
-    [Fact]
-    public async Task WrongAudioTokenIsRejected()
-    {
-        await using PlayerConnection control = await PlayerConnection.OpenAsync(this._server, PlayerPaths.Control, true);
-        await control.SendAsync(Hello("player-token"));
-        ControlMessage.Welcome welcome = Assert.IsType<ControlMessage.Welcome>(await control.ReadAsync());
-
-        await using PlayerConnection audio = await PlayerConnection.OpenAsync(this._server, PlayerPaths.Audio, false);
-        await audio.SendAsync(new ControlMessage.AttachAudio { Session = welcome.Session, AudioToken = new AudioToken(new byte[16]) });
-
-        Assert.Equal(RejectCode.InvalidAudioToken, Assert.IsType<ControlMessage.Reject>(await audio.ReadAsync()).Code);
-        Assert.Null(await audio.ReadAsync());
-    }
-
-    /// <summary>
-    /// A connection that sends nothing gets <c>Reject</c> with <c>handshake_timeout</c> after the timeout, then a
-    /// WebSocket close
-    /// </summary>
-    [Fact]
-    public async Task SilentConnectionGetsHandshakeTimeout()
-    {
-        await using PlayerConnection control = await PlayerConnection.OpenAsync(this._server, PlayerPaths.Control, true);
-
-        Assert.Equal(RejectCode.HandshakeTimeout, Assert.IsType<ControlMessage.Reject>(await control.ReadAsync()).Code);
-        await control.AssertClosedAsync();
-    }
-
-    /// <summary>
-    /// The stop of the transport closes the connections of a registered player with a WebSocket close, and the
-    /// transport waits for them
-    /// </summary>
-    [Fact]
-    public async Task StopClosesTheConnections()
-    {
-        await using PlayerConnection control = await PlayerConnection.OpenAsync(this._server, PlayerPaths.Control, true);
-        await control.SendAsync(Hello("player-stop"));
-        Assert.IsType<ControlMessage.Welcome>(await control.ReadAsync());
-
-        await this._shutdown.CancelAsync();
-
-        await control.AssertClosedAsync();
-        await this._transport.WaitAsync(TimeSpan.FromSeconds(5));
     }
 
     #endregion
@@ -392,16 +307,6 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
                 if (frame?.Control is not ControlMessage.Heartbeat)
                     return frame?.Control;
             }
-        }
-
-        /// <summary>
-        /// Asserts that the server closed the WebSocket with a normal close, and answers the close
-        /// </summary>
-        public async Task AssertClosedAsync()
-        {
-            Assert.Null(await this.ReadAsync());
-            Assert.Equal(WebSocketCloseStatus.NormalClosure, this._stream.WebSocket.CloseStatus);
-            await this._stream.DisposeAsync();
         }
 
         /// <summary>

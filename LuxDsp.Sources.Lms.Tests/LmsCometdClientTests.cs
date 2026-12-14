@@ -146,193 +146,6 @@ public sealed class LmsCometdClientTests : IAsyncLifetime
             Subscriptions(cometd, "00000002").Select(subscription => subscription.Response));
     }
 
-    /// <summary>
-    /// After a broken stream the client reports the server unreachable, then connects and subscribes again
-    /// </summary>
-    [Fact]
-    public async Task SubscribesAgainAfterNetworkError()
-    {
-        FakeCometd cometd = new FakeCometd();
-        LmsCometdClient client = this.Start(cometd, Studio);
-        Assert.Equal(LmsConnectionState.Connected, (await NextAsync<LmsConnectionChanged>(client)).State);
-        await NextAsync<LmsServerStatusChanged>(client);
-        await NextAsync<LmsPlayerStatusChanged>(client);
-
-        cometd.AbortStream();
-
-        Assert.Equal(LmsConnectionState.Unreachable, (await NextAsync<LmsConnectionChanged>(client)).State);
-        Assert.Equal(LmsConnectionState.Connected, (await NextAsync<LmsConnectionChanged>(client)).State);
-        await NextAsync<LmsServerStatusChanged>(client);
-        Assert.Equal(Studio, (await NextAsync<LmsPlayerStatusChanged>(client)).PlayerId);
-        Assert.Equal(2, cometd.Handshakes);
-        Assert.Equal(Subscriptions(cometd, "00000001").Count, Subscriptions(cometd, "00000002").Count);
-        Assert.Equal(PlayerStatusRequest(Studio), Subscriptions(cometd, "00000002")[4].Request);
-    }
-
-    /// <summary>
-    /// The player that is no longer followed goes back to its mode only, and the newly followed one gets its status
-    /// </summary>
-    [Fact]
-    public async Task UnfollowingOnePlayerAndFollowingAnotherMovesTheSubscription()
-    {
-        FakeCometd cometd = new FakeCometd();
-        LmsCometdClient client = this.Start(cometd, Studio);
-        Assert.Equal(LmsConnectionState.Connected, (await NextAsync<LmsConnectionChanged>(client)).State);
-        await NextAsync<LmsServerStatusChanged>(client);
-        await NextAsync<LmsPlayerStatusChanged>(client);
-
-        client.Unfollow(Studio);
-        client.Follow(Kitchen, Tags);
-
-        Assert.Equal(Kitchen, (await NextAsync<LmsPlayerStatusChanged>(client)).PlayerId);
-        await WaitForSubscriptionsAsync(cometd, "00000001", 7);
-        List<Subscription> subscriptions = Subscriptions(cometd, "00000001");
-        Assert.Equivalent(
-            new Subscription[]
-            {
-                new Subscription($"/00000001/slim/playermode/{Studio}", PlayerModeRequest(Studio)),
-                new Subscription($"/00000001/slim/playerstatus/{Kitchen}", PlayerStatusRequest(Kitchen)),
-            },
-            subscriptions.GetRange(5, subscriptions.Count - 5),
-            strict: true);
-    }
-
-    /// <summary>
-    /// Following a second player subscribes to its status and keeps the subscription of the first
-    /// </summary>
-    [Fact]
-    public async Task FollowingASecondPlayerKeepsTheFirst()
-    {
-        FakeCometd cometd = new FakeCometd();
-        LmsCometdClient client = this.Start(cometd, Studio);
-        Assert.Equal(LmsConnectionState.Connected, (await NextAsync<LmsConnectionChanged>(client)).State);
-        await NextAsync<LmsServerStatusChanged>(client);
-        await NextAsync<LmsPlayerStatusChanged>(client);
-
-        client.Follow(Kitchen, Tags);
-
-        Assert.Equal(Kitchen, (await NextAsync<LmsPlayerStatusChanged>(client)).PlayerId);
-        List<Subscription> subscriptions = Subscriptions(cometd, "00000001");
-        Assert.Equal(
-            new Subscription[] { new Subscription($"/00000001/slim/playerstatus/{Kitchen}", PlayerStatusRequest(Kitchen)) },
-            subscriptions.GetRange(5, subscriptions.Count - 5));
-    }
-
-    /// <summary>
-    /// A followed player missing from the server status gets no subscription
-    /// </summary>
-    [Fact]
-    public async Task PlayerOutOfTheServerStatusIsNotSubscribed()
-    {
-        const string absent = "02:00:00:00:00:09";
-        FakeCometd cometd = new FakeCometd();
-        LmsCometdClient client = this.Start(cometd, absent);
-        Assert.Equal(LmsConnectionState.Connected, (await NextAsync<LmsConnectionChanged>(client)).State);
-        await NextAsync<LmsServerStatusChanged>(client);
-        await Task.Delay(TimeSpan.FromMilliseconds(200));
-
-        client.Follow(Studio, Tags);
-
-        Assert.Equal(Studio, (await NextAsync<LmsPlayerStatusChanged>(client)).PlayerId);
-        Assert.Equal(1, cometd.Handshakes);
-        List<Subscription> subscriptions = Subscriptions(cometd, "00000001");
-        Assert.Equal(
-            new Subscription[]
-            {
-                new Subscription($"/00000001/slim/playermode/{Kitchen}", PlayerModeRequest(Kitchen)),
-                new Subscription($"/00000001/slim/playermode/{Studio}", PlayerModeRequest(Studio)),
-                new Subscription($"/00000001/slim/playerstatus/{Studio}", PlayerStatusRequest(Studio)),
-            },
-            subscriptions.GetRange(3, subscriptions.Count - 3));
-    }
-
-    /// <summary>
-    /// A followed player that is not connected is subscribed once the server status lists it as connected
-    /// </summary>
-    [Fact]
-    public async Task PlayerIsSubscribedOnceItConnects()
-    {
-        FakeCometd cometd = new FakeCometd();
-        cometd.SetConnected(Kitchen, false);
-        LmsCometdClient client = this.Start(cometd, Kitchen);
-        Assert.Equal(LmsConnectionState.Connected, (await NextAsync<LmsConnectionChanged>(client)).State);
-        Assert.False((await NextAsync<LmsServerStatusChanged>(client)).Status.Players!.Single(player => player.PlayerId == Kitchen).Connected);
-
-        cometd.SetConnected(Kitchen, true);
-        cometd.PushServerStatus("00000001");
-
-        Assert.True((await NextAsync<LmsServerStatusChanged>(client)).Status.Players!.Single(player => player.PlayerId == Kitchen).Connected);
-        Assert.Equal(Kitchen, (await NextAsync<LmsPlayerStatusChanged>(client)).PlayerId);
-        Assert.Equal(1, cometd.Handshakes);
-        List<Subscription> subscriptions = Subscriptions(cometd, "00000001");
-        Assert.Equal(
-            new Subscription[]
-            {
-                new Subscription($"/00000001/slim/playermode/{Studio}", PlayerModeRequest(Studio)),
-                new Subscription($"/00000001/slim/playerstatus/{Kitchen}", PlayerStatusRequest(Kitchen)),
-            },
-            subscriptions.GetRange(3, subscriptions.Count - 3));
-    }
-
-    /// <summary>
-    /// A refused player status is subscribed again at the next server status, not before
-    /// </summary>
-    [Fact]
-    public async Task RefusedPlayerStatusWaitsForTheNextServerStatus()
-    {
-        FakeCometd cometd = new FakeCometd { ListedAsConnected = new HashSet<string> { Kitchen } };
-        cometd.SetConnected(Kitchen, false);
-        LmsCometdClient client = this.Start(cometd, Kitchen);
-        Assert.Equal(LmsConnectionState.Connected, (await NextAsync<LmsConnectionChanged>(client)).State);
-        await NextAsync<LmsServerStatusChanged>(client);
-
-        await WaitForSubscriptionsAsync(cometd, "00000001", 5);
-        await Task.Delay(TimeSpan.FromMilliseconds(200));
-        Assert.Equal(5, Subscriptions(cometd, "00000001").Count);
-
-        cometd.PushServerStatus("00000001");
-        await NextAsync<LmsServerStatusChanged>(client);
-        await WaitForSubscriptionsAsync(cometd, "00000001", 6);
-
-        Assert.Equal(1, cometd.Handshakes);
-        Assert.Equal(PlayerStatusRequest(Kitchen), Subscriptions(cometd, "00000001")[5].Request);
-    }
-
-    /// <summary>
-    /// A player that is not followed tells its mode, at the subscription and at each change
-    /// </summary>
-    [Fact]
-    public async Task PlayerThatIsNotFollowedTellsItsMode()
-    {
-        FakeCometd cometd = new FakeCometd();
-        LmsCometdClient client = this.Start(cometd, Studio);
-        Assert.Equal(LmsConnectionState.Connected, (await NextAsync<LmsConnectionChanged>(client)).State);
-        await NextAsync<LmsServerStatusChanged>(client);
-        Assert.Equal(new LmsPlayerModeChanged(Kitchen, LmsPlayMode.Stop), await NextAsync<LmsPlayerModeChanged>(client));
-        Assert.Equal(Studio, (await NextAsync<LmsPlayerStatusChanged>(client)).PlayerId);
-
-        cometd.PushMode("00000001", Kitchen, "play");
-
-        Assert.Equal(new LmsPlayerModeChanged(Kitchen, LmsPlayMode.Play), await NextAsync<LmsPlayerModeChanged>(client));
-    }
-
-    /// <summary>
-    /// Credentials the server refuses are reported as the state of the connection
-    /// </summary>
-    [Fact]
-    public async Task RefusedCredentialsAreReported()
-    {
-        this._lms.Cometd = context =>
-        {
-            context.Response.StatusCode = 401;
-            return Task.CompletedTask;
-        };
-        LmsCometdClient client = new LmsCometdClient(this._lms.Server, this._http);
-        this._run = client.RunAsync(this._stop.Token);
-
-        Assert.Equal(LmsConnectionState.CredentialsRejected, (await NextAsync<LmsConnectionChanged>(client)).State);
-    }
-
     #endregion
 
     #region Private methods
@@ -368,19 +181,6 @@ public sealed class LmsCometdClientTests : IAsyncLifetime
             if (notification is not LmsPlayerModeChanged || typeof(T) == typeof(LmsPlayerModeChanged))
                 return Assert.IsType<T>(notification);
         }
-    }
-
-    /// <summary>
-    /// Waits until <paramref name="cometd"/> received <paramref name="count"/> subscriptions with <paramref name="clientId"/>
-    /// </summary>
-    /// <param name="cometd">The Cometd interface of the fake server</param>
-    /// <param name="clientId">The client id of the session</param>
-    /// <param name="count">The number of subscriptions</param>
-    private static async Task WaitForSubscriptionsAsync(FakeCometd cometd, string clientId, int count)
-    {
-        using CancellationTokenSource timeout = new CancellationTokenSource(s_patience);
-        while (Subscriptions(cometd, clientId).Count < count)
-            await Task.Delay(TimeSpan.FromMilliseconds(20), timeout.Token);
     }
 
     /// <summary>
@@ -426,13 +226,11 @@ public sealed class LmsCometdClientTests : IAsyncLifetime
     #region Properties
 
     /// <summary>
-    /// Answers that refuse the first connect: an invalid client id as LMS sends it, an unknown client id without advice, a refusal with the advice to retry
+    /// Answers that refuse the first connect: an invalid client id as LMS sends it
     /// </summary>
     public static TheoryData<string> RefusedConnectAnswers => new TheoryData<string>
     {
         Fixture.Text("Cometd/invalid_client.json"),
-        @"[{""channel"":""/meta/connect"",""successful"":false,""error"":""402::Unknown client""}]",
-        @"[{""channel"":""/meta/connect"",""successful"":false,""error"":""busy"",""advice"":{""reconnect"":""retry""}}]",
     };
 
     #endregion

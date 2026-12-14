@@ -120,28 +120,6 @@ internal sealed class RuntimeChain
     #region Public methods
 
     /// <summary>
-    /// The SoX effect arguments of the whole chain, in order
-    /// </summary>
-    public List<string> EffectArgs()
-    {
-        List<string> args = new List<string>();
-        foreach (ConversionEffect effect in this.Before)
-        {
-            args.AddRange(effect.Effect);
-        }
-
-        if (this.Dsp is not null)
-            args.AddRange(this.Dsp.EffectArgs());
-
-        foreach (ConversionEffect effect in this.After)
-        {
-            args.AddRange(effect.Effect);
-        }
-
-        return args;
-    }
-
-    /// <summary>
     /// Builds the chain for <paramref name="source"/> from the player conversion and profile. <paramref name="backend"/>
     /// is where the chain runs.
     /// </summary>
@@ -295,10 +273,14 @@ internal sealed class RuntimeChain
         this.Identity = Support.Sha256Hex($"{this.Identity}\n{fingerprint}\n[{bound}]\n{added}");
     }
 
+    #endregion
+
+    #region Private methods
+
     /// <summary>
     /// The JSON of <paramref name="format"/> as the player protocol writes it, with its fields in wire order
     /// </summary>
-    internal static string FormatJson(AudioFormat format)
+    private static string FormatJson(AudioFormat format)
     {
         ArrayBufferWriter<byte> buffer = new ArrayBufferWriter<byte>(256);
         using (Utf8JsonWriter writer = new Utf8JsonWriter(buffer))
@@ -338,9 +320,27 @@ internal sealed class RuntimeChain
         return Encoding.UTF8.GetString(buffer.WrittenSpan);
     }
 
-    #endregion
+    /// <summary>
+    /// The SoX effect arguments of the whole chain, in order
+    /// </summary>
+    private List<string> EffectArgs()
+    {
+        List<string> args = new List<string>();
+        foreach (ConversionEffect effect in this.Before)
+        {
+            args.AddRange(effect.Effect);
+        }
 
-    #region Private methods
+        if (this.Dsp is not null)
+            args.AddRange(this.Dsp.EffectArgs());
+
+        foreach (ConversionEffect effect in this.After)
+        {
+            args.AddRange(effect.Effect);
+        }
+
+        return args;
+    }
 
     /// <summary>
     /// The profile compiled at the working rate

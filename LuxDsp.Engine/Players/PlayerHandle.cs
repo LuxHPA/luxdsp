@@ -30,7 +30,7 @@ internal sealed class AudioQueue
     /// <summary>
     /// Frames queued at once
     /// </summary>
-    public const int Capacity = 8;
+    private const int Capacity = 8;
 
     #endregion
 

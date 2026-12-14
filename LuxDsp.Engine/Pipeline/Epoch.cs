@@ -277,14 +277,14 @@ internal sealed class Epoch
 
     #endregion
 
-    #region Internal methods
+    #region Private methods
 
     /// <summary>
     /// Reverses the bit order of every byte of <paramref name="bytes"/>, for LSB-first DSD: sixteen bytes at a time by
     /// swapping single bits, pairs and nibbles, the rest through <see cref="DsdReader.Reversed"/>
     /// </summary>
     /// <param name="bytes">The bytes to reverse in place</param>
-    internal static void ReverseBitOrder(Span<byte> bytes)
+    private static void ReverseBitOrder(Span<byte> bytes)
     {
         int index = 0;
         if (Vector128.IsHardwareAccelerated)
@@ -306,10 +306,6 @@ internal sealed class Epoch
         for (; index < bytes.Length; index++)
             bytes[index] = reversed[bytes[index]];
     }
-
-    #endregion
-
-    #region Private methods
 
     /// <summary>
     /// The chain side of the epoch: produces the outputs into <paramref name="outputs"/> and cancels
@@ -880,7 +876,7 @@ internal sealed class Epoch
     /// straight into it, in whole frames, past the output that the start of the epoch drops; Opus packets go in whole,
     /// each after its length. A full block goes to the delivery at once, a partial one when nothing more is ready.
     /// </summary>
-    internal sealed class Chunker : IDisposable
+    private sealed class Chunker : IDisposable
     {
         #region Fields
 
@@ -1157,21 +1153,21 @@ internal sealed class Epoch
     /// <param name="Data">The buffer</param>
     /// <param name="Length">The bytes of <paramref name="Data"/> that hold the output</param>
     /// <param name="Units">The units the block declares</param>
-    internal readonly record struct Output(byte[] Data, int Length, uint Units);
+    private readonly record struct Output(byte[] Data, int Length, uint Units);
 
     /// <summary>
     /// A read of the stdout of the chain
     /// </summary>
     /// <param name="Result">What the pipe holds</param>
     /// <param name="Held">The delivery held back the block flushed before the read</param>
-    internal readonly record struct PipeRead(ReadResult Result, bool Held);
+    private readonly record struct PipeRead(ReadResult Result, bool Held);
 
     /// <summary>
     /// One output frame
     /// </summary>
     /// <param name="Bytes">Its bytes</param>
     /// <param name="Units">Its units</param>
-    internal sealed record OutputFrame(int Bytes, ulong Units);
+    private sealed record OutputFrame(int Bytes, ulong Units);
 
     /// <summary>
     /// How fast a chain produces its output, from the reads that waited for it. While the delivery holds the output
