@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text.Json.Serialization;
 
 namespace LuxDsp.Engine;
 
@@ -52,22 +51,16 @@ public sealed record EngineSettings
 /// Where sox_ng2 runs the chains: on the CPU, in double or double-double, or on the Vulkan device with a device
 /// profile
 /// </summary>
-[JsonPolymorphic(TypeDiscriminatorPropertyName = "kind")]
-[JsonDerivedType(typeof(CpuBackend), "cpu")]
-[JsonDerivedType(typeof(CpuReferenceBackend), "cpu_reference")]
-[JsonDerivedType(typeof(VulkanBackend), "vulkan")]
 public abstract record Backend;
 
 /// <summary>
-/// The CPU; members other than the kind are ignored
+/// The CPU
 /// </summary>
-[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Skip)]
 public sealed record CpuBackend : Backend;
 
 /// <summary>
-/// The CPU computing the chains in double-double, <c>--cpu-reference</c>; members other than the kind are ignored
+/// The CPU computing the chains in double-double, <c>--cpu-reference</c>
 /// </summary>
-[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Skip)]
 public sealed record CpuReferenceBackend : Backend;
 
 /// <summary>

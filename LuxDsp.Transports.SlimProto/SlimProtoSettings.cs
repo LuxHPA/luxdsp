@@ -1,4 +1,3 @@
-using System.Text.Json.Serialization;
 using LuxDsp.Sources;
 
 namespace LuxDsp.Transports.SlimProto;
@@ -10,7 +9,6 @@ namespace LuxDsp.Transports.SlimProto;
 public sealed record SlimProtoSettings(ushort Port) : TransportSettings
 {
     /// <inheritdoc/>
-    [JsonIgnore]
     public override string Kind => SlimProtoTransport.Kind.Kind;
 }
 

@@ -1,5 +1,3 @@
-using System.Text.Json.Serialization;
-
 namespace LuxDsp.Sources;
 
 /// <summary>
@@ -10,7 +8,6 @@ public abstract record SourceSettings
     /// <summary>
     /// The kind of the source
     /// </summary>
-    [JsonIgnore]
     public abstract string Kind { get; }
 }
 
@@ -22,6 +19,5 @@ public abstract record TransportSettings
     /// <summary>
     /// The kind of the transport
     /// </summary>
-    [JsonIgnore]
     public abstract string Kind { get; }
 }

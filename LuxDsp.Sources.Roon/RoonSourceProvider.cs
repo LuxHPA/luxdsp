@@ -93,9 +93,6 @@ public sealed class RoonSourceProvider : ISourceProvider
     public string Name => "Roon";
 
     /// <inheritdoc/>
-    public Type SettingsType => typeof(RoonSourceSettings);
-
-    /// <inheritdoc/>
     public IReadOnlyList<TransportKind> Transports { get; } = [SlimProtoTransport.Kind];
 
     #endregion

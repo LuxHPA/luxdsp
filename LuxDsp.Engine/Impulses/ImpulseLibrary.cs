@@ -59,7 +59,7 @@ public sealed class ImpulseLibrary : SqliteStore
     /// <summary>
     /// The query of the impulse rows; each caller adds its own condition and order
     /// </summary>
-    private const string SelectImpulses = "SELECT impulse_key, name, channels, channel_map_json, created_at FROM fir_impulses";
+    private const string SelectImpulses = "SELECT impulse_key, name, channels, created_at FROM fir_impulses";
 
     #endregion
 
@@ -173,14 +173,14 @@ public sealed class ImpulseLibrary : SqliteStore
             await using (SqliteCommand insert = Command(
                 connection,
                 transaction,
-                "INSERT INTO fir_impulses (impulse_key, name, channels, channel_map_json) VALUES ($id, $name, $channels, $map)",
+                "INSERT INTO fir_impulses (impulse_key, name, channels) VALUES ($id, $name, $channels)",
                 new CommandParameter("$id", id),
                 new CommandParameter("$name", name),
-                new CommandParameter("$channels", (long)channelMap.Count),
-                new CommandParameter("$map", JsonSerializer.Serialize(channelMap, EngineJsonContext.Relaxed.IReadOnlyListChannelRole))))
+                new CommandParameter("$channels", (long)channelMap.Count)))
             {
                 await insert.ExecuteNonQueryAsync();
             }
+            await this.WriteChannelMapAsync(connection, transaction, id, channelMap);
             await InsertVariantAsync(connection, transaction, id, decoded.SampleRateHz, stored, new VariantOrigin.Uploaded(filename));
             await transaction.CommitAsync();
         }
@@ -230,8 +230,9 @@ public sealed class ImpulseLibrary : SqliteStore
                 rows.Add(ImpulseRow.Read(reader));
             }
         }
+        Dictionary<string, List<ChannelRole>> maps = await this.ChannelMapsAsync(connection, transaction, null);
         Dictionary<string, List<FirVariant>> variants = await VariantsByImpulseAsync(connection, transaction, null);
-        return rows.Select(row => this.ImpulseFromRow(row, variants.GetValueOrDefault(row.Id) ?? [])).ToList();
+        return rows.Select(row => ImpulseFromRow(row, maps[row.Id], variants.GetValueOrDefault(row.Id) ?? [])).ToList();
     }
 
     /// <summary>
@@ -253,7 +254,8 @@ public sealed class ImpulseLibrary : SqliteStore
                 throw EngineError.NotFound("fir_impulse");
             row = ImpulseRow.Read(reader);
         }
-        return this.ImpulseFromRow(row, (await VariantsByImpulseAsync(connection, null, id)).GetValueOrDefault(id) ?? []);
+        Dictionary<string, List<ChannelRole>> maps = await this.ChannelMapsAsync(connection, null, id);
+        return ImpulseFromRow(row, maps[id], (await VariantsByImpulseAsync(connection, null, id)).GetValueOrDefault(id) ?? []);
     }
 
     /// <summary>
@@ -285,15 +287,30 @@ public sealed class ImpulseLibrary : SqliteStore
             }
         }
         await using (SqliteConnection connection = await this.OpenAsync())
-        await using (SqliteCommand command = Command(
-            connection,
-            null,
-            "UPDATE fir_impulses SET name = COALESCE($name, name), channel_map_json = COALESCE($map, channel_map_json) WHERE impulse_key = $id",
-            new CommandParameter("$name", name),
-            new CommandParameter("$map", update.ChannelMap is null ? null : JsonSerializer.Serialize(update.ChannelMap, EngineJsonContext.Relaxed.IReadOnlyListChannelRole)),
-            new CommandParameter("$id", id)))
+        await using (SqliteTransaction transaction = connection.BeginTransaction())
         {
-            await command.ExecuteNonQueryAsync();
+            await using (SqliteCommand command = Command(
+                connection,
+                transaction,
+                "UPDATE fir_impulses SET name = COALESCE($name, name) WHERE impulse_key = $id",
+                new CommandParameter("$name", name),
+                new CommandParameter("$id", id)))
+            {
+                await command.ExecuteNonQueryAsync();
+            }
+            if (update.ChannelMap is IReadOnlyList<ChannelRole> channelMap)
+            {
+                await using (SqliteCommand delete = Command(
+                    connection,
+                    transaction,
+                    "DELETE FROM fir_impulse_channels WHERE impulse_id = (SELECT id FROM fir_impulses WHERE impulse_key = $id)",
+                    new CommandParameter("$id", id)))
+                {
+                    await delete.ExecuteNonQueryAsync();
+                }
+                await this.WriteChannelMapAsync(connection, transaction, id, channelMap);
+            }
+            await transaction.CommitAsync();
         }
         return await this.GetAsync(id);
     }
@@ -817,21 +834,71 @@ public sealed class ImpulseLibrary : SqliteStore
     }
 
     /// <summary>
-    /// The impulse of a catalog row, with its variants
+    /// The impulse of a catalog row, with its channel description and its variants
     /// </summary>
-    private FirImpulse ImpulseFromRow(ImpulseRow row, List<FirVariant> variants)
+    private static FirImpulse ImpulseFromRow(ImpulseRow row, List<ChannelRole> map, List<FirVariant> variants) =>
+        new FirImpulse(row.Id, row.Name, checked((ushort)row.Channels), map, DateTimeOffset.FromUnixTimeSeconds(row.CreatedAt), variants);
+
+    /// <summary>
+    /// The channel description of the impulse <paramref name="id"/>, or of every impulse when it is
+    /// <see langword="null"/>, by impulse id, in the order of the file channels
+    /// </summary>
+    private async Task<Dictionary<string, List<ChannelRole>>> ChannelMapsAsync(SqliteConnection connection, SqliteTransaction? transaction, string? id)
     {
-        IReadOnlyList<ChannelRole> map;
-        try
+        await using SqliteCommand command = Command(
+            connection,
+            transaction,
+            @"SELECT i.impulse_key, c.channel_role_id, c.input_channel, c.output_channel
+            FROM fir_impulse_channels AS c JOIN fir_impulses AS i ON i.id = c.impulse_id
+            WHERE $id IS NULL OR i.impulse_key = $id
+            ORDER BY c.impulse_id, c.file_channel",
+            new CommandParameter("$id", id));
+        await using SqliteDataReader reader = await command.ExecuteReaderAsync();
+        Dictionary<string, List<ChannelRole>> result = new Dictionary<string, List<ChannelRole>>(StringComparer.Ordinal);
+        while (await reader.ReadAsync())
         {
-            map = JsonSerializer.Deserialize(row.Map, EngineJsonContext.Relaxed.IReadOnlyListChannelRole)!;
+            ChannelRole role = this.Domains.Name(EngineSchema.ChannelRoles, reader.GetInt64(1)) switch
+            {
+                EngineSchema.RoleEveryChannel => new ChannelRole.EveryChannel(),
+                EngineSchema.RoleRoute => new ChannelRole.Route(checked((ushort)reader.GetInt64(2)), checked((ushort)reader.GetInt64(3))),
+                string other => throw new InvalidOperationException($"channel role {other} has no record"),
+            };
+            string impulseId = reader.GetString(0);
+            if (!result.TryGetValue(impulseId, out List<ChannelRole>? map))
+            {
+                map = [];
+                result[impulseId] = map;
+            }
+            map.Add(role);
         }
-        catch (JsonException error)
+        return result;
+    }
+
+    /// <summary>
+    /// Writes <paramref name="map"/> as the rows of the file channels of the impulse <paramref name="id"/>, which has none
+    /// </summary>
+    private async Task WriteChannelMapAsync(SqliteConnection connection, SqliteTransaction transaction, string id, IReadOnlyList<ChannelRole> map)
+    {
+        for (int index = 0; index < map.Count; index++)
         {
-            this._logger.LogError("invalid stored channel description error={Error}", error.Message);
-            throw EngineError.Internal();
+            (string role, ushort? input, ushort? output) = map[index] switch
+            {
+                ChannelRole.EveryChannel => (EngineSchema.RoleEveryChannel, (ushort?)null, (ushort?)null),
+                ChannelRole.Route route => (EngineSchema.RoleRoute, route.InputChannel, route.OutputChannel),
+                _ => throw new InvalidOperationException("unknown channel role"),
+            };
+            await using SqliteCommand insert = Command(
+                connection,
+                transaction,
+                @"INSERT INTO fir_impulse_channels (impulse_id, file_channel, channel_role_id, input_channel, output_channel)
+                SELECT id, $channel, $role, $input, $output FROM fir_impulses WHERE impulse_key = $id",
+                new CommandParameter("$id", id),
+                new CommandParameter("$channel", index + 1),
+                new CommandParameter("$role", this.Domains.Id(EngineSchema.ChannelRoles, role)),
+                new CommandParameter("$input", input),
+                new CommandParameter("$output", output));
+            await insert.ExecuteNonQueryAsync();
         }
-        return new FirImpulse(row.Id, row.Name, checked((ushort)row.Channels), map, DateTimeOffset.FromUnixTimeSeconds(row.CreatedAt), variants);
     }
 
     /// <summary>
@@ -842,7 +909,8 @@ public sealed class ImpulseLibrary : SqliteStore
         await using SqliteCommand command = Command(
             connection,
             transaction,
-            "SELECT COUNT(*) FROM profile_impulse_refs WHERE impulse_id = (SELECT id FROM fir_impulses WHERE impulse_key = $id)",
+            @"SELECT COUNT(DISTINCT e.profile_id) FROM profile_fir_elements AS f JOIN profile_elements AS e ON e.id = f.element_id
+            WHERE f.impulse_id = (SELECT id FROM fir_impulses WHERE impulse_key = $id)",
             new CommandParameter("$id", id));
         return (long)(await command.ExecuteScalarAsync())!;
     }
@@ -1046,15 +1114,14 @@ public sealed class ImpulseLibrary : SqliteStore
     /// <param name="Id">The id</param>
     /// <param name="Name">The name</param>
     /// <param name="Channels">The channels of its files</param>
-    /// <param name="Map">The channel description, as JSON</param>
     /// <param name="CreatedAt">The creation, in Unix seconds</param>
-    private sealed record ImpulseRow(string Id, string Name, long Channels, string Map, long CreatedAt)
+    private sealed record ImpulseRow(string Id, string Name, long Channels, long CreatedAt)
     {
         /// <summary>
         /// The row the reader is positioned on, with the columns of <see cref="SelectImpulses"/>
         /// </summary>
         public static ImpulseRow Read(SqliteDataReader reader) =>
-            new ImpulseRow(reader.GetString(0), reader.GetString(1), reader.GetInt64(2), reader.GetString(3), reader.GetInt64(4));
+            new ImpulseRow(reader.GetString(0), reader.GetString(1), reader.GetInt64(2), reader.GetInt64(3));
     }
 
     /// <summary>
@@ -1113,9 +1180,6 @@ public sealed class ImpulseLibrary : SqliteStore
 /// <summary>
 /// What one channel of the impulse files represents
 /// </summary>
-[JsonPolymorphic(TypeDiscriminatorPropertyName = "kind")]
-[JsonDerivedType(typeof(EveryChannel), "every_channel")]
-[JsonDerivedType(typeof(Route), "route")]
 public abstract record ChannelRole
 {
     /// <summary>

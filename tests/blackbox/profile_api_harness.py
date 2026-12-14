@@ -245,7 +245,7 @@ def run(root: Path, binary: Path, sox: Path) -> list[str]:
             assert_error(server, "DELETE", f"/api/fir-impulses/{mono['id']}", None, 409, "impulse_in_use")
             assigned = "assigned-player"
             with sqlite3.connect(Path(temporary) / "luxdsp.sqlite3") as connection:
-                connection.execute("INSERT INTO registered_players(player_key,mac,display_name,profile_id) VALUES(?,?,?,(SELECT id FROM profiles WHERE profile_key = ?))", (assigned, b"\x02\x11\x22\x33\x44\x55", "Assigned player", profile_id))
+                connection.execute("INSERT INTO registered_players(player_key,mac,display_name,profile_id,bit_perfect,conversion_mode_id) VALUES(?,?,?,(SELECT id FROM profiles WHERE profile_key = ?),0,(SELECT id FROM conversion_modes WHERE name = 'automatic'))", (assigned, b"\x02\x11\x22\x33\x44\x55", "Assigned player", profile_id))
                 connection.commit()
             status, _, response = server.request("DELETE", f"/api/profiles/{profile_id}", cookie=server.cookie, csrf=server.csrf)
             check(status == 204, response)

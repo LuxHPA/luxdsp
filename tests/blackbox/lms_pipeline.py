@@ -1052,8 +1052,8 @@ def run_sox(sox: Path, args: list[str], body: bytes) -> bytes:
 def assign_profile(server: Server, player_id: str, profile_id: str) -> None:
     with sqlite3.connect(server.data_dir / "luxdsp.sqlite3") as connection:
         connection.execute(
-            "INSERT INTO registered_players(player_key,mac,display_name,profile_id) "
-            "VALUES(?,?,?,(SELECT id FROM profiles WHERE profile_key=?)) "
+            "INSERT INTO registered_players(player_key,mac,display_name,profile_id,bit_perfect,conversion_mode_id) "
+            "VALUES(?,?,?,(SELECT id FROM profiles WHERE profile_key=?),0,(SELECT id FROM conversion_modes WHERE name='automatic')) "
             "ON CONFLICT(player_key) DO UPDATE SET profile_id=excluded.profile_id",
             (player_id, lms_mac(player_id), player_id, profile_id),
         )
@@ -1061,12 +1061,66 @@ def assign_profile(server: Server, player_id: str, profile_id: str) -> None:
 
 
 def set_conversion(server: Server, player_id: str, conversion: dict[str, Any]) -> None:
+    """Writes the conversion in the columns of the player and, per source, in its sections."""
+    mode = conversion["mode"]
     with sqlite3.connect(server.data_dir / "luxdsp.sqlite3") as connection:
+        connection.execute("PRAGMA foreign_keys = ON")
         connection.execute(
-            "INSERT INTO registered_players(player_key,mac,display_name,conversion_json) VALUES(?,?,?,?) "
-            "ON CONFLICT(player_key) DO UPDATE SET conversion_json=excluded.conversion_json",
-            (player_id, lms_mac(player_id), player_id, json.dumps(conversion)),
+            "INSERT INTO registered_players(player_key,mac,display_name,bit_perfect,conversion_mode_id,opus_bitrate_kbps) "
+            "VALUES(?,?,?,?,(SELECT id FROM conversion_modes WHERE name=?),?) "
+            "ON CONFLICT(player_key) DO UPDATE SET bit_perfect=excluded.bit_perfect,"
+            "conversion_mode_id=excluded.conversion_mode_id,opus_bitrate_kbps=excluded.opus_bitrate_kbps",
+            (player_id, lms_mac(player_id), player_id, int(conversion["bit_perfect"]), mode["kind"], mode.get("bitrate_kbps")),
         )
+        player = connection.execute("SELECT id FROM registered_players WHERE player_key=?", (player_id,)).fetchone()[0]
+        connection.execute("DELETE FROM player_conversion_sections WHERE player_id=?", (player,))
+        if mode["kind"] == "per_source":
+            for source in ("pcm", "dsd"):
+                section = mode[source]
+                section_id = connection.execute(
+                    "INSERT INTO player_conversion_sections(player_id,source_format_id,output_format_id,resampler_quality_id,resampler_phase_id) "
+                    "VALUES(?,(SELECT id FROM audio_formats WHERE name=?),(SELECT id FROM audio_formats WHERE name=?),"
+                    "(SELECT id FROM resampler_qualities WHERE name=?),(SELECT id FROM resampler_phases WHERE name=?)) RETURNING id",
+                    (player, source, section["output"], section["resampler"]["quality"], section["resampler"]["phase"]),
+                ).fetchone()[0]
+                if section["output"] == "pcm":
+                    dither = section["dither"]
+                    connection.execute(
+                        "INSERT INTO player_pcm_outputs(section_id,pcm_rate_mode_id,rate_hz,rate_limit_hz,depth_mode_id,depth_bits,"
+                        "dither_kind_id,dither_when_needed,shaping_filter_id) "
+                        "VALUES(?,(SELECT id FROM pcm_rate_modes WHERE name=?),?,?,(SELECT id FROM depth_modes WHERE name=?),?,"
+                        "(SELECT id FROM dither_kinds WHERE name=?),?,(SELECT id FROM shaping_filters WHERE name=?))",
+                        (
+                            section_id,
+                            section["rate"]["kind"],
+                            section["rate"].get("hz"),
+                            section.get("rate_limit_hz"),
+                            section["depth"]["kind"],
+                            section["depth"].get("bits"),
+                            dither["kind"],
+                            int(dither.get("when_needed", False)),
+                            dither.get("filter"),
+                        ),
+                    )
+                else:
+                    modulator = section["modulator"]
+                    trellis = modulator.get("trellis") or {}
+                    connection.execute(
+                        "INSERT INTO player_dsd_outputs(section_id,dsd_rate_mode_id,rate_hz,modulator_kind_id,sdm_filter_id,"
+                        "trellis_order,trellis_paths,trellis_latency) "
+                        "VALUES(?,(SELECT id FROM dsd_rate_modes WHERE name=?),?,(SELECT id FROM modulator_kinds WHERE name=?),"
+                        "(SELECT id FROM sdm_filters WHERE name=?),?,?,?)",
+                        (
+                            section_id,
+                            section["rate"]["kind"],
+                            section["rate"].get("hz"),
+                            modulator["kind"],
+                            modulator["filter"],
+                            trellis.get("order"),
+                            trellis.get("paths"),
+                            trellis.get("latency"),
+                        ),
+                    )
         connection.commit()
 
 

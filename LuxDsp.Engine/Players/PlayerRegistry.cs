@@ -9,7 +9,6 @@ using LuxHPA.Protocol.Messages;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
-using System.Text.Json;
 using System.Threading.Channels;
 
 namespace LuxDsp.Engine.Players;
@@ -417,7 +416,6 @@ public sealed partial class PlayerRegistry
     /// <param name="playerId">The player</param>
     /// <param name="cancellation">Cancels the read</param>
     /// <exception cref="SqliteException">The database failed</exception>
-    /// <exception cref="JsonException">The stored conversion is invalid</exception>
     public async Task<ConversionContext?> ConversionContextAsync(string playerId, CancellationToken cancellation)
     {
         StoredSettings? settings = await this._store.SettingsAsync(playerId, cancellation);
@@ -964,10 +962,8 @@ public sealed partial class PlayerRegistry
             }
             return new StoredRegistration(profile, stored.Conversion, stored.PendingVolume);
         }
-        catch (Exception error)
+        catch (SqliteException error)
         {
-            if (error is not SqliteException && error is not JsonException)
-                throw;
             throw RegistrationException.Storage(error);
         }
     }

@@ -175,7 +175,7 @@ public sealed class SlimProtoTransport
     /// <summary>
     /// The transport as the sources declare it
     /// </summary>
-    public static TransportKind Kind { get; } = new TransportKind("slimproto", typeof(SlimProtoSettings));
+    public static TransportKind Kind { get; } = new TransportKind("slimproto");
 
     #endregion
 }

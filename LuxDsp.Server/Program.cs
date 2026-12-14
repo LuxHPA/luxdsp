@@ -131,12 +131,13 @@ try
     builder.Services.AddSingleton<ISourceApi, LmsSourceApi>();
     builder.Services.AddSingleton<ISourceApi, RoonSourceApi>();
     builder.Services.AddSingleton<SourceApis>();
-    SettingsStore settings = await SettingsStore.LoadAsync(database, sourceProviders);
+    SourceSettingsRecords[] sourceRecords = [new LmsSourceSettingsRecords(database), new RoonSourceSettingsRecords(database)];
+    SettingsStore settings = await SettingsStore.LoadAsync(database, sourceProviders, sourceRecords);
     if (settings.Current.Source is null)
         logger.LogWarning("no music server configured; the players connect but cannot play until one is set");
     builder.Services.AddSingleton(settings);
     ImpulseLibrary library = new ImpulseLibrary(database, config.DataDirectory, engine, logger);
-    ProfileRepository profiles = new ProfileRepository(database, library, logger);
+    ProfileRepository profiles = new ProfileRepository(database, library);
     builder.Services.AddSingleton(library);
     builder.Services.AddSingleton(profiles);
     ResponseAnalyzer analyzer = new ResponseAnalyzer(profiles, library);

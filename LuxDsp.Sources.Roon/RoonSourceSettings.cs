@@ -1,5 +1,3 @@
-using System.Text.Json.Serialization;
-
 namespace LuxDsp.Sources.Roon;
 
 /// <summary>
@@ -14,7 +12,6 @@ namespace LuxDsp.Sources.Roon;
 public sealed record RoonSourceSettings(string Host, TransportSettings Transport, RoonControlSettings? Control) : SourceSettings
 {
     /// <inheritdoc/>
-    [JsonIgnore]
     public override string Kind => RoonSourceProvider.SourceKind;
 }
 

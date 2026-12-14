@@ -30,19 +30,13 @@ public interface ISourceProvider
     string Name { get; }
 
     /// <summary>
-    /// The type of the settings of the sources, derived from <see cref="SourceSettings"/>
-    /// </summary>
-    Type SettingsType { get; }
-
-    /// <summary>
     /// The stream transports the sources take
     /// </summary>
     IReadOnlyList<TransportKind> Transports { get; }
 }
 
 /// <summary>
-/// A stream transport a source can use, with the settings it stores
+/// A stream transport a source can use
 /// </summary>
 /// <param name="Kind">The kind of the transport, as the settings name it</param>
-/// <param name="SettingsType">The type of its settings, derived from <see cref="TransportSettings"/></param>
-public sealed record TransportKind(string Kind, Type SettingsType);
+public sealed record TransportKind(string Kind);

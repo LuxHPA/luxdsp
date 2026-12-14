@@ -1,13 +1,10 @@
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Encodings.Web;
-using System.Text.Json;
 
 namespace LuxHPA.Common;
 
 /// <summary>
-/// Utilities shared by every project: the digests the stores and the caches key by, and the JSON options with the
-/// relaxed encoder
+/// Utilities shared by every project: the digests the stores and the caches key by
 /// </summary>
 public static class Support
 {
@@ -35,14 +32,6 @@ public static class Support
     /// <returns>The 64 lowercase hexadecimal digits of the digest</returns>
     public static async Task<string> Sha256HexAsync(Stream stream, CancellationToken cancellation) =>
         Convert.ToHexStringLower(await SHA256.HashDataAsync(stream, cancellation));
-
-    /// <summary>
-    /// A copy of <paramref name="options"/> with the relaxed encoder: text outside ASCII is written as it is
-    /// </summary>
-    /// <param name="options">The options to copy</param>
-    /// <returns>The new options, not yet bound to a context</returns>
-    public static JsonSerializerOptions RelaxedJsonOptions(JsonSerializerOptions options) =>
-        new JsonSerializerOptions(options) { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     #endregion
 }

@@ -1,10 +1,8 @@
 using Microsoft.Data.Sqlite;
-using Microsoft.Extensions.Logging;
 using LuxDsp.Engine.Impulses;
 using LuxDsp.Engine.Pipeline;
 using LuxHPA.Common.BaseModels;
 using LuxHPA.Common.Database;
-using System.Text.Json;
 
 namespace LuxDsp.Engine.Profiles;
 
@@ -42,7 +40,8 @@ public sealed record PlayerRef(string Id, string Name);
 public sealed record ProfileCheck(ProfileDocument Document, EngineError? Error);
 
 /// <summary>
-/// Profile persistence in SQLite, with the impulse references of each profile kept alongside
+/// Profile persistence in SQLite: the profile in <c>profiles</c>, its chain in <c>profile_elements</c> with the
+/// channels of each element and the table of its type; a FIR element refers to its impulse
 /// </summary>
 public sealed class ProfileRepository : SqliteStore
 {
@@ -53,11 +52,6 @@ public sealed class ProfileRepository : SqliteStore
     /// </summary>
     private readonly ImpulseLibrary _library;
 
-    /// <summary>
-    /// Logger of the repository
-    /// </summary>
-    private readonly ILogger _logger;
-
     #endregion
 
     #region Constructor
@@ -65,11 +59,10 @@ public sealed class ProfileRepository : SqliteStore
     /// <summary>
     /// Creates the repository over <paramref name="database"/>, whose profiles refer to the impulses of <paramref name="library"/>
     /// </summary>
-    public ProfileRepository(SqliteDatabase database, ImpulseLibrary library, ILogger logger)
+    public ProfileRepository(SqliteDatabase database, ImpulseLibrary library)
         : base(database)
     {
         this._library = library;
-        this._logger = logger;
     }
 
     #endregion
@@ -85,15 +78,7 @@ public sealed class ProfileRepository : SqliteStore
 
         // One read transaction: the profiles and their players are of the same moment
         await using SqliteTransaction transaction = connection.BeginTransaction(deferred: true);
-        List<Profile> profiles = new List<Profile>();
-        await using (SqliteCommand command = Command(connection, transaction, "SELECT profile_key, revision, document_json, updated_at FROM profiles"))
-        await using (SqliteDataReader reader = await command.ExecuteReaderAsync())
-        {
-            while (await reader.ReadAsync())
-            {
-                profiles.Add(this.ProfileFromRow(reader));
-            }
-        }
+        List<Profile> profiles = await this.ReadProfilesAsync(connection, transaction, null);
 
         List<Assignment> assignments = new List<Assignment>();
         await using (SqliteCommand command = Command(
@@ -129,13 +114,10 @@ public sealed class ProfileRepository : SqliteStore
     public async Task<Profile> GetAsync(string id)
     {
         await using SqliteConnection connection = await this.OpenAsync();
-        await using SqliteCommand command = Command(
-            connection,
-            null,
-            "SELECT profile_key, revision, document_json, updated_at FROM profiles WHERE profile_key = $id",
-            new CommandParameter("$id", id));
-        await using SqliteDataReader reader = await command.ExecuteReaderAsync();
-        return await reader.ReadAsync() ? this.ProfileFromRow(reader) : throw EngineError.NotFound("profile");
+        // One read transaction: the profile and its chain are of the same save
+        await using SqliteTransaction transaction = connection.BeginTransaction(deferred: true);
+        List<Profile> profiles = await this.ReadProfilesAsync(connection, transaction, id);
+        return profiles.Count == 1 ? profiles[0] : throw EngineError.NotFound("profile");
     }
 
     /// <summary>
@@ -172,18 +154,25 @@ public sealed class ProfileRepository : SqliteStore
             string id = Guid.NewGuid().ToString();
             await using SqliteConnection connection = await this.OpenAsync();
             await using SqliteTransaction transaction = connection.BeginTransaction();
+            long profileId;
             long updatedAt;
             await using (SqliteCommand insert = Command(
                 connection,
                 transaction,
-                "INSERT INTO profiles (profile_key, revision, document_json, updated_at) VALUES ($id, 1, $document, unixepoch()) RETURNING updated_at",
+                @"INSERT INTO profiles (profile_key, revision, name, auto_headroom, headroom_db, updated_at)
+                VALUES ($id, 1, $name, $autoHeadroom, $headroom, unixepoch()) RETURNING id, updated_at",
                 new CommandParameter("$id", id),
-                new CommandParameter("$document", JsonSerializer.Serialize(validated.Document, EngineJsonContext.Relaxed.ProfileDocument))))
+                new CommandParameter("$name", validated.Document.Name),
+                new CommandParameter("$autoHeadroom", validated.Document.AutoHeadroom),
+                new CommandParameter("$headroom", validated.Document.HeadroomDb)))
+            await using (SqliteDataReader reader = await insert.ExecuteReaderAsync())
             {
-                updatedAt = (long)(await insert.ExecuteScalarAsync())!;
+                await reader.ReadAsync();
+                profileId = reader.GetInt64(0);
+                updatedAt = reader.GetInt64(1);
             }
 
-            await ReplaceReferencesAsync(connection, transaction, id, Compiler.ImpulseIds(validated.Document));
+            await this.WriteElementsAsync(connection, transaction, profileId, validated.Document.Elements);
             await transaction.CommitAsync();
             return new Profile(id, 1, validated.Document, DateTimeOffset.FromUnixTimeSeconds(updatedAt));
         }
@@ -208,20 +197,30 @@ public sealed class ProfileRepository : SqliteStore
             long next = revision + 1;
             await using SqliteConnection connection = await this.OpenAsync();
             await using SqliteTransaction transaction = connection.BeginTransaction();
-            long? updatedAt;
+            long? profileId = null;
+            long updatedAt = 0;
             await using (SqliteCommand update = Command(
                 connection,
                 transaction,
-                "UPDATE profiles SET revision = $next, document_json = $document, updated_at = unixepoch() WHERE profile_key = $id AND revision = $revision RETURNING updated_at",
+                @"UPDATE profiles SET revision = $next, name = $name, auto_headroom = $autoHeadroom, headroom_db = $headroom,
+                    updated_at = unixepoch()
+                WHERE profile_key = $id AND revision = $revision RETURNING id, updated_at",
                 new CommandParameter("$next", next),
-                new CommandParameter("$document", JsonSerializer.Serialize(validated.Document, EngineJsonContext.Relaxed.ProfileDocument)),
+                new CommandParameter("$name", validated.Document.Name),
+                new CommandParameter("$autoHeadroom", validated.Document.AutoHeadroom),
+                new CommandParameter("$headroom", validated.Document.HeadroomDb),
                 new CommandParameter("$id", id),
                 new CommandParameter("$revision", revision)))
+            await using (SqliteDataReader reader = await update.ExecuteReaderAsync())
             {
-                updatedAt = (long?)await update.ExecuteScalarAsync();
+                if (await reader.ReadAsync())
+                {
+                    profileId = reader.GetInt64(0);
+                    updatedAt = reader.GetInt64(1);
+                }
             }
 
-            if (updatedAt is null)
+            if (profileId is null)
             {
                 await using SqliteCommand current = Command(connection, transaction, "SELECT revision FROM profiles WHERE profile_key = $id", new CommandParameter("$id", id));
                 if (await current.ExecuteScalarAsync() is long stored)
@@ -230,9 +229,9 @@ public sealed class ProfileRepository : SqliteStore
                 throw EngineError.NotFound("profile");
             }
 
-            await ReplaceReferencesAsync(connection, transaction, id, Compiler.ImpulseIds(validated.Document));
+            await this.WriteElementsAsync(connection, transaction, profileId.Value, validated.Document.Elements);
             await transaction.CommitAsync();
-            return new Profile(id, next, validated.Document, DateTimeOffset.FromUnixTimeSeconds(updatedAt.Value));
+            return new Profile(id, next, validated.Document, DateTimeOffset.FromUnixTimeSeconds(updatedAt));
         }
     }
 
@@ -320,47 +319,335 @@ public sealed class ProfileRepository : SqliteStore
     #region Private methods
 
     /// <summary>
-    /// The profile of the current row of <paramref name="reader"/>
+    /// The profile <paramref name="id"/>, or every profile when it is <see langword="null"/>, with one query per table
     /// </summary>
-    /// <exception cref="EngineError">The stored document cannot be read</exception>
-    private Profile ProfileFromRow(SqliteDataReader reader)
+    /// <param name="connection">The open connection</param>
+    /// <param name="transaction">The read transaction</param>
+    /// <param name="id">The profile; <see langword="null"/> for all</param>
+    /// <returns>The profiles</returns>
+    private async Task<List<Profile>> ReadProfilesAsync(SqliteConnection connection, SqliteTransaction transaction, string? id)
     {
-        ProfileDocument document;
-        try
-        {
-            document = JsonSerializer.Deserialize(reader.GetString(2), EngineJsonContext.Relaxed.ProfileDocument)!;
-        }
-        catch (Exception error)
-        {
-            if (!(error is JsonException || error is NotSupportedException))
-                throw;
+        Dictionary<long, List<ushort>> channelLists = new Dictionary<long, List<ushort>>();
+        await ReadRowsAsync(
+            connection,
+            transaction,
+            @"SELECT c.element_id, c.channel FROM profile_element_channels AS c
+            JOIN profile_elements AS e ON e.id = c.element_id JOIN profiles AS p ON p.id = e.profile_id
+            WHERE $id IS NULL OR p.profile_key = $id ORDER BY c.element_id, c.position",
+            id,
+            reader =>
+            {
+                if (!channelLists.TryGetValue(reader.GetInt64(0), out List<ushort>? list))
+                {
+                    list = [];
+                    channelLists[reader.GetInt64(0)] = list;
+                }
+                list.Add(checked((ushort)reader.GetInt64(1)));
+            });
 
-            this._logger.LogError("invalid stored profile document error={Error}", error.Message);
-            throw EngineError.Internal();
-        }
+        // The elements in chain order, with their channels; the table of their type gives the rest
+        List<ElementRow> rows = new List<ElementRow>();
+        await ReadRowsAsync(
+            connection,
+            transaction,
+            @"SELECT e.id, e.profile_id, e.element_key, e.name, e.bypass, e.element_type_id, e.all_channels FROM profile_elements AS e
+            JOIN profiles AS p ON p.id = e.profile_id
+            WHERE $id IS NULL OR p.profile_key = $id ORDER BY e.profile_id, e.position",
+            id,
+            reader =>
+            {
+                Channels? channels = null;
+                if (!reader.IsDBNull(6))
+                    channels = reader.GetInt64(6) != 0 ? Channels.All : new Channels(channelLists.GetValueOrDefault(reader.GetInt64(0)) ?? []);
+                rows.Add(new ElementRow(reader.GetInt64(0), reader.GetInt64(1), reader.GetString(2), reader.GetString(3), reader.GetInt64(4) != 0, reader.GetInt64(5), channels));
+            });
+        Dictionary<long, ElementRow> byId = rows.ToDictionary(row => row.Id);
 
-        return new Profile(reader.GetString(0), reader.GetInt64(1), document, DateTimeOffset.FromUnixTimeSeconds(reader.GetInt64(3)));
+        Dictionary<long, Element> typed = new Dictionary<long, Element>();
+        await ReadRowsAsync(
+            connection,
+            transaction,
+            @"SELECT t.element_id, t.eq_shape_id, t.frequency_hz, t.q, t.gain_db FROM profile_eq_elements AS t
+            JOIN profile_elements AS e ON e.id = t.element_id JOIN profiles AS p ON p.id = e.profile_id
+            WHERE $id IS NULL OR p.profile_key = $id",
+            id,
+            reader =>
+            {
+                ElementRow row = byId[reader.GetInt64(0)];
+                typed[row.Id] = new EqElement(
+                    row.Key,
+                    row.Name,
+                    row.Bypass,
+                    row.Channels!,
+                    this.Domains.Value<EqShape>(EngineSchema.EqShapes, reader.GetInt64(1)),
+                    reader.GetDouble(2),
+                    reader.GetDouble(3),
+                    reader.IsDBNull(4) ? null : reader.GetDouble(4));
+            });
+        await ReadRowsAsync(
+            connection,
+            transaction,
+            @"SELECT t.element_id, i.impulse_key FROM profile_fir_elements AS t JOIN fir_impulses AS i ON i.id = t.impulse_id
+            JOIN profile_elements AS e ON e.id = t.element_id JOIN profiles AS p ON p.id = e.profile_id
+            WHERE $id IS NULL OR p.profile_key = $id",
+            id,
+            reader =>
+            {
+                ElementRow row = byId[reader.GetInt64(0)];
+                typed[row.Id] = new FirElement(row.Key, row.Name, row.Bypass, reader.GetString(1));
+            });
+        await ReadRowsAsync(
+            connection,
+            transaction,
+            @"SELECT t.element_id, t.gain_db FROM profile_gain_elements AS t
+            JOIN profile_elements AS e ON e.id = t.element_id JOIN profiles AS p ON p.id = e.profile_id
+            WHERE $id IS NULL OR p.profile_key = $id",
+            id,
+            reader =>
+            {
+                ElementRow row = byId[reader.GetInt64(0)];
+                typed[row.Id] = new GainElement(row.Key, row.Name, row.Bypass, row.Channels!, reader.GetDouble(1));
+            });
+        await ReadRowsAsync(
+            connection,
+            transaction,
+            @"SELECT t.element_id, t.delay_ms FROM profile_delay_elements AS t
+            JOIN profile_elements AS e ON e.id = t.element_id JOIN profiles AS p ON p.id = e.profile_id
+            WHERE $id IS NULL OR p.profile_key = $id",
+            id,
+            reader =>
+            {
+                ElementRow row = byId[reader.GetInt64(0)];
+                typed[row.Id] = new DelayElement(row.Key, row.Name, row.Bypass, row.Channels!, reader.GetDouble(1));
+            });
+        await ReadRowsAsync(
+            connection,
+            transaction,
+            @"SELECT t.element_id, t.crossfeed_preset_id, t.cutoff_hz, t.feed_db FROM profile_crossfeed_elements AS t
+            JOIN profile_elements AS e ON e.id = t.element_id JOIN profiles AS p ON p.id = e.profile_id
+            WHERE $id IS NULL OR p.profile_key = $id",
+            id,
+            reader =>
+            {
+                ElementRow row = byId[reader.GetInt64(0)];
+                typed[row.Id] = new CrossfeedElement(
+                    row.Key,
+                    row.Name,
+                    row.Bypass,
+                    this.Domains.Value<CrossfeedPreset>(EngineSchema.CrossfeedPresets, reader.GetInt64(1)),
+                    reader.GetDouble(2),
+                    reader.GetDouble(3));
+            });
+        Dictionary<long, List<FirfitKnot>> knots = new Dictionary<long, List<FirfitKnot>>();
+        await ReadRowsAsync(
+            connection,
+            transaction,
+            @"SELECT t.element_id, t.frequency_hz, t.gain_db FROM profile_firfit_knots AS t
+            JOIN profile_elements AS e ON e.id = t.element_id JOIN profiles AS p ON p.id = e.profile_id
+            WHERE $id IS NULL OR p.profile_key = $id ORDER BY t.element_id, t.position",
+            id,
+            reader =>
+            {
+                if (!knots.TryGetValue(reader.GetInt64(0), out List<FirfitKnot>? list))
+                {
+                    list = [];
+                    knots[reader.GetInt64(0)] = list;
+                }
+                list.Add(new FirfitKnot(reader.GetDouble(1), reader.GetDouble(2)));
+            });
+        await ReadRowsAsync(
+            connection,
+            transaction,
+            @"SELECT t.element_id, t.b0, t.b1, t.b2, t.a0, t.a1, t.a2 FROM profile_biquad_elements AS t
+            JOIN profile_elements AS e ON e.id = t.element_id JOIN profiles AS p ON p.id = e.profile_id
+            WHERE $id IS NULL OR p.profile_key = $id",
+            id,
+            reader =>
+            {
+                ElementRow row = byId[reader.GetInt64(0)];
+                typed[row.Id] = new BiquadElement(
+                    row.Key,
+                    row.Name,
+                    row.Bypass,
+                    row.Channels!,
+                    reader.GetDouble(1),
+                    reader.GetDouble(2),
+                    reader.GetDouble(3),
+                    reader.GetDouble(4),
+                    reader.GetDouble(5),
+                    reader.GetDouble(6));
+            });
+
+        // A curve has no table of its own: its knots are its columns
+        ILookup<long, Element> chains = rows.ToLookup(
+            row => row.ProfileId,
+            row => this.Domains.Name(EngineSchema.ElementTypes, row.TypeId) == EngineSchema.ElementFirfit
+                ? new FirfitElement(row.Key, row.Name, row.Bypass, knots.GetValueOrDefault(row.Id) ?? [])
+                : typed[row.Id]);
+        List<Profile> profiles = new List<Profile>();
+        await ReadRowsAsync(
+            connection,
+            transaction,
+            @"SELECT p.id, p.profile_key, p.revision, p.name, p.auto_headroom, p.headroom_db, p.updated_at FROM profiles AS p
+            WHERE $id IS NULL OR p.profile_key = $id",
+            id,
+            reader =>
+            {
+                ProfileDocument document = new ProfileDocument(
+                    ProfileDocument.FormatName,
+                    ProfileDocument.SchemaVersion,
+                    reader.GetString(3),
+                    reader.GetInt64(4) != 0,
+                    reader.GetDouble(5),
+                    [.. chains[reader.GetInt64(0)]]);
+                profiles.Add(new Profile(reader.GetString(1), reader.GetInt64(2), document, DateTimeOffset.FromUnixTimeSeconds(reader.GetInt64(6))));
+            });
+        return profiles;
     }
 
     /// <summary>
-    /// Replaces the impulse references of profile <paramref name="profileId"/> with <paramref name="impulseIds"/>
+    /// Runs the query <paramref name="text"/> with the profile <paramref name="id"/> and passes each row to
+    /// <paramref name="read"/>
     /// </summary>
-    private static async Task ReplaceReferencesAsync(SqliteConnection connection, SqliteTransaction transaction, string profileId, List<string> impulseIds)
+    /// <param name="connection">The open connection</param>
+    /// <param name="transaction">The read transaction</param>
+    /// <param name="text">The query, with the parameter <c>$id</c></param>
+    /// <param name="id">The profile; <see langword="null"/> for all</param>
+    /// <param name="read">Reads the row the reader is positioned on</param>
+    private static async Task ReadRowsAsync(SqliteConnection connection, SqliteTransaction transaction, string text, string? id, Action<SqliteDataReader> read)
     {
-        await using (SqliteCommand delete = Command(connection, transaction, "DELETE FROM profile_impulse_refs WHERE profile_id = (SELECT id FROM profiles WHERE profile_key = $id)", new CommandParameter("$id", profileId)))
-        {
-            await delete.ExecuteNonQueryAsync();
-        }
+        await using SqliteCommand command = Command(connection, transaction, text, new CommandParameter("$id", id));
+        await using SqliteDataReader reader = await command.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+            read(reader);
+    }
 
-        foreach (string impulseId in impulseIds)
+    /// <summary>
+    /// Replaces the chain of the profile <paramref name="profileId"/> with <paramref name="elements"/>: the stored
+    /// elements go, with their channels and the rows of their types, and the new ones are written in chain order
+    /// </summary>
+    /// <param name="connection">The open connection</param>
+    /// <param name="transaction">The transaction of the save</param>
+    /// <param name="profileId">The id of the row of the profile</param>
+    /// <param name="elements">The chain</param>
+    private async Task WriteElementsAsync(SqliteConnection connection, SqliteTransaction transaction, long profileId, IReadOnlyList<Element> elements)
+    {
+        await using (SqliteCommand delete = Command(connection, transaction, "DELETE FROM profile_elements WHERE profile_id = $profile", new CommandParameter("$profile", profileId)))
+            await delete.ExecuteNonQueryAsync();
+
+        for (int position = 0; position < elements.Count; position++)
         {
-            await using SqliteCommand insert = Command(
+            Element element = elements[position];
+            (string type, Channels? channels) = element switch
+            {
+                EqElement eq => (EngineSchema.ElementEq, eq.Channels),
+                FirElement => (EngineSchema.ElementFir, (Channels?)null),
+                GainElement gain => (EngineSchema.ElementGain, gain.Channels),
+                DelayElement delay => (EngineSchema.ElementDelay, delay.Channels),
+                CrossfeedElement => (EngineSchema.ElementCrossfeed, null),
+                FirfitElement => (EngineSchema.ElementFirfit, null),
+                BiquadElement biquad => (EngineSchema.ElementBiquad, biquad.Channels),
+                _ => throw new InvalidOperationException("unknown element type"),
+            };
+            long elementId;
+            await using (SqliteCommand insert = Command(
                 connection,
                 transaction,
-                "INSERT INTO profile_impulse_refs (profile_id, impulse_id) VALUES ((SELECT id FROM profiles WHERE profile_key = $profile), (SELECT id FROM fir_impulses WHERE impulse_key = $impulse))",
+                @"INSERT INTO profile_elements (profile_id, position, element_key, name, bypass, element_type_id, all_channels)
+                VALUES ($profile, $position, $key, $name, $bypass, $type, $all) RETURNING id",
                 new CommandParameter("$profile", profileId),
-                new CommandParameter("$impulse", impulseId));
-            await insert.ExecuteNonQueryAsync();
+                new CommandParameter("$position", position),
+                new CommandParameter("$key", element.Id),
+                new CommandParameter("$name", element.Name),
+                new CommandParameter("$bypass", element.Bypass),
+                new CommandParameter("$type", this.Domains.Id(EngineSchema.ElementTypes, type)),
+                new CommandParameter("$all", channels is null ? null : channels.List is null)))
+            {
+                elementId = (long)(await insert.ExecuteScalarAsync())!;
+            }
+
+            IReadOnlyList<ushort> listed = channels?.List ?? [];
+            for (int index = 0; index < listed.Count; index++)
+            {
+                await using SqliteCommand channel = Command(
+                    connection,
+                    transaction,
+                    "INSERT INTO profile_element_channels (element_id, position, channel) VALUES ($element, $position, $channel)",
+                    new CommandParameter("$element", elementId),
+                    new CommandParameter("$position", index),
+                    new CommandParameter("$channel", listed[index]));
+                await channel.ExecuteNonQueryAsync();
+            }
+
+            if (element is FirfitElement firfit)
+            {
+                for (int index = 0; index < firfit.Knots.Count; index++)
+                {
+                    await using SqliteCommand knot = Command(
+                        connection,
+                        transaction,
+                        "INSERT INTO profile_firfit_knots (element_id, position, frequency_hz, gain_db) VALUES ($element, $position, $frequency, $gain)",
+                        new CommandParameter("$element", elementId),
+                        new CommandParameter("$position", index),
+                        new CommandParameter("$frequency", firfit.Knots[index].FrequencyHz),
+                        new CommandParameter("$gain", firfit.Knots[index].GainDb));
+                    await knot.ExecuteNonQueryAsync();
+                }
+                continue;
+            }
+
+            await using SqliteCommand typed = element switch
+            {
+                EqElement eq => Command(
+                    connection,
+                    transaction,
+                    "INSERT INTO profile_eq_elements (element_id, eq_shape_id, frequency_hz, q, gain_db) VALUES ($element, $shape, $frequency, $q, $gain)",
+                    new CommandParameter("$element", elementId),
+                    new CommandParameter("$shape", this.Domains.Id(EngineSchema.EqShapes, eq.Shape)),
+                    new CommandParameter("$frequency", eq.FrequencyHz),
+                    new CommandParameter("$q", eq.Q),
+                    new CommandParameter("$gain", eq.GainDb)),
+                // The impulse stays leased by the validation until the commit
+                FirElement fir => Command(
+                    connection,
+                    transaction,
+                    "INSERT INTO profile_fir_elements (element_id, impulse_id) VALUES ($element, (SELECT id FROM fir_impulses WHERE impulse_key = $impulse))",
+                    new CommandParameter("$element", elementId),
+                    new CommandParameter("$impulse", fir.ImpulseId)),
+                GainElement gain => Command(
+                    connection,
+                    transaction,
+                    "INSERT INTO profile_gain_elements (element_id, gain_db) VALUES ($element, $gain)",
+                    new CommandParameter("$element", elementId),
+                    new CommandParameter("$gain", gain.GainDb)),
+                DelayElement delay => Command(
+                    connection,
+                    transaction,
+                    "INSERT INTO profile_delay_elements (element_id, delay_ms) VALUES ($element, $delay)",
+                    new CommandParameter("$element", elementId),
+                    new CommandParameter("$delay", delay.DelayMs)),
+                CrossfeedElement crossfeed => Command(
+                    connection,
+                    transaction,
+                    "INSERT INTO profile_crossfeed_elements (element_id, crossfeed_preset_id, cutoff_hz, feed_db) VALUES ($element, $preset, $cutoff, $feed)",
+                    new CommandParameter("$element", elementId),
+                    new CommandParameter("$preset", this.Domains.Id(EngineSchema.CrossfeedPresets, crossfeed.Preset)),
+                    new CommandParameter("$cutoff", crossfeed.CutoffHz),
+                    new CommandParameter("$feed", crossfeed.FeedDb)),
+                BiquadElement biquad => Command(
+                    connection,
+                    transaction,
+                    "INSERT INTO profile_biquad_elements (element_id, b0, b1, b2, a0, a1, a2) VALUES ($element, $b0, $b1, $b2, $a0, $a1, $a2)",
+                    new CommandParameter("$element", elementId),
+                    new CommandParameter("$b0", biquad.B0),
+                    new CommandParameter("$b1", biquad.B1),
+                    new CommandParameter("$b2", biquad.B2),
+                    new CommandParameter("$a0", biquad.A0),
+                    new CommandParameter("$a1", biquad.A1),
+                    new CommandParameter("$a2", biquad.A2)),
+                _ => throw new InvalidOperationException("unknown element type"),
+            };
+            await typed.ExecuteNonQueryAsync();
         }
     }
 
@@ -375,6 +662,18 @@ public sealed class ProfileRepository : SqliteStore
     /// <param name="Name">The display name</param>
     /// <param name="ProfileId">The profile assigned to it</param>
     private sealed record Assignment(string PlayerId, string Name, string ProfileId);
+
+    /// <summary>
+    /// A row of <c>profile_elements</c>
+    /// </summary>
+    /// <param name="Id">The id of the row</param>
+    /// <param name="ProfileId">The id of the row of its profile</param>
+    /// <param name="Key">The id of the element in the document</param>
+    /// <param name="Name">The name the user gave the element</param>
+    /// <param name="Bypass">Whether the element is bypassed</param>
+    /// <param name="TypeId">The id of its type in <c>element_types</c></param>
+    /// <param name="Channels">The channels of the types that have them; <see langword="null"/> for the others</param>
+    private sealed record ElementRow(long Id, long ProfileId, string Key, string Name, bool Bypass, long TypeId, Channels? Channels);
 
     #endregion
 }

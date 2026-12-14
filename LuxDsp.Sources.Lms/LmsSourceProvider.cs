@@ -93,9 +93,6 @@ public sealed class LmsSourceProvider : ISourceProvider
     public string Name => "LMS";
 
     /// <inheritdoc/>
-    public Type SettingsType => typeof(LmsSourceSettings);
-
-    /// <inheritdoc/>
     public IReadOnlyList<TransportKind> Transports { get; } = [SlimProtoTransport.Kind];
 
     #endregion

@@ -2,7 +2,6 @@ using Microsoft.Data.Sqlite;
 using LuxDsp.Engine.Conversion;
 using LuxHPA.Common.BaseModels;
 using LuxHPA.Common.Database;
-using System.Text.Json;
 
 namespace LuxDsp.Engine.Players;
 
@@ -30,7 +29,8 @@ internal sealed record StoredSettings(string? ProfileId, PlayerConversion Conver
 internal sealed record StoredAssignment(ProfileAssignment? Profile, AssignmentError? Error);
 
 /// <summary>
-/// The <c>registered_players</c> table, with the revisions of the <c>profiles</c> it refers to
+/// The <c>registered_players</c> table with the conversion of each player, in its columns and in the sections of
+/// <c>player_conversion_sections</c>, and the revisions of the <c>profiles</c> it refers to
 /// </summary>
 internal sealed class PlayerStore : SqliteStore
 {
@@ -58,7 +58,6 @@ internal sealed class PlayerStore : SqliteStore
     /// <param name="mac">The MAC derived from the player id</param>
     /// <param name="cancellation">Cancels the registration</param>
     /// <exception cref="SqliteException">The database failed</exception>
-    /// <exception cref="JsonException">The stored conversion is invalid</exception>
     public async Task<StoredPlayer?> RegisterAsync(string playerId, string name, byte[] mac, CancellationToken cancellation)
     {
         await using SqliteConnection connection = await this.OpenAsync();
@@ -71,33 +70,40 @@ internal sealed class PlayerStore : SqliteStore
                 return null;
             }
         }
+        // A new player has the default conversion; a known one keeps its own
         await using SqliteCommand upsert = Command(
             connection,
             transaction,
-            "INSERT INTO registered_players (player_key, mac, display_name) VALUES ($player, $mac, $name) "
-            + "ON CONFLICT(player_key) DO UPDATE SET display_name = excluded.display_name "
-            + "RETURNING mac, (SELECT profile_key FROM profiles WHERE id = profile_id), conversion_json, pending_volume_left, pending_volume_right",
+            @"INSERT INTO registered_players (player_key, mac, display_name, bit_perfect, conversion_mode_id)
+                VALUES ($player, $mac, $name, $bitPerfect, $mode)
+            ON CONFLICT(player_key) DO UPDATE SET display_name = excluded.display_name
+            RETURNING id, mac, (SELECT profile_key FROM profiles WHERE id = profile_id), pending_volume_left, pending_volume_right,
+                bit_perfect, conversion_mode_id, opus_bitrate_kbps",
             new CommandParameter("$player", playerId),
             new CommandParameter("$mac", mac),
-            new CommandParameter("$name", name));
-        StoredPlayer stored;
+            new CommandParameter("$name", name),
+            new CommandParameter("$bitPerfect", PlayerConversion.Default.BitPerfect),
+            new CommandParameter("$mode", this.Domains.Id(EngineSchema.ConversionModes, EngineSchema.ModeAutomatic)));
+        long rowId;
+        string? profileId;
+        PendingVolume? pendingVolume = null;
+        ConversionRow conversion;
         await using (SqliteDataReader row = await upsert.ExecuteReaderAsync(cancellation))
         {
             await row.ReadAsync(cancellation);
-            if (!((byte[])row.GetValue(0)).AsSpan().SequenceEqual(mac))
+            if (!((byte[])row.GetValue(1)).AsSpan().SequenceEqual(mac))
             {
                 await row.DisposeAsync();
                 await transaction.RollbackAsync(cancellation);
                 return null;
             }
-            PendingVolume? pendingVolume = null;
+            rowId = row.GetInt64(0);
+            profileId = row.IsDBNull(2) ? null : row.GetString(2);
             if (!row.IsDBNull(3) && !row.IsDBNull(4))
                 pendingVolume = new PendingVolume(row.GetInt32(3), row.GetInt32(4), null);
-            stored = new StoredPlayer(
-                row.IsDBNull(1) ? null : row.GetString(1),
-                JsonSerializer.Deserialize(row.GetString(2), EngineJsonContext.Relaxed.PlayerConversion)!,
-                pendingVolume);
+            conversion = ConversionRow.Read(row, 5);
         }
+        StoredPlayer stored = new StoredPlayer(profileId, await this.ReadConversionAsync(connection, transaction, rowId, conversion, cancellation), pendingVolume);
         await transaction.CommitAsync(cancellation);
         return stored;
     }
@@ -148,21 +154,29 @@ internal sealed class PlayerStore : SqliteStore
     /// <param name="playerId">The player</param>
     /// <param name="cancellation">Cancels the read</param>
     /// <exception cref="SqliteException">The database failed</exception>
-    /// <exception cref="JsonException">The stored conversion is invalid</exception>
     public async Task<StoredSettings?> SettingsAsync(string playerId, CancellationToken cancellation)
     {
         await using SqliteConnection connection = await this.OpenAsync();
-        await using SqliteCommand read = Command(
+        // One read transaction: the columns and the sections of the conversion are of the same moment
+        await using SqliteTransaction transaction = connection.BeginTransaction(deferred: true);
+        long id;
+        string? profileId;
+        ConversionRow conversion;
+        await using (SqliteCommand read = Command(
             connection,
-            null,
-            "SELECT (SELECT profile_key FROM profiles WHERE id = profile_id), conversion_json FROM registered_players WHERE player_key = $player",
-            new CommandParameter("$player", playerId));
-        await using SqliteDataReader reader = await read.ExecuteReaderAsync(cancellation);
-        if (!await reader.ReadAsync(cancellation))
-            return null;
-        return new StoredSettings(
-            reader.IsDBNull(0) ? null : reader.GetString(0),
-            JsonSerializer.Deserialize(reader.GetString(1), EngineJsonContext.Relaxed.PlayerConversion)!);
+            transaction,
+            @"SELECT id, (SELECT profile_key FROM profiles WHERE id = profile_id), bit_perfect, conversion_mode_id, opus_bitrate_kbps
+            FROM registered_players WHERE player_key = $player",
+            new CommandParameter("$player", playerId)))
+        await using (SqliteDataReader reader = await read.ExecuteReaderAsync(cancellation))
+        {
+            if (!await reader.ReadAsync(cancellation))
+                return null;
+            id = reader.GetInt64(0);
+            profileId = reader.IsDBNull(1) ? null : reader.GetString(1);
+            conversion = ConversionRow.Read(reader, 2);
+        }
+        return new StoredSettings(profileId, await this.ReadConversionAsync(connection, transaction, id, conversion, cancellation));
     }
 
     /// <summary>
@@ -175,13 +189,11 @@ internal sealed class PlayerStore : SqliteStore
     public async Task<bool> SetConversionAsync(string playerId, PlayerConversion conversion, CancellationToken cancellation)
     {
         await using SqliteConnection connection = await this.OpenAsync();
-        await using SqliteCommand update = Command(
-            connection,
-            null,
-            "UPDATE registered_players SET conversion_json = $conversion WHERE player_key = $player",
-            new CommandParameter("$conversion", JsonSerializer.Serialize(conversion, EngineJsonContext.Relaxed.PlayerConversion)),
-            new CommandParameter("$player", playerId));
-        return await update.ExecuteNonQueryAsync(cancellation) == 1;
+        await using SqliteTransaction transaction = connection.BeginTransaction();
+        if (!await this.WriteConversionAsync(connection, transaction, playerId, conversion, cancellation))
+            return false;
+        await transaction.CommitAsync(cancellation);
+        return true;
     }
 
     /// <summary>
@@ -242,6 +254,250 @@ internal sealed class PlayerStore : SqliteStore
     #region Private methods
 
     /// <summary>
+    /// The conversion of the player <paramref name="playerId"/> from the columns of its row and, for
+    /// <see cref="Mode.PerSource"/>, from its sections
+    /// </summary>
+    /// <param name="connection">The open connection</param>
+    /// <param name="transaction">The transaction of the read</param>
+    /// <param name="playerId">The id of the row of the player</param>
+    /// <param name="row">The conversion columns of the row</param>
+    /// <param name="cancellation">Cancels the read</param>
+    /// <returns>The conversion</returns>
+    private async Task<PlayerConversion> ReadConversionAsync(SqliteConnection connection, SqliteTransaction transaction, long playerId, ConversionRow row, CancellationToken cancellation)
+    {
+        Mode mode;
+        switch (this.Domains.Name(EngineSchema.ConversionModes, row.ModeId))
+        {
+            case EngineSchema.ModeAutomatic:
+                mode = new Mode.Automatic();
+                break;
+            case EngineSchema.ModeOpus:
+                mode = new Mode.Opus(checked((uint)row.OpusBitrateKbps!.Value));
+                break;
+            case EngineSchema.ModePerSource:
+                Dictionary<string, Section> sections = new Dictionary<string, Section>();
+                await using (SqliteCommand pcm = Command(
+                    connection,
+                    transaction,
+                    @"SELECT s.source_format_id, s.resampler_quality_id, s.resampler_phase_id, o.pcm_rate_mode_id, o.rate_hz,
+                        o.rate_limit_hz, o.depth_mode_id, o.depth_bits, o.dither_kind_id, o.dither_when_needed, o.shaping_filter_id
+                    FROM player_conversion_sections AS s JOIN player_pcm_outputs AS o ON o.section_id = s.id
+                    WHERE s.player_id = $player",
+                    new CommandParameter("$player", playerId)))
+                await using (SqliteDataReader reader = await pcm.ExecuteReaderAsync(cancellation))
+                {
+                    while (await reader.ReadAsync(cancellation))
+                    {
+                        PcmRate rate = this.Domains.Name(EngineSchema.PcmRateModes, reader.GetInt64(3)) switch
+                        {
+                            EngineSchema.PcmRateSource => new PcmRate.Source(),
+                            EngineSchema.PcmRateDacMaximum => new PcmRate.DacMaximum(),
+                            EngineSchema.PcmRateFamilyMaximum => new PcmRate.FamilyMaximum(),
+                            _ => new PcmRate.Fixed(checked((uint)reader.GetInt64(4))),
+                        };
+                        Depth depth = this.Domains.Name(EngineSchema.DepthModes, reader.GetInt64(6)) == EngineSchema.DepthFixed
+                            ? new Depth.Fixed(checked((ushort)reader.GetInt64(7)))
+                            : new Depth.Automatic();
+                        bool whenNeeded = reader.GetInt64(9) != 0;
+                        Dither dither = this.Domains.Name(EngineSchema.DitherKinds, reader.GetInt64(8)) switch
+                        {
+                            EngineSchema.DitherNone => new Dither.None { WhenNeeded = whenNeeded },
+                            EngineSchema.DitherTpdf => new Dither.Tpdf { WhenNeeded = whenNeeded },
+                            EngineSchema.DitherSlopedTpdf => new Dither.SlopedTpdf { WhenNeeded = whenNeeded },
+                            _ => new Dither.NoiseShaping(this.Domains.Value<ShapingFilter>(EngineSchema.ShapingFilters, reader.GetInt64(10))) { WhenNeeded = whenNeeded },
+                        };
+                        sections[this.Domains.Name(EngineSchema.AudioFormats, reader.GetInt64(0))] = new Section.Pcm
+                        {
+                            Rate = rate,
+                            RateLimitHz = reader.IsDBNull(5) ? null : checked((uint)reader.GetInt64(5)),
+                            Depth = depth,
+                            Dither = dither,
+                            Resampler = this.ResamplerOf(reader.GetInt64(1), reader.GetInt64(2)),
+                        };
+                    }
+                }
+                await using (SqliteCommand dsd = Command(
+                    connection,
+                    transaction,
+                    @"SELECT s.source_format_id, s.resampler_quality_id, s.resampler_phase_id, o.dsd_rate_mode_id, o.rate_hz,
+                        o.modulator_kind_id, o.sdm_filter_id, o.trellis_order, o.trellis_paths, o.trellis_latency
+                    FROM player_conversion_sections AS s JOIN player_dsd_outputs AS o ON o.section_id = s.id
+                    WHERE s.player_id = $player",
+                    new CommandParameter("$player", playerId)))
+                await using (SqliteDataReader reader = await dsd.ExecuteReaderAsync(cancellation))
+                {
+                    while (await reader.ReadAsync(cancellation))
+                    {
+                        DsdRate rate = this.Domains.Name(EngineSchema.DsdRateModes, reader.GetInt64(3)) switch
+                        {
+                            EngineSchema.DsdRateSource => new DsdRate.Source(),
+                            EngineSchema.DsdRateDacMaximum => new DsdRate.DacMaximum(),
+                            _ => new DsdRate.Fixed(checked((uint)reader.GetInt64(4))),
+                        };
+                        Modulator modulator = new Modulator
+                        {
+                            Kind = this.Domains.Value<ModulatorKind>(EngineSchema.ModulatorKinds, reader.GetInt64(5)),
+                            Filter = this.Domains.Value<SdmFilter>(EngineSchema.SdmFilters, reader.GetInt64(6)),
+                            Trellis = reader.IsDBNull(7)
+                                ? null
+                                : new Trellis(checked((byte)reader.GetInt64(7)), checked((byte)reader.GetInt64(8)), checked((ushort)reader.GetInt64(9))),
+                        };
+                        sections[this.Domains.Name(EngineSchema.AudioFormats, reader.GetInt64(0))] =
+                            new Section.Dsd(rate, modulator, this.ResamplerOf(reader.GetInt64(1), reader.GetInt64(2)));
+                    }
+                }
+                mode = new Mode.PerSource(sections[EngineSchema.FormatPcm], sections[EngineSchema.FormatDsd]);
+                break;
+            default:
+                throw new InvalidOperationException("unknown conversion mode");
+        }
+        return new PlayerConversion(row.BitPerfect, mode);
+    }
+
+    /// <summary>
+    /// Writes <paramref name="conversion"/> as the conversion of the player <paramref name="playerKey"/>: the columns of
+    /// its row, then its sections in place of the stored ones
+    /// </summary>
+    /// <param name="connection">The open connection</param>
+    /// <param name="transaction">The transaction of the write</param>
+    /// <param name="playerKey">The player</param>
+    /// <param name="conversion">The conversion</param>
+    /// <param name="cancellation">Cancels the write</param>
+    /// <returns>Whether the player is registered</returns>
+    private async Task<bool> WriteConversionAsync(SqliteConnection connection, SqliteTransaction transaction, string playerKey, PlayerConversion conversion, CancellationToken cancellation)
+    {
+        (string mode, uint? opusBitrate) = conversion.Mode switch
+        {
+            Mode.Automatic => (EngineSchema.ModeAutomatic, (uint?)null),
+            Mode.PerSource => (EngineSchema.ModePerSource, null),
+            Mode.Opus opus => (EngineSchema.ModeOpus, opus.BitrateKbps),
+            _ => throw new InvalidOperationException("unknown conversion mode"),
+        };
+        long playerId;
+        await using (SqliteCommand update = Command(
+            connection,
+            transaction,
+            "UPDATE registered_players SET bit_perfect = $bitPerfect, conversion_mode_id = $mode, opus_bitrate_kbps = $opus WHERE player_key = $player RETURNING id",
+            new CommandParameter("$bitPerfect", conversion.BitPerfect),
+            new CommandParameter("$mode", this.Domains.Id(EngineSchema.ConversionModes, mode)),
+            new CommandParameter("$opus", opusBitrate),
+            new CommandParameter("$player", playerKey)))
+        {
+            if (await update.ExecuteScalarAsync(cancellation) is not long id)
+                return false;
+            playerId = id;
+        }
+        await using (SqliteCommand delete = Command(connection, transaction, "DELETE FROM player_conversion_sections WHERE player_id = $player", new CommandParameter("$player", playerId)))
+            await delete.ExecuteNonQueryAsync(cancellation);
+        if (conversion.Mode is not Mode.PerSource perSource)
+            return true;
+
+        foreach ((string source, Section section) in new (string, Section)[] { (EngineSchema.FormatPcm, perSource.Pcm), (EngineSchema.FormatDsd, perSource.Dsd) })
+        {
+            (string outputFormat, Resampler resampler) = section switch
+            {
+                Section.Pcm pcm => (EngineSchema.FormatPcm, pcm.Resampler),
+                Section.Dsd dsd => (EngineSchema.FormatDsd, dsd.Resampler),
+                _ => throw new InvalidOperationException("unknown conversion section"),
+            };
+            long sectionId;
+            await using (SqliteCommand insert = Command(
+                connection,
+                transaction,
+                @"INSERT INTO player_conversion_sections (player_id, source_format_id, output_format_id, resampler_quality_id, resampler_phase_id)
+                VALUES ($player, $source, $output, $quality, $phase) RETURNING id",
+                new CommandParameter("$player", playerId),
+                new CommandParameter("$source", this.Domains.Id(EngineSchema.AudioFormats, source)),
+                new CommandParameter("$output", this.Domains.Id(EngineSchema.AudioFormats, outputFormat)),
+                new CommandParameter("$quality", this.Domains.Id(EngineSchema.ResamplerQualities, resampler.Quality)),
+                new CommandParameter("$phase", this.Domains.Id(EngineSchema.ResamplerPhases, resampler.Phase))))
+            {
+                sectionId = (long)(await insert.ExecuteScalarAsync(cancellation))!;
+            }
+            SqliteCommand output;
+            switch (section)
+            {
+                case Section.Pcm pcm:
+                    (string rate, uint? rateHz) = pcm.Rate switch
+                    {
+                        PcmRate.Source => (EngineSchema.PcmRateSource, (uint?)null),
+                        PcmRate.DacMaximum => (EngineSchema.PcmRateDacMaximum, null),
+                        PcmRate.FamilyMaximum => (EngineSchema.PcmRateFamilyMaximum, null),
+                        PcmRate.Fixed fixedRate => (EngineSchema.PcmRateFixed, fixedRate.Hz),
+                        _ => throw new InvalidOperationException("unknown PCM rate"),
+                    };
+                    (string depth, ushort? bits) = pcm.Depth switch
+                    {
+                        Depth.Automatic => (EngineSchema.DepthAutomatic, (ushort?)null),
+                        Depth.Fixed fixedDepth => (EngineSchema.DepthFixed, fixedDepth.Bits),
+                        _ => throw new InvalidOperationException("unknown depth"),
+                    };
+                    (string dither, ShapingFilter? filter) = pcm.Dither switch
+                    {
+                        Dither.None => (EngineSchema.DitherNone, (ShapingFilter?)null),
+                        Dither.Tpdf => (EngineSchema.DitherTpdf, null),
+                        Dither.SlopedTpdf => (EngineSchema.DitherSlopedTpdf, null),
+                        Dither.NoiseShaping shaping => (EngineSchema.DitherNoiseShaping, shaping.Filter),
+                        _ => throw new InvalidOperationException("unknown dither"),
+                    };
+                    output = Command(
+                        connection,
+                        transaction,
+                        @"INSERT INTO player_pcm_outputs (section_id, pcm_rate_mode_id, rate_hz, rate_limit_hz, depth_mode_id, depth_bits,
+                            dither_kind_id, dither_when_needed, shaping_filter_id)
+                        VALUES ($section, $rate, $rateHz, $limit, $depth, $bits, $dither, $whenNeeded, $filter)",
+                        new CommandParameter("$section", sectionId),
+                        new CommandParameter("$rate", this.Domains.Id(EngineSchema.PcmRateModes, rate)),
+                        new CommandParameter("$rateHz", rateHz),
+                        new CommandParameter("$limit", pcm.RateLimitHz),
+                        new CommandParameter("$depth", this.Domains.Id(EngineSchema.DepthModes, depth)),
+                        new CommandParameter("$bits", bits),
+                        new CommandParameter("$dither", this.Domains.Id(EngineSchema.DitherKinds, dither)),
+                        new CommandParameter("$whenNeeded", pcm.Dither.WhenNeeded),
+                        new CommandParameter("$filter", filter is ShapingFilter shapingFilter ? this.Domains.Id(EngineSchema.ShapingFilters, shapingFilter) : null));
+                    break;
+                case Section.Dsd dsd:
+                    (string dsdRate, uint? dsdRateHz) = dsd.Rate switch
+                    {
+                        DsdRate.Source => (EngineSchema.DsdRateSource, (uint?)null),
+                        DsdRate.DacMaximum => (EngineSchema.DsdRateDacMaximum, null),
+                        DsdRate.Fixed fixedRate => (EngineSchema.DsdRateFixed, fixedRate.Hz),
+                        _ => throw new InvalidOperationException("unknown DSD rate"),
+                    };
+                    output = Command(
+                        connection,
+                        transaction,
+                        @"INSERT INTO player_dsd_outputs (section_id, dsd_rate_mode_id, rate_hz, modulator_kind_id, sdm_filter_id,
+                            trellis_order, trellis_paths, trellis_latency)
+                        VALUES ($section, $rate, $rateHz, $modulator, $filter, $order, $paths, $latency)",
+                        new CommandParameter("$section", sectionId),
+                        new CommandParameter("$rate", this.Domains.Id(EngineSchema.DsdRateModes, dsdRate)),
+                        new CommandParameter("$rateHz", dsdRateHz),
+                        new CommandParameter("$modulator", this.Domains.Id(EngineSchema.ModulatorKinds, dsd.Modulator.Kind)),
+                        new CommandParameter("$filter", this.Domains.Id(EngineSchema.SdmFilters, dsd.Modulator.Filter)),
+                        new CommandParameter("$order", dsd.Modulator.Trellis?.Order),
+                        new CommandParameter("$paths", dsd.Modulator.Trellis?.Paths),
+                        new CommandParameter("$latency", dsd.Modulator.Trellis?.Latency));
+                    break;
+                default:
+                    throw new InvalidOperationException("unknown conversion section");
+            }
+            await using (output)
+                await output.ExecuteNonQueryAsync(cancellation);
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// The resampler of the stored quality and phase
+    /// </summary>
+    /// <param name="qualityId">The id of the quality in <c>resampler_qualities</c></param>
+    /// <param name="phaseId">The id of the phase in <c>resampler_phases</c></param>
+    /// <returns>The resampler</returns>
+    private Resampler ResamplerOf(long qualityId, long phaseId) =>
+        new Resampler(this.Domains.Value<Quality>(EngineSchema.ResamplerQualities, qualityId), this.Domains.Value<Phase>(EngineSchema.ResamplerPhases, phaseId));
+
+    /// <summary>
     /// The profile <paramref name="profileId"/> at its current revision, read on <paramref name="connection"/>;
     /// <see langword="null"/> when it does not exist
     /// </summary>
@@ -254,6 +510,28 @@ internal sealed class PlayerStore : SqliteStore
         if (await read.ExecuteScalarAsync(cancellation) is long revision)
             return new ProfileAssignment(profileId, revision);
         return null;
+    }
+
+    #endregion
+
+    #region Nested types
+
+    /// <summary>
+    /// The conversion columns of a row of <c>registered_players</c>
+    /// </summary>
+    /// <param name="BitPerfect">The <c>bit_perfect</c> column</param>
+    /// <param name="ModeId">The <c>conversion_mode_id</c> column</param>
+    /// <param name="OpusBitrateKbps">The <c>opus_bitrate_kbps</c> column</param>
+    private sealed record ConversionRow(bool BitPerfect, long ModeId, long? OpusBitrateKbps)
+    {
+        /// <summary>
+        /// The columns of the row the reader is positioned on, from <paramref name="first"/>
+        /// </summary>
+        /// <param name="reader">The reader</param>
+        /// <param name="first">The ordinal of <c>bit_perfect</c>, followed by the other two</param>
+        /// <returns>The columns</returns>
+        public static ConversionRow Read(SqliteDataReader reader, int first) =>
+            new ConversionRow(reader.GetInt64(first) != 0, reader.GetInt64(first + 1), reader.IsDBNull(first + 2) ? null : reader.GetInt64(first + 2));
     }
 
     #endregion

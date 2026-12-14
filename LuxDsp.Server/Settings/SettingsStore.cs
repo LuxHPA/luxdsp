@@ -1,20 +1,26 @@
 using Microsoft.Data.Sqlite;
 using LuxDsp.Engine;
 using LuxDsp.Engine.Playback;
+using LuxDsp.Server.Data;
 using LuxDsp.Sources;
+using LuxDsp.Transports.SlimProto;
 using LuxHPA.Common.BaseModels;
 using LuxHPA.Common.Database;
-using System.Text.Json;
-using System.Text.Json.Serialization.Metadata;
 
 namespace LuxDsp.Server.Settings;
 
 /// <summary>
-/// The stored runtime settings, read once at startup and replaced at every update
+/// The stored runtime settings, in the columns of <c>runtime_settings</c> and in the table of the kind of the source,
+/// read once at startup and replaced at every update
 /// </summary>
 public sealed class SettingsStore : SqliteStore
 {
     #region Constants
+
+    /// <summary>
+    /// Streams that may play at the same time until another limit is stored
+    /// </summary>
+    public const ulong DefaultMaxPipelines = 4;
 
     /// <summary>
     /// Fewest streams that may play at the same time
@@ -27,11 +33,6 @@ public sealed class SettingsStore : SqliteStore
     private const ulong MaxPipelines = 64;
 
     /// <summary>
-    /// Streams that may play at the same time until another limit is stored
-    /// </summary>
-    private const ulong DefaultMaxPipelines = 4;
-
-    /// <summary>
     /// Fewest samples per processing call the SoX fork accepts with <c>--buffer</c>
     /// </summary>
     private const uint MinBufferSamples = 32;
@@ -40,7 +41,6 @@ public sealed class SettingsStore : SqliteStore
     /// Most samples per processing call the SoX fork accepts with <c>--buffer</c>
     /// </summary>
     private const uint MaxBufferSamples = 1 << 30;
-
 
     #endregion
 
@@ -52,9 +52,14 @@ public sealed class SettingsStore : SqliteStore
     private readonly Dictionary<string, ISourceProvider> _providers;
 
     /// <summary>
-    /// The JSON of the stored settings, with the settings of the registered sources
+    /// The tables of the kinds of source, by kind
     /// </summary>
-    private readonly JsonTypeInfo<RuntimeSettings> _json;
+    private readonly Dictionary<string, SourceSettingsRecords> _records;
+
+    /// <summary>
+    /// The id of the row of <c>runtime_settings</c>
+    /// </summary>
+    private readonly long _settingsId;
 
     /// <summary>
     /// Held while an update is checked and stored
@@ -75,13 +80,20 @@ public sealed class SettingsStore : SqliteStore
     /// </summary>
     /// <param name="database">The database that holds the settings</param>
     /// <param name="providers">The providers of the registered sources, by kind</param>
-    /// <param name="json">The JSON of the stored settings</param>
+    /// <param name="records">The tables of the kinds of source, by kind</param>
+    /// <param name="settingsId">The id of the row of <c>runtime_settings</c></param>
     /// <param name="current">The settings in force</param>
-    private SettingsStore(SqliteDatabase database, Dictionary<string, ISourceProvider> providers, JsonTypeInfo<RuntimeSettings> json, RuntimeSettings current)
+    private SettingsStore(
+        SqliteDatabase database,
+        Dictionary<string, ISourceProvider> providers,
+        Dictionary<string, SourceSettingsRecords> records,
+        long settingsId,
+        RuntimeSettings current)
         : base(database)
     {
         this._providers = providers;
-        this._json = json;
+        this._records = records;
+        this._settingsId = settingsId;
         this._current = current;
         this.Playback = new Watch<PlaybackSettings>(PlaybackOf(current));
     }
@@ -91,57 +103,70 @@ public sealed class SettingsStore : SqliteStore
     #region Public methods
 
     /// <summary>
-    /// Loads the stored settings; on the first start it stores the defaults, without a source, in the row of the
-    /// instance
+    /// Loads the stored settings from the row of the instance
     /// </summary>
     /// <param name="database">The database that holds the settings</param>
     /// <param name="providers">The providers of the registered sources</param>
+    /// <param name="records">The tables of the kinds of source</param>
     /// <returns>The store</returns>
     /// <exception cref="InvalidOperationException">The stored settings are not valid</exception>
-    public static async Task<SettingsStore> LoadAsync(SqliteDatabase database, IReadOnlyList<ISourceProvider> providers)
+    public static async Task<SettingsStore> LoadAsync(SqliteDatabase database, IReadOnlyList<ISourceProvider> providers, IReadOnlyList<SourceSettingsRecords> records)
     {
         Dictionary<string, ISourceProvider> registered = providers.ToDictionary(provider => provider.Kind);
-        JsonTypeInfo<RuntimeSettings> json = SettingsJson.For(providers);
+        Dictionary<string, SourceSettingsRecords> tables = records.ToDictionary(table => table.Kind);
+        DomainValues domains = database.Domains;
 
         await using SqliteConnection connection = await database.OpenAsync();
-        RuntimeSettings? value = null;
-        await using (SqliteCommand select = Command(connection, null, "SELECT revision, payload_json FROM runtime_settings"))
+        await using SqliteTransaction transaction = connection.BeginTransaction(deferred: true);
+        long settingsId;
+        RuntimeSettings value;
+        await using (SqliteCommand select = Command(
+            connection,
+            transaction,
+            @"SELECT id, revision, max_pipelines, multi_threaded, buffer_samples, engine_backend_id, vulkan_profile_id,
+                source_kind_id, transport_kind_id, slimproto_port
+            FROM runtime_settings"))
         await using (SqliteDataReader reader = await select.ExecuteReaderAsync())
         {
-            if (await reader.ReadAsync() && !reader.IsDBNull(1))
+            await reader.ReadAsync();
+            settingsId = reader.GetInt64(0);
+            Backend backend = domains.Name(ServerSchema.EngineBackends, reader.GetInt64(5)) switch
             {
-                try
+                ServerSchema.BackendCpu => new CpuBackend(),
+                ServerSchema.BackendCpuReference => new CpuReferenceBackend(),
+                ServerSchema.BackendVulkan => new VulkanBackend(domains.Value<VulkanProfile>(ServerSchema.VulkanProfiles, reader.GetInt64(6))),
+                string other => throw new InvalidOperationException($"backend {other} has no settings"),
+            };
+            SourceSettings? source = null;
+            if (!reader.IsDBNull(7))
+            {
+                TransportSettings transport = domains.Name(ServerSchema.TransportKinds, reader.GetInt64(8)) switch
                 {
-                    value = JsonSerializer.Deserialize(reader.GetString(1), json)! with
-                    {
-                        Revision = reader.GetInt64(0),
-                    };
-                }
-                catch (JsonException error)
-                {
-                    throw new InvalidOperationException($"stored runtime settings are not valid: {error.Message}", error);
-                }
+                    string kind when kind == SlimProtoTransport.Kind.Kind => new SlimProtoSettings(checked((ushort)reader.GetInt64(9))),
+                    string other => throw new InvalidOperationException($"transport {other} has no settings"),
+                };
+                string sourceKind = domains.Name(ServerSchema.SourceKinds, reader.GetInt64(7));
+                if (!tables.TryGetValue(sourceKind, out SourceSettingsRecords? table))
+                    throw new InvalidOperationException($"source {sourceKind} is not registered");
+                source = await table.ReadAsync(connection, transaction, settingsId, transport);
             }
-        }
-        if (value is null)
-        {
             value = new RuntimeSettings(
-                1,
-                null,
-                DefaultMaxPipelines,
-                new EngineSettings { MultiThreaded = false, Backend = new CpuBackend() });
-            await using SqliteCommand store = Command(
-                connection,
-                null,
-                "UPDATE runtime_settings SET payload_json = $payload WHERE payload_json IS NULL",
-                new CommandParameter("$payload", JsonSerializer.Serialize(value, json)));
-            await store.ExecuteNonQueryAsync();
+                reader.GetInt64(1),
+                source,
+                checked((ulong)reader.GetInt64(2)),
+                new EngineSettings
+                {
+                    MultiThreaded = reader.GetInt64(3) != 0,
+                    BufferSamples = reader.IsDBNull(4) ? null : checked((uint)reader.GetInt64(4)),
+                    Backend = backend,
+                });
         }
+        await transaction.CommitAsync();
 
         string? problem = Problem(value, registered);
         if (problem is not null)
             throw new InvalidOperationException(problem);
-        return new SettingsStore(database, registered, json, value);
+        return new SettingsStore(database, registered, tables, settingsId, value);
     }
 
     /// <summary>
@@ -168,14 +193,7 @@ public sealed class SettingsStore : SqliteStore
                 throw new SettingsUpdateException("revision exhausted", false);
             value = value with { Revision = expected + 1 };
 
-            int updated = await this.ExecuteAsync(
-                "UPDATE runtime_settings SET revision = $revision, payload_json = $payload WHERE revision = $expected",
-                CancellationToken.None,
-                new CommandParameter("$revision", value.Revision),
-                new CommandParameter("$payload", JsonSerializer.Serialize(value, this._json)),
-                new CommandParameter("$expected", expected));
-            if (updated != 1)
-                throw new SettingsUpdateException("runtime settings revision is stale", true);
+            await this.StoreAsync(value, expected);
             this._current = value;
             this.Playback.Publish(PlaybackOf(value));
             return value;
@@ -189,6 +207,60 @@ public sealed class SettingsStore : SqliteStore
     #endregion
 
     #region Private methods
+
+    /// <summary>
+    /// Writes <paramref name="value"/> in one transaction: the columns of <c>runtime_settings</c>, if the stored
+    /// revision is still <paramref name="expected"/>, then the row of the source in the table of its kind
+    /// </summary>
+    /// <param name="value">The settings to store</param>
+    /// <param name="expected">The revision the settings were edited from</param>
+    /// <exception cref="SettingsUpdateException">The stored revision is no longer <paramref name="expected"/></exception>
+    private async Task StoreAsync(RuntimeSettings value, long expected)
+    {
+        (string backend, VulkanProfile? profile) = value.Engine.Backend switch
+        {
+            CpuBackend => (ServerSchema.BackendCpu, (VulkanProfile?)null),
+            CpuReferenceBackend => (ServerSchema.BackendCpuReference, null),
+            VulkanBackend vulkan => (ServerSchema.BackendVulkan, vulkan.Profile),
+            _ => throw new InvalidOperationException($"backend {value.Engine.Backend} has no column"),
+        };
+        TransportSettings? transport = value.Source is null ? null : this._records[value.Source.Kind].TransportOf(value.Source);
+        ushort? slimProtoPort = transport switch
+        {
+            null => null,
+            SlimProtoSettings slimProto => slimProto.Port,
+            TransportSettings other => throw new InvalidOperationException($"transport {other.Kind} has no column"),
+        };
+
+        await using SqliteConnection connection = await this.OpenAsync();
+        await using SqliteTransaction transaction = connection.BeginTransaction();
+        await using (SqliteCommand update = Command(
+            connection,
+            transaction,
+            @"UPDATE runtime_settings SET revision = $revision, max_pipelines = $max, multi_threaded = $threaded,
+                buffer_samples = $buffer, engine_backend_id = $backend, vulkan_profile_id = $profile,
+                source_kind_id = $source, transport_kind_id = $transport, slimproto_port = $port
+            WHERE revision = $expected",
+            new CommandParameter("$revision", value.Revision),
+            new CommandParameter("$max", checked((long)value.MaxPipelines)),
+            new CommandParameter("$threaded", value.Engine.MultiThreaded),
+            new CommandParameter("$buffer", value.Engine.BufferSamples),
+            new CommandParameter("$backend", this.Domains.Id(ServerSchema.EngineBackends, backend)),
+            new CommandParameter("$profile", profile is VulkanProfile vulkanProfile ? this.Domains.Id(ServerSchema.VulkanProfiles, vulkanProfile) : null),
+            new CommandParameter("$source", value.Source is null ? null : this.Domains.Id(ServerSchema.SourceKinds, value.Source.Kind)),
+            new CommandParameter("$transport", transport is null ? null : this.Domains.Id(ServerSchema.TransportKinds, transport.Kind)),
+            new CommandParameter("$port", slimProtoPort),
+            new CommandParameter("$expected", expected)))
+        {
+            if (await update.ExecuteNonQueryAsync() != 1)
+                throw new SettingsUpdateException("runtime settings revision is stale", true);
+        }
+        foreach (SourceSettingsRecords table in this._records.Values)
+            await table.DeleteAsync(connection, transaction, this._settingsId);
+        if (value.Source is SourceSettings source)
+            await this._records[source.Kind].WriteAsync(connection, transaction, this._settingsId, source);
+        await transaction.CommitAsync();
+    }
 
     /// <summary>
     /// What the playback takes of <paramref name="settings"/>

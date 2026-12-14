@@ -1,5 +1,3 @@
-using System.Text.Json.Serialization;
-
 namespace LuxDsp.Sources.Lms;
 
 /// <summary>
@@ -14,7 +12,6 @@ namespace LuxDsp.Sources.Lms;
 public sealed record LmsSourceSettings(string Host, TransportSettings Transport, LmsControlSettings? Control) : SourceSettings
 {
     /// <inheritdoc/>
-    [JsonIgnore]
     public override string Kind => LmsSourceProvider.SourceKind;
 }
 

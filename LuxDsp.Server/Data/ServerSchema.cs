@@ -1,20 +1,66 @@
+using LuxDsp.Engine;
+using LuxDsp.Server.Settings;
+using LuxDsp.Sources.Lms;
+using LuxDsp.Sources.Roon;
+using LuxDsp.Transports.SlimProto;
 using LuxHPA.Common.Database;
+using M = LuxHPA.Api;
 
 namespace LuxDsp.Server.Data;
 
 /// <summary>
-/// The schema of the server's tables: the row of the instance in <c>runtime_settings</c>, the radio sources of the LMS
-/// players, the players whose Roon device is set up, the devices of the remote access and the sessions of the web
-/// interface
+/// The schema of the server's tables: the row of the instance in <c>runtime_settings</c> with the tables of its source,
+/// the radio sources of the LMS players, the players whose Roon device is set up, the devices of the remote access and
+/// the sessions of the web interface
 /// </summary>
 public sealed class ServerSchema : DatabaseSchema
 {
     #region Constants
 
     /// <summary>
+    /// The domain table of the backends of the engine
+    /// </summary>
+    public const string EngineBackends = "engine_backends";
+
+    /// <summary>
+    /// The domain table of <see cref="VulkanProfile"/>
+    /// </summary>
+    public const string VulkanProfiles = "vulkan_profiles";
+
+    /// <summary>
+    /// The domain table of the kinds of source
+    /// </summary>
+    public const string SourceKinds = "source_kinds";
+
+    /// <summary>
+    /// The domain table of the kinds of stream transport
+    /// </summary>
+    public const string TransportKinds = "transport_kinds";
+
+    /// <summary>
+    /// The domain table of <see cref="M.ServerLogLevel"/>
+    /// </summary>
+    public const string LogLevels = "log_levels";
+
+    /// <summary>
     /// The domain table of <see cref="SessionKind"/>
     /// </summary>
     public const string SessionKinds = "session_kinds";
+
+    /// <summary>
+    /// The backend of <see cref="CpuBackend"/>
+    /// </summary>
+    public const string BackendCpu = "cpu";
+
+    /// <summary>
+    /// The backend of <see cref="CpuReferenceBackend"/>
+    /// </summary>
+    public const string BackendCpuReference = "cpu_reference";
+
+    /// <summary>
+    /// The backend of <see cref="VulkanBackend"/>
+    /// </summary>
+    public const string BackendVulkan = "vulkan";
 
     #endregion
 
@@ -28,17 +74,63 @@ public sealed class ServerSchema : DatabaseSchema
     [
         new SchemaStep(
         [
+            @"CREATE TABLE IF NOT EXISTS engine_backends (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL UNIQUE
+            ) STRICT",
+            "INSERT INTO engine_backends (name) VALUES ('cpu'), ('cpu_reference'), ('vulkan')",
+            @"CREATE TABLE IF NOT EXISTS vulkan_profiles (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL UNIQUE
+            ) STRICT",
+            "INSERT INTO vulkan_profiles (name) VALUES ('fast'), ('precise'), ('reference')",
+            @"CREATE TABLE IF NOT EXISTS source_kinds (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL UNIQUE
+            ) STRICT",
+            "INSERT INTO source_kinds (name) VALUES ('lms'), ('roon')",
+            @"CREATE TABLE IF NOT EXISTS transport_kinds (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL UNIQUE
+            ) STRICT",
+            "INSERT INTO transport_kinds (name) VALUES ('slimproto')",
+            @"CREATE TABLE IF NOT EXISTS log_levels (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL UNIQUE
+            ) STRICT",
+            "INSERT INTO log_levels (name) VALUES ('error'), ('warn'), ('info'), ('debug'), ('trace')",
             @"CREATE TABLE IF NOT EXISTS runtime_settings (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 revision INTEGER NOT NULL,
-                payload_json TEXT,
-                log_level TEXT,
+                max_pipelines INTEGER NOT NULL,
+                multi_threaded INTEGER NOT NULL,
+                buffer_samples INTEGER,
+                engine_backend_id INTEGER NOT NULL REFERENCES engine_backends(id),
+                vulkan_profile_id INTEGER REFERENCES vulkan_profiles(id),
+                source_kind_id INTEGER REFERENCES source_kinds(id),
+                transport_kind_id INTEGER REFERENCES transport_kinds(id),
+                slimproto_port INTEGER,
+                log_level_id INTEGER REFERENCES log_levels(id),
                 setup_completed_at INTEGER,
                 remote_password_hash TEXT,
                 totp_secret BLOB,
                 totp_last_step INTEGER,
                 wrong_passwords INTEGER NOT NULL,
                 wrong_codes INTEGER NOT NULL
+            ) STRICT",
+            @"CREATE TABLE IF NOT EXISTS lms_sources (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                settings_id INTEGER NOT NULL UNIQUE REFERENCES runtime_settings(id) ON DELETE CASCADE,
+                host TEXT NOT NULL,
+                control_port INTEGER,
+                username TEXT,
+                password TEXT
+            ) STRICT",
+            @"CREATE TABLE IF NOT EXISTS roon_sources (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                settings_id INTEGER NOT NULL UNIQUE REFERENCES runtime_settings(id) ON DELETE CASCADE,
+                host TEXT NOT NULL,
+                roon_profile_key TEXT
             ) STRICT",
             @"CREATE TABLE IF NOT EXISTS lms_radio_sources (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -78,16 +170,25 @@ public sealed class ServerSchema : DatabaseSchema
     ];
 
     /// <inheritdoc/>
-    protected override IReadOnlyList<DomainTable> Domains { get; } = [DomainTable.Of<SessionKind>(SessionKinds)];
+    protected override IReadOnlyList<DomainTable> Domains { get; } =
+    [
+        new DomainTable(EngineBackends, [BackendCpu, BackendCpuReference, BackendVulkan]),
+        DomainTable.Of<VulkanProfile>(VulkanProfiles),
+        new DomainTable(SourceKinds, [LmsSourceProvider.SourceKind, RoonSourceProvider.SourceKind]),
+        new DomainTable(TransportKinds, [SlimProtoTransport.Kind.Kind]),
+        DomainTable.Of<M.ServerLogLevel>(LogLevels),
+        DomainTable.Of<SessionKind>(SessionKinds),
+    ];
 
     /// <summary>
-    /// The row of the instance, at revision 1 and without failures, which every store of the server then reads and
-    /// updates
+    /// The row of the instance, at revision 1, with the engine on one thread of the CPU, no source and no failures,
+    /// which every store of the server then reads and updates
     /// </summary>
     protected override IReadOnlyList<string> InitialRows { get; } =
     [
-        @"INSERT INTO runtime_settings (revision, wrong_passwords, wrong_codes)
-            SELECT 1, 0, 0 WHERE NOT EXISTS (SELECT 1 FROM runtime_settings)",
+        $@"INSERT INTO runtime_settings (revision, max_pipelines, multi_threaded, engine_backend_id, wrong_passwords, wrong_codes)
+            SELECT 1, {SettingsStore.DefaultMaxPipelines}, 0, (SELECT id FROM engine_backends WHERE name = '{BackendCpu}'), 0, 0
+            WHERE NOT EXISTS (SELECT 1 FROM runtime_settings)",
     ];
 
     #endregion
