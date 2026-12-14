@@ -1,6 +1,7 @@
 using LuxDsp.Engine.Conversion;
 using LuxDsp.Engine.Impulses;
 using LuxDsp.Engine.Profiles;
+using LuxHPA.Common.Converters;
 using LuxHPA.Protocol.Json;
 using LuxHPA.Protocol.Messages;
 using System.Text.Encodings.Web;

@@ -1,6 +1,7 @@
 using LuxDsp.Engine.Conversion;
 using LuxDsp.Engine.Pipeline;
 using LuxDsp.Engine.SignalPath;
+using LuxHPA.Common.Converters;
 using LuxHPA.Protocol.Messages;
 using System.Text.Json.Serialization;
 

@@ -1,5 +1,6 @@
 using LuxDsp.Engine.Playback;
 using LuxDsp.Transports.SlimProto;
+using LuxHPA.Common.Converters;
 using System.Reflection;
 
 namespace LuxDsp.Tests;
@@ -17,7 +18,7 @@ public sealed class ArchitectureTests
     [Fact]
     public void TheTransportsSeeOnlyTheSources()
     {
-        Assert.Equal(["LuxDsp.Sources"], LuxDspReferences(typeof(SlimProtoTransport).Assembly));
+        Assert.Equal(["LuxDsp.Sources"], ProjectReferences(typeof(SlimProtoTransport).Assembly, "LuxDsp."));
     }
 
     /// <summary>
@@ -26,7 +27,18 @@ public sealed class ArchitectureTests
     [Fact]
     public void TheEngineDoesNotSeeTheControl()
     {
-        Assert.DoesNotContain("LuxDsp.Control", LuxDspReferences(typeof(PlaybackService).Assembly));
+        Assert.DoesNotContain("LuxDsp.Control", ProjectReferences(typeof(PlaybackService).Assembly, "LuxDsp."));
+    }
+
+    /// <summary>
+    /// The common library references no LuxDSP or LuxHPA project
+    /// </summary>
+    [Fact]
+    public void CommonReferencesNoProject()
+    {
+        Assembly common = typeof(ShortestDoubleConverter).Assembly;
+        Assert.Empty(ProjectReferences(common, "LuxDsp."));
+        Assert.Empty(ProjectReferences(common, "LuxHPA."));
     }
 
     #endregion
@@ -34,16 +46,17 @@ public sealed class ArchitectureTests
     #region Private methods
 
     /// <summary>
-    /// The LuxDSP projects <paramref name="assembly"/> references
+    /// The projects <paramref name="assembly"/> references whose name starts with <paramref name="prefix"/>
     /// </summary>
     /// <param name="assembly">The assembly of a project</param>
+    /// <param name="prefix">The start of the names of the projects</param>
     /// <returns>The names of the projects, in ordinal order</returns>
-    private static List<string> LuxDspReferences(Assembly assembly)
+    private static List<string> ProjectReferences(Assembly assembly, string prefix)
     {
         List<string> references = new List<string>();
         foreach (AssemblyName reference in assembly.GetReferencedAssemblies())
         {
-            if (reference.Name is not null && reference.Name.StartsWith("LuxDsp.", StringComparison.Ordinal))
+            if (reference.Name is not null && reference.Name.StartsWith(prefix, StringComparison.Ordinal))
                 references.Add(reference.Name);
         }
 

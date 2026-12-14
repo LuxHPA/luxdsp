@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace LuxDsp.Engine;
+namespace LuxHPA.Common.Converters;
 
 /// <summary>
 /// A number in the shortest form that reads back as the same double, always with a decimal point or an exponent:

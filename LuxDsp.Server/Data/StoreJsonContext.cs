@@ -1,5 +1,6 @@
 using LuxDsp.Engine;
 using LuxDsp.Server.Security;
+using LuxHPA.Common.Converters;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;

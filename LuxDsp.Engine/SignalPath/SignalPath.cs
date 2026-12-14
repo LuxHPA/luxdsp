@@ -1,6 +1,7 @@
 using LuxDsp.Engine.Conversion;
 using LuxDsp.Engine.Pipeline;
 using LuxDsp.Engine.Profiles;
+using LuxHPA.Common.Converters;
 using LuxHPA.Protocol;
 using LuxHPA.Protocol.Messages;
 using System.Globalization;

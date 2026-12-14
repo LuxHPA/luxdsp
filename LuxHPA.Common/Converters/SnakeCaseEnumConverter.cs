@@ -2,7 +2,7 @@ using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace LuxDsp.Engine;
+namespace LuxHPA.Common.Converters;
 
 /// <summary>
 /// An enumeration as the exact <c>snake_case</c> name of a member, or the name a
@@ -40,7 +40,7 @@ public sealed class SnakeCaseEnumConverter<T> : JsonConverter<T>
     /// <summary>
     /// The JSON name of <paramref name="value"/>
     /// </summary>
-    internal static string Name(T value) => s_names[value];
+    public static string Name(T value) => s_names[value];
 
     /// <inheritdoc/>
     public override T Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)

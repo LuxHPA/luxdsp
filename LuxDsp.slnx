@@ -11,4 +11,5 @@
   <Project Path="LuxDsp.Transports.SlimProto/LuxDsp.Transports.SlimProto.csproj" />
   <Project Path="LuxDsp.Tray/LuxDsp.Tray.csproj" />
   <Project Path="LuxDsp.Ui/LuxDsp.Ui.csproj" />
+  <Project Path="LuxHPA.Common/LuxHPA.Common.csproj" />
 </Solution>
