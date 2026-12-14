@@ -2757,6 +2757,15 @@
   <data name="remote.passwordFailed" xml:space="preserve">
     <value>Non è stato possibile salvare la password</value>
   </data>
+  <data name="remote.passwordSetName" xml:space="preserve">
+    <value>Imposta la password</value>
+  </data>
+  <data name="remote.passwordChangeName" xml:space="preserve">
+    <value>Cambia la password</value>
+  </data>
+  <data name="remote.totpSetName" xml:space="preserve">
+    <value>Imposta la verifica in due passaggi</value>
+  </data>
   <data name="remote.totpResetName" xml:space="preserve">
     <value>Reimposta la verifica in due passaggi</value>
   </data>

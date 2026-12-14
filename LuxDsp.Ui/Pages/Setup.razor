@@ -30,7 +30,7 @@
     @switch (_step)
     {
         case 0:
-            <SourceSettings ReadyChanged="@(ready => _sourceReady = ready)" />
+            <SourceSettings @ref="_sourceForm" Wizard ReadyChanged="@(ready => _sourceReady = ready)" />
             break;
         case 1:
             <EngineStatus ReadyChanged="@(ready => _engineReady = ready)" />
@@ -62,11 +62,11 @@
         }
         @if (_step < s_steps.Length - 1)
         {
-            <FluentButton Type="ButtonType.Button" Appearance="ButtonAppearance.Primary" Disabled="@(!CanAdvance)" OnClick="@(() => { if (CanAdvance) _step++; })">@L["setup.next"]</FluentButton>
+            <FluentButton Type="ButtonType.Button" Appearance="ButtonAppearance.Primary" Disabled="@(!CanAdvance || _advancing)" OnClick="NextAsync">@L["setup.next"]</FluentButton>
         }
         else
         {
-            <FluentButton Type="ButtonType.Button" Appearance="ButtonAppearance.Primary" Disabled="@(!CanAdvance || _submitting)" OnClick="FinishAsync">
+            <FluentButton Type="ButtonType.Button" Appearance="ButtonAppearance.Primary" Disabled="@_submitting" OnClick="FinishAsync">
                 @(_submitting ? L["setup.finishing"] : L["setup.finish"])
             </FluentButton>
         }
@@ -104,6 +104,16 @@
     /// The completion is in flight
     /// </summary>
     private bool _submitting;
+
+    /// <summary>
+    /// The current step is being checked and saved before the next one opens
+    /// </summary>
+    private bool _advancing;
+
+    /// <summary>
+    /// The form of the source step, while it is shown
+    /// </summary>
+    private Components.SourceSettings? _sourceForm;
 
     #endregion
 
@@ -152,11 +162,29 @@
     }
 
     /// <summary>
+    /// Opens the next step; the source step checks and saves its form first, and stays open when that fails
+    /// </summary>
+    private async Task NextAsync()
+    {
+        if (!this.CanAdvance || this._advancing)
+            return;
+        if (this._step == 0 && this._sourceForm is not null)
+        {
+            this._advancing = true;
+            bool committed = await this._sourceForm.CommitAsync();
+            this._advancing = false;
+            if (!committed)
+                return;
+        }
+        this._step++;
+    }
+
+    /// <summary>
     /// Completes the first-start procedure and opens the players
     /// </summary>
     private async Task FinishAsync()
     {
-        if (!this.CanAdvance || this._submitting)
+        if (this._submitting)
             return;
         this._submitting = true;
         try
@@ -185,13 +213,13 @@
     private IReadOnlyList<PlayerStatus> Players => this.Live.Stale ? [] : this.Live.Snapshot?.Players ?? [];
 
     /// <summary>
-    /// The current step checks out and the next one can open
+    /// The current step can be left: the source is filled in, the engine is ready; the player step waits for none
     /// </summary>
     private bool CanAdvance => this._step switch
     {
         0 => this._sourceReady,
         1 => this._engineReady,
-        _ => this.Players.Count > 0,
+        _ => true,
     };
 
     #endregion

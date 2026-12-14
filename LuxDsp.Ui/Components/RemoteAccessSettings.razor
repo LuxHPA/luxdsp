@@ -26,9 +26,7 @@
                 @if (!Auth.LoginRequired)
                 {
                     <span class="row-actions">
-                        <FluentButton Type="ButtonType.Button" Appearance="ButtonAppearance.Subtle" Class="text-action" Disabled="@(_busy || Live.Stale)" aria-describedby="remote-password" OnClick="@(() => _passwordDialog!.ShowAsync())">
-                            @(_access.PasswordSet ? L["remote.change"] : L["remote.setAction"])
-                        </FluentButton>
+                        <IconButton Icon="@s_editIcon" Label="@(_access.PasswordSet ? L["remote.change"] : L["remote.setAction"])" AccessibleName="@(_access.PasswordSet ? L["remote.passwordChangeName"] : L["remote.passwordSetName"])" Disabled="@(_busy || Live.Stale)" OnClick="@(() => _passwordDialog!.ShowAsync())" />
                     </span>
                 }
             </dd>
@@ -47,7 +45,7 @@
                         }
                         else
                         {
-                            <FluentButton Type="ButtonType.Button" Appearance="ButtonAppearance.Subtle" Class="text-action" Disabled="@(_busy || Live.Stale)" aria-describedby="remote-totp" OnClick="BeginTotpAsync">@L["remote.setAction"]</FluentButton>
+                            <IconButton Icon="@s_editIcon" Label="@L["remote.setAction"]" AccessibleName="@L["remote.totpSetName"]" Disabled="@(_busy || Live.Stale)" OnClick="BeginTotpAsync" />
                         }
                     </span>
                 }
@@ -172,6 +170,11 @@ else if (string.IsNullOrEmpty(_error))
 
 @code {
     #region Static fields
+
+    /// <summary>
+    /// The icon of the setting of the password and of the second factor
+    /// </summary>
+    private static readonly Icon s_editIcon = new Icons.Regular.Size24.Edit();
 
     /// <summary>
     /// The icon of the revocation, and of the removal of the second factor

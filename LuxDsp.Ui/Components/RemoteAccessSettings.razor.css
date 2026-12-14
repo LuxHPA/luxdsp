@@ -12,4 +12,3 @@
 .row-with-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--lux-space-2) var(--lux-space-3); }
 .row-value { white-space: nowrap; }
 .row-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; flex: 0 0 auto; max-width: 100%; margin-inline-start: auto; margin-block: calc(-1 * var(--lux-space-2)); margin-inline-end: calc(-1 * var(--lux-space-2)); }
-.row-actions ::deep fluent-button.text-action { min-width: 0; }

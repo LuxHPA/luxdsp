@@ -11,7 +11,10 @@
 <form class="source-form" @onsubmit="SaveAsync" novalidate>
     <div class="card-header">
         <h2 id="source-title">@L["settings.sourceTitle"]</h2>
-        <SaveAction Disabled="@(_saving || !Dirty || Live.Stale || string.IsNullOrEmpty(_source))" Dirty="Dirty" Saving="_saving" OnSave="SaveAsync" />
+        @if (!Wizard)
+        {
+            <SaveAction Disabled="@(_saving || !Dirty || Live.Stale || string.IsNullOrEmpty(_source))" Dirty="Dirty" Saving="_saving" OnSave="SaveAsync" />
+        }
     </div>
     <FluentRadioGroup TValue="string"
                       Class="source-kind"
@@ -111,12 +114,12 @@
     private const int LmsPort = 9000;
 
     /// <summary>
-    /// The host an LMS chosen on an empty form starts with
+    /// The host an LMS chosen on an empty address starts with
     /// </summary>
     private const string LmsHost = "127.0.0.1";
 
     /// <summary>
-    /// The SlimProto port an LMS chosen on an empty form starts with
+    /// The SlimProto port a music server chosen without a port starts with
     /// </summary>
     private const int SlimProtoPort = 3483;
 
@@ -249,6 +252,20 @@
         this.Live.Changed -= this.OnLiveChanged;
     }
 
+    /// <summary>
+    /// Checks the music server the form names, when it was not checked at that address, and saves the form once it answers
+    /// </summary>
+    /// <returns><see langword="true"/> when the saved source answered the check</returns>
+    public async Task<bool> CommitAsync()
+    {
+        if (this._result?.Reachable != true || this._checkedAddress != this.Address)
+            await this.CheckAsync();
+        if (this._result?.Reachable != true || this._checkedAddress != this.Address)
+            return false;
+        await this.SaveAsync();
+        return !this.Dirty;
+    }
+
     #endregion
 
     #region Protected methods
@@ -315,18 +332,16 @@
     }
 
     /// <summary>
-    /// Takes the source chosen; an LMS chosen on an empty address starts on this host with the default port, the control
-    /// keeps its switch, and the profiles of a Roon Core are read when it is on
+    /// Takes the source chosen; a source chosen without a port starts on the default port, an LMS chosen on an empty
+    /// address starts on this host, the control keeps its switch, and the profiles of a Roon Core are read when it is on
     /// </summary>
     /// <param name="kind">The kind of the source</param>
     private async Task SourceChangedAsync(string kind)
     {
         this._source = kind;
-        if (kind == LmsValue && string.IsNullOrWhiteSpace(this._host) && this._port is null)
-        {
+        if (kind == LmsValue && string.IsNullOrWhiteSpace(this._host))
             this._host = LmsHost;
-            this._port = SlimProtoPort;
-        }
+        this._port ??= SlimProtoPort;
         await this.EditedAsync();
         await this.ReadSavedProfilesAsync();
     }
@@ -573,7 +588,7 @@
     /// </summary>
     private async Task EmitReadyAsync()
     {
-        bool now = !this.Dirty && this._result?.Reachable == true && this._checkedAddress == this.Address;
+        bool now = !string.IsNullOrEmpty(this._source) && this.Address is not null;
         if (this._ready != now)
         {
             this._ready = now;
@@ -586,10 +601,16 @@
     #region Properties
 
     /// <summary>
-    /// Raised with whether the saved host and port are the ones last checked and they were reachable
+    /// Raised with whether a source is chosen and its host and port are filled in, so that <see cref="CommitAsync"/> can run
     /// </summary>
     [Parameter]
     public EventCallback<bool> ReadyChanged { get; set; }
+
+    /// <summary>
+    /// The form is a step of the first start: it has no save action of its own, and <see cref="CommitAsync"/> saves it
+    /// </summary>
+    [Parameter]
+    public bool Wizard { get; set; }
 
     /// <summary>
     /// The source chosen as the server offers it; <see langword="null"/> for one it does not
