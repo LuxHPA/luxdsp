@@ -88,7 +88,8 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
     {
         Directory.CreateDirectory(this._directory);
         SqliteDatabase database = new SqliteDatabase(Path.Combine(this._directory, "luxdsp.sqlite3"));
-        await Schema.CreateAsync(database);
+        await new EngineSchema().ApplyAsync(database);
+        await new ServerSchema().ApplyAsync(database);
         PlayerRegistry registry = new PlayerRegistry(database, () => null, NullLogger.Instance);
         PlayerTransport transport = new PlayerTransport(registry, TimeSpan.FromMilliseconds(250), TimeSpan.FromSeconds(1), NullLogger.Instance);
         SessionStore sessions = SessionStore.Load(Path.Combine(this._directory, SessionStore.FileName), NullLogger.Instance);

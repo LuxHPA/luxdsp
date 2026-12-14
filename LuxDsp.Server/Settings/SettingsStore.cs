@@ -2,6 +2,7 @@ using Microsoft.Data.Sqlite;
 using LuxDsp.Engine;
 using LuxDsp.Engine.Playback;
 using LuxDsp.Sources;
+using LuxHPA.Common.BaseModels;
 using LuxHPA.Common.Database;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
@@ -11,7 +12,7 @@ namespace LuxDsp.Server.Settings;
 /// <summary>
 /// The stored runtime settings, read once at startup and replaced at every update
 /// </summary>
-public sealed class SettingsStore
+public sealed class SettingsStore : SqliteStore
 {
     #region Constants
 
@@ -46,11 +47,6 @@ public sealed class SettingsStore
     #region Fields
 
     /// <summary>
-    /// The database that holds the settings
-    /// </summary>
-    private readonly SqliteDatabase _database;
-
-    /// <summary>
     /// The providers of the registered sources, by kind
     /// </summary>
     private readonly Dictionary<string, ISourceProvider> _providers;
@@ -82,8 +78,8 @@ public sealed class SettingsStore
     /// <param name="json">The JSON of the stored settings</param>
     /// <param name="current">The settings in force</param>
     private SettingsStore(SqliteDatabase database, Dictionary<string, ISourceProvider> providers, JsonTypeInfo<RuntimeSettings> json, RuntimeSettings current)
+        : base(database)
     {
-        this._database = database;
         this._providers = providers;
         this._json = json;
         this._current = current;
@@ -95,7 +91,8 @@ public sealed class SettingsStore
     #region Public methods
 
     /// <summary>
-    /// Loads the stored settings; on the first start it stores the defaults, without a source
+    /// Loads the stored settings; on the first start it stores the defaults, without a source, in the row of the
+    /// instance
     /// </summary>
     /// <param name="database">The database that holds the settings</param>
     /// <param name="providers">The providers of the registered sources</param>
@@ -107,12 +104,11 @@ public sealed class SettingsStore
         JsonTypeInfo<RuntimeSettings> json = SettingsJson.For(providers);
 
         await using SqliteConnection connection = await database.OpenAsync();
-        await using SqliteCommand select = connection.CreateCommand();
-        select.CommandText = "SELECT revision,payload_json FROM runtime_settings WHERE id=1";
         RuntimeSettings? value = null;
+        await using (SqliteCommand select = Command(connection, null, "SELECT revision, payload_json FROM runtime_settings"))
         await using (SqliteDataReader reader = await select.ExecuteReaderAsync())
         {
-            if (await reader.ReadAsync())
+            if (await reader.ReadAsync() && !reader.IsDBNull(1))
             {
                 try
                 {
@@ -134,10 +130,12 @@ public sealed class SettingsStore
                 null,
                 DefaultMaxPipelines,
                 new EngineSettings { MultiThreaded = false, Backend = new CpuBackend() });
-            await using SqliteCommand insert = connection.CreateCommand();
-            insert.CommandText = "INSERT INTO runtime_settings VALUES(1,1,$payload)";
-            insert.Parameters.AddWithValue("$payload", JsonSerializer.Serialize(value, json));
-            await insert.ExecuteNonQueryAsync();
+            await using SqliteCommand store = Command(
+                connection,
+                null,
+                "UPDATE runtime_settings SET payload_json = $payload WHERE payload_json IS NULL",
+                new CommandParameter("$payload", JsonSerializer.Serialize(value, json)));
+            await store.ExecuteNonQueryAsync();
         }
 
         string? problem = Problem(value, registered);
@@ -170,13 +168,13 @@ public sealed class SettingsStore
                 throw new SettingsUpdateException("revision exhausted", false);
             value = value with { Revision = expected + 1 };
 
-            await using SqliteConnection connection = await this._database.OpenAsync();
-            await using SqliteCommand command = connection.CreateCommand();
-            command.CommandText = "UPDATE runtime_settings SET revision=$revision,payload_json=$payload WHERE id=1 AND revision=$expected";
-            command.Parameters.AddWithValue("$revision", value.Revision);
-            command.Parameters.AddWithValue("$payload", JsonSerializer.Serialize(value, this._json));
-            command.Parameters.AddWithValue("$expected", expected);
-            if (await command.ExecuteNonQueryAsync() != 1)
+            int updated = await this.ExecuteAsync(
+                "UPDATE runtime_settings SET revision = $revision, payload_json = $payload WHERE revision = $expected",
+                CancellationToken.None,
+                new CommandParameter("$revision", value.Revision),
+                new CommandParameter("$payload", JsonSerializer.Serialize(value, this._json)),
+                new CommandParameter("$expected", expected));
+            if (updated != 1)
                 throw new SettingsUpdateException("runtime settings revision is stale", true);
             this._current = value;
             this.Playback.Publish(PlaybackOf(value));

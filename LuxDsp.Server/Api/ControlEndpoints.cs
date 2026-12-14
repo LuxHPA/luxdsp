@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Primitives;
 using LuxDsp.Engine;
 using LuxDsp.Server.Configuration;
+using LuxDsp.Server.Data;
 using LuxDsp.Server.Logging;
 using LuxDsp.Server.Security;
 using LuxDsp.Server.Settings;
@@ -9,7 +10,6 @@ using LuxDsp.Sources;
 using LuxHPA.Api;
 using LuxHPA.Api.Json;
 using LuxHPA.Common.BaseModels;
-using LuxHPA.Common.Database;
 using System.Diagnostics;
 using System.Globalization;
 using System.Net.Sockets;
@@ -120,10 +120,10 @@ public static class ControlEndpoints
         session.MapGetAndHead("/log-level", (ServerLog log) =>
             TypedResults.Json(new LogLevelView(log.Level), ApiJsonContext.Relaxed.LogLevelView));
 
-        session.MapPut("/log-level", async (HttpContext http, ServerLog log, SqliteDatabase database) =>
+        session.MapPut("/log-level", async (HttpContext http, ServerLog log, ServerLogLevelStore store) =>
         {
             LogLevelChange change = await ApiJson.ReadAsync(http, ApiJsonContext.Relaxed.LogLevelChange);
-            await log.SaveLevelAsync(database, change.Level);
+            await log.SaveLevelAsync(store, change.Level);
             return TypedResults.Json(new LogLevelView(change.Level), ApiJsonContext.Relaxed.LogLevelView);
         });
     }

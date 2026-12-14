@@ -1,5 +1,6 @@
 using Microsoft.Data.Sqlite;
 using LuxDsp.Sources.Roon;
+using LuxHPA.Common.BaseModels;
 using LuxHPA.Common.Database;
 
 namespace LuxDsp.Server.Data;
@@ -8,17 +9,8 @@ namespace LuxDsp.Server.Data;
 /// The players whose Roon device the control has set up, in the <c>roon_device_set_up</c> column of
 /// <c>registered_players</c>
 /// </summary>
-public sealed class RoonDeviceRecordStore : IRoonDeviceRecords
+public sealed class RoonDeviceRecordStore : SqliteStore, IRoonDeviceRecords
 {
-    #region Fields
-
-    /// <summary>
-    /// The database that holds the table
-    /// </summary>
-    private readonly SqliteDatabase _database;
-
-    #endregion
-
     #region Constructor
 
     /// <summary>
@@ -26,8 +18,8 @@ public sealed class RoonDeviceRecordStore : IRoonDeviceRecords
     /// </summary>
     /// <param name="database">The database</param>
     public RoonDeviceRecordStore(SqliteDatabase database)
+        : base(database)
     {
-        this._database = database;
     }
 
     #endregion
@@ -37,9 +29,8 @@ public sealed class RoonDeviceRecordStore : IRoonDeviceRecords
     /// <inheritdoc/>
     public async Task<IReadOnlySet<string>> SetUpAsync(CancellationToken cancellationToken)
     {
-        await using SqliteConnection connection = await this._database.OpenAsync();
-        await using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = "SELECT player_key FROM registered_players WHERE roon_device_set_up = 1";
+        await using SqliteConnection connection = await this.OpenAsync();
+        await using SqliteCommand command = Command(connection, null, "SELECT player_key FROM registered_players WHERE roon_device_set_up = 1");
         HashSet<string> players = new HashSet<string>(StringComparer.Ordinal);
         await using SqliteDataReader rows = await command.ExecuteReaderAsync(cancellationToken);
         while (await rows.ReadAsync(cancellationToken))
@@ -49,14 +40,11 @@ public sealed class RoonDeviceRecordStore : IRoonDeviceRecords
     }
 
     /// <inheritdoc/>
-    public async Task MarkSetUpAsync(string playerId, CancellationToken cancellationToken)
-    {
-        await using SqliteConnection connection = await this._database.OpenAsync();
-        await using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = "UPDATE registered_players SET roon_device_set_up = 1 WHERE player_key = $player";
-        command.Parameters.AddWithValue("$player", playerId);
-        await command.ExecuteNonQueryAsync(cancellationToken);
-    }
+    public async Task MarkSetUpAsync(string playerId, CancellationToken cancellationToken) =>
+        await this.ExecuteAsync(
+            "UPDATE registered_players SET roon_device_set_up = 1 WHERE player_key = $player",
+            cancellationToken,
+            new CommandParameter("$player", playerId));
 
     #endregion
 }

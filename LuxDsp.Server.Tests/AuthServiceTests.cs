@@ -5,8 +5,8 @@ using LuxDsp.Server.Api;
 using LuxDsp.Server.Data;
 using LuxDsp.Server.Security;
 using LuxHPA.Api;
-using OtpNet;
 using LuxHPA.Common.Database;
+using OtpNet;
 using System.Net;
 using System.Security.Cryptography;
 
@@ -335,7 +335,8 @@ public sealed class AuthServiceTests : IDisposable
     private async Task<AuthService> CreateAsync(string? password, bool totp)
     {
         SqliteDatabase database = new SqliteDatabase(Path.Combine(this._directory, "luxdsp.sqlite3"));
-        await Schema.CreateAsync(database);
+        await new EngineSchema().ApplyAsync(database);
+        await new ServerSchema().ApplyAsync(database);
         RemoteAccessStore remote = new RemoteAccessStore(database);
         if (totp && await remote.TotpSecretAsync() is null)
             await remote.SaveTotpAsync(this._secret, DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 30 - 1);

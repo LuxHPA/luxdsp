@@ -1,10 +1,7 @@
-using Microsoft.Data.Sqlite;
 using LuxDsp.Server.Data;
 using LuxHPA.Api;
-using LuxHPA.Common.Database;
 using System.Runtime.CompilerServices;
 using System.Text;
-using System.Text.Json;
 
 namespace LuxDsp.Server.Logging;
 
@@ -167,32 +164,24 @@ public sealed class ServerLog : ILoggerProvider, ISupportExternalScope
     /// <summary>
     /// Applies the level last saved, unless <c>LUXDSP_LOG_LEVEL</c> sets the filter
     /// </summary>
-    /// <param name="database">The database that holds the level</param>
-    public async Task RestoreLevelAsync(SqliteDatabase database)
+    /// <param name="store">The store of the level</param>
+    public async Task RestoreLevelAsync(ServerLogLevelStore store)
     {
         if (this.Level is null)
             return;
 
-        await using SqliteConnection connection = await database.OpenAsync();
-        await using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = "SELECT level FROM server_log_level WHERE id = 1";
-        if (await command.ExecuteScalarAsync() is string stored)
-            this.SetLevel(JsonSerializer.Deserialize(stored, StoreJsonContext.Relaxed.ServerLogLevel));
+        if (await store.LoadAsync() is ServerLogLevel stored)
+            this.SetLevel(stored);
     }
 
     /// <summary>
     /// Saves <paramref name="level"/>, which then holds after restarts, and applies it
     /// </summary>
-    /// <param name="database">The database that holds the level</param>
+    /// <param name="store">The store of the level</param>
     /// <param name="level">The level to save</param>
-    public async Task SaveLevelAsync(SqliteDatabase database, ServerLogLevel level)
+    public async Task SaveLevelAsync(ServerLogLevelStore store, ServerLogLevel level)
     {
-        await using SqliteConnection connection = await database.OpenAsync();
-        await using SqliteCommand command = connection.CreateCommand();
-        command.CommandText =
-            "INSERT INTO server_log_level (id, level) VALUES (1, $level) ON CONFLICT(id) DO UPDATE SET level = excluded.level";
-        command.Parameters.AddWithValue("$level", JsonSerializer.Serialize(level, StoreJsonContext.Relaxed.ServerLogLevel));
-        await command.ExecuteNonQueryAsync();
+        await store.SaveAsync(level);
         this.SetLevel(level);
     }
 

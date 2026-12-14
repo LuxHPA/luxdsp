@@ -52,13 +52,15 @@ try
     SqliteDatabase database = new SqliteDatabase(Path.Combine(config.DataDirectory, "luxdsp.sqlite3"));
     try
     {
-        await Schema.CreateAsync(database);
+        await new EngineSchema().ApplyAsync(database);
+        await new ServerSchema().ApplyAsync(database);
     }
     catch (SqliteException error)
     {
         throw new InvalidOperationException($"open SQLite database {database.Path}: {error.Message}", error);
     }
-    await serverLog.RestoreLevelAsync(database);
+    ServerLogLevelStore logLevel = new ServerLogLevelStore(database);
+    await serverLog.RestoreLevelAsync(logLevel);
     RemoteAccessStore remoteAccess = new RemoteAccessStore(database);
     bool passwordSet = await remoteAccess.PasswordHashAsync() is not null;
     if (!passwordSet || await remoteAccess.TotpSecretAsync() is null)
@@ -111,6 +113,8 @@ try
     builder.Services.AddSingleton(config);
     builder.Services.AddSingleton(serverLog);
     builder.Services.AddSingleton(database);
+    builder.Services.AddSingleton(logLevel);
+    builder.Services.AddSingleton<SetupStateStore>();
     builder.Services.AddSingleton(engine);
     builder.Services.AddSingleton(vulkan);
     // The sources of the server, one provider per kind, each with the transports it uses; built before the settings,

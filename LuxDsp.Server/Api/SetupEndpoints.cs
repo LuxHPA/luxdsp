@@ -1,8 +1,7 @@
-using Microsoft.Data.Sqlite;
+using LuxDsp.Server.Data;
 using LuxDsp.Server.Security;
 using LuxHPA.Api;
 using LuxHPA.Api.Json;
-using LuxHPA.Common.Database;
 
 namespace LuxDsp.Server.Api;
 
@@ -20,21 +19,15 @@ public static class SetupEndpoints
     /// <param name="session">The group of the routes that need a session</param>
     public static void Map(RouteGroupBuilder api, RouteGroupBuilder session)
     {
-        api.MapGetAndHead("/setup", async (HttpContext http, SqliteDatabase database) =>
+        api.MapGetAndHead("/setup", async (HttpContext http, SetupStateStore setup) =>
         {
-            await using SqliteConnection connection = await database.OpenAsync();
-            await using SqliteCommand command = connection.CreateCommand();
-            command.CommandText = "SELECT EXISTS (SELECT 1 FROM setup_state)";
-            bool completed = (long)(await command.ExecuteScalarAsync())! == 1;
+            bool completed = await setup.IsCompletedAsync(http.RequestAborted);
             return TypedResults.Json(new SetupState(http.Origin() == RequestOrigin.Proxy, !completed), ApiJsonContext.Relaxed.SetupState);
         });
 
-        session.MapPut("/setup/wizard", async (SqliteDatabase database) =>
+        session.MapPut("/setup/wizard", async (HttpContext http, SetupStateStore setup) =>
         {
-            await using SqliteConnection connection = await database.OpenAsync();
-            await using SqliteCommand command = connection.CreateCommand();
-            command.CommandText = "INSERT OR IGNORE INTO setup_state (id, completed_at) VALUES (1, CURRENT_TIMESTAMP)";
-            await command.ExecuteNonQueryAsync();
+            await setup.CompleteAsync(http.RequestAborted);
             return TypedResults.NoContent();
         });
     }
