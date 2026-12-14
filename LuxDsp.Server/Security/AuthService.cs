@@ -31,9 +31,9 @@ public sealed record RemoteLogin(AuthenticatedSession Session, string RefreshTok
 /// <summary>
 /// The authentication. A direct request opens a local session without a password. Through the proxy a login needs the
 /// Argon2 password of the remote access and the TOTP code, and opens a remote session that lasts <see cref="RemoteSessionTtlSeconds"/>,
-/// renewed at every use, with a refresh token of 30 days that rotates at every refresh. The sessions are saved in the
-/// data directory, the password, the families of refresh tokens and the secret of the second factor in SQLite. A
-/// session stays open while a connection holds it, and its revocation ends the connection
+/// renewed at every use, with a refresh token of 30 days that rotates at every refresh. The sessions, the password, the
+/// families of refresh tokens and the secret of the second factor are saved in SQLite. A session stays open while a
+/// connection holds it, and its revocation ends the connection
 /// </summary>
 public sealed class AuthService
 {
@@ -140,7 +140,7 @@ public sealed class AuthService
     #region Fields
 
     /// <summary>
-    /// The open sessions, saved in the data directory
+    /// The open sessions, saved in SQLite
     /// </summary>
     private readonly SessionStore _sessions;
 
@@ -218,8 +218,7 @@ public sealed class AuthService
     #region Public methods
 
     /// <summary>
-    /// Keeps the saved sessions that have not expired, provided they were opened under the password of the remote
-    /// access the store holds; another password also revokes every family of refresh tokens
+    /// Keeps the saved sessions that have not expired
     /// </summary>
     /// <param name="sessions">The saved sessions</param>
     /// <param name="remote">The password, the secret of the second factor and the families of refresh tokens</param>
@@ -227,13 +226,6 @@ public sealed class AuthService
     /// <returns>The authentication</returns>
     public static async Task<AuthService> CreateAsync(SessionStore sessions, RemoteAccessStore remote, ILogger logger)
     {
-        string? passwordHash = await remote.PasswordHashAsync();
-        if (sessions.PasswordHash != passwordHash)
-        {
-            sessions.Sessions.Clear();
-            sessions.PasswordHash = passwordHash;
-            await remote.RevokeAsync(null, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
-        }
         sessions.Prune(new HashSet<string>());
         await sessions.SaveAsync(logger);
         return new AuthService(sessions, remote, logger);
@@ -576,18 +568,8 @@ public sealed class AuthService
         await this._familiesGate.WaitAsync();
         try
         {
-            await this._remote.SavePasswordHashAsync(hash);
-            await this._sessionsGate.WaitAsync();
-            try
-            {
-                this._sessions.PasswordHash = hash;
-                await this._sessions.SaveAsync(this._logger);
-            }
-            finally
-            {
-                this._sessionsGate.Release();
-            }
-            await this.RevokeFamiliesAsync(null);
+            await this._remote.ReplacePasswordAsync(hash, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+            await this.CloseFamilySessionsAsync(null);
         }
         finally
         {
@@ -856,7 +838,18 @@ public sealed class AuthService
     /// <returns>Whether a family was revoked</returns>
     private async Task<bool> RevokeFamiliesAsync(string? familyId)
     {
-        HashSet<string> revoked = (await this._remote.RevokeAsync(familyId, DateTimeOffset.UtcNow.ToUnixTimeSeconds())).ToHashSet();
+        List<string> revoked = await this._remote.RevokeAsync(familyId, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+        await this.CloseFamilySessionsAsync(familyId);
+        return revoked.Count > 0;
+    }
+
+    /// <summary>
+    /// Closes the sessions of the family <paramref name="familyId"/>, or of all of them, ending the connections that
+    /// hold them
+    /// </summary>
+    /// <param name="familyId">The family; <see langword="null"/> for all</param>
+    private async Task CloseFamilySessionsAsync(string? familyId)
+    {
         List<string> closed;
         await this._sessionsGate.WaitAsync();
         try
@@ -875,7 +868,6 @@ public sealed class AuthService
             this._sessionsGate.Release();
         }
         this.EndHolds(closed);
-        return revoked.Count > 0;
     }
 
     /// <summary>

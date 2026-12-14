@@ -92,10 +92,10 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
         await new ServerSchema().ApplyAsync(database);
         PlayerRegistry registry = new PlayerRegistry(database, () => null, NullLogger.Instance);
         PlayerTransport transport = new PlayerTransport(registry, TimeSpan.FromMilliseconds(250), TimeSpan.FromSeconds(1), NullLogger.Instance);
-        SessionStore sessions = SessionStore.Load(Path.Combine(this._directory, SessionStore.FileName), NullLogger.Instance);
+        SessionStore sessions = await SessionStore.LoadAsync(database);
         RemoteAccessStore remote = new RemoteAccessStore(database);
         await remote.SaveTotpAsync(this._secret, DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 30 - 1);
-        await remote.SavePasswordHashAsync(PasswordHash.Create(Password));
+        await remote.ReplacePasswordAsync(PasswordHash.Create(Password), DateTimeOffset.UtcNow.ToUnixTimeSeconds());
         this._auth = await AuthService.CreateAsync(sessions, remote, NullLogger.Instance);
         StartupConfig config;
         Environment.SetEnvironmentVariable("LUXDSP_TRUSTED_PROXIES", "::1");

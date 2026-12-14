@@ -35,11 +35,32 @@ public sealed class RemoteAccessStore : SqliteStore
         await this.ScalarAsync("SELECT remote_password_hash FROM runtime_settings", CancellationToken.None) as string;
 
     /// <summary>
-    /// Sets the hash of the password of the remote access
+    /// Sets the hash of the password of the remote access and revokes every family not revoked yet, in one transaction
     /// </summary>
     /// <param name="hash">The PHC string of the hash</param>
-    public async Task SavePasswordHashAsync(string hash) =>
-        await this.ExecuteAsync("UPDATE runtime_settings SET remote_password_hash = $hash", CancellationToken.None, new CommandParameter("$hash", hash));
+    /// <param name="now">The time of the revocation</param>
+    public async Task ReplacePasswordAsync(string hash, long now)
+    {
+        await using SqliteConnection connection = await this.OpenAsync();
+        await using SqliteTransaction transaction = connection.BeginTransaction();
+        await using (SqliteCommand password = Command(
+            connection,
+            transaction,
+            "UPDATE runtime_settings SET remote_password_hash = $hash",
+            new CommandParameter("$hash", hash)))
+        {
+            await password.ExecuteNonQueryAsync();
+        }
+        await using (SqliteCommand revoke = Command(
+            connection,
+            transaction,
+            "UPDATE remote_devices SET revoked_at = $now WHERE revoked_at IS NULL",
+            new CommandParameter("$now", now)))
+        {
+            await revoke.ExecuteNonQueryAsync();
+        }
+        await transaction.CommitAsync();
+    }
 
     /// <summary>
     /// The secret of the second factor

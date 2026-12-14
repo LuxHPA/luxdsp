@@ -1,5 +1,4 @@
 using LuxDsp.Engine;
-using LuxDsp.Server.Security;
 using LuxHPA.Common;
 using LuxHPA.Common.Converters;
 using System.Text.Json.Serialization;
@@ -20,9 +19,7 @@ namespace LuxDsp.Server.Data;
     Converters =
     [
         typeof(SnakeCaseEnumConverter<VulkanProfile>),
-        typeof(SnakeCaseEnumConverter<SessionKind>),
     ])]
-[JsonSerializable(typeof(SessionStore))]
 [JsonSerializable(typeof(LuxHPA.Api.ServerLogLevel))]
 public sealed partial class StoreJsonContext : JsonSerializerContext
 {

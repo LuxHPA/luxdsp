@@ -37,7 +37,6 @@ ILogger logger = serverLog.CreateLogger("LuxDsp");
 try
 {
     StartupConfig config = StartupConfig.FromEnvironment();
-    SessionStore sessions = SessionStore.Load(Path.Combine(config.DataDirectory, SessionStore.FileName), logger);
     try
     {
         Directory.CreateDirectory(config.DataDirectory);
@@ -59,6 +58,7 @@ try
     {
         throw new InvalidOperationException($"open SQLite database {database.Path}: {error.Message}", error);
     }
+    SessionStore sessions = await SessionStore.LoadAsync(database);
     ServerLogLevelStore logLevel = new ServerLogLevelStore(database);
     await serverLog.RestoreLevelAsync(logLevel);
     RemoteAccessStore remoteAccess = new RemoteAccessStore(database);

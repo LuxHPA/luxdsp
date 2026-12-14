@@ -4,10 +4,20 @@ namespace LuxDsp.Server.Data;
 
 /// <summary>
 /// The schema of the server's tables: the row of the instance in <c>runtime_settings</c>, the radio sources of the LMS
-/// players, the players whose Roon device is set up and the devices of the remote access
+/// players, the players whose Roon device is set up, the devices of the remote access and the sessions of the web
+/// interface
 /// </summary>
 public sealed class ServerSchema : DatabaseSchema
 {
+    #region Constants
+
+    /// <summary>
+    /// The domain table of <see cref="SessionKind"/>
+    /// </summary>
+    public const string SessionKinds = "session_kinds";
+
+    #endregion
+
     #region Properties
 
     /// <inheritdoc/>
@@ -51,11 +61,24 @@ public sealed class ServerSchema : DatabaseSchema
                 previous_valid_until INTEGER,
                 revoked_at INTEGER
             ) STRICT",
+            @"CREATE TABLE IF NOT EXISTS session_kinds (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL UNIQUE
+            ) STRICT",
+            "INSERT INTO session_kinds (name) VALUES ('local'), ('remote')",
+            @"CREATE TABLE IF NOT EXISTS admin_sessions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                token_hash TEXT NOT NULL UNIQUE,
+                csrf_token TEXT NOT NULL,
+                expires_at INTEGER NOT NULL,
+                session_kind_id INTEGER NOT NULL REFERENCES session_kinds(id),
+                remote_device_id INTEGER REFERENCES remote_devices(id) ON DELETE CASCADE
+            ) STRICT",
         ]),
     ];
 
     /// <inheritdoc/>
-    protected override IReadOnlyList<DomainTable> Domains { get; } = [];
+    protected override IReadOnlyList<DomainTable> Domains { get; } = [DomainTable.Of<SessionKind>(SessionKinds)];
 
     /// <summary>
     /// The row of the instance, at revision 1 and without failures, which every store of the server then reads and

@@ -35,7 +35,7 @@ public sealed class AuthServiceTests : IDisposable
     #region Fields
 
     /// <summary>
-    /// The directory of the sessions file and of the database
+    /// The directory of the database
     /// </summary>
     private readonly string _directory;
 
@@ -49,7 +49,7 @@ public sealed class AuthServiceTests : IDisposable
     #region Constructor
 
     /// <summary>
-    /// Creates the directory of the sessions file and of the database
+    /// Creates the directory of the database
     /// </summary>
     public AuthServiceTests()
     {
@@ -296,25 +296,7 @@ public sealed class AuthServiceTests : IDisposable
     }
 
     /// <summary>
-    /// A start under a password other than the one the sessions were opened under revokes every device
-    /// </summary>
-    [Fact]
-    public async Task AStartUnderAnotherPasswordRevokesEveryDevice()
-    {
-        AuthService auth = await this.CreateAsync(Password, true);
-        RemoteLogin login = await auth.LoginRemoteAsync(IPAddress.Loopback, this.Login(Password, 1), Device);
-        RemoteAccessStore remote = new RemoteAccessStore(new SqliteDatabase(Path.Combine(this._directory, "luxdsp.sqlite3")));
-        await remote.SavePasswordHashAsync(PasswordHash.Create("another password"));
-
-        AuthService restarted = await this.CreateAsync(null, true);
-
-        Assert.Equal(StatusCodes.Status401Unauthorized, (await Assert.ThrowsAsync<ApiError>(() => restarted.RefreshAsync(login.RefreshToken, IPAddress.Loopback))).Status);
-        Assert.Null(await restarted.FindSessionAsync(Request(login.Session.Token, RequestOrigin.Proxy)));
-        Assert.Empty((await restarted.RemoteAccessAsync()).Devices);
-    }
-
-    /// <summary>
-    /// Removes the directory of the sessions file and of the database
+    /// Removes the directory of the database
     /// </summary>
     public void Dispose()
     {
@@ -326,7 +308,7 @@ public sealed class AuthServiceTests : IDisposable
     #region Private methods
 
     /// <summary>
-    /// The authentication with the sessions file and the database of the test, <paramref name="password"/> stored when
+    /// The authentication with the database of the test, <paramref name="password"/> stored when
     /// the database has none, and the second factor of the test when <paramref name="totp"/>
     /// </summary>
     /// <param name="password">The password of the remote access, or <see langword="null"/> without one</param>
@@ -341,8 +323,8 @@ public sealed class AuthServiceTests : IDisposable
         if (totp && await remote.TotpSecretAsync() is null)
             await remote.SaveTotpAsync(this._secret, DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 30 - 1);
         if (password is not null && await remote.PasswordHashAsync() is null)
-            await remote.SavePasswordHashAsync(PasswordHash.Create(password));
-        SessionStore sessions = SessionStore.Load(Path.Combine(this._directory, SessionStore.FileName), NullLogger.Instance);
+            await remote.ReplacePasswordAsync(PasswordHash.Create(password), DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+        SessionStore sessions = await SessionStore.LoadAsync(database);
         return await AuthService.CreateAsync(sessions, remote, NullLogger.Instance);
     }
 
