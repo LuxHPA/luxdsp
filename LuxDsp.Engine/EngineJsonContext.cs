@@ -5,7 +5,6 @@ using LuxHPA.Common;
 using LuxHPA.Common.Converters;
 using LuxHPA.Protocol.Json;
 using LuxHPA.Protocol.Messages;
-using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
@@ -66,10 +65,17 @@ internal sealed partial class EngineJsonContext : JsonSerializerContext
     /// <summary>
     /// The options of <see cref="Relaxed"/> that write the protocol records as on the wire, ahead of this context
     /// </summary>
-    public static JsonSerializerOptions Wire =>
-        field ??= new JsonSerializerOptions(Default.Options)
+    public static JsonSerializerOptions Wire
+    {
+        get
         {
-            Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-            TypeInfoResolver = JsonTypeInfoResolver.Combine(ProtocolJson.TypeInfoResolver, Default),
-        };
+            if (field is null)
+            {
+                JsonSerializerOptions options = Support.RelaxedJsonOptions(Default.Options);
+                options.TypeInfoResolver = JsonTypeInfoResolver.Combine(ProtocolJson.TypeInfoResolver, Default);
+                field = options;
+            }
+            return field;
+        }
+    }
 }
