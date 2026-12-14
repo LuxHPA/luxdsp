@@ -16,12 +16,18 @@ public readonly record struct PcmLayout(ushort Bits, uint Rate, ushort Channels,
 /// </summary>
 public abstract record SourceFormat
 {
+    #region Constructor
+
     /// <summary>
     /// Restricts the derived formats to the nested ones
     /// </summary>
     private SourceFormat()
     {
     }
+
+    #endregion
+
+    #region Properties
 
     /// <summary>
     /// A compressed or container stream recognized from its first bytes
@@ -54,6 +60,10 @@ public abstract record SourceFormat
         _ => "unknown",
     };
 
+    #endregion
+
+    #region Nested types
+
     /// <summary>
     /// PCM with this layout when the stream carries no WAV or AIFF header
     /// </summary>
@@ -80,4 +90,6 @@ public abstract record SourceFormat
     /// The format behind <see cref="Pending"/>
     /// </summary>
     private sealed record PendingFormat : SourceFormat;
+
+    #endregion
 }

@@ -10,10 +10,16 @@ namespace LuxDsp.Sources.Lms;
 /// <param name="Password">The password</param>
 public sealed record Credentials(string Username, string Password)
 {
+    #region Constants
+
     /// <summary>
     /// Longest user name or password, in UTF-8 bytes
     /// </summary>
     private const int MaxTextBytes = ProtocolLimits.MaxInfoText;
+
+    #endregion
+
+    #region Public methods
 
     /// <summary>
     /// Why the credentials are out of bounds, or <see langword="null"/> when they hold: both
@@ -33,6 +39,10 @@ public sealed record Credentials(string Username, string Password)
         return this.Username.Contains(':') ? problem : null;
     }
 
+    #endregion
+
+    #region Private methods
+
     /// <summary>
     /// Lists the user name only: the password never reaches a log
     /// </summary>
@@ -43,4 +53,6 @@ public sealed record Credentials(string Username, string Password)
         builder.Append("Username = ").Append(this.Username);
         return true;
     }
+
+    #endregion
 }

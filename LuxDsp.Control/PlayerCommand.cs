@@ -159,6 +159,8 @@ public abstract record PlaylistEdit
 /// </summary>
 public sealed class ControlException : Exception
 {
+    #region Constructor
+
     /// <summary>
     /// Creates the exception of a request the control did not carry out
     /// </summary>
@@ -171,10 +173,16 @@ public sealed class ControlException : Exception
         this.Kind = kind;
     }
 
+    #endregion
+
+    #region Properties
+
     /// <summary>
     /// What went wrong
     /// </summary>
     public ControlErrorKind Kind { get; }
+
+    #endregion
 }
 
 /// <summary>

@@ -52,6 +52,7 @@ public sealed class SqliteDatabase
     /// <summary>
     /// An open connection, with foreign keys enforced
     /// </summary>
+    /// <returns>The connection</returns>
     public async Task<SqliteConnection> OpenAsync()
     {
         SqliteConnection connection = new SqliteConnection(this._connectionString);

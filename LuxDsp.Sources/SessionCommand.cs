@@ -24,12 +24,18 @@ public sealed record TrackRequest(HttpOrigin Origin, SourceFormat Format, bool A
 /// </summary>
 public abstract record SessionCommand
 {
+    #region Constructor
+
     /// <summary>
     /// Restricts the derived commands to the nested ones
     /// </summary>
     private SessionCommand()
     {
     }
+
+    #endregion
+
+    #region Properties
 
     /// <summary>
     /// Stops the track and the stream
@@ -40,6 +46,10 @@ public abstract record SessionCommand
     /// Drops the audio not played yet
     /// </summary>
     public static SessionCommand Flush { get; } = new FlushCommand();
+
+    #endregion
+
+    #region Nested types
 
     /// <summary>
     /// Starts a track
@@ -93,10 +103,14 @@ public abstract record SessionCommand
     /// <param name="Fixed">Whether the source holds a fixed output level</param>
     public sealed record Volume(uint Left, uint Right, int NeutralVolume, bool Fixed) : SessionCommand
     {
+        #region Constants
+
         /// <summary>
         /// The unity gain of the protocol in the unsigned Q16.16 of the source gains
         /// </summary>
         public const uint UnityGain = ProtocolLimits.UnityGainQ16_16;
+
+        #endregion
     }
 
     /// <summary>
@@ -108,4 +122,6 @@ public abstract record SessionCommand
     /// The command behind <see cref="Flush"/>
     /// </summary>
     private sealed record FlushCommand : SessionCommand;
+
+    #endregion
 }

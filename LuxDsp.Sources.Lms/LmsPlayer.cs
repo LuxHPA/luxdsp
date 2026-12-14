@@ -8,12 +8,6 @@ namespace LuxDsp.Sources.Lms;
 public sealed record LmsPlayer
 {
     /// <summary>
-    /// Position of the player in the list of the server
-    /// </summary>
-    [JsonPropertyName("playerindex")]
-    public int? PlayerIndex { get; init; }
-
-    /// <summary>
     /// The id of the player, its MAC address for the players LMS streams to
     /// </summary>
     [JsonPropertyName("playerid")]
@@ -66,24 +60,6 @@ public sealed record LmsPlayer
     /// </summary>
     [JsonPropertyName("isplaying")]
     public bool? IsPlaying { get; init; }
-
-    /// <summary>
-    /// The display of the player
-    /// </summary>
-    [JsonPropertyName("displaytype")]
-    public string? DisplayType { get; init; }
-
-    /// <summary>
-    /// Whether the client is a player rather than a controller only
-    /// </summary>
-    [JsonPropertyName("isplayer")]
-    public bool? IsPlayer { get; init; }
-
-    /// <summary>
-    /// Whether the player can be turned off
-    /// </summary>
-    [JsonPropertyName("canpoweroff")]
-    public bool? CanPowerOff { get; init; }
 
     /// <summary>
     /// Whether the player is connected

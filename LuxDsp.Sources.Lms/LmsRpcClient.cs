@@ -24,7 +24,7 @@ public sealed class LmsRpcClient
     /// <summary>
     /// The fields of the tracks of a status
     /// </summary>
-    public const string StatusTags = "acdelsKNtuxy";
+    public const string StatusTags = "acdelsKtuxy";
 
     /// <summary>
     /// The player id of the requests to the server
@@ -126,6 +126,7 @@ public sealed class LmsRpcClient
     /// <param name="start">Index of the first track of the queue, or <see langword="null"/> (<c>-</c>) for the current one</param>
     /// <param name="count">Most tracks returned</param>
     /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>The status, with the tracks of the range</returns>
     public Task<LmsPlayerStatus> GetStatusAsync(string playerId, int? start, int count, CancellationToken cancellationToken = default)
     {
         return this.QueryAsync(
@@ -344,6 +345,7 @@ public sealed class LmsRpcClient
     /// <param name="start">Index of the first entry</param>
     /// <param name="count">Most entries returned</param>
     /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>The page of the services and apps</returns>
     public Task<LmsCatalogList> GetAppsAsync(int start, int count, CancellationToken cancellationToken = default)
     {
         return this.QueryAsync(ServerId, new string[] { "apps", Text(start), Text(count) }, LmsJsonContext.Default.LmsCatalogList, cancellationToken);
@@ -354,6 +356,7 @@ public sealed class LmsRpcClient
     /// <c>radios 0 &lt;count&gt;</c>
     /// </summary>
     /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>The catalogs of internet radio</returns>
     public Task<LmsCatalogList> GetRadiosAsync(CancellationToken cancellationToken = default)
     {
         return this.QueryAsync(ServerId, new string[] { "radios", "0", Text(LmsCalls.MaxPage) }, LmsJsonContext.Default.LmsCatalogList, cancellationToken);
@@ -370,6 +373,7 @@ public sealed class LmsRpcClient
     /// <param name="start">Index of the first item</param>
     /// <param name="count">Most items returned</param>
     /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>The items of the level</returns>
     public Task<LmsMenuLevel> GetMenuAsync(string playerId, string menu, IReadOnlyList<string> parameters, int start, int count, CancellationToken cancellationToken = default)
     {
         List<string> terms = new List<string> { menu, "items", Text(start), Text(count) };
@@ -439,6 +443,7 @@ public sealed class LmsRpcClient
     /// <param name="filters">The <c>key:value</c> terms that select the playlists</param>
     /// <param name="tags">The tags of the fields of each playlist, such as <c>ux</c></param>
     /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>The page of the playlists</returns>
     public Task<LmsSavedPlaylistList> GetPlaylistsAsync(int start, int count, IReadOnlyList<string> filters, string tags, CancellationToken cancellationToken = default)
     {
         return this.QueryAsync(ServerId, LibraryTerms("playlists", start, count, filters, tags), LmsJsonContext.Default.LmsSavedPlaylistList, cancellationToken);
@@ -453,6 +458,7 @@ public sealed class LmsRpcClient
     /// <param name="count">Most tracks returned</param>
     /// <param name="tags">The tags of the fields of each track</param>
     /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>The page of the tracks of the playlist</returns>
     public Task<LmsPlaylistTrackList> GetPlaylistTracksAsync(string playlistId, int start, int count, string tags, CancellationToken cancellationToken = default)
     {
         return this.QueryAsync(
@@ -467,6 +473,7 @@ public sealed class LmsRpcClient
     /// </summary>
     /// <param name="name">The name of the playlist</param>
     /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>The id of the new playlist, and of the one that already has <paramref name="name"/> when there is one</returns>
     public Task<LmsPlaylistNaming> CreatePlaylistAsync(string name, CancellationToken cancellationToken = default)
     {
         return this.QueryAsync(ServerId, new string[] { "playlists", "new", $"name:{name}" }, LmsJsonContext.Default.LmsPlaylistNaming, cancellationToken);
@@ -478,6 +485,7 @@ public sealed class LmsRpcClient
     /// <param name="playlistId">The playlist</param>
     /// <param name="newName">Its new name</param>
     /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>The id of the renamed playlist, and of the one that already has <paramref name="newName"/> when there is one</returns>
     public Task<LmsPlaylistNaming> RenamePlaylistAsync(string playlistId, string newName, CancellationToken cancellationToken = default)
     {
         return this.QueryAsync(
@@ -563,6 +571,7 @@ public sealed class LmsRpcClient
     /// </summary>
     /// <param name="trackIdOrUrl">The id of a track of the library, or an address</param>
     /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>Whether it is a favorite, and its index when it is</returns>
     public Task<LmsFavoriteMatch> FindFavoriteAsync(string trackIdOrUrl, CancellationToken cancellationToken = default)
     {
         return this.QueryAsync(ServerId, new string[] { "favorites", "exists", trackIdOrUrl }, LmsJsonContext.Default.LmsFavoriteMatch, cancellationToken);
@@ -576,6 +585,7 @@ public sealed class LmsRpcClient
     /// <param name="count">Most artists returned</param>
     /// <param name="filters">The <c>key:value</c> terms that select the artists</param>
     /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>The page of the artists</returns>
     public Task<LmsArtistList> GetArtistsAsync(int start, int count, IReadOnlyList<string> filters, CancellationToken cancellationToken = default)
     {
         return this.QueryAsync(ServerId, LibraryTerms("artists", start, count, filters, null), LmsJsonContext.Default.LmsArtistList, cancellationToken);
@@ -591,6 +601,7 @@ public sealed class LmsRpcClient
     /// <param name="filters">The <c>key:value</c> terms that select and order the albums</param>
     /// <param name="tags">The tags of the fields of each album, such as <c>aajlyKS</c></param>
     /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>The page of the albums</returns>
     public Task<LmsAlbumList> GetAlbumsAsync(int start, int count, IReadOnlyList<string> filters, string tags, CancellationToken cancellationToken = default)
     {
         return this.QueryAsync(ServerId, LibraryTerms("albums", start, count, filters, tags), LmsJsonContext.Default.LmsAlbumList, cancellationToken);
@@ -605,6 +616,7 @@ public sealed class LmsRpcClient
     /// <param name="filters">The <c>key:value</c> terms that select and order the tracks</param>
     /// <param name="tags">The tags of the fields of each track, such as <c>acdlt</c></param>
     /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>The page of the tracks</returns>
     public Task<LmsTrackList> GetTracksAsync(int start, int count, IReadOnlyList<string> filters, string tags, CancellationToken cancellationToken = default)
     {
         return this.QueryAsync(ServerId, LibraryTerms("tracks", start, count, filters, tags), LmsJsonContext.Default.LmsTrackList, cancellationToken);
@@ -618,6 +630,7 @@ public sealed class LmsRpcClient
     /// <param name="count">Most genres returned</param>
     /// <param name="filters">The <c>key:value</c> terms that select the genres</param>
     /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>The page of the genres</returns>
     public Task<LmsGenreList> GetGenresAsync(int start, int count, IReadOnlyList<string> filters, CancellationToken cancellationToken = default)
     {
         return this.QueryAsync(ServerId, LibraryTerms("genres", start, count, filters, null), LmsJsonContext.Default.LmsGenreList, cancellationToken);
@@ -630,6 +643,7 @@ public sealed class LmsRpcClient
     /// <param name="command">The query of the list: <c>artists</c>, <c>albums</c> or <c>genres</c></param>
     /// <param name="filters">The <c>key:value</c> terms that select and order the items, as for the list</param>
     /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>The count of the items for each first character</returns>
     public Task<LmsIndexList> GetIndexAsync(string command, IReadOnlyList<string> filters, CancellationToken cancellationToken = default)
     {
         return this.QueryAsync(ServerId, LibraryTerms(command, 0, 0, filters, "ZZ"), LmsJsonContext.Default.LmsIndexList, cancellationToken);
@@ -668,6 +682,7 @@ public sealed class LmsRpcClient
     /// <summary>
     /// Sends <paramref name="terms"/> to <paramref name="playerId"/> and reads the result as <typeparamref name="T"/>
     /// </summary>
+    /// <typeparam name="T">The type of the result</typeparam>
     /// <param name="playerId">The player, or the empty string for the server</param>
     /// <param name="terms">The query and its parameters</param>
     /// <param name="type">The JSON contract of the result</param>

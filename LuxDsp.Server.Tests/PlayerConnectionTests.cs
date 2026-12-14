@@ -185,6 +185,7 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
     /// The <c>Hello</c> of player <paramref name="id"/>, which writes stereo 32-bit PCM at 48 kHz to stdout
     /// </summary>
     /// <param name="id">The player id</param>
+    /// <returns>The message</returns>
     private static ControlMessage.Hello Hello(string id) => new ControlMessage.Hello
     {
         PlayerId = id,
@@ -277,6 +278,7 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
         /// <param name="path">The route of the connection</param>
         /// <param name="control">The connection is a control one</param>
         /// <param name="cookie">The <c>Cookie</c> header of the upgrade; <see langword="null"/> for none</param>
+        /// <returns>The open connection</returns>
         public static async Task<PlayerConnection> OpenAsync(Uri server, string path, bool control, string? cookie = null)
         {
             ClientWebSocket socket = new ClientWebSocket();
@@ -301,6 +303,7 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
         /// The next control message from the server other than a heartbeat, each within 5 s; <see langword="null"/>
         /// when the server closed
         /// </summary>
+        /// <returns>The message, <see langword="null"/> when the server closed</returns>
         public async Task<ControlMessage?> ReadAsync()
         {
             while (true)

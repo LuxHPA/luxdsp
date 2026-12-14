@@ -59,6 +59,7 @@ public sealed class DomainValues
     /// <summary>
     /// The id of the row of <paramref name="table"/> named as the JSON names <paramref name="value"/>
     /// </summary>
+    /// <typeparam name="T">The enumeration</typeparam>
     /// <param name="table">The domain table</param>
     /// <param name="value">The member</param>
     /// <returns>The id of the row</returns>
@@ -70,6 +71,7 @@ public sealed class DomainValues
     /// <summary>
     /// The member the row <paramref name="id"/> of <paramref name="table"/> names
     /// </summary>
+    /// <typeparam name="T">The enumeration</typeparam>
     /// <param name="table">The domain table</param>
     /// <param name="id">The id of the row</param>
     /// <returns>The member</returns>
@@ -77,6 +79,10 @@ public sealed class DomainValues
     public T Value<T>(string table, long id)
         where T : struct, Enum =>
         SnakeCaseEnumConverter<T>.Value(this.Name(table, id));
+
+    #endregion
+
+    #region Internal methods
 
     /// <summary>
     /// Replaces the rows of <paramref name="table"/>

@@ -325,10 +325,14 @@ public sealed record LibrarySorts(
     IReadOnlyList<LibrarySort> Genres,
     IReadOnlyList<LibrarySort> Playlists)
 {
+    #region Static fields
+
     /// <summary>
     /// No list takes a choice of order
     /// </summary>
     public static readonly LibrarySorts None = new LibrarySorts([], [], [], [], []);
+
+    #endregion
 }
 
 /// <summary>
@@ -568,6 +572,8 @@ public sealed record AlbumInfo(
     string? Path,
     double? DynamicRange)
 {
+    #region Public methods
+
     /// <summary>
     /// The deepest folder that holds all <paramref name="files"/>, as the music server writes their paths, with either
     /// separator: the folder of an album whose discs sit in folders of their own is the one above them
@@ -595,6 +601,8 @@ public sealed record AlbumInfo(
         }
         return string.IsNullOrEmpty(folder) ? null : folder;
     }
+
+    #endregion
 }
 
 /// <summary>

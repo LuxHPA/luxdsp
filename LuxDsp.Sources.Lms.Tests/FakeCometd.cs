@@ -266,6 +266,7 @@ internal sealed partial class FakeCometd
     /// <summary>
     /// The response channels LMS takes the client id from
     /// </summary>
+    /// <returns>The expression</returns>
     [GeneratedRegex("^/[0-9a-f]{8}/slim/")]
     private static partial Regex ResponseChannel();
 

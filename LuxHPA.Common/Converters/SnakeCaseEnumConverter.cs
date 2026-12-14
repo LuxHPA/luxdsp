@@ -9,6 +9,7 @@ namespace LuxHPA.Common.Converters;
 /// <see cref="JsonStringEnumMemberNameAttribute"/> gives it: other spellings, numbers and lists of members are
 /// rejected
 /// </summary>
+/// <typeparam name="T">The enumeration</typeparam>
 public sealed class SnakeCaseEnumConverter<T> : JsonConverter<T>
     where T : struct, Enum
 {
@@ -40,6 +41,8 @@ public sealed class SnakeCaseEnumConverter<T> : JsonConverter<T>
     /// <summary>
     /// The JSON name of <paramref name="value"/>
     /// </summary>
+    /// <param name="value">The member</param>
+    /// <returns>The JSON name</returns>
     public static string Name(T value) => s_names[value];
 
     /// <summary>

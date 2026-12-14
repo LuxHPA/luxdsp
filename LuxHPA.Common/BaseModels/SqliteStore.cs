@@ -27,6 +27,7 @@ public abstract class SqliteStore
     /// <summary>
     /// An open connection, with foreign keys enforced
     /// </summary>
+    /// <returns>The connection</returns>
     protected Task<SqliteConnection> OpenAsync() => this.Database.OpenAsync();
 
     /// <summary>

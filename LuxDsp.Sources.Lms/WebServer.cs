@@ -11,6 +11,8 @@ namespace LuxDsp.Sources.Lms;
 /// <param name="Credentials">Sent with HTTP basic authentication, which LMS asks for when its password protection is on</param>
 public sealed record WebServer(string Host, ushort Port, Credentials? Credentials)
 {
+    #region Internal methods
+
     /// <summary>
     /// The address of <paramref name="path"/> on this server
     /// </summary>
@@ -32,4 +34,6 @@ public sealed record WebServer(string Host, ushort Port, Credentials? Credential
 
         return new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes($"{this.Credentials.Username}:{this.Credentials.Password}")));
     }
+
+    #endregion
 }

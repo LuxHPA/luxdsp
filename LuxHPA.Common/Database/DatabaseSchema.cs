@@ -163,6 +163,7 @@ public sealed record DomainTable(string Table, IReadOnlyList<string> Names)
     /// <summary>
     /// The domain table of the members of <typeparamref name="T"/>, named as their JSON names
     /// </summary>
+    /// <typeparam name="T">The enumeration</typeparam>
     /// <param name="table">The table</param>
     /// <returns>The domain table</returns>
     public static DomainTable Of<T>(string table)
