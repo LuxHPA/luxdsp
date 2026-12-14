@@ -198,6 +198,8 @@ public sealed class ImpulseImport
 /// </summary>
 public sealed class ImpulseImportException : Exception
 {
+    #region Constructor
+
     /// <summary>
     /// Records the file the import stopped at
     /// </summary>
@@ -209,8 +211,14 @@ public sealed class ImpulseImportException : Exception
         this.FileName = fileName;
     }
 
+    #endregion
+
+    #region Properties
+
     /// <summary>
     /// The file the server refused
     /// </summary>
     public string FileName { get; }
+
+    #endregion
 }

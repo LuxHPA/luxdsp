@@ -26,6 +26,7 @@ public static class ApiJson
     /// The body of <paramref name="context"/> as <typeparamref name="T"/>: 415 without a JSON content type,
     /// 413 over <paramref name="limit"/> bytes, 400 for malformed JSON and 422 for a document of the wrong shape
     /// </summary>
+    /// <typeparam name="T">The type of the document</typeparam>
     /// <param name="context">The request</param>
     /// <param name="type">The JSON type information of <typeparamref name="T"/></param>
     /// <param name="limit">The largest body, in bytes</param>
@@ -64,6 +65,7 @@ public static class ApiJson
     /// <summary>
     /// The JSON <paramref name="body"/> as <typeparamref name="T"/>: 422 for a document of the wrong shape
     /// </summary>
+    /// <typeparam name="T">The type of the document</typeparam>
     /// <param name="body">The JSON document</param>
     /// <param name="type">The JSON type information of <typeparamref name="T"/></param>
     /// <returns>The document as <typeparamref name="T"/></returns>

@@ -144,7 +144,6 @@ public sealed class RemoteAccessStore : SqliteStore
         if (!await row.ReadAsync())
             return null;
         return new TokenFamily(
-            familyId,
             row.GetInt64(0),
             row.GetString(1),
             row.IsDBNull(2) ? null : row.GetString(2),
@@ -272,11 +271,10 @@ public sealed class RemoteAccessStore : SqliteStore
 /// <summary>
 /// A family of refresh tokens as the store keeps it
 /// </summary>
-/// <param name="Id">The id of the family</param>
 /// <param name="LastUsedAt">When the device last used its session or its token</param>
 /// <param name="CurrentHash">The hash of the token in force</param>
 /// <param name="PreviousHash">The hash of the token it replaced, or <see langword="null"/></param>
 /// <param name="PreviousValidUntil">Until when the token replaced is still taken, or <see langword="null"/></param>
 /// <param name="RevokedAt">When the family was revoked, or <see langword="null"/></param>
 public sealed record TokenFamily(
-    string Id, long LastUsedAt, string CurrentHash, string? PreviousHash, long? PreviousValidUntil, long? RevokedAt);
+    long LastUsedAt, string CurrentHash, string? PreviousHash, long? PreviousValidUntil, long? RevokedAt);

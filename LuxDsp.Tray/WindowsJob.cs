@@ -102,6 +102,8 @@ public static class WindowsJob
     [StructLayout(LayoutKind.Sequential)]
     private struct BasicLimitInformation
     {
+        #region Fields
+
         /// <summary>
         /// <c>PerProcessUserTimeLimit</c>
         /// </summary>
@@ -146,6 +148,8 @@ public static class WindowsJob
         /// <c>SchedulingClass</c>
         /// </summary>
         public uint SchedulingClass;
+
+        #endregion
     }
 
     /// <summary>
@@ -154,6 +158,8 @@ public static class WindowsJob
     [StructLayout(LayoutKind.Sequential)]
     private struct IoCounters
     {
+        #region Fields
+
         /// <summary>
         /// <c>ReadOperationCount</c>
         /// </summary>
@@ -183,6 +189,8 @@ public static class WindowsJob
         /// <c>OtherTransferCount</c>
         /// </summary>
         public ulong OtherTransferCount;
+
+        #endregion
     }
 
     /// <summary>
@@ -191,6 +199,8 @@ public static class WindowsJob
     [StructLayout(LayoutKind.Sequential)]
     private struct ExtendedLimitInformation
     {
+        #region Fields
+
         /// <summary>
         /// <c>BasicLimitInformation</c>
         /// </summary>
@@ -220,6 +230,8 @@ public static class WindowsJob
         /// <c>PeakJobMemoryUsed</c>
         /// </summary>
         public UIntPtr PeakJobMemoryUsed;
+
+        #endregion
     }
 
     #endregion

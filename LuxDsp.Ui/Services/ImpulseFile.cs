@@ -11,11 +11,32 @@ namespace LuxDsp.Ui.Services;
 /// <param name="SampleRateHz">The rate of the coefficients of a text file; absent for a WAV file, which declares its own</param>
 public sealed record ImpulseFile(string FileName, ReadOnlyMemory<byte> Bytes, ImpulseFileFormat Format, uint? SampleRateHz = null)
 {
+    #region Constants
+
     /// <summary>
     /// The file types a chooser offers for an impulse: the extensions for desktop browsers and the MIME types Android
     /// reports for text, CSV and WAV files
     /// </summary>
     public const string Accept = ".txt,.csv,.wav,text/plain,text/csv,text/comma-separated-values,audio/wav,audio/x-wav,audio/wave";
+
+    #endregion
+
+    #region Internal methods
+
+    /// <summary>
+    /// The body of the request that uploads the file
+    /// </summary>
+    /// <returns>The content</returns>
+    internal HttpContent Content()
+    {
+        ReadOnlyMemoryContent content = new ReadOnlyMemoryContent(this.Bytes);
+        content.Headers.ContentType = new MediaTypeHeaderValue(this.Format == ImpulseFileFormat.Wav ? "audio/wav" : "text/plain");
+        return content;
+    }
+
+    #endregion
+
+    #region Properties
 
     /// <summary>
     /// The query that describes the file to the server
@@ -32,16 +53,7 @@ public sealed record ImpulseFile(string FileName, ReadOnlyMemory<byte> Bytes, Im
         }
     }
 
-    /// <summary>
-    /// The body of the request that uploads the file
-    /// </summary>
-    /// <returns>The content</returns>
-    internal HttpContent Content()
-    {
-        ReadOnlyMemoryContent content = new ReadOnlyMemoryContent(this.Bytes);
-        content.Headers.ContentType = new MediaTypeHeaderValue(this.Format == ImpulseFileFormat.Wav ? "audio/wav" : "text/plain");
-        return content;
-    }
+    #endregion
 }
 
 /// <summary>
