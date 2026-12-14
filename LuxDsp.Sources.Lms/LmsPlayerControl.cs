@@ -968,6 +968,8 @@ public sealed partial class LmsPlayerControl : IPlayerControl
     /// </summary>
     private sealed class FollowHandle : IDisposable
     {
+        #region Fields
+
         /// <summary>
         /// The control that follows the player
         /// </summary>
@@ -983,6 +985,10 @@ public sealed partial class LmsPlayerControl : IPlayerControl
         /// </summary>
         private int _disposed;
 
+        #endregion
+
+        #region Constructor
+
         /// <summary>
         /// Holds one following of <paramref name="playerId"/>
         /// </summary>
@@ -993,6 +999,10 @@ public sealed partial class LmsPlayerControl : IPlayerControl
             this._control = control;
             this._playerId = playerId;
         }
+
+        #endregion
+
+        #region Public methods
 
         /// <inheritdoc/>
         public void Dispose()
@@ -1009,6 +1019,8 @@ public sealed partial class LmsPlayerControl : IPlayerControl
                 }
             }
         }
+
+        #endregion
     }
 
     #endregion

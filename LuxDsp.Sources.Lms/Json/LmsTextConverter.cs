@@ -11,6 +11,8 @@ namespace LuxDsp.Sources.Lms.Json;
 /// </summary>
 internal sealed class LmsTextConverter : JsonConverter<string>
 {
+    #region Public methods
+
     /// <inheritdoc/>
     public override string Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
@@ -41,4 +43,6 @@ internal sealed class LmsTextConverter : JsonConverter<string>
     {
         writer.WriteStringValue(value);
     }
+
+    #endregion
 }

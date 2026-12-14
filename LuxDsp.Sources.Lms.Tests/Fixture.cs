@@ -9,6 +9,8 @@ namespace LuxDsp.Sources.Lms.Tests;
 /// </summary>
 internal static class Fixture
 {
+    #region Public methods
+
     /// <summary>
     /// The text of a fixture
     /// </summary>
@@ -18,4 +20,6 @@ internal static class Fixture
     {
         return File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", name));
     }
+
+    #endregion
 }

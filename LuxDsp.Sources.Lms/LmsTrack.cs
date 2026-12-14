@@ -70,12 +70,6 @@ public sealed record LmsTrack
     public string? CoverId { get; init; }
 
     /// <summary>
-    /// Whether the track has a cover of its own (tag <c>j</c>)
-    /// </summary>
-    [JsonPropertyName("coverart")]
-    public bool? CoverArt { get; init; }
-
-    /// <summary>
     /// The address of the cover of a track of an online service (tag <c>K</c>)
     /// </summary>
     [JsonPropertyName("artwork_url")]
@@ -92,12 +86,6 @@ public sealed record LmsTrack
     /// </summary>
     [JsonPropertyName("remote")]
     public bool? Remote { get; init; }
-
-    /// <summary>
-    /// The title of the stream the track comes from (tag <c>N</c>)
-    /// </summary>
-    [JsonPropertyName("remote_title")]
-    public string? RemoteTitle { get; init; }
 
     /// <summary>
     /// The track number (tag <c>t</c>)

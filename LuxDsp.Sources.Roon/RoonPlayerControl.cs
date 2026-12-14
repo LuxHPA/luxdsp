@@ -917,8 +917,10 @@ public sealed partial class RoonPlayerControl : IPlayerControl
 
         List<PlayerEntry> players = new List<PlayerEntry>();
         Dictionary<string, PlayerSnapshot> snapshots = new Dictionary<string, PlayerSnapshot>(StringComparer.Ordinal);
-        foreach ((string playerId, Registration registration) in registered)
+        foreach (KeyValuePair<string, Registration> entry in registered)
         {
+            string playerId = entry.Key;
+            Registration registration = entry.Value;
             RoonSqueezeboxIdentity? identity;
             Zone zone;
             Endpoint endpoint;
@@ -1249,10 +1251,16 @@ public sealed partial class RoonPlayerControl : IPlayerControl
     /// <param name="playerId">The id of the followed player</param>
     private sealed class FollowHandle(RoonPlayerControl control, string playerId) : IDisposable
     {
+        #region Fields
+
         /// <summary>
         /// Whether the handle was disposed
         /// </summary>
         private int _disposed;
+
+        #endregion
+
+        #region Public methods
 
         /// <inheritdoc/>
         public void Dispose()
@@ -1275,6 +1283,8 @@ public sealed partial class RoonPlayerControl : IPlayerControl
 
             control.Wake();
         }
+
+        #endregion
     }
 
     #endregion

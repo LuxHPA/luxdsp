@@ -7,6 +7,8 @@ namespace LuxDsp.Sources.Lms.Tests;
 /// </summary>
 internal sealed class MemoryRadioSources : ILmsRadioSources
 {
+    #region Public methods
+
     /// <summary>
     /// The source of each player
     /// </summary>
@@ -30,8 +32,14 @@ internal sealed class MemoryRadioSources : ILmsRadioSources
         return Task.CompletedTask;
     }
 
+    #endregion
+
+    #region Properties
+
     /// <summary>
     /// The source of each player, by player id
     /// </summary>
     public ConcurrentDictionary<string, string> Sources { get; } = new ConcurrentDictionary<string, string>();
+
+    #endregion
 }

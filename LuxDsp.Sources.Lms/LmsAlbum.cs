@@ -54,16 +54,4 @@ public sealed record LmsAlbum
     /// </summary>
     [JsonPropertyName("compilation")]
     public bool? Compilation { get; init; }
-
-    /// <summary>
-    /// The address that adds the album to the favorites
-    /// </summary>
-    [JsonPropertyName("favorites_url")]
-    public string? FavoritesUrl { get; init; }
-
-    /// <summary>
-    /// The title the album takes in the favorites
-    /// </summary>
-    [JsonPropertyName("favorites_title")]
-    public string? FavoritesTitle { get; init; }
 }

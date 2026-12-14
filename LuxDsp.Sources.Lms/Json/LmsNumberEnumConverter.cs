@@ -12,6 +12,8 @@ namespace LuxDsp.Sources.Lms.Json;
 internal sealed class LmsNumberEnumConverter<TEnum> : JsonConverter<TEnum>
     where TEnum : struct, Enum
 {
+    #region Public methods
+
     /// <inheritdoc/>
     public override TEnum Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
@@ -33,4 +35,6 @@ internal sealed class LmsNumberEnumConverter<TEnum> : JsonConverter<TEnum>
     {
         writer.WriteNumberValue(Unsafe.BitCast<TEnum, int>(value));
     }
+
+    #endregion
 }

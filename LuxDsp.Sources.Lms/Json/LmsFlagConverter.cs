@@ -9,6 +9,8 @@ namespace LuxDsp.Sources.Lms.Json;
 /// </summary>
 internal sealed class LmsFlagConverter : JsonConverter<bool>
 {
+    #region Public methods
+
     /// <inheritdoc/>
     public override bool Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
@@ -33,4 +35,6 @@ internal sealed class LmsFlagConverter : JsonConverter<bool>
     {
         writer.WriteNumberValue(value ? 1 : 0);
     }
+
+    #endregion
 }

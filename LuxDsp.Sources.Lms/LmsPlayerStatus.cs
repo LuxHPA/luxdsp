@@ -21,12 +21,6 @@ public sealed record LmsPlayerStatus
     public bool? PlayerConnected { get; init; }
 
     /// <summary>
-    /// Address and port of the player, while it is connected
-    /// </summary>
-    [JsonPropertyName("player_ip")]
-    public string? PlayerIp { get; init; }
-
-    /// <summary>
     /// Whether the player is on
     /// </summary>
     [JsonPropertyName("power")]
@@ -87,24 +81,6 @@ public sealed record LmsPlayerStatus
     public double? ReplayGain { get; init; }
 
     /// <summary>
-    /// Whether the current track is transcoded
-    /// </summary>
-    [JsonPropertyName("is_transcoded")]
-    public bool? IsTranscoded { get; init; }
-
-    /// <summary>
-    /// The id of the player that leads the sync group of this one
-    /// </summary>
-    [JsonPropertyName("sync_master")]
-    public string? SyncMaster { get; init; }
-
-    /// <summary>
-    /// The ids of the other players of the sync group, separated by commas
-    /// </summary>
-    [JsonPropertyName("sync_slaves")]
-    public string? SyncSlaves { get; init; }
-
-    /// <summary>
     /// The volume, 0 to 100; negative while muted
     /// </summary>
     [JsonPropertyName("mixer volume")]
@@ -135,18 +111,6 @@ public sealed record LmsPlayerStatus
     public string? PlaylistId { get; init; }
 
     /// <summary>
-    /// The name of the saved playlist the queue was loaded from
-    /// </summary>
-    [JsonPropertyName("playlist_name")]
-    public string? PlaylistName { get; init; }
-
-    /// <summary>
-    /// Whether the queue changed since it was loaded from <see cref="PlaylistName"/>
-    /// </summary>
-    [JsonPropertyName("playlist_modified")]
-    public bool? PlaylistModified { get; init; }
-
-    /// <summary>
     /// Index of the current track in the queue, when the queue is not empty
     /// </summary>
     [JsonPropertyName("playlist_cur_index")]
@@ -163,12 +127,6 @@ public sealed record LmsPlayerStatus
     /// </summary>
     [JsonPropertyName("playlist_tracks")]
     public int? PlaylistTracks { get; init; }
-
-    /// <summary>
-    /// Total duration of the queue, in seconds: only with the tags <c>DD</c>
-    /// </summary>
-    [JsonPropertyName("playlist duration")]
-    public double? PlaylistDuration { get; init; }
 
     /// <summary>
     /// Whether the volume is applied by the player: <c>playerpref digitalVolumeControl</c>

@@ -9,6 +9,8 @@ namespace LuxDsp.Sources.Lms;
 /// <param name="ItemId">The id of the item, which the <c>item_id</c> parameter of the menu takes; none for the top</param>
 internal sealed record LmsMenuRef(string Menu, string? ItemId)
 {
+    #region Constants
+
     /// <summary>
     /// The menu of the favorites
     /// </summary>
@@ -18,6 +20,10 @@ internal sealed record LmsMenuRef(string Menu, string? ItemId)
     /// The menu of the search of the library and of the online services
     /// </summary>
     public const string GlobalSearch = "globalsearch";
+
+    #endregion
+
+    #region Public methods
 
     /// <summary>
     /// The reference <paramref name="text"/>, when it has the form of one of a menu: a command of letters, digits and
@@ -37,6 +43,10 @@ internal sealed record LmsMenuRef(string Menu, string? ItemId)
             && (itemId is null || (itemId.Length > 0 && !itemId.Any(char.IsWhiteSpace)));
     }
 
+    #endregion
+
+    #region Properties
+
     /// <summary>
     /// The reference
     /// </summary>
@@ -46,4 +56,6 @@ internal sealed record LmsMenuRef(string Menu, string? ItemId)
     /// The parameters that select the level: <c>item_id</c> below the top, none at the top
     /// </summary>
     public IReadOnlyList<string> Selection => this.ItemId is null ? Array.Empty<string>() : new string[] { $"item_id:{this.ItemId}" };
+
+    #endregion
 }

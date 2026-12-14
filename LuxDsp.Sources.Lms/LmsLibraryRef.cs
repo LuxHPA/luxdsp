@@ -10,6 +10,8 @@ namespace LuxDsp.Sources.Lms;
 /// <param name="Id">The id of the item: digits, after a minus for a track of an online service</param>
 internal sealed record LmsLibraryRef(string Key, string Id)
 {
+    #region Constants
+
     /// <summary>
     /// The key of an artist
     /// </summary>
@@ -34,6 +36,10 @@ internal sealed record LmsLibraryRef(string Key, string Id)
     /// The key of a saved playlist
     /// </summary>
     public const string Playlist = "playlist_id";
+
+    #endregion
+
+    #region Public methods
 
     /// <summary>
     /// The reference <paramref name="text"/>, whose key is one of <paramref name="keys"/>
@@ -75,8 +81,14 @@ internal sealed record LmsLibraryRef(string Key, string Id)
         return track.Remote == true ? null : TermOf(Track, track.Id);
     }
 
+    #endregion
+
+    #region Properties
+
     /// <summary>
     /// The term, which is also the reference
     /// </summary>
     public string Term => $"{this.Key}:{this.Id}";
+
+    #endregion
 }
