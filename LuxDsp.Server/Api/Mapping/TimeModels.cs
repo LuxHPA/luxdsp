@@ -10,7 +10,7 @@ internal static class TimeModels
     #region Public methods
 
     /// <summary>
-    /// <paramref name="time"/> in UTC as <c>yyyy-MM-dd HH:mm:ss</c>, the text the API has always carried
+    /// <paramref name="time"/> in UTC as <c>yyyy-MM-dd HH:mm:ss</c>, the form the API carries times in
     /// </summary>
     /// <param name="time">The time to write</param>
     /// <returns>The text of the time</returns>
