@@ -88,13 +88,15 @@ internal sealed class Decoder
     /// The decoder run by <paramref name="child"/> with <paramref name="args"/>, fed by <paramref name="input"/>
     /// </summary>
     /// <param name="args">The arguments SoX runs with, after the global options</param>
+    /// <param name="command">The command line SoX runs with</param>
     /// <param name="transport">Counts the bytes received from the source</param>
     /// <param name="stdout">The decoded samples SoX writes</param>
     /// <param name="child">The SoX child that decodes the source</param>
     /// <param name="input">Feeds the source to SoX</param>
-    private Decoder(List<string> args, TransportCounter transport, System.IO.Stream stdout, SoxChild child, JoinHandle<ulong> input)
+    private Decoder(List<string> args, List<string> command, TransportCounter transport, System.IO.Stream stdout, SoxChild child, JoinHandle<ulong> input)
     {
         this.Args = args;
+        this.Command = command;
         this._transport = transport;
         this._stdout = stdout;
         this._child = child;
@@ -119,10 +121,11 @@ internal sealed class Decoder
     public static async Task<Decoder> OpenAsync(Invocation sox, HttpSource source, DecoderInput kind, CancellationToken cancel)
     {
         List<string> args = DecodeArgs(kind);
+        List<string> command = sox.Command(args);
         SpawnedSox spawned;
         try
         {
-            spawned = SoxChild.Spawn(sox, args, null);
+            spawned = SoxChild.Spawn(command, null);
         }
         catch
         {
@@ -131,7 +134,7 @@ internal sealed class Decoder
         }
         SoxChild child = spawned.Child;
         JoinHandle<ulong> input = JoinHandle<ulong>.Spawn(token => FeedAsync(source, spawned.Stdin, token), cancel);
-        Decoder decoder = new Decoder(args, source.Transport, spawned.Stdout, child, input);
+        Decoder decoder = new Decoder(args, command, source.Transport, spawned.Stdout, child, input);
         if (kind is DecoderInput.Raw raw)
         {
             decoder.Rate = raw.Layout.Rate;
@@ -379,6 +382,11 @@ internal sealed class Decoder
     /// The arguments SoX runs with, after the global options
     /// </summary>
     public List<string> Args { get; }
+
+    /// <summary>
+    /// The command line SoX runs with, see <see cref="Invocation.Command"/>
+    /// </summary>
+    public List<string> Command { get; }
 
     /// <summary>
     /// Bytes received from the source so far

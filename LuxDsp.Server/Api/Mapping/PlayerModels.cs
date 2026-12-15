@@ -59,6 +59,7 @@ public static class PlayerModels
                 step.Params,
                 step.Effects,
                 step.Args,
+                step.Command,
                 step.Output switch
                 {
                     StepFormat.Pcm pcm => new M.StepFormat.Pcm(

@@ -118,6 +118,9 @@ internal sealed class Signal
         steps.AddRange(this.Source);
         StepRange chain = new StepRange(steps.Count, steps.Count + this.Chain.Count);
         steps.AddRange(this.Chain);
+        // The write step, the last of the chain, stands for the process of the epoch
+        if (this.Command is IReadOnlyList<string> command)
+            steps[chain.End - 1] = steps[chain.End - 1] with { Command = command };
         steps.Add(SignalPaths.TransportStep(output, this.Chain));
         return new SignalPathPresence(epoch.Value, output, steps, this.Latency, this.CompiledHash, chain, this.Engine, this.BitPerfect, meters);
     }
@@ -140,6 +143,12 @@ internal sealed class Signal
     /// The stages of the epoch's chain
     /// </summary>
     public required List<SignalStep> Chain { get; init; }
+
+    /// <summary>
+    /// The command line the chain runs with in the prepared epoch; <see langword="null"/> before the epoch is prepared
+    /// and for native DSD
+    /// </summary>
+    public IReadOnlyList<string>? Command { get; set; }
 
     /// <summary>
     /// The latency the chain declares, see <see cref="StreamPlan.DeclaredLatency"/>
@@ -988,8 +997,9 @@ internal abstract record TrackEvent(WireU64 Stream)
     /// <param name="Epoch">The epoch prepared</param>
     /// <param name="Format">The format the player receives</param>
     /// <param name="Start">The player starts once the epoch is acknowledged</param>
+    /// <param name="Command">The command line of the epoch's chain; <see langword="null"/> for native DSD</param>
     /// <param name="Acknowledged">Completed once the actor has taken the epoch</param>
-    public sealed record Prepared(WireU64 Stream, WireU64 Epoch, AudioFormat Format, bool Start, TaskCompletionSource Acknowledged) : TrackEvent(Stream)
+    public sealed record Prepared(WireU64 Stream, WireU64 Epoch, AudioFormat Format, bool Start, IReadOnlyList<string>? Command, TaskCompletionSource Acknowledged) : TrackEvent(Stream)
     {
         #region Public methods
 

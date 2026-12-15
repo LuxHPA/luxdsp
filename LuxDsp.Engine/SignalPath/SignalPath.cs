@@ -207,7 +207,19 @@ public sealed record SignalStep(
     JsonObject Params,
     IReadOnlyList<IReadOnlyList<string>> Effects,
     IReadOnlyList<string> Args,
-    StepFormat Output);
+    StepFormat Output)
+{
+    #region Properties
+
+    /// <summary>
+    /// The command line of the SoX process the step stands for, exactly as the process starts, see
+    /// <see cref="Invocation.Command"/>: the reading of the source, and on the write step the chain of the playing
+    /// epoch. Empty for the other steps, and for the write step until the epoch is prepared.
+    /// </summary>
+    public IReadOnlyList<string> Command { get; init; } = [];
+
+    #endregion
+}
 
 /// <summary>
 /// Clipped samples of the current track at one step of the path
@@ -225,7 +237,8 @@ internal abstract record Reading
     /// A SoX process reads the source with these arguments
     /// </summary>
     /// <param name="Args">The arguments after the global options of the engine</param>
-    public sealed record Decoder(IReadOnlyList<string> Args) : Reading;
+    /// <param name="Command">The command line, see <see cref="Invocation.Command"/></param>
+    public sealed record Decoder(IReadOnlyList<string> Args, IReadOnlyList<string> Command) : Reading;
 
     /// <summary>
     /// The DSD stream as is
@@ -296,7 +309,7 @@ internal static class SignalPaths
         }
         steps.Add(new SignalStep(StepKind.Source, parameters, [], [], format));
         if (reading is Reading.Decoder decoder)
-            steps.Add(new SignalStep(StepKind.Decode, new JsonObject { ["decoder"] = "sox" }, [], decoder.Args, StepFormat.Float(format.Rate)));
+            steps.Add(new SignalStep(StepKind.Decode, new JsonObject { ["decoder"] = "sox" }, [], decoder.Args, StepFormat.Float(format.Rate)) { Command = decoder.Command });
 
         return steps;
     }

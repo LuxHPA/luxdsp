@@ -221,19 +221,18 @@ internal sealed class SoxChild : IDisposable
     #region Public methods
 
     /// <summary>
-    /// Starts SoX with its global options and <paramref name="args"/>, piped on all three streams and without the
-    /// inherited <c>SOX_OPTS</c>. With <paramref name="progress"/>, the run shows its progress (<c>-S</c> among
-    /// <paramref name="args"/>): the clipped samples it counts go to <paramref name="progress"/> as they grow, and the
-    /// progress lines and the description of the files stay out of the stderr kept.
+    /// Starts SoX with <paramref name="command"/>, see <see cref="Invocation.Command"/>, piped on all three streams
+    /// and without the inherited <c>SOX_OPTS</c>. With <paramref name="progress"/>, the run shows its progress
+    /// (<c>-S</c> among the arguments): the clipped samples it counts go to <paramref name="progress"/> as they grow,
+    /// and the progress lines and the description of the files stay out of the stderr kept.
     /// </summary>
-    /// <param name="sox">The SoX to run</param>
-    /// <param name="args">The arguments after the global options</param>
+    /// <param name="command">The command line: the executable, then its arguments</param>
     /// <param name="progress">Takes the clipped samples of a run with progress</param>
     /// <returns>The child and its pipes</returns>
     /// <exception cref="InvalidOperationException">SoX could not be started</exception>
-    public static SpawnedSox Spawn(Invocation sox, IReadOnlyList<string> args, ChainProbe? progress)
+    public static SpawnedSox Spawn(IReadOnlyList<string> command, ChainProbe? progress)
     {
-        Process process = new Process { StartInfo = SoxEngine.StartInfo(sox.Path, [.. sox.Options, .. args]) };
+        Process process = new Process { StartInfo = SoxEngine.StartInfo(command[0], command.Skip(1)) };
         try
         {
             process.Start();

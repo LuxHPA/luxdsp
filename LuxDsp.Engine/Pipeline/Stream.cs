@@ -62,8 +62,9 @@ internal abstract record StreamEvent
     /// <param name="Epoch">The epoch</param>
     /// <param name="Format">Its output format</param>
     /// <param name="Start">Playback starts as soon as it is prepared</param>
+    /// <param name="Command">The command line of its chain; <see langword="null"/> for native DSD</param>
     /// <param name="Acknowledged">Completed by the actor</param>
-    public sealed record Prepared(WireU64 Epoch, AudioFormat Format, bool Start, TaskCompletionSource Acknowledged) : StreamEvent;
+    public sealed record Prepared(WireU64 Epoch, AudioFormat Format, bool Start, IReadOnlyList<string>? Command, TaskCompletionSource Acknowledged) : StreamEvent;
 
     #endregion
 }
@@ -465,13 +466,14 @@ internal sealed class Stream
         {
             this._timeline.SetAnchor(anchor);
             await this.PrepareAsync(startPosition, latencyUnits);
+            List<string>? command = this._plan.Command(this._sox, discard);
             TaskCompletionSource ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            await this.SendAsync(new StreamEvent.Prepared(this._epoch, this._plan.Output, start, ready));
+            await this.SendAsync(new StreamEvent.Prepared(this._epoch, this._plan.Output, start, command, ready));
             await this.WaitAsync(ready);
             using CancellationTokenSource epochCancel = CancellationTokenSource.CreateLinkedTokenSource(this._cancel);
             Task<EpochOutcome> run = new Epoch
             {
-                Sox = this._sox,
+                Command = command,
                 Plan = this._plan,
                 Buffer = this._buffer,
                 Timeline = this._timeline,

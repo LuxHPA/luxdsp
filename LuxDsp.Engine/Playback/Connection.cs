@@ -596,6 +596,8 @@ internal sealed class Connection
         signal.Joined = new List<JoinedSource>(state.Signal.Joined);
         if (compatibility == state.Compatibility)
         {
+            // The same chain goes on in the same epoch
+            signal.Command = state.Signal.Command;
             this._actor.Registry.SetSignalPath(
                 active.Id,
                 active.Generation,
@@ -1049,6 +1051,7 @@ internal sealed class Connection
             this._outputRate = PipelineFormat.OutputRate(prepared.Format);
             if (track.Stream is StreamState stream)
             {
+                stream.Signal.Command = prepared.Command;
                 this._actor.Registry.SetSignalPath(
                     active.Id,
                     active.Generation,

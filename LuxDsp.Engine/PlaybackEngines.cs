@@ -7,7 +7,20 @@ namespace LuxDsp.Engine;
 /// </summary>
 /// <param name="Path">The executable</param>
 /// <param name="Options">The global options, before the arguments of each run</param>
-internal sealed record Invocation(string Path, List<string> Options);
+internal sealed record Invocation(string Path, List<string> Options)
+{
+    #region Public methods
+
+    /// <summary>
+    /// The command line of a run with <paramref name="args"/>, exactly as the process starts: the executable, the
+    /// global options, then the arguments
+    /// </summary>
+    /// <param name="args">The arguments after the global options</param>
+    /// <returns>The command line</returns>
+    public List<string> Command(IReadOnlyList<string> args) => [this.Path, .. this.Options, .. args];
+
+    #endregion
+}
 
 /// <summary>
 /// The engines a player plays with, and the settings they run with

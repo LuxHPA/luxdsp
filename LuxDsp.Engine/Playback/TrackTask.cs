@@ -501,7 +501,7 @@ internal static class TrackTask
                         leases.Drop(refused.Epoch);
                         break;
                     case StreamEvent.Prepared prepared:
-                        forwarded = new TrackEvent.Prepared(epoch, prepared.Epoch, prepared.Format, prepared.Start, prepared.Acknowledged);
+                        forwarded = new TrackEvent.Prepared(epoch, prepared.Epoch, prepared.Format, prepared.Start, prepared.Command, prepared.Acknowledged);
                         leases.Promote(prepared.Epoch);
                         break;
                     default:
@@ -611,7 +611,7 @@ internal static class TrackTask
                     throw ConversionRefusal.One(new Issue(IssueCode.SourceRateBelowMinimum).Rate(layout.Rate));
 
                 Decoder raw = await Decoder.OpenAsync(engine.Decoder(), source, new DecoderInput.Raw(layout), cancel);
-                return new SourceInput(new TrackInput.Pcm(raw), new Source.Pcm(layout.Rate, layout.Bits), label, new Reading.Decoder(raw.Args));
+                return new SourceInput(new TrackInput.Pcm(raw), new Source.Pcm(layout.Rate, layout.Bits), label, new Reading.Decoder(raw.Args, raw.Command));
             }
 
             Container detected = container ?? throw new InvalidOperationException("source content is not a recognized audio format");
@@ -635,7 +635,7 @@ internal static class TrackTask
                 throw ConversionRefusal.One(new Issue(IssueCode.SourceRateBelowMinimum).Rate(rate));
             }
 
-            return new SourceInput(new TrackInput.Pcm(decoder), new Source.Pcm(rate, bits), label, new Reading.Decoder(decoder.Args));
+            return new SourceInput(new TrackInput.Pcm(decoder), new Source.Pcm(rate, bits), label, new Reading.Decoder(decoder.Args, decoder.Command));
         }
         catch
         {

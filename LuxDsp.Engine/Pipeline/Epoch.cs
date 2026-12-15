@@ -122,6 +122,27 @@ internal sealed class StreamPlan
 
     #endregion
 
+    #region Public methods
+
+    /// <summary>
+    /// The command line of the chain for an epoch that drops <paramref name="discard"/> output units first. An Opus
+    /// epoch drops them before the encoder, as the last effect at the 48 kHz of the output; the other formats drop
+    /// them from the output.
+    /// </summary>
+    /// <param name="sox">The SoX of the chains</param>
+    /// <param name="discard">The output units the epoch drops first</param>
+    /// <returns>The command line; <see langword="null"/> for native DSD, which runs no process</returns>
+    public List<string>? Command(Invocation sox, ulong discard)
+    {
+        if (this.Stage is not Stage.Chain chain)
+            return null;
+        return sox.Command(this.Output is AudioFormat.Opus && discard > 0
+            ? [.. chain.Args, "trim", $"{discard.ToString(CultureInfo.InvariantCulture)}s"]
+            : chain.Args);
+    }
+
+    #endregion
+
     #region Private methods
 
     /// <summary>
@@ -381,7 +402,7 @@ internal sealed class Epoch
     private async Task ProduceAsync(Chunker block, CancellationToken cancel)
     {
         ulong unit = this.Buffer.Position;
-        if (this.Plan.Stage is not Stage.Chain chain)
+        if (this.Command is not List<string> command)
         {
             await this.CopyFrontAsync(block, cancel);
             return;
@@ -407,11 +428,7 @@ internal sealed class Epoch
                 }
             }
             probe = this.Timeline.TrackAt(unit) is ulong trackId ? this.Meters.StartChain(trackId) : null;
-            // The output an Opus epoch drops goes before the encoder, as the last effect at the 48 kHz of the output
-            IReadOnlyList<string> args = this.Plan.Output is AudioFormat.Opus && this.Discard > 0
-                ? [.. chain.Args, "trim", $"{this.Discard.ToString(CultureInfo.InvariantCulture)}s"]
-                : chain.Args;
-            spawned = SoxChild.Spawn(this.Sox, args, probe);
+            spawned = SoxChild.Spawn(command, probe);
         }
         catch
         {
@@ -812,9 +829,9 @@ internal sealed class Epoch
     #region Properties
 
     /// <summary>
-    /// The SoX of the chains
+    /// The command line of the chain, see <see cref="StreamPlan.Command"/>; <see langword="null"/> for native DSD
     /// </summary>
-    public required Invocation Sox { get; init; }
+    public required List<string>? Command { get; init; }
 
     /// <summary>
     /// The chain the epoch runs
