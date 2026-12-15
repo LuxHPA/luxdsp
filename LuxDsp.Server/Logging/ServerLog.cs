@@ -292,7 +292,7 @@ public sealed class ServerLog : ILoggerProvider, ISupportExternalScope
                 if (Stopwatch.GetElapsedTime(burst.Since, now) < LimitPeriod)
                     continue;
                 if (burst.Count > 0)
-                    this.Write(burst.Level, burst.Target, null, $"{burst.Count} more: {reason}");
+                    this.Write(burst.Level, burst.Target, burst.Player, $"{burst.Count} more: {reason}");
                 this._bursts.Remove(reason);
             }
         }
@@ -356,8 +356,9 @@ public sealed class ServerLog : ILoggerProvider, ISupportExternalScope
     /// <param name="reason">The reason of the line</param>
     /// <param name="level">The level of the line</param>
     /// <param name="target">The category that wrote it</param>
+    /// <param name="player">The player it concerns, if any</param>
     /// <returns>True when the line is written</returns>
-    private bool Admits(string reason, ServerLogLevel level, string target)
+    private bool Admits(string reason, ServerLogLevel level, string target, string? player)
     {
         long now = Stopwatch.GetTimestamp();
 
@@ -369,11 +370,11 @@ public sealed class ServerLog : ILoggerProvider, ISupportExternalScope
                 return false;
             }
             if (burst.Count > 0)
-                this.Write(burst.Level, burst.Target, null, $"{burst.Count} more: {reason}");
+                this.Write(burst.Level, burst.Target, burst.Player, $"{burst.Count} more: {reason}");
         }
         // Past the bound a reason goes unlimited until the summaries free room
         if (burst is not null || this._bursts.Count < MaxReasons)
-            this._bursts[reason] = new Burst(level, target, now);
+            this._bursts[reason] = new Burst(level, target, player, now);
         return true;
     }
 
@@ -442,8 +443,9 @@ public sealed class ServerLog : ILoggerProvider, ISupportExternalScope
     /// </summary>
     /// <param name="level">The level of the first line</param>
     /// <param name="target">The category of the first line</param>
+    /// <param name="player">The player of the first line, if any</param>
     /// <param name="since">When the first line was written, as a <see cref="Stopwatch"/> timestamp</param>
-    private sealed class Burst(ServerLogLevel level, string target, long since)
+    private sealed class Burst(ServerLogLevel level, string target, string? player, long since)
     {
         /// <summary>
         /// The level of the first line
@@ -454,6 +456,11 @@ public sealed class ServerLog : ILoggerProvider, ISupportExternalScope
         /// The category of the first line
         /// </summary>
         public string Target { get; } = target;
+
+        /// <summary>
+        /// The player of the first line, if any
+        /// </summary>
+        public string? Player { get; } = player;
 
         /// <summary>
         /// When the first line was written, as a <see cref="Stopwatch"/> timestamp
@@ -530,7 +537,7 @@ public sealed class ServerLog : ILoggerProvider, ISupportExternalScope
             };
             lock (this._log._lock)
             {
-                if (state is LimitedLine limited && !this._log.Admits(limited.Reason, level, this._target))
+                if (state is LimitedLine limited && !this._log.Admits(limited.Reason, level, this._target, player))
                     return;
                 this._log.Write(level, this._target, player, message);
             }
