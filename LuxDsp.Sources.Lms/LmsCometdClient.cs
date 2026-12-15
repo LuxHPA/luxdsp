@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using LuxDsp.Sources.Lms.Cometd;
 using LuxDsp.Sources.Lms.Json;
 using System.Buffers;
@@ -25,7 +26,7 @@ namespace LuxDsp.Sources.Lms;
 /// advice to retry or a network error it handshakes again and subscribes again, after 1 second the first time and 1
 /// second more at each failure that follows, up to 10 seconds.
 /// </summary>
-public sealed class LmsCometdClient
+public sealed partial class LmsCometdClient
 {
     #region Constants
 
@@ -62,6 +63,11 @@ public sealed class LmsCometdClient
     /// The client the requests go through
     /// </summary>
     private readonly HttpClient _http;
+
+    /// <summary>
+    /// The log of the connection
+    /// </summary>
+    private readonly ILogger _logger;
 
     /// <summary>
     /// The address of <c>/cometd</c>
@@ -128,9 +134,11 @@ public sealed class LmsCometdClient
     /// </summary>
     /// <param name="server">The web server of LMS</param>
     /// <param name="http">The client the requests go through; it stays the caller's</param>
-    public LmsCometdClient(WebServer server, HttpClient http)
+    /// <param name="logger">The log of the connection</param>
+    public LmsCometdClient(WebServer server, HttpClient http, ILogger logger)
     {
         this._http = http;
+        this._logger = logger;
         this._endpoint = server.Endpoint("/cometd");
         this._authorization = server.Authorization();
     }
@@ -189,13 +197,13 @@ public sealed class LmsCometdClient
                 {
                     if (error is HttpRequestException refused && refused.StatusCode == HttpStatusCode.Unauthorized)
                     {
-                        this.Publish(LmsConnectionState.CredentialsRejected);
+                        this.Publish(LmsConnectionState.CredentialsRejected, error.Message);
                     }
                     else if (!cancellationToken.IsCancellationRequested
                         && (error is HttpRequestException || error is IOException || error is InvalidDataException || error is JsonException
                             || error is TimeoutException || error is OperationCanceledException))
                     {
-                        this.Publish(LmsConnectionState.Unreachable);
+                        this.Publish(LmsConnectionState.Unreachable, error.Message);
                     }
                     else
                     {
@@ -538,7 +546,7 @@ public sealed class LmsCometdClient
                 {
                     this._connected = true;
                 }
-                this.Publish(LmsConnectionState.Connected);
+                this.Publish(LmsConnectionState.Connected, string.Empty);
                 continue;
             }
 
@@ -610,10 +618,20 @@ public sealed class LmsCometdClient
     }
 
     /// <summary>
-    /// Publishes <paramref name="state"/> when it differs from the last state published
+    /// Logs a change of the state of the connection to LMS
+    /// </summary>
+    /// <param name="logger">The log</param>
+    /// <param name="state">The new state</param>
+    /// <param name="reason">Why the connection is not up; empty when it is</param>
+    [LoggerMessage(Level = LogLevel.Information, Message = "LMS connection state={State} reason={Reason}")]
+    private static partial void LogConnectionChanged(ILogger logger, LmsConnectionState state, string reason);
+
+    /// <summary>
+    /// Publishes and logs <paramref name="state"/> when it differs from the last state published
     /// </summary>
     /// <param name="state">The state of the connection</param>
-    private void Publish(LmsConnectionState state)
+    /// <param name="reason">Why the connection is not up; empty when it is</param>
+    private void Publish(LmsConnectionState state, string reason)
     {
         lock (this._gate)
         {
@@ -622,6 +640,7 @@ public sealed class LmsCometdClient
             this._state = state;
         }
 
+        LogConnectionChanged(this._logger, state, reason);
         this._notifications.Writer.TryWrite(new LmsConnectionChanged(state));
     }
 

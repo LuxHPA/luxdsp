@@ -95,11 +95,29 @@ internal static partial class PlaybackLog
     /// A track the source asks to play
     /// </summary>
     /// <param name="logger">The log</param>
+    /// <param name="server">The address the track is read from</param>
+    /// <param name="path">The path of the track on <paramref name="server"/>, without its query</param>
     /// <param name="format">The format</param>
     /// <param name="autoplay">Whether the source asks to start as soon as the player is ready</param>
     /// <param name="awaitsRelease">Whether the source waits for its release</param>
-    [LoggerMessage(Level = LogLevel.Debug, Message = "track request received format={Format} autoplay={Autoplay} awaits_release={AwaitsRelease}")]
-    public static partial void TrackRequested(ILogger logger, string format, bool autoplay, bool awaitsRelease);
+    [LoggerMessage(Level = LogLevel.Information, Message = "new track server={Server} path={Path} format={Format} autoplay={Autoplay} awaits_release={AwaitsRelease}")]
+    public static partial void TrackRequested(ILogger logger, string server, string path, string format, bool autoplay, bool awaitsRelease);
+
+    /// <summary>
+    /// A stop or a flush of the current track asked by the source
+    /// </summary>
+    /// <param name="logger">The log</param>
+    /// <param name="command">The command, <c>stop</c> or <c>flush</c></param>
+    [LoggerMessage(Level = LogLevel.Debug, Message = "{Command} requested")]
+    public static partial void TerminateRequested(ILogger logger, string command);
+
+    /// <summary>
+    /// The task of a track that takes the player
+    /// </summary>
+    /// <param name="logger">The log</param>
+    /// <param name="epoch">The epoch the stream of the track starts in</param>
+    [LoggerMessage(Level = LogLevel.Debug, Message = "track task started epoch={Epoch}")]
+    public static partial void TrackTaskStarted(ILogger logger, ulong epoch);
 
     /// <summary>
     /// The release of the source of a track, with its ICY metadata interval

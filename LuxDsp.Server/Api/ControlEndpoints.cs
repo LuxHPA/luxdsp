@@ -148,8 +148,15 @@ public static class ControlEndpoints
     /// <param name="sources">The sources, which map the settings of their kind</param>
     /// <param name="engine">The verified SoX engine</param>
     /// <param name="vulkan">The probe of the Vulkan engine</param>
+    /// <param name="logger">The log of the saves</param>
     /// <returns>The saved settings</returns>
-    private static async Task<IResult> UpdateSettingsAsync(HttpContext http, SettingsStore settings, SourceApis sources, SoxEngine engine, VulkanEngine vulkan)
+    private static async Task<IResult> UpdateSettingsAsync(
+        HttpContext http,
+        SettingsStore settings,
+        SourceApis sources,
+        SoxEngine engine,
+        VulkanEngine vulkan,
+        ILogger<SettingsStore> logger)
     {
         SettingsUpdate update = await ApiJson.ReadAsync(http, ApiJsonContext.Relaxed.SettingsUpdate);
 
@@ -181,6 +188,15 @@ public static class ControlEndpoints
                 SourceSettings source =sources.ToDomain(update.Source, current.Source);
                 return new Settings.RuntimeSettings(update.Revision, source, update.MaxPipelines, update.Engine.ToDomain());
             });
+            // The settings of the source may hold its credentials: only its kind goes to the log
+            logger.LogInformation(
+                "settings saved revision={Revision} source={Source} max_pipelines={MaxPipelines} backend={Backend} multi_threaded={MultiThreaded} buffer_samples={BufferSamples}",
+                saved.Revision,
+                saved.Source?.Kind ?? "none",
+                saved.MaxPipelines,
+                saved.Engine.Backend,
+                saved.Engine.MultiThreaded,
+                saved.Engine.BufferSamples);
             return TypedResults.Json(saved.ToModel(sources), ApiJsonContext.Relaxed.RuntimeSettings);
         }
         catch (SettingsUpdateException error)

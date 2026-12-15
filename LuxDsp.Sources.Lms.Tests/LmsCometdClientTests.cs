@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging.Abstractions;
 using System.Text;
 using System.Text.Json;
 
@@ -159,7 +160,7 @@ public sealed class LmsCometdClientTests : IAsyncLifetime
     private LmsCometdClient Start(FakeCometd cometd, string? followed)
     {
         this._lms.Cometd = cometd.HandleAsync;
-        LmsCometdClient client = new LmsCometdClient(this._lms.Server, this._http);
+        LmsCometdClient client = new LmsCometdClient(this._lms.Server, this._http, NullLogger.Instance);
         if (followed is not null)
             client.Follow(followed, Tags);
         this._run = client.RunAsync(this._stop.Token);

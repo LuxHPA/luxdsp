@@ -226,6 +226,7 @@ internal sealed partial class PlayerSession
                 throw PlayerSessionException.Rejected();
             }
             permit.Dispose();
+            LogPlayerConnected(this._logger, hello.PlayerId, hello.Name, address, hello.Info.Version.Version);
 
             ControlMessage.Welcome welcome = new ControlMessage.Welcome
             {
@@ -240,7 +241,16 @@ internal sealed partial class PlayerSession
                 this._registry.DisconnectIfGeneration(lease.PlayerId, lease.Generation);
                 throw PlayerSessionException.QueueFull();
             }
-            await this.RelayControlAsync(lease, reader, frames, output, stream.WebSocket, shutdown);
+            try
+            {
+                await this.RelayControlAsync(lease, reader, frames, output, stream.WebSocket, shutdown);
+            }
+            catch (Exception error)
+            {
+                LogPlayerDisconnected(this._logger, lease.PlayerId, error.Message);
+                throw;
+            }
+            LogPlayerDisconnected(this._logger, lease.PlayerId, "closed by the server");
         }
         finally
         {
@@ -818,6 +828,26 @@ internal sealed partial class PlayerSession
     /// <param name="error">The message of the refusal</param>
     [LoggerMessage(Level = Microsoft.Extensions.Logging.LogLevel.Warning, Message = "player registration rejected error={Error}")]
     private static partial void LogRegistrationRejected(ILogger logger, string error);
+
+    /// <summary>
+    /// Logs a player whose control connection the registry took
+    /// </summary>
+    /// <param name="logger">The log of the connections</param>
+    /// <param name="playerId">The player</param>
+    /// <param name="name">The name the player declared</param>
+    /// <param name="address">The address of the player</param>
+    /// <param name="version">The version of the player</param>
+    [LoggerMessage(Level = Microsoft.Extensions.Logging.LogLevel.Information, Message = "player connected player_id={PlayerId} name={Name} address={Address} version={Version}")]
+    private static partial void LogPlayerConnected(ILogger logger, string playerId, string name, string address, string version);
+
+    /// <summary>
+    /// Logs the end of the control connection of a player
+    /// </summary>
+    /// <param name="logger">The log of the connections</param>
+    /// <param name="playerId">The player</param>
+    /// <param name="reason">Why the connection ended</param>
+    [LoggerMessage(Level = Microsoft.Extensions.Logging.LogLevel.Information, Message = "player disconnected player_id={PlayerId} reason={Reason}")]
+    private static partial void LogPlayerDisconnected(ILogger logger, string playerId, string reason);
 
     /// <summary>
     /// Logs a player refused for its protocol version, with the reason it receives

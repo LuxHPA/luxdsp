@@ -404,6 +404,7 @@ public sealed partial class PlayerRegistry
         if (stored.Error is not null)
             return new AssignmentResult(null, false, stored.Error);
         ProfileAssignment? profile = stored.Profile;
+        LogProfileAssigned(this._logger, playerId, profileId ?? "none", profile?.Revision ?? 0);
         lock (this._state)
         {
             if (!this._byPlayer.TryGetValue(playerId, out Entry? entry))
@@ -1361,6 +1362,16 @@ public sealed partial class PlayerRegistry
     /// <param name="playerId">The player</param>
     [LoggerMessage(Level = Microsoft.Extensions.Logging.LogLevel.Warning, Message = "log level saved but not sent, the control queue is full player_id={PlayerId}")]
     private static partial void LogLevelNotSent(ILogger logger, string playerId);
+
+    /// <summary>
+    /// Logs a profile assigned to a player, or cleared
+    /// </summary>
+    /// <param name="logger">The log</param>
+    /// <param name="playerId">The player</param>
+    /// <param name="profileId">The profile; <c>none</c> when cleared</param>
+    /// <param name="revision">The revision of the profile; 0 when cleared</param>
+    [LoggerMessage(Level = Microsoft.Extensions.Logging.LogLevel.Information, Message = "profile assigned player_id={PlayerId} profile_id={ProfileId} revision={Revision}")]
+    private static partial void LogProfileAssigned(ILogger logger, string playerId, string profileId, long revision);
 
     #endregion
 

@@ -161,7 +161,7 @@ public sealed partial class LmsPlayerControl : IPlayerControl
         this._calls = new LmsCalls(new LmsRpcClient(server, this._http), this.State);
         this._library = new LmsLibrary(this._calls);
         this._catalog = new LmsCatalog(this._calls, this._library, logger);
-        this._cometd = new LmsCometdClient(server, this._streamHttp);
+        this._cometd = new LmsCometdClient(server, this._streamHttp, logger);
         this._running = Task.WhenAll(Task.Run(() => this._cometd.RunAsync(this._stop.Token)), Task.Run(this.ReadNotificationsAsync));
     }
 
@@ -218,6 +218,7 @@ public sealed partial class LmsPlayerControl : IPlayerControl
     public async Task ExecuteAsync(string playerId, PlayerCommand command, CancellationToken cancellationToken)
     {
         this.KnownPlayer(playerId);
+        LogCommand(this._logger, playerId, command);
         await this._calls.CallAsync(token => this.SendCommandAsync(playerId, command, token), cancellationToken);
     }
 
@@ -912,6 +913,15 @@ public sealed partial class LmsPlayerControl : IPlayerControl
     /// <param name="error">The message of the failure</param>
     [LoggerMessage(Level = LogLevel.Warning, Message = "LMS notification not taken error={Error}")]
     private static partial void LogNotificationFailed(ILogger logger, string error);
+
+    /// <summary>
+    /// Logs a command sent to LMS for a player
+    /// </summary>
+    /// <param name="logger">The log</param>
+    /// <param name="playerId">The id of the player</param>
+    /// <param name="command">The command</param>
+    [LoggerMessage(Level = LogLevel.Debug, Message = "LMS command player_id={PlayerId} command={Command}")]
+    private static partial void LogCommand(ILogger logger, string playerId, PlayerCommand command);
 
     /// <summary>
     /// Logs that the source of Don't Stop The Music of a player was not kept

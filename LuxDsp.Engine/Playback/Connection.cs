@@ -8,6 +8,7 @@ using LuxHPA.Protocol;
 using LuxHPA.Protocol.Messages;
 using System.Diagnostics;
 using System.Runtime.ExceptionServices;
+using System.Text;
 using System.Threading.Channels;
 
 namespace LuxDsp.Engine.Playback;
@@ -677,6 +678,7 @@ internal sealed class Connection
                 await this.OnFormatAsync(declared.Declared);
                 return;
             default:
+                PlaybackLog.TerminateRequested(logger, command == SessionCommand.Flush ? "flush" : "stop");
                 await this.TerminateAsync(command == SessionCommand.Flush ? TrackTerminal.Flush : TrackTerminal.Stop);
                 return;
         }
@@ -690,7 +692,10 @@ internal sealed class Connection
     /// <returns>A task that completes once the track is placed</returns>
     private async Task OnStartAsync(TrackRequest start)
     {
-        PlaybackLog.TrackRequested(this._actor.Logger, start.Format.Label, start.Autoplay, start.AwaitsRelease);
+        // The request line of the source names the track; its query may carry what is not for the log
+        string[] request = Encoding.ASCII.GetString(start.Origin.Request.Span).Split(' ', 3);
+        string path = request.Length > 1 ? request[1].Split('?', 2)[0] : string.Empty;
+        PlaybackLog.TrackRequested(this._actor.Logger, start.Origin.Endpoint.ToString(), path, start.Format.Label, start.Autoplay, start.AwaitsRelease);
         PendingGroupRequest? joined = null;
         if (this._next is null && !start.AwaitsRelease)
             joined = this.GroupRequest(start);

@@ -74,6 +74,7 @@ internal static class TrackTask
         ChannelWriter<TrackEvent> events,
         CancellationToken parent)
     {
+        PlaybackLog.TrackTaskStarted(actor.Logger, epoch.Value);
         ActivePlayer active = actor.Active;
         if (actor.Registry.TrackSetup(active.Id, active.Generation) is not TrackSetup setup)
         {
