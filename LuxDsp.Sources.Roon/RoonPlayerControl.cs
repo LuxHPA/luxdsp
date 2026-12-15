@@ -934,7 +934,7 @@ public sealed partial class RoonPlayerControl : IPlayerControl
             {
                 this._logger.LogLimited(
                     LogLevel.Debug, $"Roon device of the player ambiguous player_id={playerId}",
-                    $"Roon device of the player ambiguous player_id={playerId} error={error.Message}");
+                    $"Roon device of the player ambiguous player_id={playerId} error={error.Message}", player: playerId);
                 continue;
             }
 

@@ -8,7 +8,8 @@ namespace LuxDsp.Sources;
 /// </summary>
 /// <param name="Reason">What the line is about, the same for every line it stands for: the peer and the cause</param>
 /// <param name="Message">The text of the line</param>
-public sealed record LimitedLine(string Reason, string Message)
+/// <param name="Player">The id of the player the line concerns, if any</param>
+public sealed record LimitedLine(string Reason, string Message, string? Player)
 {
     /// <inheritdoc/>
     public override string ToString() => this.Message;
@@ -29,10 +30,12 @@ public static class LimitedLog
     /// <param name="reason">What the line is about: the peer and the cause</param>
     /// <param name="message">The text of the line</param>
     /// <param name="exception">The failure the line reports, if any</param>
-    public static void LogLimited(this ILogger logger, LogLevel level, string reason, string message, Exception? exception = null)
+    /// <param name="player">The id of the player the line concerns, if any</param>
+    public static void LogLimited(
+        this ILogger logger, LogLevel level, string reason, string message, Exception? exception = null, string? player = null)
     {
         if (logger.IsEnabled(level))
-            logger.Log(level, default, new LimitedLine(reason, message), exception, static (line, _) => line.Message);
+            logger.Log(level, default, new LimitedLine(reason, message, player), exception, static (line, _) => line.Message);
     }
 
     #endregion

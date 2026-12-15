@@ -518,7 +518,7 @@ public sealed class ServerLog : ILoggerProvider, ISupportExternalScope
             string message = formatter(state, exception);
             if (exception is not null)
                 message += $" error={exception.Message}";
-            string? player = this.PlayerOf(state);
+            string? player = (state as LimitedLine)?.Player ?? this.PlayerOf(state);
             message = Shortened(message);
 
             ServerLogLevel level = logLevel switch
