@@ -9,6 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using LuxDsp.Engine;
+using LuxDsp.Engine.Pipeline;
 using LuxDsp.Engine.Players;
 using LuxDsp.Server.Api;
 using LuxDsp.Server.Configuration;
@@ -26,7 +27,7 @@ namespace LuxDsp.Server.Tests;
 
 /// <summary>
 /// The WebSocket routes of the players through the trusted proxy, <c>::1</c> on a free loopback port: the upgrade needs
-/// a session, and the revocation of its device ends the connection
+/// a session, the revocation of its device ends the connection, and a session outlives its connections for the grace
 /// </summary>
 [Collection(TrustedProxiesEnvironment.Name)]
 public sealed class PlayerConnectionTests : IAsyncLifetime
@@ -82,13 +83,18 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
     /// </summary>
     private Uri _proxied = null!;
 
+    /// <summary>
+    /// The devices logged in by the test
+    /// </summary>
+    private int _logins;
+
     #endregion
 
     #region Public methods
 
     /// <summary>
     /// Starts a server with the origin of the requests, the sessions and the routes of the players, a heartbeat of
-    /// 250 ms and a timeout of 1 s
+    /// 250 ms, a timeout of 1 s and a grace of 2 s
     /// </summary>
     public async Task InitializeAsync()
     {
@@ -97,7 +103,7 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
         await new EngineSchema().ApplyAsync(database);
         await new ServerSchema().ApplyAsync(database);
         this._registry = new PlayerRegistry(database, () => null, NullLogger.Instance, _ => { });
-        PlayerTransport transport = new PlayerTransport(this._registry, TimeSpan.FromMilliseconds(250), TimeSpan.FromSeconds(1), NullLogger.Instance);
+        PlayerTransport transport = new PlayerTransport(this._registry, TimeSpan.FromMilliseconds(250), TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), NullLogger.Instance);
         SessionStore sessions = await SessionStore.LoadAsync(database);
         RemoteAccessStore remote = new RemoteAccessStore(database);
         await remote.SaveTotpAsync(this._secret, DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 30 - 1);
@@ -206,9 +212,225 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
         Assert.Equal(LogLevel.Debug, await this._registry.LogLevelAsync("player-level", CancellationToken.None));
     }
 
+
+    /// <summary>
+    /// A player that loses its connections keeps its session for the grace, and loses it once the grace is over
+    /// </summary>
+    [Fact]
+    public async Task TheSessionOfALostPlayerEndsWithTheGrace()
+    {
+        string cookie = await this.LoginAsync();
+        Session player = await this.ConnectAsync("player-grace", cookie, null);
+        ulong generation = this.Active("player-grace")!.Generation;
+        await player.DisposeAsync();
+
+        await Task.Delay(TimeSpan.FromMilliseconds(500));
+        Assert.Equal(generation, this.Active("player-grace")?.Generation);
+        Assert.False(this.Active("player-grace")!.Handle.IsDisconnected);
+        await Task.Delay(TimeSpan.FromSeconds(2));
+        Assert.Null(this.Active("player-grace"));
+    }
+
+    /// <summary>
+    /// A player that connects again while its session is live takes it over: without a resume a new session opens,
+    /// with the resume token the same session goes on. Another device with the same id is refused
+    /// </summary>
+    [Fact]
+    public async Task TheSamePlayerTakesItsSessionOver()
+    {
+        string cookie = await this.LoginAsync();
+        await using Session first = await this.ConnectAsync("player-takeover", cookie, null);
+        await using Session second = await this.ConnectAsync("player-takeover", cookie, null);
+        Assert.False(second.Welcome.Resumed);
+        Assert.NotEqual(first.Welcome.Session, second.Welcome.Session);
+        Assert.Null(await first.Control.ReadAsync());
+
+        SessionResume resume = new SessionResume { Token = second.Welcome.ResumeToken, Epoch = null, NextSequence = 0, TotalGrantedBytes = 0 };
+        await using Session third = await this.ConnectAsync("player-takeover", cookie, resume);
+        Assert.True(third.Welcome.Resumed);
+        Assert.Equal(second.Welcome.Session, third.Welcome.Session);
+        Assert.Equal(second.Welcome.ResumeToken, third.Welcome.ResumeToken);
+        Assert.Null(await second.Control.ReadAsync());
+
+        await using PlayerConnection other = await PlayerConnection.OpenAsync(this._proxied, PlayerPaths.Control, true, await this.LoginAsync());
+        await other.SendAsync(Hello("player-takeover"));
+        Assert.Equal(RejectCode.DuplicatePlayerId, Assert.IsType<ControlMessage.Reject>(await other.ReadAsync()).Code);
+    }
+
+    /// <summary>
+    /// A player that resumes gets the blocks again from the first it did not receive, those the server sent while it
+    /// was away included, and its <c>Prepared</c> sent again is taken as the same
+    /// </summary>
+    [Fact]
+    public async Task AResumedPlayerGetsTheBlocksFromTheFirstItMissed()
+    {
+        string cookie = await this.LoginAsync();
+        Session player = await this.ConnectAsync("player-resume", cookie, null);
+        PlayerHandle handle = this.Active("player-resume")!.Handle;
+        WireU64 epoch = handle.NextEpoch();
+        ControlMessage.Prepared prepared = await PrepareAsync(player, handle, epoch);
+        for (ulong sequence = 0; sequence < 4; sequence++)
+            await SendBlockAsync(handle, epoch, sequence);
+        for (ulong sequence = 0; sequence < 4; sequence++)
+            Assert.Equal(sequence, (await player.Audio.ReadFrameAsync())!.Value.AudioHeader.Sequence.Value);
+        await player.DisposeAsync();
+        await Task.Delay(TimeSpan.FromMilliseconds(200));
+        await SendBlockAsync(handle, epoch, 4);
+
+        SessionResume resume = new SessionResume { Token = player.Welcome.ResumeToken, Epoch = epoch, NextSequence = 2, TotalGrantedBytes = Window };
+        await using Session resumed = await this.ConnectAsync("player-resume", cookie, resume);
+        Assert.True(resumed.Welcome.Resumed);
+        for (ulong sequence = 2; sequence < 5; sequence++)
+        {
+            DecodedFrame frame = (await resumed.Audio.ReadFrameAsync())!.Value;
+            Assert.Equal(sequence, frame.AudioHeader.Sequence.Value);
+            Assert.Equal(sequence * BlockUnits, frame.AudioHeader.Position.Value);
+            Assert.Equal((byte)sequence, frame.AudioData.FirstSpan[0]);
+        }
+        await resumed.Control.SendAsync(prepared);
+        await SendBlockAsync(handle, epoch, 5);
+        Assert.Equal(5UL, (await resumed.Audio.ReadFrameAsync())!.Value.AudioHeader.Sequence.Value);
+        Assert.False(handle.IsDisconnected);
+    }
+
+    /// <summary>
+    /// The commands of a suspended session change its state, and the resumed player gets the state they left: the
+    /// pause and the volume of its epoch, then the stop of an epoch ended meanwhile. A timed resume of the suspension
+    /// applies at once
+    /// </summary>
+    [Fact]
+    public async Task TheResumedPlayerGetsTheStateTheCommandsLeft()
+    {
+        string cookie = await this.LoginAsync();
+        Session player = await this.ConnectAsync("player-commands", cookie, null);
+        PlayerHandle handle = this.Active("player-commands")!.Handle;
+        WireU64 epoch = handle.NextEpoch();
+        await PrepareAsync(player, handle, epoch);
+        handle.Start(epoch);
+        Assert.IsType<ControlMessage.Start>(await player.Control.ReadAsync());
+        await player.DisposeAsync();
+        await Task.Delay(TimeSpan.FromMilliseconds(200));
+
+        PlayerEvents events = handle.Subscribe();
+        WireU64 timed = handle.ResumeAt(epoch, 1000);
+        ControlMessage.ControlResult result = Assert.IsType<ControlMessage.ControlResult>(await events.RecvAsync(CancellationToken.None));
+        Assert.Equal((timed, ControlPhase.Applied), (result.CommandId, result.Phase));
+        handle.Pause(epoch);
+        handle.Volume(epoch, 1 << 15, 1 << 15, 50, false, false);
+
+        SessionResume resume = new SessionResume { Token = player.Welcome.ResumeToken, Epoch = epoch, NextSequence = 0, TotalGrantedBytes = Window };
+        Session resumed = await this.ConnectAsync("player-commands", cookie, resume);
+        Assert.IsType<ControlMessage.Pause>(await resumed.Control.ReadAsync());
+        Assert.Equal(50, Assert.IsType<ControlMessage.Volume>(await resumed.Control.ReadAsync()).NeutralVolume);
+        await resumed.DisposeAsync();
+        await Task.Delay(TimeSpan.FromMilliseconds(200));
+
+        handle.Stop(epoch);
+        resume = resume with { Token = resumed.Welcome.ResumeToken };
+        await using Session stopped = await this.ConnectAsync("player-commands", cookie, resume);
+        Assert.Equal(epoch, Assert.IsType<ControlMessage.Stop>(await stopped.Control.ReadAsync()).Epoch);
+    }
+
     #endregion
 
     #region Private methods
+
+    /// <summary>
+    /// The window the test players grant: 64 KiB
+    /// </summary>
+    private const ulong Window = 64 * 1024;
+
+    /// <summary>
+    /// The frames of a test block: 1 KiB of stereo 32-bit PCM
+    /// </summary>
+    private const ulong BlockUnits = 128;
+
+    /// <summary>
+    /// Logs a new device in through the proxy, with the code of the next unused step: a step logs in once
+    /// </summary>
+    /// <returns>The <c>Cookie</c> header of its session</returns>
+    private async Task<string> LoginAsync()
+    {
+        string code = new Totp(this._secret).ComputeTotp(DateTime.UtcNow.AddSeconds(30 * this._logins++));
+        RemoteLogin login = await this._auth.LoginRemoteAsync(IPAddress.Loopback, new LuxHPA.Api.LoginRequest(Password, code), "Phone");
+        return AuthService.SessionCookieValue(login.Session.Token);
+    }
+
+    /// <summary>
+    /// Connects player <paramref name="id"/> up to its ready session
+    /// </summary>
+    /// <param name="id">The player id</param>
+    /// <param name="cookie">The <c>Cookie</c> header of the device</param>
+    /// <param name="resume">The session the player resumes, if any</param>
+    /// <returns>The connections and the <c>Welcome</c></returns>
+    private async Task<Session> ConnectAsync(string id, string cookie, SessionResume? resume)
+    {
+        PlayerConnection control = await PlayerConnection.OpenAsync(this._proxied, PlayerPaths.Control, true, cookie);
+        await control.SendAsync(Hello(id) with { Resume = resume });
+        ControlMessage.Welcome welcome = Assert.IsType<ControlMessage.Welcome>(await control.ReadAsync());
+        PlayerConnection audio = await PlayerConnection.OpenAsync(this._proxied, PlayerPaths.Audio, false, cookie);
+        await audio.SendAsync(new ControlMessage.AttachAudio { Session = welcome.Session, AudioToken = welcome.AudioToken });
+        Assert.IsType<ControlMessage.AudioAttached>((await audio.ReadFrameAsync())?.Control);
+        Assert.IsType<ControlMessage.SessionReady>(await control.ReadAsync());
+        Assert.IsType<ControlMessage.SetLogLevel>(await control.ReadAsync());
+        return new Session(control, audio, welcome);
+    }
+
+    /// <summary>
+    /// The player <paramref name="id"/> as the playback sees it
+    /// </summary>
+    /// <param name="id">The player id</param>
+    /// <returns>The player, <see langword="null"/> when it has no session</returns>
+    private ActivePlayer? Active(string id) => this._registry.Lifecycle.Current.Value.Players.SingleOrDefault(player => player.Id == id);
+
+    /// <summary>
+    /// Opens <paramref name="epoch"/> in stereo 32-bit PCM at 48 kHz, and answers it with <c>Prepared</c> and the
+    /// window
+    /// </summary>
+    /// <param name="player">The player</param>
+    /// <param name="handle">Its handle</param>
+    /// <param name="epoch">The epoch</param>
+    /// <returns>The <c>Prepared</c> of the player</returns>
+    private static async Task<ControlMessage.Prepared> PrepareAsync(Session player, PlayerHandle handle, WireU64 epoch)
+    {
+        AudioFormat format = Hello("format").Capabilities.Formats[0];
+        PlayerEvents events = handle.Prepare(epoch, format, new WireU64(0), new WireU64(0), new WireU64(0));
+        ControlMessage.Prepare prepare = Assert.IsType<ControlMessage.Prepare>(await player.Control.ReadAsync());
+        ControlMessage.Prepared prepared = new ControlMessage.Prepared
+        {
+            Session = prepare.Session,
+            Epoch = epoch,
+            Format = format,
+            LatencyUnits = prepare.LatencyUnits,
+            Output = new OutputDevice
+            {
+                Format = new DeviceFormat.Pcm { SampleRateHz = 48_000, Sample = DeviceSample.S32Le },
+                Volume = VolumeControl.Software,
+            },
+        };
+        await player.Control.SendAsync(prepared);
+        await handle.WaitPreparedAsync(events, epoch, format, CancellationToken.None);
+        await player.Control.SendAsync(new ControlMessage.Credit { Session = prepare.Session, Epoch = epoch, TotalGrantedBytes = new WireU64(Window) });
+        while (!handle.HasCredit(epoch, new WireU64(Window)))
+            await Task.Delay(10);
+        return prepared;
+    }
+
+    /// <summary>
+    /// Sends block <paramref name="sequence"/> of <paramref name="epoch"/>: 1 KiB whose bytes are the sequence
+    /// </summary>
+    /// <param name="handle">The handle of the player</param>
+    /// <param name="epoch">The epoch</param>
+    /// <param name="sequence">The block</param>
+    private static async Task SendBlockAsync(PlayerHandle handle, WireU64 epoch, ulong sequence)
+    {
+        byte[] data = ArrayPool<byte>.Shared.Rent(1024);
+        data.AsSpan(0, 1024).Fill((byte)sequence);
+        await handle.SendAudioAsync(
+            new AudioBlock(epoch, new WireU64(sequence), new WireU64(sequence * BlockUnits), (uint)BlockUnits, data, 1024),
+            new Notify(),
+            CancellationToken.None);
+    }
 
     /// <summary>
     /// The <c>Hello</c> of player <paramref name="id"/>, which writes stereo 32-bit PCM at 48 kHz to stdout
@@ -257,6 +479,24 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
     #endregion
 
     #region Nested classes
+
+    /// <summary>
+    /// The two connections of a player and the <c>Welcome</c> of its session
+    /// </summary>
+    /// <param name="Control">The control connection</param>
+    /// <param name="Audio">The audio connection</param>
+    /// <param name="Welcome">The <c>Welcome</c></param>
+    private sealed record Session(PlayerConnection Control, PlayerConnection Audio, ControlMessage.Welcome Welcome) : IAsyncDisposable
+    {
+        /// <summary>
+        /// Closes both connections
+        /// </summary>
+        public async ValueTask DisposeAsync()
+        {
+            await this.Control.DisposeAsync();
+            await this.Audio.DisposeAsync();
+        }
+    }
 
     /// <summary>
     /// The client side of a connection of a player: control messages written as binary WebSocket messages, and the
@@ -333,13 +573,20 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
         /// when the server closed
         /// </summary>
         /// <returns>The message, <see langword="null"/> when the server closed</returns>
-        public async Task<ControlMessage?> ReadAsync()
+        public async Task<ControlMessage?> ReadAsync() => (await this.ReadFrameAsync())?.Control;
+
+        /// <summary>
+        /// The next frame from the server other than a heartbeat, each within 5 s; <see langword="null"/> when the
+        /// server closed. The audio data of a frame holds until the next read
+        /// </summary>
+        /// <returns>The frame, <see langword="null"/> when the server closed</returns>
+        public async Task<DecodedFrame?> ReadFrameAsync()
         {
             while (true)
             {
                 DecodedFrame? frame = await this._reader.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
                 if (frame?.Control is not ControlMessage.Heartbeat)
-                    return frame?.Control;
+                    return frame;
             }
         }
 

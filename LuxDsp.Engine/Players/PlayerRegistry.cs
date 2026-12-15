@@ -23,24 +23,40 @@ namespace LuxDsp.Engine.Players;
 /// <param name="Capabilities">The formats it accepts</param>
 /// <param name="PlayerJiffies">Its clock when it sent <c>Hello</c></param>
 /// <param name="ControlAddress">The address of the control connection, as text</param>
-internal sealed record HelloData(string PlayerId, string Name, PlayerInfo Info, Capabilities Capabilities, uint PlayerJiffies, string ControlAddress);
+/// <param name="Client">Who connects: the home network, or a device logged in through the proxy</param>
+/// <param name="Resume">The session the player resumes, if any</param>
+internal sealed record HelloData(
+    string PlayerId,
+    string Name,
+    PlayerInfo Info,
+    Capabilities Capabilities,
+    uint PlayerJiffies,
+    string ControlAddress,
+    string Client,
+    SessionResume? Resume);
 
 /// <summary>
-/// What the control connection of a newly registered player needs
+/// What the control connection of a registered or resumed player needs
 /// </summary>
 /// <param name="PlayerId">The player id</param>
-/// <param name="Generation">Distinguishes this connection from earlier ones of the same player</param>
+/// <param name="Generation">Distinguishes this session from earlier ones of the same player</param>
+/// <param name="Connection">Distinguishes the connections of the session, which change when the player resumes</param>
 /// <param name="Session">The session of the connection</param>
 /// <param name="AudioToken">The token the audio connection presents</param>
-/// <param name="Cancel">Fires when the player is removed</param>
+/// <param name="ResumeToken">The token a later resume presents</param>
+/// <param name="Resumed">The session is the one the player resumed</param>
+/// <param name="Cancel">Fires when the connections end</param>
 /// <param name="Ready">Completes once the audio connection is attached</param>
 /// <param name="Control">The queue towards the player</param>
 /// <param name="Outbound">The same queue, as the control writer reads it</param>
 internal sealed record ControlLease(
     string PlayerId,
     ulong Generation,
+    ulong Connection,
     SessionId Session,
     AudioToken AudioToken,
+    ResumeToken ResumeToken,
+    bool Resumed,
     CancellationToken Cancel,
     Task Ready,
     ChannelWriter<ControlMessage> Control,
@@ -50,10 +66,11 @@ internal sealed record ControlLease(
 /// What the audio connection of a player needs once attached
 /// </summary>
 /// <param name="PlayerId">The player id</param>
-/// <param name="Generation">Distinguishes this connection from earlier ones of the same player</param>
-/// <param name="Cancel">Fires when the player is removed</param>
+/// <param name="Generation">Distinguishes this session from earlier ones of the same player</param>
+/// <param name="Connection">Distinguishes the connections of the session</param>
+/// <param name="Cancel">Fires when the connections end</param>
 /// <param name="Flow">The outbound flow, which decides whether queued audio is still current</param>
-internal sealed record AudioLease(string PlayerId, ulong Generation, CancellationToken Cancel, SendFlow Flow);
+internal sealed record AudioLease(string PlayerId, ulong Generation, ulong Connection, CancellationToken Cancel, SendFlow Flow);
 
 /// <summary>
 /// Why a player could not register
@@ -90,13 +107,13 @@ internal sealed class RegistrationException : Exception
     #region Public methods
 
     /// <summary>
-    /// The player id already has an active connection
+    /// The player id has a session opened by another client
     /// </summary>
     /// <returns>The exception</returns>
     public static RegistrationException Duplicate() => new RegistrationException(
         RejectCode.DuplicatePlayerId,
-        "player id already has an active connection",
-        "player id already has an active connection");
+        "player id already has a session of another client",
+        "player id already has a session of another client");
 
     /// <summary>
     /// The MAC derived from the player id belongs to another id
@@ -562,7 +579,7 @@ public sealed partial class PlayerRegistry
                 return true;
             entry.LogLevel = level;
             // A player still in its handshake gets the level once its session is ready
-            unsent = entry.Active && !entry.Control.Writer.TryWrite(this.LevelRequest(entry));
+            unsent = entry.Active && !entry.Link.Control.Writer.TryWrite(this.LevelRequest(entry));
         }
         if (unsent)
             LogLevelNotSent(this._logger, playerId);
@@ -716,7 +733,10 @@ public sealed partial class PlayerRegistry
 
     /// <summary>
     /// Registers a player from its <c>Hello</c>, persisting its identity, and returns what its control connection
-    /// needs. The player is active only after <see cref="TryAttachAudio"/>.
+    /// needs. The player is active only after <see cref="TryAttachAudio"/>. A <c>Hello</c> that resumes a session of
+    /// the player with its token takes the session back, when the flow accepts what the player holds; otherwise the
+    /// session of the player closes and a new one opens. A <c>Hello</c> without a resume from the same client closes
+    /// the session of the player too; from another client it is refused.
     /// </summary>
     /// <param name="hello">What the player declared</param>
     /// <param name="cancellation">Cancels the registration</param>
@@ -727,10 +747,47 @@ public sealed partial class PlayerRegistry
         await this._registration.WaitAsync(cancellation);
         try
         {
+            Entry? replaced = null;
+            Link? lost = null;
+            ControlLease? resumed = null;
             lock (this._state)
             {
-                if (this._byPlayer.ContainsKey(hello.PlayerId))
-                    throw RegistrationException.Duplicate();
+                if (this._byPlayer.TryGetValue(hello.PlayerId, out Entry? existing))
+                {
+                    bool owned = hello.Resume is SessionResume resume && SameToken(existing.ResumeToken, resume.Token);
+                    if (owned && existing.Handle is not null)
+                    {
+                        lock (existing.Flow.Gate)
+                        {
+                            if (existing.Flow.AcceptsResume(hello.Resume!))
+                            {
+                                existing.Flow.Suspended = true;
+                                lost = existing.Link;
+                                resumed = this.Resume(existing, hello.Resume!);
+                            }
+                        }
+                    }
+                    if (resumed is null)
+                    {
+                        if (!owned && existing.Client != hello.Client)
+                            throw RegistrationException.Duplicate();
+                        this._byPlayer.Remove(hello.PlayerId);
+                        this._bySession.Remove(existing.Session);
+                        this.PublishLifecycle();
+                        replaced = existing;
+                    }
+                }
+            }
+            if (lost is not null)
+            {
+                lost.Close();
+                LogSessionResumed(this._logger, hello.PlayerId);
+                return resumed!;
+            }
+            replaced?.Close();
+
+            lock (this._state)
+            {
                 int pending = 0;
                 foreach (Entry entry in this._byPlayer.Values)
                 {
@@ -745,18 +802,12 @@ public sealed partial class PlayerRegistry
             if (PlayerId.DerivePlayerMac(hello.PlayerId, mac) is not null)
                 throw RegistrationException.Collision();
             StoredRegistration stored = await this.PersistIdentityAsync(hello, mac, cancellation);
-            AudioToken audioToken = new AudioToken(Random128());
-            Channel<ControlMessage> control = Channel.CreateBounded<ControlMessage>(new BoundedChannelOptions(SendFlow.ControlQueue)
-            {
-                SingleReader = true,
-                FullMode = BoundedChannelFullMode.Wait,
-            });
             CancellationTokenSource cancel = new CancellationTokenSource();
 
             // The gate keeps other registrations, the only insertions, out until the end: the checks above still hold
             lock (this._state)
             {
-                return this.AddEntry(hello, mac, stored, audioToken, control, cancel);
+                return this.AddEntry(hello, mac, stored, cancel);
             }
         }
         finally
@@ -810,8 +861,9 @@ public sealed partial class PlayerRegistry
                 LogUnknownSession(this._logger);
                 return false;
             }
+            Link link = entry.Link;
             // The token is compared in constant time, so the time of a refusal tells nothing of the expected token
-            if (entry.AudioToken is not AudioToken expected
+            if (link.AudioToken is not AudioToken expected
                 || !CryptographicOperations.FixedTimeEquals(
                     MemoryMarshal.AsBytes(new ReadOnlySpan<AudioToken>(in expected)),
                     MemoryMarshal.AsBytes(new ReadOnlySpan<AudioToken>(in token))))
@@ -823,39 +875,159 @@ public sealed partial class PlayerRegistry
             if (!audio.TryReserve())
                 return false;
             audio.Write(new AudioOutbound(new ControlMessage.AudioAttached { Session = session }, default, null, 0));
-            if (!entry.Control.Writer.TryWrite(new ControlMessage.SessionReady { Session = session }))
+            if (!link.Control.Writer.TryWrite(new ControlMessage.SessionReady { Session = session }))
                 return false;
             // The player takes its saved level once its session is ready
-            if (!entry.Control.Writer.TryWrite(this.LevelRequest(entry)))
+            if (!link.Control.Writer.TryWrite(this.LevelRequest(entry)))
                 return false;
-            entry.AudioToken = null;
+            if (entry.Handle is PlayerHandle handle)
+            {
+                lock (entry.Flow.Gate)
+                {
+                    // The resumed player learns what it may have missed, then the session sends again
+                    handle.Attach(link.Control.Writer, audio);
+                    entry.Flow.Suspended = false;
+                    if (entry.Resume is SessionResume resume && !entry.Flow.Restate(resume, link.Control.Writer, audio))
+                        return false;
+                }
+                entry.Resume = null;
+            }
+            else
+            {
+                entry.Handle = new PlayerHandle(session, link.Control.Writer, audio, entry.Events, entry.Flow, entry.Cancel, this._logger);
+            }
+            link.AudioToken = null;
             entry.AudioAddress = address;
-            entry.Handle = new PlayerHandle(session, entry.Control.Writer, audio, entry.Events, entry.Flow, entry.Cancel, this._logger);
-            entry.Ready.TrySetResult();
+            link.Ready.TrySetResult();
             this._rejected.RemoveAll(rejected => rejected.Id == playerId);
             this.PublishLifecycle();
-            lease = new AudioLease(playerId, entry.Generation, entry.Cancel.Token, entry.Flow);
+            lease = new AudioLease(playerId, entry.Generation, link.Number, link.Cancel.Token, entry.Flow);
             return true;
         }
     }
 
     /// <summary>
+    /// Ends the connections of a session once one of them ends, unless the player has already resumed the session on
+    /// new ones. A player that never had its audio attached, or whose session was ended, is removed; otherwise its
+    /// session is suspended for <paramref name="grace"/>, and removed when the player does not resume it in time.
+    /// </summary>
+    /// <param name="playerId">The player</param>
+    /// <param name="generation">The session</param>
+    /// <param name="connection">The connections that ended</param>
+    /// <param name="grace">How long the session waits for the player to resume it</param>
+    internal void Release(string playerId, ulong generation, ulong connection, TimeSpan grace)
+    {
+        Entry? entry;
+        Link? lost = null;
+        lock (this._state)
+        {
+            if (!this._byPlayer.TryGetValue(playerId, out entry) || entry.Generation != generation || entry.Link.Number != connection)
+                return;
+            if (entry.Handle is not null && !entry.Cancel.IsCancellationRequested)
+            {
+                // The other connection of the pair suspended the session already
+                if (entry.Expiry is not null)
+                    return;
+                // A player that resumed and lost the new connections before its audio attached is suspended already
+                lock (entry.Flow.Gate)
+                {
+                    entry.Flow.Suspended = true;
+                }
+                CancellationTokenSource expiry = new CancellationTokenSource();
+                entry.Expiry = expiry;
+                _ = this.ExpireAsync(playerId, generation, expiry.Token, grace);
+                lost = entry.Link;
+            }
+        }
+        if (lost is null)
+        {
+            this.DisconnectIfGeneration(playerId, generation);
+            return;
+        }
+        LogSessionSuspended(this._logger, playerId);
+        lost.Close();
+    }
+
+    /// <summary>
+    /// Removes the session of a player that did not resume it within the grace
+    /// </summary>
+    /// <param name="playerId">The player</param>
+    /// <param name="generation">The session</param>
+    /// <param name="expiry">Cancelled when the player resumes, or the session ends</param>
+    /// <param name="grace">How long the session waits</param>
+    private async Task ExpireAsync(string playerId, ulong generation, CancellationToken expiry, TimeSpan grace)
+    {
+        await Task.Delay(grace, expiry).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ForceYielding);
+        if (this.DisconnectIfGeneration(playerId, generation, expiry))
+            LogSessionExpired(this._logger, playerId);
+    }
+
+    /// <summary>
+    /// Takes a suspended or live session back for a player that resumes it, on new connections; under the locks of the
+    /// registry and of the flow, with the flow suspended
+    /// </summary>
+    /// <param name="entry">The entry of the player</param>
+    /// <param name="resume">What the player holds</param>
+    /// <returns>What the new control connection needs</returns>
+    private ControlLease Resume(Entry entry, SessionResume resume)
+    {
+        entry.Expiry?.Cancel();
+        entry.Expiry = null;
+        entry.Resume = resume;
+        entry.Link = this.NewLink(entry.Cancel, entry.Link.Number + 1);
+        return entry.Lease(resumed: true);
+    }
+
+    /// <summary>
+    /// The connections of a session: a new audio token and control queue, ended with the session
+    /// </summary>
+    /// <param name="session">Ends the session</param>
+    /// <param name="number">The number of the connections in the session</param>
+    /// <returns>The connections</returns>
+    private Link NewLink(CancellationTokenSource session, ulong number) => new Link
+    {
+        Number = number,
+        AudioToken = new AudioToken(Random128()),
+        Cancel = CancellationTokenSource.CreateLinkedTokenSource(session.Token),
+        Control = Channel.CreateBounded<ControlMessage>(new BoundedChannelOptions(SendFlow.ControlQueue)
+        {
+            SingleReader = true,
+            FullMode = BoundedChannelFullMode.Wait,
+        }),
+    };
+
+    /// <summary>
+    /// Whether two resume tokens are equal, compared in constant time so the time of a refusal tells nothing of the
+    /// expected token
+    /// </summary>
+    /// <param name="expected">The token of the session</param>
+    /// <param name="presented">The token the player presents</param>
+    /// <returns>Whether they are equal</returns>
+    private static bool SameToken(ResumeToken expected, ResumeToken presented) =>
+        CryptographicOperations.FixedTimeEquals(
+            MemoryMarshal.AsBytes(new ReadOnlySpan<ResumeToken>(in expected)),
+            MemoryMarshal.AsBytes(new ReadOnlySpan<ResumeToken>(in presented)));
+
+    /// <summary>
     /// Removes the player and cancels its connections, unless a newer connection of the same player has replaced it
     /// </summary>
     /// <param name="playerId">The player</param>
-    /// <param name="generation">The connection to remove</param>
-    internal void DisconnectIfGeneration(string playerId, ulong generation)
+    /// <param name="generation">The session to remove</param>
+    /// <param name="kept">Keeps the player once cancelled, checked under the lock</param>
+    /// <returns>Whether the player was removed</returns>
+    internal bool DisconnectIfGeneration(string playerId, ulong generation, CancellationToken kept = default)
     {
         Entry? entry;
         lock (this._state)
         {
-            if (!this._byPlayer.TryGetValue(playerId, out entry) || entry.Generation != generation)
-                return;
+            if (kept.IsCancellationRequested || !this._byPlayer.TryGetValue(playerId, out entry) || entry.Generation != generation)
+                return false;
             this._byPlayer.Remove(playerId);
             this._bySession.Remove(entry.Session);
             this.PublishLifecycle();
         }
         entry.Close();
+        return true;
     }
 
     /// <summary>
@@ -957,8 +1129,6 @@ public sealed partial class PlayerRegistry
     /// <param name="hello">What the player declared</param>
     /// <param name="mac">The MAC derived from the player id</param>
     /// <param name="stored">The saved settings of the player</param>
-    /// <param name="audioToken">The token the audio connection presents</param>
-    /// <param name="control">The queue towards the player</param>
     /// <param name="cancel">Fires when the player is removed</param>
     /// <returns>What the control connection needs</returns>
     /// <exception cref="RegistrationException">No session id or connection generation is left</exception>
@@ -966,8 +1136,6 @@ public sealed partial class PlayerRegistry
         HelloData hello,
         byte[] mac,
         StoredRegistration stored,
-        AudioToken audioToken,
-        Channel<ControlMessage> control,
         CancellationTokenSource cancel)
     {
         SessionId? session = null;
@@ -991,7 +1159,9 @@ public sealed partial class PlayerRegistry
         {
             Generation = generation,
             Session = assigned,
-            AudioToken = audioToken,
+            ResumeToken = new ResumeToken(Random128()),
+            Client = hello.Client,
+            Link = this.NewLink(cancel, 0),
             Identity = new PlayerIdentity(hello.PlayerId, hello.Name, new MacAddress(mac)),
             Info = hello.Info,
             Capabilities = hello.Capabilities,
@@ -1002,12 +1172,11 @@ public sealed partial class PlayerRegistry
             PlayerJiffies = hello.PlayerJiffies,
             Cancel = cancel,
             Events = new EventBroadcast(cancel.Token),
-            Control = control,
             Flow = flow,
         };
         this._bySession.Add(assigned, hello.PlayerId);
         this._byPlayer.Add(hello.PlayerId, entry);
-        return new ControlLease(hello.PlayerId, generation, assigned, audioToken, cancel.Token, entry.Ready.Task, control.Writer, control.Reader);
+        return entry.Lease(resumed: false);
     }
 
     /// <summary>
@@ -1347,6 +1516,30 @@ public sealed partial class PlayerRegistry
     private static partial void LogUnknownSession(ILogger logger);
 
     /// <summary>
+    /// Logs that a player lost its connections and its session waits for it
+    /// </summary>
+    /// <param name="logger">The log</param>
+    /// <param name="playerId">The player</param>
+    [LoggerMessage(Level = Microsoft.Extensions.Logging.LogLevel.Information, Message = "player session suspended player_id={PlayerId}")]
+    private static partial void LogSessionSuspended(ILogger logger, string playerId);
+
+    /// <summary>
+    /// Logs that a player took its session back
+    /// </summary>
+    /// <param name="logger">The log</param>
+    /// <param name="playerId">The player</param>
+    [LoggerMessage(Level = Microsoft.Extensions.Logging.LogLevel.Information, Message = "player session resumed player_id={PlayerId}")]
+    private static partial void LogSessionResumed(ILogger logger, string playerId);
+
+    /// <summary>
+    /// Logs that a player did not resume its session in time
+    /// </summary>
+    /// <param name="logger">The log</param>
+    /// <param name="playerId">The player</param>
+    [LoggerMessage(Level = Microsoft.Extensions.Logging.LogLevel.Information, Message = "player session expired player_id={PlayerId}")]
+    private static partial void LogSessionExpired(ILogger logger, string playerId);
+
+    /// <summary>
     /// Logs an audio connection whose token does not match its session
     /// </summary>
     /// <param name="logger">The log</param>
@@ -1435,9 +1628,28 @@ public sealed partial class PlayerRegistry
         public void Close()
         {
             this.Cancel.Cancel();
-            this.Control.Writer.TryComplete();
+            this.Expiry?.Cancel();
+            this.Link.Close();
             this.Handle?.CloseAudio();
         }
+
+        /// <summary>
+        /// What the control connection of the current connections needs
+        /// </summary>
+        /// <param name="resumed">The player resumed the session</param>
+        /// <returns>The lease</returns>
+        public ControlLease Lease(bool resumed) => new ControlLease(
+            this.Id,
+            this.Generation,
+            this.Link.Number,
+            this.Session,
+            this.Link.AudioToken!.Value,
+            this.ResumeToken,
+            resumed,
+            this.Link.Cancel.Token,
+            this.Link.Ready.Task,
+            this.Link.Control.Writer,
+            this.Link.Control.Reader);
 
         #endregion
 
@@ -1454,9 +1666,29 @@ public sealed partial class PlayerRegistry
         public required SessionId Session { get; init; }
 
         /// <summary>
-        /// The token the audio connection presents; <see langword="null"/> once it is attached
+        /// The token a resume of the session presents
         /// </summary>
-        public AudioToken? AudioToken { get; set; }
+        public required ResumeToken ResumeToken { get; init; }
+
+        /// <summary>
+        /// Who opened the session: the home network, or a device logged in through the proxy
+        /// </summary>
+        public required string Client { get; init; }
+
+        /// <summary>
+        /// The current connections of the session
+        /// </summary>
+        public required Link Link { get; set; }
+
+        /// <summary>
+        /// What the player that resumed the session holds, until its audio connection attaches
+        /// </summary>
+        public SessionResume? Resume { get; set; }
+
+        /// <summary>
+        /// Ends the wait of a suspended session for its player
+        /// </summary>
+        public CancellationTokenSource? Expiry { get; set; }
 
         /// <summary>
         /// The player as the sources know it, with the MAC address derived from its id
@@ -1574,16 +1806,6 @@ public sealed partial class PlayerRegistry
         public required CancellationTokenSource Cancel { get; init; }
 
         /// <summary>
-        /// The queue towards the player
-        /// </summary>
-        public required Channel<ControlMessage> Control { get; init; }
-
-        /// <summary>
-        /// Completes once the audio connection is attached
-        /// </summary>
-        public TaskCompletionSource Ready { get; } = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        /// <summary>
         /// The messages of the player, ending when <see cref="Cancel"/> fires
         /// </summary>
         public required EventBroadcast Events { get; init; }
@@ -1607,6 +1829,54 @@ public sealed partial class PlayerRegistry
         /// The log level the player runs at, saved for it
         /// </summary>
         public required LogLevel LogLevel { get; set; }
+
+        #endregion
+    }
+
+    /// <summary>
+    /// The connections of a session: the player's control and audio connections until they end
+    /// </summary>
+    private sealed class Link
+    {
+        #region Public methods
+
+        /// <summary>
+        /// Ends the connections
+        /// </summary>
+        public void Close()
+        {
+            this.Cancel.Cancel();
+            this.Control.Writer.TryComplete();
+        }
+
+        #endregion
+
+        #region Properties
+
+        /// <summary>
+        /// The number of the connections in the session
+        /// </summary>
+        public required ulong Number { get; init; }
+
+        /// <summary>
+        /// The token the audio connection presents; <see langword="null"/> once it is attached
+        /// </summary>
+        public AudioToken? AudioToken { get; set; }
+
+        /// <summary>
+        /// Ends the connections, and fires with the end of the session
+        /// </summary>
+        public required CancellationTokenSource Cancel { get; init; }
+
+        /// <summary>
+        /// The queue towards the control connection
+        /// </summary>
+        public required Channel<ControlMessage> Control { get; init; }
+
+        /// <summary>
+        /// Completes once the audio connection is attached
+        /// </summary>
+        public TaskCompletionSource Ready { get; } = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
         #endregion
     }

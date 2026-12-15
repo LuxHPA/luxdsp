@@ -10,14 +10,24 @@ using System.Threading.Channels;
 namespace LuxDsp.Engine.Players;
 
 /// <summary>
-/// A frame queued for the audio connection: a control message, or an audio block whose buffer, rented from
-/// <see cref="ArrayPool{T}.Shared"/>, the queue owns until the writer returns it
+/// A frame queued for the audio connection: a control message, an audio block whose buffer, rented from
+/// <see cref="ArrayPool{T}.Shared"/>, the queue owns until the writer returns it, or the blocks a resumed player
+/// misses, which the flow keeps
 /// </summary>
 /// <param name="Control">The control message, or <see langword="null"/> for audio</param>
-/// <param name="Header">The audio metadata</param>
-/// <param name="Data">The audio buffer</param>
-/// <param name="Length">The bytes of <paramref name="Data"/> that hold the audio</param>
-internal readonly record struct AudioOutbound(ControlMessage? Control, AudioHeader Header, byte[]? Data, int Length);
+/// <param name="Header">The audio metadata; of the first block missed, for the blocks a resumed player misses</param>
+/// <param name="Data">The audio buffer; <see langword="null"/> for the blocks a resumed player misses</param>
+/// <param name="Length">The bytes of <paramref name="Data"/> that hold the audio, or the count of the blocks missed</param>
+internal readonly record struct AudioOutbound(ControlMessage? Control, AudioHeader Header, byte[]? Data, int Length)
+{
+    /// <summary>
+    /// The blocks a resumed player misses, from <paramref name="first"/> on
+    /// </summary>
+    /// <param name="first">The epoch and the sequence of the first block</param>
+    /// <param name="count">The blocks</param>
+    /// <returns>The frame</returns>
+    public static AudioOutbound Retained(AudioHeader first, ulong count) => new AudioOutbound(null, first, null, (int)count);
+}
 
 /// <summary>
 /// The frames queued towards the audio connection, at most <see cref="Capacity"/>: a sender reserves a slot first,
@@ -223,12 +233,12 @@ internal sealed class PlayerHandle
     /// <summary>
     /// The queue towards the control connection
     /// </summary>
-    private readonly ChannelWriter<ControlMessage> _control;
+    private ChannelWriter<ControlMessage> _control;
 
     /// <summary>
     /// The queue towards the audio connection
     /// </summary>
-    private readonly AudioQueue _audio;
+    private AudioQueue _audio;
 
     /// <summary>
     /// The messages the player sends
@@ -281,7 +291,7 @@ internal sealed class PlayerHandle
         this._cancel = cancel;
         this._logger = logger;
         // A sender waiting for a slot learns of the disconnect at once
-        cancel.Token.UnsafeRegister(static queue => ((AudioQueue)queue!).WakeWaiters(), audio);
+        cancel.Token.UnsafeRegister(static handle => ((PlayerHandle)handle!)._audio.WakeWaiters(), this);
     }
 
     #endregion
@@ -576,10 +586,12 @@ internal sealed class PlayerHandle
         {
             // Credit bounds the bytes in flight and the queue the frames. The slot is awaited without the flow lock,
             // so the writer and Stop/Flush can proceed meanwhile.
+            AudioQueue audio;
             while (true)
             {
                 ulong seen = wake.Version;
-                if (this._audio.TryReserve(wake))
+                audio = Volatile.Read(ref this._audio);
+                if (audio.TryReserve(wake))
                     break;
                 // Checked once the wait is registered: a disconnect or a cancellation after this point wakes it
                 if (this.IsDisconnected)
@@ -596,17 +608,18 @@ internal sealed class PlayerHandle
                     throw PlayerHandleException.Of(HandleError.Cancelled);
                 lock (this._flow.Gate)
                 {
-                    // The epoch or the credit may have changed during the wait
+                    // The epoch or the credit may have changed during the wait. A block of a suspended player goes
+                    // into a closed queue and is dropped: the flow keeps it for the resume
                     HandleError? error = this._flow.ValidateAudio(block, out AudioHeader header) ?? this._flow.CommitAudio(block);
                     if (error.HasValue)
                         throw PlayerHandleException.Of(error.Value);
                     owned = false;
-                    this._audio.Write(new AudioOutbound(null, header, block.Data, block.Length));
+                    audio.Write(new AudioOutbound(null, header, block.Data, block.Length));
                 }
             }
             catch
             {
-                this._audio.Unreserve();
+                audio.Unreserve();
                 throw;
             }
         }
@@ -743,6 +756,20 @@ internal sealed class PlayerHandle
     /// </summary>
     internal void CloseAudio() => this._audio.Close();
 
+    /// <summary>
+    /// Moves the session to the queues of the connections of a resumed player; under the lock of the flow. A block
+    /// waiting for room in the queue of the lost connection goes to the new one
+    /// </summary>
+    /// <param name="control">The queue towards the new control connection</param>
+    /// <param name="audio">The queue towards the new audio connection</param>
+    internal void Attach(ChannelWriter<ControlMessage> control, AudioQueue audio)
+    {
+        AudioQueue lost = this._audio;
+        this._control = control;
+        Volatile.Write(ref this._audio, audio);
+        lost.WakeWaiters();
+    }
+
     #endregion
 
     #region Private methods
@@ -791,10 +818,38 @@ internal sealed class PlayerHandle
         HandleError? error = this._flow.ValidateCommand(this._session, message, out FlowAction action);
         if (error.HasValue)
             throw PlayerHandleException.Of(error.Value);
+        if (this._flow.Suspended)
+        {
+            this._flow.Apply(action);
+            if (action is FlowAction.Control control)
+                this.Settle(control);
+            return;
+        }
         // The queue is closed when the player disconnects, and refuses while full otherwise
         if (!this._control.TryWrite(message))
             throw PlayerHandleException.Of(this.IsDisconnected ? HandleError.Disconnected : HandleError.QueueFull);
         this._flow.Apply(action);
+    }
+
+    /// <summary>
+    /// Ends a command with an id that a suspended session does not send: a <c>PauseFor</c> or a <c>Skip</c> leaves
+    /// no state and completes, a <c>ResumeAt</c> leaves the epoch playing and applies. The result goes to the
+    /// subscribers as if the player sent it
+    /// </summary>
+    /// <param name="control">The command</param>
+    private void Settle(FlowAction.Control control)
+    {
+        WireU64 commandId = new WireU64(control.Outstanding.CommandId);
+        this._flow.Forget(commandId);
+        this._events.Send(new ControlMessage.ControlResult
+        {
+            Session = this._session,
+            Epoch = new WireU64(control.Outstanding.Epoch),
+            CommandId = commandId,
+            Phase = control.Kind == FiniteKind.ResumeAt ? ControlPhase.Applied : ControlPhase.Completed,
+            Position = default,
+            PositionQuality = PositionQuality.Unavailable,
+        });
     }
 
     #endregion

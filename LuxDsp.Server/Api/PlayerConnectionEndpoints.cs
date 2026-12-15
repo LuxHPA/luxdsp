@@ -56,7 +56,10 @@ public static class PlayerConnectionEndpoints
         string address = string.Empty;
         if (context.Connection.RemoteIpAddress is IPAddress remote)
             address = LocalNetworks.Canonical(remote).ToString();
-        if (!await transport.ServeAsync(control, address, context.WebSockets.AcceptWebSocketAsync, context.RequestAborted))
+        // Every peer of the home network is one client; through the proxy, each logged-in device is one, across the
+        // refreshes of its session
+        string client = context.Origin() == RequestOrigin.Proxy ? $"device:{session!.FamilyId ?? session.Token}" : "home";
+        if (!await transport.ServeAsync(control, address, client, context.WebSockets.AcceptWebSocketAsync, context.RequestAborted))
             context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
     }
 

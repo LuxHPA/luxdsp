@@ -180,6 +180,7 @@ try
         players,
         config.PlayerHeartbeatInterval,
         config.PlayerTimeout,
+        PlayerTransport.SessionGrace,
         serverLog.CreateLogger(typeof(PlayerTransport).FullName!));
     WebApplication app = builder.Build();
     sources = app.Services.GetRequiredService<SourceHost>();

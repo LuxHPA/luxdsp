@@ -2,6 +2,7 @@ using LuxDsp.Sources;
 using LuxHPA.Protocol.Framing;
 using LuxHPA.Protocol.Messages;
 using System.Buffers;
+using System.Threading.Channels;
 
 namespace LuxDsp.Engine.Players;
 
@@ -220,6 +221,27 @@ internal sealed class EpochState
     public required ulong LatencyUnits { get; init; }
 
     /// <summary>
+    /// Its <c>Prepare</c>, sent again to a resumed player that does not have the epoch
+    /// </summary>
+    public required ControlMessage.Prepare Prepare { get; init; }
+
+    /// <summary>
+    /// Whether the epoch plays: null before its <c>Start</c>, then as the last <c>Pause</c>, <c>Resume</c> or
+    /// <c>ResumeAt</c> left it
+    /// </summary>
+    public bool? Running { get; set; }
+
+    /// <summary>
+    /// The last <c>Volume</c> of the epoch
+    /// </summary>
+    public ControlMessage.Volume? Volume { get; set; }
+
+    /// <summary>
+    /// The resumed player sends its <c>Prepared</c> of the epoch again
+    /// </summary>
+    public bool PreparedRestated { get; set; }
+
+    /// <summary>
     /// The player answered <c>Prepared</c>
     /// </summary>
     public bool Prepared { get; set; }
@@ -315,7 +337,41 @@ internal abstract record FlowAction
     /// Records an outstanding command
     /// </summary>
     /// <param name="Outstanding">The command</param>
-    public sealed record Control(OutstandingControl Outstanding) : FlowAction;
+    /// <param name="Kind">What the command is</param>
+    public sealed record Control(OutstandingControl Outstanding, FiniteKind Kind) : FlowAction;
+
+    /// <summary>
+    /// Records whether the epoch plays
+    /// </summary>
+    /// <param name="Running">The epoch plays</param>
+    public sealed record Transport(bool Running) : FlowAction;
+
+    /// <summary>
+    /// Records the volume of the epoch
+    /// </summary>
+    /// <param name="Message">The volume</param>
+    public sealed record Volume(ControlMessage.Volume Message) : FlowAction;
+}
+
+/// <summary>
+/// A command sent with a command id
+/// </summary>
+internal enum FiniteKind
+{
+    /// <summary>
+    /// <c>PauseFor</c>
+    /// </summary>
+    PauseFor,
+
+    /// <summary>
+    /// <c>Skip</c>
+    /// </summary>
+    Skip,
+
+    /// <summary>
+    /// <c>ResumeAt</c>
+    /// </summary>
+    ResumeAt,
 }
 
 /// <summary>
@@ -419,6 +475,11 @@ internal sealed class SendFlow
     /// The session of the flow
     /// </summary>
     private readonly SessionId _session;
+
+    /// <summary>
+    /// The blocks of the current epoch the player may not have consumed
+    /// </summary>
+    private readonly RetainedAudio _retained = new RetainedAudio();
 
     /// <summary>
     /// The commands awaiting their final <c>ControlResult</c>, by command id
@@ -560,10 +621,16 @@ internal sealed class SendFlow
         EpochState? state = this.CurrentEpoch(epoch);
         if (state is null)
             return HandleError.StaleEpoch;
-        if (state.Prepared)
-            return HandleError.InvalidState;
         if (state.Format != format || state.LatencyUnits != latencyUnits.Value || !supported)
             return HandleError.InvalidFormat;
+        if (state.Prepared)
+        {
+            if (!state.PreparedRestated)
+                return HandleError.InvalidState;
+            // The resumed player tells again what it already told
+            state.PreparedRestated = false;
+            return HandleError.StaleEpoch;
+        }
         state.Prepared = true;
         return null;
     }
@@ -599,6 +666,9 @@ internal sealed class SendFlow
             return HandleError.InvalidState;
         if (total.Value < state.TotalGranted || total.Value < state.TotalSent)
             return HandleError.NoCredit;
+        // The first credit is the window of the player
+        if (state.TotalGranted == 0 && total.Value > 0)
+            this._retained.Open(state.Epoch, total.Value, this.Capabilities.MaxAudioPayload);
         state.TotalGranted = total.Value;
         return null;
     }
@@ -650,6 +720,7 @@ internal sealed class SendFlow
                     Format = prepare.Format,
                     LatencyUnits = prepare.LatencyUnits.Value,
                     NextPosition = prepare.StartPosition.Value,
+                    Prepare = prepare,
                 });
                 return null;
             case ControlMessage.EndOfStream end:
@@ -684,13 +755,21 @@ internal sealed class SendFlow
                 state = this.CurrentEpoch(commandEpoch);
                 if (state is null)
                     return HandleError.StaleEpoch;
-                return state.Prepared ? null : HandleError.InvalidState;
+                if (!state.Prepared)
+                    return HandleError.InvalidState;
+                action = message switch
+                {
+                    ControlMessage.Pause => new FlowAction.Transport(false),
+                    ControlMessage.Volume volume => new FlowAction.Volume(volume),
+                    _ => new FlowAction.Transport(true),
+                };
+                return null;
             case ControlMessage.PauseFor pauseFor:
-                return this.ValidateFiniteControl(pauseFor.Epoch, pauseFor.CommandId, out action);
+                return this.ValidateFiniteControl(pauseFor.Epoch, pauseFor.CommandId, FiniteKind.PauseFor, out action);
             case ControlMessage.Skip skip:
-                return this.ValidateFiniteControl(skip.Epoch, skip.CommandId, out action);
+                return this.ValidateFiniteControl(skip.Epoch, skip.CommandId, FiniteKind.Skip, out action);
             case ControlMessage.ResumeAt resumeAt:
-                return this.ValidateFiniteControl(resumeAt.Epoch, resumeAt.CommandId, out action);
+                return this.ValidateFiniteControl(resumeAt.Epoch, resumeAt.CommandId, FiniteKind.ResumeAt, out action);
             case ControlMessage.MusicServerVolume:
                 return null;
             default:
@@ -721,6 +800,14 @@ internal sealed class SendFlow
             case FlowAction.Control control:
                 this._lastCommandId = control.Outstanding.CommandId;
                 this._outstandingControls[control.Outstanding.CommandId] = control.Outstanding;
+                if (control.Kind == FiniteKind.ResumeAt)
+                    this.Epoch?.Running = true;
+                break;
+            case FlowAction.Transport transport:
+                this.Epoch?.Running = transport.Running;
+                break;
+            case FlowAction.Volume volume:
+                this.Epoch?.Volume = volume.Message;
                 break;
         }
     }
@@ -779,12 +866,104 @@ internal sealed class SendFlow
         {
             return HandleError.Overflow;
         }
+        this._retained.Keep(block);
         state.NextSequence++;
         state.NextPosition += block.Units;
         state.TotalSent += (ulong)block.Length;
         state.LastSent = decoded > block.Units;
         return null;
     }
+
+    /// <summary>
+    /// Whether the session can resume from what the player holds: the epoch it has open is the one of the flow, or the
+    /// one the flow waits to close, or none while the flow has no epoch the player answered; its blocks and its credit
+    /// are within what the flow sent and granted, and the flow keeps the blocks the player misses
+    /// </summary>
+    /// <param name="resume">What the player holds</param>
+    /// <returns>Whether the session resumes</returns>
+    public bool AcceptsResume(SessionResume resume)
+    {
+        if (this._pendingTerminal is PendingTerminal terminal)
+            return resume.Epoch is null || resume.Epoch.Value.Value == terminal.Epoch;
+        if (this.Epoch is not EpochState state)
+            return resume.Epoch is null;
+        if (resume.Epoch is null)
+            return !state.Prepared;
+        if (resume.Epoch.Value.Value != state.Epoch)
+            return false;
+        if (!state.Prepared)
+            return resume.NextSequence.Value == 0;
+        return resume.NextSequence.Value <= state.NextSequence
+               && resume.TotalGrantedBytes.Value >= state.TotalGranted
+               && this._retained.Holds(state.Epoch, resume.NextSequence.Value);
+    }
+
+    /// <summary>
+    /// Sends a resumed player the state it may have missed, as <see cref="AcceptsResume"/> accepted it: the
+    /// <c>Stop</c> or <c>Flush</c> the flow waits on, the <c>Prepare</c> of an epoch the player does not have, or, in
+    /// the epoch it has, the blocks it misses, then whether the epoch plays, its volume and its end
+    /// </summary>
+    /// <param name="resume">What the player holds</param>
+    /// <param name="control">The control queue of the new connection</param>
+    /// <param name="audio">The audio queue of the new connection</param>
+    /// <returns>Whether the queues took it all</returns>
+    public bool Restate(SessionResume resume, ChannelWriter<ControlMessage> control, AudioQueue audio)
+    {
+        if (this._pendingTerminal is PendingTerminal terminal)
+        {
+            return control.TryWrite(terminal.Kind == TerminalKind.Stop
+                ? new ControlMessage.Stop { Session = this._session, Epoch = new WireU64(terminal.Epoch) }
+                : new ControlMessage.Flush { Session = this._session, Epoch = new WireU64(terminal.Epoch) });
+        }
+        if (this.Epoch is not EpochState state)
+            return true;
+        if (!state.Prepared)
+            return resume.Epoch is not null || control.TryWrite(state.Prepare);
+
+        WireU64 epoch = new WireU64(state.Epoch);
+        state.TotalGranted = resume.TotalGrantedBytes.Value;
+        state.PreparedRestated = true;
+        if (resume.NextSequence.Value < state.NextSequence)
+        {
+            if (!audio.TryReserve())
+                return false;
+            audio.Write(AudioOutbound.Retained(new AudioHeader(this._session, epoch, resume.NextSequence, default, 0), state.NextSequence - resume.NextSequence.Value));
+        }
+        if (state.Running is bool running
+            && !control.TryWrite(running
+                ? new ControlMessage.Resume { Session = this._session, Epoch = epoch }
+                : new ControlMessage.Pause { Session = this._session, Epoch = epoch }))
+        {
+            return false;
+        }
+        if (state.Volume is ControlMessage.Volume volume && !control.TryWrite(volume))
+            return false;
+        return !state.Ended || control.TryWrite(new ControlMessage.EndOfStream
+        {
+            Session = this._session, Epoch = epoch, NextSequence = new WireU64(state.NextSequence), EndPosition = new WireU64(state.NextPosition),
+        });
+    }
+
+    /// <summary>
+    /// Writes a block sent before the player resumed, when the epoch is still the current one
+    /// </summary>
+    /// <param name="epoch">The epoch of the block</param>
+    /// <param name="sequence">The block</param>
+    /// <param name="output">Where the frame goes</param>
+    /// <returns>Whether the block was written</returns>
+    public bool WriteRetained(WireU64 epoch, ulong sequence, IBufferWriter<byte> output)
+    {
+        if (!this.AcceptsQueuedEpoch(epoch) || !this._retained.Holds(epoch.Value, sequence))
+            return false;
+        this._retained.Write(this._session, sequence, output);
+        return true;
+    }
+
+    /// <summary>
+    /// Forgets a command that a suspended session does not send: it waits for no result
+    /// </summary>
+    /// <param name="commandId">The command</param>
+    public void Forget(WireU64 commandId) => this._outstandingControls.Remove(commandId.Value);
 
     /// <summary>
     /// The current epoch if it is <paramref name="epoch"/>, otherwise <see langword="null"/>
@@ -822,9 +1001,10 @@ internal sealed class SendFlow
     /// </summary>
     /// <param name="epoch">The epoch of the command</param>
     /// <param name="commandId">The id of the command</param>
+    /// <param name="kind">What the command is</param>
     /// <param name="action">Records the command as outstanding once sent</param>
     /// <returns>Why the command cannot be sent</returns>
-    private HandleError? ValidateFiniteControl(WireU64 epoch, WireU64 commandId, out FlowAction action)
+    private HandleError? ValidateFiniteControl(WireU64 epoch, WireU64 commandId, FiniteKind kind, out FlowAction action)
     {
         action = FlowAction.None.Instance;
         EpochState? state = this.CurrentEpoch(epoch);
@@ -838,7 +1018,7 @@ internal sealed class SendFlow
         {
             return HandleError.InvalidState;
         }
-        action = new FlowAction.Control(new OutstandingControl(epoch.Value, commandId.Value, false));
+        action = new FlowAction.Control(new OutstandingControl(epoch.Value, commandId.Value, false), kind);
         return null;
     }
 
@@ -881,6 +1061,11 @@ internal sealed class SendFlow
     /// The current epoch
     /// </summary>
     public EpochState? Epoch { get; private set; }
+
+    /// <summary>
+    /// The player lost its connections and has not resumed: commands change the flow and are not sent
+    /// </summary>
+    public bool Suspended { get; set; }
 
     /// <summary>
     /// The model of the player's clock

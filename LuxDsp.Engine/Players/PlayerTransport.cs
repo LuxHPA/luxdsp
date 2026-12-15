@@ -68,6 +68,15 @@ public sealed partial class PlayerTransport
 
     #endregion
 
+    #region Properties
+
+    /// <summary>
+    /// How long the session of a player that lost its connections waits for it to resume
+    /// </summary>
+    public static TimeSpan SessionGrace { get; } = TimeSpan.FromSeconds(60);
+
+    #endregion
+
     #region Constructor
 
     /// <summary>
@@ -76,11 +85,12 @@ public sealed partial class PlayerTransport
     /// <param name="registry">The registry of the connected players</param>
     /// <param name="heartbeatInterval">The time between two heartbeats to a player</param>
     /// <param name="timeout">How long a player may be silent, and a frame may take to write</param>
+    /// <param name="grace">How long the session of a player that lost its connections waits for it to resume</param>
     /// <param name="logger">The log of the transport</param>
-    public PlayerTransport(PlayerRegistry registry, TimeSpan heartbeatInterval, TimeSpan timeout, ILogger logger)
+    public PlayerTransport(PlayerRegistry registry, TimeSpan heartbeatInterval, TimeSpan timeout, TimeSpan grace, ILogger logger)
     {
         this._registry = registry;
-        this._session = new PlayerSession(registry, heartbeatInterval, timeout, logger);
+        this._session = new PlayerSession(registry, heartbeatInterval, timeout, grace, logger);
         this._logger = logger;
     }
 
@@ -95,10 +105,11 @@ public sealed partial class PlayerTransport
     /// </summary>
     /// <param name="control">The connection is a control one, otherwise an audio one</param>
     /// <param name="address">The address of the player, as text</param>
+    /// <param name="client">Who connects: the home network, or a device logged in through the proxy</param>
     /// <param name="accept">Accepts the WebSocket of the connection</param>
     /// <param name="aborted">Fires when the connection is lost</param>
     /// <returns>Whether the connection was accepted</returns>
-    public async Task<bool> ServeAsync(bool control, string address, Func<Task<WebSocket>> accept, CancellationToken aborted)
+    public async Task<bool> ServeAsync(bool control, string address, string client, Func<Task<WebSocket>> accept, CancellationToken aborted)
     {
         if (this._stop.IsCancellationRequested)
             return false;
@@ -110,7 +121,7 @@ public sealed partial class PlayerTransport
             return false;
         }
         long id = Interlocked.Increment(ref this._lastId);
-        Task connection = this.RunConnectionAsync(id, control, address, accept, new HandshakePermit(this._handshakes), aborted);
+        Task connection = this.RunConnectionAsync(id, control, address, client, accept, new HandshakePermit(this._handshakes), aborted);
         this._running[id] = connection;
         if (connection.IsCompleted)
             this._running.TryRemove(id, out _);
@@ -163,6 +174,7 @@ public sealed partial class PlayerTransport
     /// <param name="id">The id of the connection</param>
     /// <param name="control">The connection is a control one, otherwise an audio one</param>
     /// <param name="address">The address of the player, as text</param>
+    /// <param name="client">Who connects: the home network, or a device logged in through the proxy</param>
     /// <param name="accept">Accepts the WebSocket of the connection</param>
     /// <param name="permit">The handshake slot of the connection, given back at the end at the latest</param>
     /// <param name="aborted">Fires when the connection is lost</param>
@@ -170,6 +182,7 @@ public sealed partial class PlayerTransport
         long id,
         bool control,
         string address,
+        string client,
         Func<Task<WebSocket>> accept,
         HandshakePermit permit,
         CancellationToken aborted)
@@ -192,7 +205,7 @@ public sealed partial class PlayerTransport
             {
                 if (control)
                 {
-                    await this._session.ControlAsync(stream, address, permit, end.Token);
+                    await this._session.ControlAsync(stream, address, client, permit, end.Token);
                 }
                 else
                 {

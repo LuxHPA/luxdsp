@@ -148,6 +148,11 @@ internal sealed partial class PlayerSession
     private readonly TimeSpan _timeout;
 
     /// <summary>
+    /// How long the session of a player that lost its connections waits for it to resume
+    /// </summary>
+    private readonly TimeSpan _grace;
+
+    /// <summary>
     /// The log of the connections
     /// </summary>
     private readonly ILogger _logger;
@@ -162,12 +167,14 @@ internal sealed partial class PlayerSession
     /// <param name="registry">The registry the players join</param>
     /// <param name="heartbeatInterval">The time between two heartbeats</param>
     /// <param name="timeout">How long a player may be silent, and a frame may take to write</param>
+    /// <param name="grace">How long the session of a player that lost its connections waits for it to resume</param>
     /// <param name="logger">The log of the connections</param>
-    public PlayerSession(PlayerRegistry registry, TimeSpan heartbeatInterval, TimeSpan timeout, ILogger logger)
+    public PlayerSession(PlayerRegistry registry, TimeSpan heartbeatInterval, TimeSpan timeout, TimeSpan grace, ILogger logger)
     {
         this._registry = registry;
         this._heartbeatInterval = heartbeatInterval;
         this._timeout = timeout;
+        this._grace = grace;
         this._logger = logger;
     }
 
@@ -176,16 +183,17 @@ internal sealed partial class PlayerSession
     #region Public methods
 
     /// <summary>
-    /// Runs a control connection: expects <c>Hello</c> with the protocol version of the server, registers the player,
-    /// sends <c>Welcome</c>, then relays its messages to the registry and sends heartbeats until the connection ends.
-    /// A player of another protocol version is refused and recorded in the registry.
+    /// Runs a control connection: expects <c>Hello</c> with the protocol version of the server, registers the player
+    /// or resumes its session, sends <c>Welcome</c>, then relays its messages to the registry and sends heartbeats until
+    /// the connection ends. A player of another protocol version is refused and recorded in the registry.
     /// </summary>
     /// <param name="stream">The connection, which the caller closes</param>
     /// <param name="address">The address of the player, as text</param>
+    /// <param name="client">Who connects: the home network, or a device logged in through the proxy</param>
     /// <param name="permit">The handshake slot of the connection, given back once the player is registered</param>
     /// <param name="shutdown">Ends the connection: the stop of the server or the loss of the connection</param>
     /// <exception cref="PlayerSessionException">Why the connection ended, unless it was closed by the server</exception>
-    public async Task ControlAsync(WebSocketStream stream, string address, HandshakePermit permit, CancellationToken shutdown)
+    public async Task ControlAsync(WebSocketStream stream, string address, string client, HandshakePermit permit, CancellationToken shutdown)
     {
         PipeReader input = PipeReader.Create(stream, new StreamPipeReaderOptions(leaveOpen: true));
         PipeWriter output = PipeWriter.Create(stream, new StreamPipeWriterOptions(leaveOpen: true));
@@ -216,7 +224,7 @@ internal sealed partial class PlayerSession
             try
             {
                 lease = await this._registry.ReserveControlAsync(
-                    new HelloData(hello.PlayerId, hello.Name, hello.Info, hello.Capabilities, hello.PlayerJiffies, address),
+                    new HelloData(hello.PlayerId, hello.Name, hello.Info, hello.Capabilities, hello.PlayerJiffies, address, client, hello.Resume),
                     shutdown);
             }
             catch (RegistrationException error)
@@ -235,10 +243,13 @@ internal sealed partial class PlayerSession
                 HeartbeatIntervalMs = (uint)this._heartbeatInterval.TotalMilliseconds,
                 TimeoutMs = (uint)this._timeout.TotalMilliseconds,
                 ProtocolVersion = ProtocolVersion.Current,
+                ResumeToken = lease.ResumeToken,
+                GraceMs = (uint)this._grace.TotalMilliseconds,
+                Resumed = lease.Resumed,
             };
             if (!lease.Control.TryWrite(welcome))
             {
-                this._registry.DisconnectIfGeneration(lease.PlayerId, lease.Generation);
+                this._registry.Release(lease.PlayerId, lease.Generation, lease.Connection, this._grace);
                 throw PlayerSessionException.QueueFull();
             }
             try
@@ -320,7 +331,7 @@ internal sealed partial class PlayerSession
 
     /// <summary>
     /// Relays the messages of a registered player to the registry, while its writer and its heartbeat run, until the
-    /// connection ends; the player is then removed. When the server ends the connection, the writer closes the
+    /// connection ends; the session is then suspended or removed. When the server ends the connection, the writer closes the
     /// WebSocket and the reader drops what the player still sends, until the player answers the close or the timeout
     /// passes.
     /// </summary>
@@ -392,7 +403,7 @@ internal sealed partial class PlayerSession
         }
         finally
         {
-            this._registry.DisconnectIfGeneration(lease.PlayerId, lease.Generation);
+            this._registry.Release(lease.PlayerId, lease.Generation, lease.Connection, this._grace);
             await end.CancelAsync();
             await Task.WhenAll(writer, heartbeat);
         }
@@ -402,7 +413,7 @@ internal sealed partial class PlayerSession
     }
 
     /// <summary>
-    /// Writes the audio of an attached session until the connection ends; the player is then removed. The player
+    /// Writes the audio of an attached session until the connection ends; the session is then suspended or removed. The player
     /// sends nothing on the audio connection, so anything it sends ends it. When the server ends the connection, the
     /// writer closes the WebSocket and the reader waits until the player answers the close or the timeout passes.
     /// </summary>
@@ -454,7 +465,7 @@ internal sealed partial class PlayerSession
         }
         finally
         {
-            this._registry.DisconnectIfGeneration(lease.PlayerId, lease.Generation);
+            this._registry.Release(lease.PlayerId, lease.Generation, lease.Connection, this._grace);
             await end.CancelAsync();
             await writer;
         }
@@ -687,6 +698,22 @@ internal sealed partial class PlayerSession
                 if (frame.Control is not null)
                 {
                     frames.WriteControl(frame.Control, output);
+                }
+                else if (frame.Data is null)
+                {
+                    // The blocks a resumed player misses, each from the flow while the epoch is current
+                    for (ulong sequence = frame.Header.Sequence.Value; sequence < frame.Header.Sequence.Value + (ulong)frame.Length; sequence++)
+                    {
+                        bool written;
+                        lock (flow.Gate)
+                        {
+                            written = flow.WriteRetained(frame.Header.Epoch, sequence, output);
+                        }
+                        if (!written)
+                            break;
+                        await deadline.FlushAsync(output);
+                    }
+                    continue;
                 }
                 else
                 {
