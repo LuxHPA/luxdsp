@@ -973,6 +973,7 @@ public sealed class ResponseAnalyzer
 
             throw new InvalidOperationException($"start SoX coefficient export: {error.Message}");
         }
+        SoxLog.Started(logger, process);
 
         process.StandardInput.Close();
         Task<byte[]> output = SoxEngine.ReadAtMostAsync(process.StandardOutput.BaseStream, ExportLimit + 1);

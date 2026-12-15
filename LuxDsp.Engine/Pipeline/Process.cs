@@ -253,6 +253,7 @@ internal sealed class SoxChild : IDisposable
             process.Dispose();
             throw new InvalidOperationException(error.Message, error);
         }
+        SoxLog.Started(logger, process);
         System.IO.Stream stdin = process.StandardInput.BaseStream;
         System.IO.Stream stdout = process.StandardOutput.BaseStream;
         System.IO.Stream stderr = process.StandardError.BaseStream;

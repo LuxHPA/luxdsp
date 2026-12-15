@@ -1,4 +1,6 @@
+using LuxHPA.Api;
 using Microsoft.Extensions.Logging;
+using System.Diagnostics;
 
 namespace LuxDsp.Engine;
 
@@ -8,6 +10,17 @@ namespace LuxDsp.Engine;
 internal static partial class SoxLog
 {
     #region Public methods
+
+    /// <summary>
+    /// A SoX run just started, with its command line as the process receives it, quoted for a POSIX shell
+    /// </summary>
+    /// <param name="logger">The log</param>
+    /// <param name="process">The started run</param>
+    public static void Started(ILogger logger, Process process)
+    {
+        if (logger.IsEnabled(LogLevel.Debug))
+            LogStarted(logger, process.Id, CommandLine.Posix([process.StartInfo.FileName, .. process.StartInfo.ArgumentList]));
+    }
 
     /// <summary>
     /// A SoX run that ended as expected: with success, or killed by the server
@@ -54,6 +67,19 @@ internal static partial class SoxLog
     /// <param name="pid">The process id of the child</param>
     [LoggerMessage(Level = LogLevel.Error, Message = "sox child could not be reaped pid={Pid}")]
     public static partial void NotReaped(ILogger logger, int pid);
+
+    #endregion
+
+    #region Private methods
+
+    /// <summary>
+    /// A SoX run that started
+    /// </summary>
+    /// <param name="logger">The log</param>
+    /// <param name="pid">The process id of the run</param>
+    /// <param name="command">The command line of the run</param>
+    [LoggerMessage(Level = LogLevel.Debug, Message = "sox started pid={Pid} command={Command}")]
+    private static partial void LogStarted(ILogger logger, int pid, string command);
 
     #endregion
 }

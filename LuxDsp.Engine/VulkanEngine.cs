@@ -226,6 +226,7 @@ public sealed class VulkanEngine
                     ["--diagnostics", directory, Option(profile), "-n", "-n", "synth", "0.01", "sine", "1000", "rate", "96k"]),
             };
             process.Start();
+            SoxLog.Started(logger, process);
             process.StandardInput.Close();
             Task output = process.StandardOutput.BaseStream.CopyToAsync(Stream.Null, cancellation);
             Task<byte[]> error = SoxEngine.ReadBoundedAsync(process.StandardError.BaseStream, ProbeOutputLimit);

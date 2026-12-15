@@ -277,6 +277,7 @@ internal sealed class ImpulseStorage
             this._logger.LogWarning("could not start the SoX engine for an impulse error={Error}", error.Message);
             throw EngineError.Unprocessable("engine_unavailable");
         }
+        SoxLog.Started(this._logger, process);
         process.StandardInput.Close();
         Task<byte[]> output = SoxEngine.ReadAtMostAsync(process.StandardOutput.BaseStream, limit + 1);
         Task<byte[]> diagnostics = SoxEngine.ReadAtMostAsync(process.StandardError.BaseStream, SoxEngine.DiagnosticsLimit + 1);

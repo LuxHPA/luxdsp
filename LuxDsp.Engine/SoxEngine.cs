@@ -292,6 +292,7 @@ public sealed class SoxEngine
             SoxLog.NotStarted(logger, path, exception.Message);
             return null;
         }
+        SoxLog.Started(logger, process);
         process.StandardInput.Close();
         Task<byte[]> output = ReadBoundedAsync(process.StandardOutput.BaseStream, DiagnosticsLimit);
         Task<byte[]> error = ReadBoundedAsync(process.StandardError.BaseStream, DiagnosticsLimit);
@@ -627,6 +628,7 @@ public sealed class SoxEngine
         {
             return EngineProblem.Of("cpu_reference_not_started") with { Detail = exception.Message };
         }
+        SoxLog.Started(logger, process);
         process.StandardInput.Close();
         Task output = process.StandardOutput.BaseStream.CopyToAsync(Stream.Null, cancellation);
         Task<byte[]> error = ReadBoundedAsync(process.StandardError.BaseStream, DiagnosticsLimit);
