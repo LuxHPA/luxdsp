@@ -1052,8 +1052,8 @@ def run_sox(sox: Path, args: list[str], body: bytes) -> bytes:
 def assign_profile(server: Server, player_id: str, profile_id: str) -> None:
     with sqlite3.connect(server.data_dir / "luxdsp.sqlite3") as connection:
         connection.execute(
-            "INSERT INTO registered_players(player_key,mac,display_name,profile_id,bit_perfect,conversion_mode_id) "
-            "VALUES(?,?,?,(SELECT id FROM profiles WHERE profile_key=?),0,(SELECT id FROM conversion_modes WHERE name='automatic')) "
+            "INSERT INTO registered_players(player_key,mac,display_name,profile_id,bit_perfect,conversion_mode_id,log_level_id) "
+            "VALUES(?,?,?,(SELECT id FROM profiles WHERE profile_key=?),0,(SELECT id FROM conversion_modes WHERE name='automatic'),(SELECT id FROM player_log_levels WHERE name='info')) "
             "ON CONFLICT(player_key) DO UPDATE SET profile_id=excluded.profile_id",
             (player_id, lms_mac(player_id), player_id, profile_id),
         )
@@ -1066,8 +1066,8 @@ def set_conversion(server: Server, player_id: str, conversion: dict[str, Any]) -
     with sqlite3.connect(server.data_dir / "luxdsp.sqlite3") as connection:
         connection.execute("PRAGMA foreign_keys = ON")
         connection.execute(
-            "INSERT INTO registered_players(player_key,mac,display_name,bit_perfect,conversion_mode_id,opus_bitrate_kbps) "
-            "VALUES(?,?,?,?,(SELECT id FROM conversion_modes WHERE name=?),?) "
+            "INSERT INTO registered_players(player_key,mac,display_name,bit_perfect,conversion_mode_id,opus_bitrate_kbps,log_level_id) "
+            "VALUES(?,?,?,?,(SELECT id FROM conversion_modes WHERE name=?),?,(SELECT id FROM player_log_levels WHERE name='info')) "
             "ON CONFLICT(player_key) DO UPDATE SET bit_perfect=excluded.bit_perfect,"
             "conversion_mode_id=excluded.conversion_mode_id,opus_bitrate_kbps=excluded.opus_bitrate_kbps",
             (player_id, lms_mac(player_id), player_id, int(conversion["bit_perfect"]), mode["kind"], mode.get("bitrate_kbps")),

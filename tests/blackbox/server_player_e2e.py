@@ -235,8 +235,12 @@ def run_case(root: Path, server_binary: Path, player_binary: Path, sox: Path) ->
                 elif opcode == b"DSCO":
                     raise AssertionError(f"server disconnected before EOF: {payload!r}")
             check(golden_ready.is_set(), (len(output), len(expected), events))
+            wait_deadline = time.monotonic() + 5
+            while not any(str(line["message"]).startswith("new track: epoch") for line in epoch_lines) and time.monotonic() < wait_deadline:
+                time.sleep(0.1)
+                epoch_lines = player_logs(server, player_id, last_sequence)
             check(
-                any(str(line["message"]).startswith("preparing epoch") for line in epoch_lines),
+                any(str(line["message"]).startswith("new track: epoch") for line in epoch_lines),
                 epoch_lines,
             )
             last_sequence = int(epoch_lines[-1]["sequence"])
@@ -273,7 +277,11 @@ def run_case(root: Path, server_binary: Path, player_binary: Path, sox: Path) ->
                 return not isinstance(playback, dict) or playback.get("state") in {"idle", "ended"}
 
             wait_until(registry_stopped, 10, "registry did not report stopped playback")
-            final_lines = player_logs(server, player_id, last_sequence)
+            final_lines = player_logs(server, player_id, 0)
+            wait_deadline = time.monotonic() + 5
+            while not any(str(line["message"]).endswith("finished") for line in final_lines) and time.monotonic() < wait_deadline:
+                time.sleep(0.1)
+                final_lines = player_logs(server, player_id, 0)
             check(
                 any(str(line["message"]).endswith("finished") for line in final_lines),
                 final_lines,
