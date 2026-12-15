@@ -310,8 +310,9 @@ public sealed class SoxEngine
         }
         if (!reaped)
             return null;
-        // A usage request may exit non-zero: the output says whether the executable has what was asked
-        SoxLog.Exited(logger, process.Id, process.ExitCode, Encoding.UTF8.GetString(text).Trim());
+        // A usage request may exit non-zero: the output says whether the executable has what was asked, and its help
+        // text stays out of the log
+        SoxLog.Exited(logger, process.Id, process.ExitCode, string.Empty);
         return new UsageRun(Encoding.UTF8.GetString(text), process.ExitCode);
     }
 
