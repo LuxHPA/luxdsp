@@ -287,8 +287,9 @@ public sealed class SoxEngine
         {
             process.Start();
         }
-        catch (Win32Exception)
+        catch (Win32Exception exception)
         {
+            SoxLog.NotStarted(logger, path, exception.Message);
             return null;
         }
         process.StandardInput.Close();
@@ -300,12 +301,11 @@ public sealed class SoxEngine
         {
             text = [.. await output.WaitAsync(ProbeReap), .. await error.WaitAsync(ProbeReap)];
         }
-        catch (TimeoutException)
+        catch (Exception exception)
         {
-            return null;
-        }
-        catch (IOException)
-        {
+            if (exception is not TimeoutException && exception is not IOException)
+                throw;
+            SoxLog.OutputLost(logger, process.Id, exception.Message);
             return null;
         }
         if (!reaped)

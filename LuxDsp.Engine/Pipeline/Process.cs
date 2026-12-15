@@ -279,7 +279,10 @@ internal sealed class SoxChild : IDisposable
         {
             this.Kill();
             if (!await this.ReapAsync())
+            {
+                SoxLog.NotReaped(this._logger, this._process.Id);
                 throw new InvalidOperationException("SoX child could not be reaped");
+            }
         }
         string stderr = await PipelineProcess.JoinWithinAsync(this._stderr, PipelineProcess.ProcessCleanupBudget) && this._stderr.Task.IsCompletedSuccessfully
             ? Encoding.UTF8.GetString(this._stderr.Task.Result)

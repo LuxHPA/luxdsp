@@ -273,13 +273,12 @@ public sealed class VulkanEngine
             {
                 Directory.Delete(directory, recursive: true);
             }
-            catch (IOException)
+            catch (Exception exception)
             {
+                if (exception is not IOException && exception is not UnauthorizedAccessException)
+                    throw;
                 // The directory stays behind; its name is unique to this run
-            }
-            catch (UnauthorizedAccessException)
-            {
-                // The directory stays behind; its name is unique to this run
+                logger.LogWarning("Vulkan probe directory not removed path={Path} error={Error}", directory, exception.Message);
             }
         }
         return new ProfileRun(profile, values, failure, false);

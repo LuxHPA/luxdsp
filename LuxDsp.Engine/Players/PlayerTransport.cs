@@ -144,6 +144,7 @@ public sealed partial class PlayerTransport
             }
             catch (TimeoutException)
             {
+                LogConnectionsLeft(this._logger, running.Count(connection => !connection.IsCompleted));
                 break;
             }
         }
@@ -226,6 +227,14 @@ public sealed partial class PlayerTransport
     /// <param name="peer">The address of the peer</param>
     [LoggerMessage(Level = LogLevel.Warning, Message = "dropping player {Kind} handshake: capacity exhausted peer={Peer}")]
     private static partial void LogHandshakeDropped(ILogger logger, string kind, string peer);
+
+    /// <summary>
+    /// Logs the connections still running when the transport stops waiting for them
+    /// </summary>
+    /// <param name="logger">The log</param>
+    /// <param name="count">The connections still running</param>
+    [LoggerMessage(Level = LogLevel.Warning, Message = "player connections still running at shutdown count={Count}")]
+    private static partial void LogConnectionsLeft(ILogger logger, int count);
 
     /// <summary>
     /// Logs why a connection ended
