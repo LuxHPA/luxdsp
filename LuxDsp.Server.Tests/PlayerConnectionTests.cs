@@ -305,7 +305,19 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
         Session player = await this.ConnectAsync("player-commands", cookie, null);
         PlayerHandle handle = this.Active("player-commands")!.Handle;
         WireU64 epoch = handle.NextEpoch();
-        await PrepareAsync(player, handle, epoch);
+        ControlMessage.Prepared prepared = await PrepareAsync(player, handle, epoch);
+        // As the player does at each resume with an open epoch, before it reads what the server states again
+        ControlMessage[] declared =
+        [
+            prepared,
+            new ControlMessage.Credit { Session = prepared.Session, Epoch = epoch, TotalGrantedBytes = new WireU64(Window) },
+            new ControlMessage.PlaybackStatus
+            {
+                Session = prepared.Session, Epoch = epoch, State = PlaybackState.Playing, Position = new WireU64(0),
+                PositionQuality = PositionQuality.Unavailable, BufferedUnits = new WireU64(0), TotalConsumedBytes = new WireU64(0),
+                Underruns = new WireU64(0), PlayerJiffies = 0, ObservedJiffies = 0,
+            },
+        ];
         handle.Start(epoch);
         Assert.IsType<ControlMessage.Start>(await player.Control.ReadAsync());
         await player.DisposeAsync();
@@ -320,6 +332,8 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
 
         SessionResume resume = new SessionResume { Token = player.Welcome.ResumeToken, Epoch = epoch, NextSequence = 0, TotalGrantedBytes = Window };
         Session resumed = await this.ConnectAsync("player-commands", cookie, resume);
+        foreach (ControlMessage message in declared)
+            await resumed.Control.SendAsync(message);
         Assert.IsType<ControlMessage.Pause>(await resumed.Control.ReadAsync());
         Assert.Equal(50, Assert.IsType<ControlMessage.Volume>(await resumed.Control.ReadAsync()).NeutralVolume);
         await resumed.DisposeAsync();
@@ -328,7 +342,13 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
         handle.Stop(epoch);
         resume = resume with { Token = resumed.Welcome.ResumeToken };
         await using Session stopped = await this.ConnectAsync("player-commands", cookie, resume);
+        foreach (ControlMessage message in declared)
+            await stopped.Control.SendAsync(message);
         Assert.Equal(epoch, Assert.IsType<ControlMessage.Stop>(await stopped.Control.ReadAsync()).Epoch);
+        // What the player declared again for the epoch the server stops is dropped: the session stays
+        await stopped.Control.SendAsync(new ControlMessage.Stopped { Session = prepared.Session, Epoch = epoch, Position = new WireU64(0) });
+        await Task.Delay(TimeSpan.FromMilliseconds(200));
+        Assert.NotNull(this.Active("player-commands"));
     }
 
     #endregion
