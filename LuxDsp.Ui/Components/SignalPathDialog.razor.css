@@ -14,7 +14,7 @@
 .flow > .step:first-child::before { inset-block-start: 20px; }
 .flow > .step:last-child::before { inset-block-end: calc(100% - 20px); }
 .row {
-  position: relative; display: grid; grid-template-columns: 32px minmax(0, 1fr) auto 32px; grid-template-areas: 'node main chips toggle';
+  position: relative; display: grid; grid-template-columns: 32px minmax(0, 1fr) auto var(--lux-touch); grid-template-areas: 'node main chips toggle';
   align-items: center; column-gap: var(--spacingHorizontalM); min-height: 40px; padding-block: 2px;
 }
 .node {
@@ -56,7 +56,7 @@
 
 /* Phones: the live values go under the step, and the toggle gets the width of a touch target. */
 @media (max-width: 640px) {
-  .row { grid-template-columns: 32px minmax(0, 1fr) 44px; grid-template-areas: 'node main toggle' '. chips chips'; row-gap: var(--spacingVerticalXS); }
+  .row { grid-template-columns: 32px minmax(0, 1fr) var(--lux-touch); grid-template-areas: 'node main toggle' '. chips chips'; row-gap: var(--spacingVerticalXS); }
   .chips { justify-content: flex-start; }
   .chips:empty { display: none; }
 }
