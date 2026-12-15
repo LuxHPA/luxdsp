@@ -761,6 +761,10 @@ public sealed partial class PlayerRegistry
                         {
                             if (existing.Flow.AcceptsResume(hello.Resume!))
                             {
+                                // What the player declares may have changed while its link was down
+                                existing.Flow.Capabilities = hello.Capabilities;
+                                existing.Capabilities = hello.Capabilities;
+                                existing.Info = hello.Info;
                                 existing.Flow.Suspended = true;
                                 lost = existing.Link;
                                 resumed = this.Resume(existing, hello.Resume!);
@@ -781,6 +785,10 @@ public sealed partial class PlayerRegistry
             if (lost is not null)
             {
                 lost.Close();
+                lock (this._state)
+                {
+                    this.PublishLifecycle();
+                }
                 LogSessionResumed(this._logger, hello.PlayerId);
                 return resumed!;
             }
@@ -891,6 +899,9 @@ public sealed partial class PlayerRegistry
                         return false;
                 }
                 entry.Resume = null;
+                // The grace ends once the resumed player is attached again
+                entry.Expiry?.Cancel();
+                entry.Expiry = null;
             }
             else
             {
@@ -908,14 +919,16 @@ public sealed partial class PlayerRegistry
 
     /// <summary>
     /// Ends the connections of a session once one of them ends, unless the player has already resumed the session on
-    /// new ones. A player that never had its audio attached, or whose session was ended, is removed; otherwise its
-    /// session is suspended for <paramref name="grace"/>, and removed when the player does not resume it in time.
+    /// new ones. A player that never had its audio attached, whose session was ended, or that broke the protocol, is
+    /// removed; otherwise its session is suspended for <paramref name="grace"/>, and removed when the player does not
+    /// resume it in time.
     /// </summary>
     /// <param name="playerId">The player</param>
     /// <param name="generation">The session</param>
     /// <param name="connection">The connections that ended</param>
+    /// <param name="ends">The player broke the protocol or failed for good: the session ends</param>
     /// <param name="grace">How long the session waits for the player to resume it</param>
-    internal void Release(string playerId, ulong generation, ulong connection, TimeSpan grace)
+    internal void Release(string playerId, ulong generation, ulong connection, bool ends, TimeSpan grace)
     {
         Entry? entry;
         Link? lost = null;
@@ -923,19 +936,21 @@ public sealed partial class PlayerRegistry
         {
             if (!this._byPlayer.TryGetValue(playerId, out entry) || entry.Generation != generation || entry.Link.Number != connection)
                 return;
-            if (entry.Handle is not null && !entry.Cancel.IsCancellationRequested)
+            if (!ends && entry.Handle is not null && !entry.Cancel.IsCancellationRequested)
             {
-                // The other connection of the pair suspended the session already
-                if (entry.Expiry is not null)
-                    return;
-                // A player that resumed and lost the new connections before its audio attached is suspended already
                 lock (entry.Flow.Gate)
                 {
                     entry.Flow.Suspended = true;
                 }
-                CancellationTokenSource expiry = new CancellationTokenSource();
-                entry.Expiry = expiry;
-                _ = this.ExpireAsync(playerId, generation, expiry.Token, grace);
+                // The other connection of the pair, or the connections a resumed player lost before its audio
+                // attached, started the grace already
+                if (entry.Expiry is null)
+                {
+                    CancellationTokenSource expiry = new CancellationTokenSource();
+                    entry.Expiry = expiry;
+                    _ = this.ExpireAsync(playerId, generation, expiry.Token, grace);
+                    LogSessionSuspended(this._logger, playerId);
+                }
                 lost = entry.Link;
             }
         }
@@ -944,7 +959,6 @@ public sealed partial class PlayerRegistry
             this.DisconnectIfGeneration(playerId, generation);
             return;
         }
-        LogSessionSuspended(this._logger, playerId);
         lost.Close();
     }
 
@@ -964,15 +978,14 @@ public sealed partial class PlayerRegistry
 
     /// <summary>
     /// Takes a suspended or live session back for a player that resumes it, on new connections; under the locks of the
-    /// registry and of the flow, with the flow suspended
+    /// registry and of the flow, with the flow suspended. The grace of a suspended session runs until the audio
+    /// connection attaches
     /// </summary>
     /// <param name="entry">The entry of the player</param>
     /// <param name="resume">What the player holds</param>
     /// <returns>What the new control connection needs</returns>
     private ControlLease Resume(Entry entry, SessionResume resume)
     {
-        entry.Expiry?.Cancel();
-        entry.Expiry = null;
         entry.Resume = resume;
         entry.Link = this.NewLink(entry.Cancel, entry.Link.Number + 1);
         return entry.Lease(resumed: true);

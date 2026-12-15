@@ -585,42 +585,51 @@ internal sealed class PlayerHandle
         try
         {
             // Credit bounds the bytes in flight and the queue the frames. The slot is awaited without the flow lock,
-            // so the writer and Stop/Flush can proceed meanwhile.
-            AudioQueue audio;
-            while (true)
+            // so the writer and Stop/Flush can proceed meanwhile. A slot of the queue of connections a resumed player
+            // left is given back, and the block waits for one in the new queue
+            while (owned)
             {
-                ulong seen = wake.Version;
-                audio = Volatile.Read(ref this._audio);
-                if (audio.TryReserve(wake))
-                    break;
-                // Checked once the wait is registered: a disconnect or a cancellation after this point wakes it
-                if (this.IsDisconnected)
-                    throw PlayerHandleException.Of(HandleError.Disconnected);
-                if (trackCancel.IsCancellationRequested)
-                    throw PlayerHandleException.Of(HandleError.Cancelled);
-                await wake.WaitAsync(seen, trackCancel);
-            }
-            try
-            {
-                if (this.IsDisconnected)
-                    throw PlayerHandleException.Of(HandleError.Disconnected);
-                if (trackCancel.IsCancellationRequested)
-                    throw PlayerHandleException.Of(HandleError.Cancelled);
-                lock (this._flow.Gate)
+                AudioQueue audio;
+                while (true)
                 {
-                    // The epoch or the credit may have changed during the wait. A block of a suspended player goes
-                    // into a closed queue and is dropped: the flow keeps it for the resume
-                    HandleError? error = this._flow.ValidateAudio(block, out AudioHeader header) ?? this._flow.CommitAudio(block);
-                    if (error.HasValue)
-                        throw PlayerHandleException.Of(error.Value);
-                    owned = false;
-                    audio.Write(new AudioOutbound(null, header, block.Data, block.Length));
+                    ulong seen = wake.Version;
+                    audio = Volatile.Read(ref this._audio);
+                    if (audio.TryReserve(wake))
+                        break;
+                    // Checked once the wait is registered: a disconnect or a cancellation after this point wakes it
+                    if (this.IsDisconnected)
+                        throw PlayerHandleException.Of(HandleError.Disconnected);
+                    if (trackCancel.IsCancellationRequested)
+                        throw PlayerHandleException.Of(HandleError.Cancelled);
+                    await wake.WaitAsync(seen, trackCancel);
                 }
-            }
-            catch
-            {
-                audio.Unreserve();
-                throw;
+                try
+                {
+                    if (this.IsDisconnected)
+                        throw PlayerHandleException.Of(HandleError.Disconnected);
+                    if (trackCancel.IsCancellationRequested)
+                        throw PlayerHandleException.Of(HandleError.Cancelled);
+                    lock (this._flow.Gate)
+                    {
+                        if (audio != this._audio)
+                        {
+                            audio.Unreserve();
+                            continue;
+                        }
+                        // The epoch or the credit may have changed during the wait. A block of a suspended player goes
+                        // into a closed queue and is dropped: the flow keeps it for the resume
+                        HandleError? error = this._flow.ValidateAudio(block, out AudioHeader header) ?? this._flow.CommitAudio(block);
+                        if (error.HasValue)
+                            throw PlayerHandleException.Of(error.Value);
+                        owned = false;
+                        audio.Write(new AudioOutbound(null, header, block.Data, block.Length));
+                    }
+                }
+                catch
+                {
+                    audio.Unreserve();
+                    throw;
+                }
             }
         }
         finally

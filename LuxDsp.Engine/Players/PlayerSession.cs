@@ -44,13 +44,13 @@ internal sealed class PlayerSessionException : Exception
     /// </summary>
     /// <param name="error">The violation</param>
     /// <returns>The exception</returns>
-    public static PlayerSessionException Protocol(ProtocolException error) => new PlayerSessionException($"protocol error: {error.Message}", error);
+    public static PlayerSessionException Protocol(ProtocolException error) => new PlayerSessionException($"protocol error: {error.Message}", error) { Violation = true };
 
     /// <summary>
     /// A message the session does not accept at this point
     /// </summary>
     /// <returns>The exception</returns>
-    public static PlayerSessionException InvalidControl() => new PlayerSessionException("protocol error: control JSON is invalid or non-canonical");
+    public static PlayerSessionException InvalidControl() => new PlayerSessionException("protocol error: control JSON is invalid or non-canonical") { Violation = true };
 
     /// <summary>
     /// The peer closed the connection
@@ -75,6 +75,15 @@ internal sealed class PlayerSessionException : Exception
     /// </summary>
     /// <returns>The exception</returns>
     public static PlayerSessionException QueueFull() => new PlayerSessionException("bounded writer queue is full");
+
+    #endregion
+
+    #region Properties
+
+    /// <summary>
+    /// The player broke the protocol: its session ends instead of waiting for it to resume
+    /// </summary>
+    public bool Violation { get; private init; }
 
     #endregion
 }
@@ -249,7 +258,7 @@ internal sealed partial class PlayerSession
             };
             if (!lease.Control.TryWrite(welcome))
             {
-                this._registry.Release(lease.PlayerId, lease.Generation, lease.Connection, this._grace);
+                this._registry.Release(lease.PlayerId, lease.Generation, lease.Connection, false, this._grace);
                 throw PlayerSessionException.QueueFull();
             }
             try
@@ -353,6 +362,8 @@ internal sealed partial class PlayerSession
         StrongBox<long> lastSeen = new StrongBox<long>(Stopwatch.GetTimestamp());
         Task writer = this.WriteControlAsync(lease.Outbound, frames, output, socket, end, abort.Token, failure);
         Task heartbeat = this.HeartbeatAsync(lease, lastSeen, end, failure);
+        // A broken protocol, or a fatal error of the player, ends the session; a lost connection suspends it
+        bool ends = false;
         try
         {
             while (true)
@@ -387,6 +398,7 @@ internal sealed partial class PlayerSession
                 switch (await this._registry.HandleInboundAsync(lease.PlayerId, lease.Generation, message))
                 {
                     case InboundDisposition.Disconnect:
+                        ends = true;
                         await end.CancelAsync();
                         break;
                     case InboundDisposition.ProtocolViolation:
@@ -401,9 +413,14 @@ internal sealed partial class PlayerSession
             if (!abort.IsCancellationRequested)
                 throw;
         }
+        catch (PlayerSessionException error) when (error.Violation)
+        {
+            ends = true;
+            throw;
+        }
         finally
         {
-            this._registry.Release(lease.PlayerId, lease.Generation, lease.Connection, this._grace);
+            this._registry.Release(lease.PlayerId, lease.Generation, lease.Connection, ends, this._grace);
             await end.CancelAsync();
             await Task.WhenAll(writer, heartbeat);
         }
@@ -441,6 +458,8 @@ internal sealed partial class PlayerSession
         using CancellationTokenRegistration bound = end.Token.Register(() => abort.CancelAfter(this._timeout));
         FirstFailure<PlayerSessionException> failure = new FirstFailure<PlayerSessionException>();
         Task writer = this.WriteAudioAsync(audio, lease.Flow, frames, output, socket, end, abort.Token, failure);
+        // A frame of the player on the audio connection ends the session; a lost connection suspends it
+        bool ends = false;
         try
         {
             DecodedFrame? frame;
@@ -463,9 +482,14 @@ internal sealed partial class PlayerSession
             if (!abort.IsCancellationRequested)
                 throw;
         }
+        catch (PlayerSessionException error) when (error.Violation)
+        {
+            ends = true;
+            throw;
+        }
         finally
         {
-            this._registry.Release(lease.PlayerId, lease.Generation, lease.Connection, this._grace);
+            this._registry.Release(lease.PlayerId, lease.Generation, lease.Connection, ends, this._grace);
             await end.CancelAsync();
             await writer;
         }
