@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using MathNet.Numerics.IntegralTransforms;
 using LuxDsp.Engine.Impulses;
 using LuxDsp.Engine.Pipeline;
@@ -213,6 +214,11 @@ public sealed class ResponseAnalyzer
     private readonly ImpulseLibrary _library;
 
     /// <summary>
+    /// The log of the analyses
+    /// </summary>
+    private readonly ILogger _logger;
+
+    /// <summary>
     /// Analyses in least recently used order, with the bytes they are charged
     /// </summary>
     private readonly LinkedList<CacheEntry> _cache = new LinkedList<CacheEntry>();
@@ -241,10 +247,12 @@ public sealed class ResponseAnalyzer
     /// </summary>
     /// <param name="repository">The profile repository that validates the analysed documents</param>
     /// <param name="library">The impulses and the SoX engine of the analyses</param>
-    public ResponseAnalyzer(ProfileRepository repository, ImpulseLibrary library)
+    /// <param name="logger">The log of the analyses</param>
+    public ResponseAnalyzer(ProfileRepository repository, ImpulseLibrary library, ILogger logger)
     {
         this._repository = repository;
         this._library = library;
+        this._logger = logger;
     }
 
     #endregion
@@ -813,7 +821,7 @@ public sealed class ResponseAnalyzer
                 return await this.DescribeFirAsync(arguments, cancellation);
             case "firfit":
             {
-                string curve = await PlotCoefficientsAsync(this._library.Engine.Path, rate, chain.Channels, arguments, cancellation)
+                string curve = await PlotCoefficientsAsync(this._library.Engine.Path, rate, chain.Channels, arguments, this._logger, cancellation)
                     ?? throw new InvalidOperationException("SoX did not export response coefficients");
                 double[] taps = ParsePlot(curve, rate).B;
 
@@ -893,7 +901,7 @@ public sealed class ResponseAnalyzer
     /// <exception cref="InvalidOperationException">The coefficients cannot be exported, or the selector is malformed</exception>
     private async Task<Description> DescribeFilterAsync(List<string> arguments, CompiledChain chain, CancellationToken cancellation)
     {
-        string? output = await PlotCoefficientsAsync(this._library.Engine.Path, chain.RateHz, chain.Channels, arguments, cancellation);
+        string? output = await PlotCoefficientsAsync(this._library.Engine.Path, chain.RateHz, chain.Channels, arguments, this._logger, cancellation);
         bool selector = arguments.Count > 1 && arguments[1].StartsWith(ChannelsPrefix, StringComparison.Ordinal);
         if (output is null)
         {
@@ -938,10 +946,11 @@ public sealed class ResponseAnalyzer
     /// <param name="rate">The rate of the chain</param>
     /// <param name="channels">The channels of the chain</param>
     /// <param name="effect">The effect with its arguments</param>
+    /// <param name="logger">The log of the run</param>
     /// <param name="cancellation">Cancels the export</param>
     /// <returns>The exported coefficients; <see langword="null"/> when the effect exports none</returns>
     /// <exception cref="InvalidOperationException">The export failed</exception>
-    private static async Task<string?> PlotCoefficientsAsync(string sox, uint rate, ushort channels, List<string> effect, CancellationToken cancellation)
+    private static async Task<string?> PlotCoefficientsAsync(string sox, uint rate, ushort channels, List<string> effect, ILogger logger, CancellationToken cancellation)
     {
         using Process process = new Process
         {
@@ -1019,7 +1028,12 @@ public sealed class ResponseAnalyzer
 
         string report = Encoding.UTF8.GetString(stderr);
         if (process.ExitCode != 0 && process.ExitCode != 2)
+        {
+            SoxLog.Failed(logger, process.Id, process.ExitCode, report.Trim());
             throw new InvalidOperationException($"SoX coefficient export failed: {report}");
+        }
+        // Plot mode exits 2 after writing the coefficients
+        SoxLog.Exited(logger, process.Id, process.ExitCode, report.Trim());
 
         if (ImpulseStorage.Lines(report).Any(line => line.Contains("FAIL", StringComparison.Ordinal)))
             throw new InvalidOperationException($"SoX rejected coefficient analysis: {report}");

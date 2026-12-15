@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
+using Microsoft.Extensions.Logging;
 
 namespace LuxDsp.Engine.Pipeline;
 
@@ -199,6 +200,11 @@ internal sealed class SoxChild : IDisposable
     /// </summary>
     private readonly JoinHandle<byte[]> _stderr;
 
+    /// <summary>
+    /// The log of the player the child works for
+    /// </summary>
+    private readonly ILogger _logger;
+
     #endregion
 
     #region Constructor
@@ -209,11 +215,13 @@ internal sealed class SoxChild : IDisposable
     /// <param name="process">The SoX process</param>
     /// <param name="pipes">Its standard input, output and error</param>
     /// <param name="stderr">Collects its stderr</param>
-    private SoxChild(Process process, System.IO.Stream[] pipes, JoinHandle<byte[]> stderr)
+    /// <param name="logger">The log of the player the child works for</param>
+    private SoxChild(Process process, System.IO.Stream[] pipes, JoinHandle<byte[]> stderr, ILogger logger)
     {
         this._process = process;
         this._pipes = pipes;
         this._stderr = stderr;
+        this._logger = logger;
     }
 
     #endregion
@@ -228,9 +236,10 @@ internal sealed class SoxChild : IDisposable
     /// </summary>
     /// <param name="command">The command line: the executable, then its arguments</param>
     /// <param name="progress">Takes the clipped samples of a run with progress</param>
+    /// <param name="logger">The log of the player the child works for, which gets its exit</param>
     /// <returns>The child and its pipes</returns>
     /// <exception cref="InvalidOperationException">SoX could not be started</exception>
-    public static SpawnedSox Spawn(IReadOnlyList<string> command, ChainProbe? progress)
+    public static SpawnedSox Spawn(IReadOnlyList<string> command, ChainProbe? progress, ILogger logger)
     {
         Process process = new Process { StartInfo = SoxEngine.StartInfo(command[0], command.Skip(1)) };
         try
@@ -250,13 +259,14 @@ internal sealed class SoxChild : IDisposable
         SoxChild child = new SoxChild(
             process,
             [stdin, stdout, stderr],
-            JoinHandle<byte[]>.Spawn(token => PipelineProcess.CollectStderrAsync(stderr, progress, token)));
+            JoinHandle<byte[]>.Spawn(token => PipelineProcess.CollectStderrAsync(stderr, progress, token)),
+            logger);
         return new SpawnedSox(child, stdin, stdout);
     }
 
     /// <summary>
     /// Waits for the child, killing it first when <paramref name="terminate"/>; a child that does not exit within the
-    /// cleanup budget is killed and reaped
+    /// cleanup budget is killed and reaped. Its exit goes to the log: a failure of a child not killed as a warning
     /// </summary>
     /// <param name="terminate">Kill the child first</param>
     /// <returns>Its exit code and the stderr kept</returns>
@@ -274,7 +284,12 @@ internal sealed class SoxChild : IDisposable
         string stderr = await PipelineProcess.JoinWithinAsync(this._stderr, PipelineProcess.ProcessCleanupBudget) && this._stderr.Task.IsCompletedSuccessfully
             ? Encoding.UTF8.GetString(this._stderr.Task.Result)
             : string.Empty;
-        return new Exit(this._process.ExitCode, stderr);
+        Exit exit = new Exit(this._process.ExitCode, stderr);
+        if (exit.Success || terminate)
+            SoxLog.Exited(this._logger, this._process.Id, exit.ExitCode, stderr.Trim());
+        else
+            SoxLog.Failed(this._logger, this._process.Id, exit.ExitCode, stderr.Trim());
+        return exit;
     }
 
     /// <summary>

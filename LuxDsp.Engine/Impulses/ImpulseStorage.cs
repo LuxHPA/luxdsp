@@ -306,6 +306,7 @@ internal sealed class ImpulseStorage
             this._logger.LogWarning("SoX rejected an impulse error={Error}", Lines(Encoding.UTF8.GetString(stderr)).LastOrDefault()?.Trim() ?? "no diagnostic");
             return new SoxRun.Rejected();
         }
+        SoxLog.Exited(this._logger, process.Id, process.ExitCode, Encoding.UTF8.GetString(stderr).Trim());
         return new SoxRun.Output(stdout);
     }
 

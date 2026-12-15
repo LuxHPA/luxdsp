@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using LuxHPA.Common.BaseModels;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -62,15 +63,16 @@ public sealed class VulkanEngine
     /// <param name="path">The sox_ng2 executable</param>
     /// <param name="dataDirectory">The directory the probe files live in</param>
     /// <param name="verified">The verification of the same executable</param>
+    /// <param name="logger">The log of the runs</param>
     /// <param name="cancellation">Kills the processes that are still running</param>
     /// <returns>The engine with what the probe found</returns>
-    public static async Task<VulkanEngine> ProbeAsync(string path, string dataDirectory, Task<SoxEngine> verified, CancellationToken cancellation)
+    public static async Task<VulkanEngine> ProbeAsync(string path, string dataDirectory, Task<SoxEngine> verified, ILogger logger, CancellationToken cancellation)
     {
         VulkanEngine engine = new VulkanEngine(path);
         if (!System.IO.Path.Exists(path))
             return engine.WithProfilesFailed(EngineProblem.Of("vulkan_no_executable"));
 
-        string? help = (await SoxEngine.UsageAsync(path, ["--help"], cancellation))?.Output;
+        string? help = (await SoxEngine.UsageAsync(path, ["--help"], logger, cancellation))?.Output;
         if (help is null)
             return engine.WithProfilesFailed(EngineProblem.Of("vulkan_not_started"));
 
@@ -78,13 +80,13 @@ public sealed class VulkanEngine
             return engine.WithProfilesFailed((await verified).LoaderProblem ?? EngineProblem.Of("vulkan_not_supported"));
 
         engine.DeviceModulator = SoxEngine.DescribesEffect(
-            (await SoxEngine.UsageAsync(path, ["--help-effect", DeviceModulatorEffect], cancellation))?.Output,
+            (await SoxEngine.UsageAsync(path, ["--help-effect", DeviceModulatorEffect], logger, cancellation))?.Output,
             DeviceModulatorEffect);
 
         List<ProfileRun> runs = new List<ProfileRun>();
         foreach (VulkanProfile profile in Enum.GetValues<VulkanProfile>())
         {
-            ProfileRun run = await RunProfileAsync(path, dataDirectory, profile, cancellation);
+            ProfileRun run = await RunProfileAsync(path, dataDirectory, profile, logger, cancellation);
             if (run.TimedOut)
                 return engine.WithProfilesFailed(EngineProblem.Of("vulkan_timeout", new ErrorParameter("seconds", s_probeRun.TotalSeconds)));
 
@@ -197,9 +199,10 @@ public sealed class VulkanEngine
     /// <param name="path">The sox_ng2 executable</param>
     /// <param name="dataDirectory">The directory the run directory is created in</param>
     /// <param name="profile">The profile the test chain runs under</param>
+    /// <param name="logger">The log of the run</param>
     /// <param name="cancellation">Kills the process that is still running</param>
     /// <returns>The outcome of the test chain</returns>
-    private static async Task<ProfileRun> RunProfileAsync(string path, string dataDirectory, VulkanProfile profile, CancellationToken cancellation)
+    private static async Task<ProfileRun> RunProfileAsync(string path, string dataDirectory, VulkanProfile profile, ILogger logger, CancellationToken cancellation)
     {
         string directory = System.IO.Path.Combine(dataDirectory, ProbeDirectoryPrefix + Guid.NewGuid());
         try
@@ -230,6 +233,10 @@ public sealed class VulkanEngine
                 return new ProfileRun(profile, null, null, true);
 
             string stderr = await SoxEngine.ReadStderrAsync(output, error);
+            if (process.ExitCode == 0)
+                SoxLog.Exited(logger, process.Id, process.ExitCode, stderr.Trim());
+            else
+                SoxLog.Failed(logger, process.Id, process.ExitCode, stderr.Trim());
             string report = "";
             string reportPath = System.IO.Path.Combine(directory, "run.txt");
             if (File.Exists(reportPath))

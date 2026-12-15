@@ -90,8 +90,8 @@ try
 
     if (OperatingSystem.IsWindows())
         WindowsErrorMode.FailCriticalErrors();
-    Task<SoxEngine> verified = SoxEngine.VerifyAsync(config.SoxPath, CancellationToken.None);
-    Task<VulkanEngine> probed = VulkanEngine.ProbeAsync(config.SoxPath, config.DataDirectory, verified, CancellationToken.None);
+    Task<SoxEngine> verified = SoxEngine.VerifyAsync(config.SoxPath, serverLog.CreateLogger(typeof(SoxEngine).FullName!), CancellationToken.None);
+    Task<VulkanEngine> probed = VulkanEngine.ProbeAsync(config.SoxPath, config.DataDirectory, verified, serverLog.CreateLogger(typeof(VulkanEngine).FullName!), CancellationToken.None);
     SoxEngine engine = await verified;
     VulkanEngine vulkan = await probed;
     if (vulkan.Problem is not null)
@@ -141,7 +141,7 @@ try
     ProfileRepository profiles = new ProfileRepository(database, library);
     builder.Services.AddSingleton(library);
     builder.Services.AddSingleton(profiles);
-    ResponseAnalyzer analyzer = new ResponseAnalyzer(profiles, library);
+    ResponseAnalyzer analyzer = new ResponseAnalyzer(profiles, library, serverLog.CreateLogger(typeof(ResponseAnalyzer).FullName!));
     builder.Services.AddSingleton(analyzer);
     // The source is a service of the server, there once the server is built: a player registers only after that
     SourceHost? sources = null;

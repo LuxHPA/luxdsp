@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using LuxDsp.Engine.Sources;
 using LuxDsp.Sources;
 using LuxHPA.Protocol.Messages;
@@ -114,18 +115,19 @@ internal sealed class Decoder
     /// <param name="sox">The SoX to run</param>
     /// <param name="source">The source to decode</param>
     /// <param name="kind">How SoX reads the source</param>
+    /// <param name="logger">The log of the player</param>
     /// <param name="cancel">Stops the feed and the read of the header</param>
     /// <returns>The open decoder</returns>
     /// <exception cref="InvalidOperationException">SoX could not start or did not decode the stream</exception>
     /// <exception cref="IOException">The header could not be read</exception>
-    public static async Task<Decoder> OpenAsync(Invocation sox, HttpSource source, DecoderInput kind, CancellationToken cancel)
+    public static async Task<Decoder> OpenAsync(Invocation sox, HttpSource source, DecoderInput kind, ILogger logger, CancellationToken cancel)
     {
         List<string> args = DecodeArgs(kind);
         List<string> command = sox.Command(args);
         SpawnedSox spawned;
         try
         {
-            spawned = SoxChild.Spawn(command, null);
+            spawned = SoxChild.Spawn(command, null, logger);
         }
         catch
         {

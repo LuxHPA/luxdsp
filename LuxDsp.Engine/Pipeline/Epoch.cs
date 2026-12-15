@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using LuxDsp.Engine.Media;
 using LuxDsp.Engine.Players;
 using LuxDsp.Engine.Profiles;
@@ -428,7 +429,7 @@ internal sealed class Epoch
                 }
             }
             probe = this.Timeline.TrackAt(unit) is ulong trackId ? this.Meters.StartChain(trackId) : null;
-            spawned = SoxChild.Spawn(command, probe);
+            spawned = SoxChild.Spawn(command, probe, this.Logger);
         }
         catch
         {
@@ -878,6 +879,11 @@ internal sealed class Epoch
     /// The measurements of the stream
     /// </summary>
     public required StreamMeters Meters { get; init; }
+
+    /// <summary>
+    /// The log of the player
+    /// </summary>
+    public required ILogger Logger { get; init; }
 
     /// <summary>
     /// Stops the epoch

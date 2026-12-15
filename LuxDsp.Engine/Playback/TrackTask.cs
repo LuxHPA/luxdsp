@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using LuxDsp.Engine.Conversion;
 using LuxDsp.Engine.Impulses;
 using LuxDsp.Engine.Media;
@@ -280,7 +281,7 @@ internal static class TrackTask
         {
             Channel<StreamEvent> streamEvents = Channel.CreateBounded<StreamEvent>(StreamEvents);
             using CancellationTokenSource streamCancel = CancellationTokenSource.CreateLinkedTokenSource(cancel);
-            PipelineStream stream = new PipelineStream(sox, plan, track, active.Handle, epoch, start.Autoplay, streamEvents.Writer, streamCancel.Token);
+            PipelineStream stream = new PipelineStream(sox, plan, track, active.Handle, epoch, start.Autoplay, streamEvents.Writer, actor.Logger, streamCancel.Token);
             StreamState state = new StreamState
             {
                 Handle = stream.Handle,
@@ -415,7 +416,7 @@ internal static class TrackTask
             if (start.Format == SourceFormat.Pending)
                 throw new InvalidOperationException("source format was never declared");
 
-            input = await OpenInputAsync(engine, source, start.Format, cancel);
+            input = await OpenInputAsync(engine, source, start.Format, actor.Logger, cancel);
         }
         catch
         {
@@ -579,6 +580,7 @@ internal static class TrackTask
     /// <param name="engine">The engines the player plays with</param>
     /// <param name="source">The HTTP source</param>
     /// <param name="format">The format the music server declares</param>
+    /// <param name="logger">The log of the player</param>
     /// <param name="cancel">Stops the opening of the decoder</param>
     /// <returns>The input with what the signal path shows of it</returns>
     /// <exception cref="InvalidOperationException">The source cannot play</exception>
@@ -587,6 +589,7 @@ internal static class TrackTask
         PlaybackEngines engine,
         HttpSource source,
         SourceFormat format,
+        ILogger logger,
         CancellationToken cancel)
     {
         try
@@ -610,7 +613,7 @@ internal static class TrackTask
                 if (layout.Rate < Conversions.MinSourceRateHz)
                     throw ConversionRefusal.One(new Issue(IssueCode.SourceRateBelowMinimum).Rate(layout.Rate));
 
-                Decoder raw = await Decoder.OpenAsync(engine.Decoder(), source, new DecoderInput.Raw(layout), cancel);
+                Decoder raw = await Decoder.OpenAsync(engine.Decoder(), source, new DecoderInput.Raw(layout), logger, cancel);
                 return new SourceInput(new TrackInput.Pcm(raw), new Source.Pcm(layout.Rate, layout.Bits), label, new Reading.Decoder(raw.Args, raw.Command));
             }
 
@@ -620,7 +623,7 @@ internal static class TrackTask
 
             // FLAC declares its sample size; the other decoded containers leave it unknown
             ushort? bits = detected == Container.Flac ? await ContainerDetection.FlacBitsAsync(source) : null;
-            Decoder decoder = await Decoder.OpenAsync(engine.Decoder(), source, new DecoderInput.Encoded(detected.SoxType()), cancel);
+            Decoder decoder = await Decoder.OpenAsync(engine.Decoder(), source, new DecoderInput.Encoded(detected.SoxType()), logger, cancel);
             uint rate = decoder.Rate;
             if (rate < Conversions.MinSourceRateHz)
             {
@@ -757,7 +760,7 @@ internal static class TrackTask
 
             if (start.AwaitsRelease)
                 source.ConfigureIcyMetadata(metaint ?? throw new InvalidOperationException("deferred group source was never released"));
-            input = await OpenInputAsync(actor.Engine, source, start.Format, cancel);
+            input = await OpenInputAsync(actor.Engine, source, start.Format, actor.Logger, cancel);
         }
         catch (Exception error)
         {

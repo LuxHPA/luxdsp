@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using LuxHPA.Common;
 using LuxHPA.Common.BaseModels;
 using System.ComponentModel;
@@ -168,9 +169,10 @@ public sealed class SoxEngine
     /// <paramref name="cancellation"/> kills the probes that are still running.
     /// </summary>
     /// <param name="path">The executable</param>
+    /// <param name="logger">The log of the runs</param>
     /// <param name="cancellation">Kills the probes that are still running</param>
     /// <returns>The engine with the result of its verification</returns>
-    public static async Task<SoxEngine> VerifyAsync(string path, CancellationToken cancellation)
+    public static async Task<SoxEngine> VerifyAsync(string path, ILogger logger, CancellationToken cancellation)
     {
         List<EngineProblem> problems = new List<EngineProblem>();
         List<string> effects = new List<string>();
@@ -180,7 +182,7 @@ public sealed class SoxEngine
         string fingerprint = "";
         EngineProblem? cpuReference;
         EngineProblem? loader = null;
-        UsageRun? run = await UsageAsync(path, ["--version"], cancellation);
+        UsageRun? run = await UsageAsync(path, ["--version"], logger, cancellation);
 
         // The identification is the first line from "SoX_ng2 v" on, in any case: `sox_ng2 --version` prefixes the
         // executable name, which is dropped
@@ -198,7 +200,7 @@ public sealed class SoxEngine
         else
         {
             version = line.Substring(line.IndexOf("sox_ng2 v", StringComparison.OrdinalIgnoreCase)).Trim();
-            cpuReference = await VerifyCapabilitiesAsync(path, problems, effects, formats, codecs, cancellation);
+            cpuReference = await VerifyCapabilitiesAsync(path, problems, effects, formats, codecs, logger, cancellation);
             try
             {
                 await using FileStream file = File.OpenRead(path);
@@ -275,9 +277,10 @@ public sealed class SoxEngine
     /// </summary>
     /// <param name="path">The executable</param>
     /// <param name="arguments">The arguments of the run</param>
+    /// <param name="logger">The log of the run</param>
     /// <param name="cancellation">Kills the process that is still running</param>
     /// <returns>The run; <see langword="null"/> when it cannot start, does not end in time or its output cannot be read</returns>
-    internal static async Task<UsageRun?> UsageAsync(string path, string[] arguments, CancellationToken cancellation)
+    internal static async Task<UsageRun?> UsageAsync(string path, string[] arguments, ILogger logger, CancellationToken cancellation)
     {
         using Process process = new Process { StartInfo = StartInfo(path, arguments) };
         try
@@ -305,7 +308,11 @@ public sealed class SoxEngine
         {
             return null;
         }
-        return reaped ? new UsageRun(Encoding.UTF8.GetString(text), process.ExitCode) : null;
+        if (!reaped)
+            return null;
+        // A usage request may exit non-zero: the output says whether the executable has what was asked
+        SoxLog.Exited(logger, process.Id, process.ExitCode, Encoding.UTF8.GetString(text).Trim());
+        return new UsageRun(Encoding.UTF8.GetString(text), process.ExitCode);
     }
 
     /// <summary>
@@ -505,6 +512,7 @@ public sealed class SoxEngine
     /// <param name="effects">Receives the effects found</param>
     /// <param name="readableFormats">Receives the formats the executable reads</param>
     /// <param name="codecs">Receives the codecs of the general help</param>
+    /// <param name="logger">The log of the runs</param>
     /// <param name="cancellation">Kills the probes that are still running</param>
     /// <returns>Why the double-double test chain failed; <see langword="null"/> when it ran</returns>
     private static async Task<EngineProblem?> VerifyCapabilitiesAsync(
@@ -513,6 +521,7 @@ public sealed class SoxEngine
         List<string> effects,
         List<string> readableFormats,
         List<string> codecs,
+        ILogger logger,
         CancellationToken cancellation)
     {
         string[] formats = [.. s_requiredFormats, .. s_optionalFormats];
@@ -524,8 +533,8 @@ public sealed class SoxEngine
             .. formats.Select(format => new[] { "--help-format", format }),
         ];
 
-        Task<EngineProblem?> cpuReference = CpuReferenceAsync(path, cancellation);
-        string?[] outputs = (await Task.WhenAll(requests.Select(request => UsageAsync(path, request, cancellation))))
+        Task<EngineProblem?> cpuReference = CpuReferenceAsync(path, logger, cancellation);
+        string?[] outputs = (await Task.WhenAll(requests.Select(request => UsageAsync(path, request, logger, cancellation))))
             .Select(run => run?.Output).ToArray();
 
         if (outputs[0] is string help)
@@ -603,9 +612,10 @@ public sealed class SoxEngine
     /// ran. The reason is the error sox_ng2 printed after <c>FAIL</c>, or the whole of stderr.
     /// </summary>
     /// <param name="path">The executable</param>
+    /// <param name="logger">The log of the run</param>
     /// <param name="cancellation">Kills the process that is still running</param>
     /// <returns>Why the test chain failed; <see langword="null"/> when it ran</returns>
-    private static async Task<EngineProblem?> CpuReferenceAsync(string path, CancellationToken cancellation)
+    private static async Task<EngineProblem?> CpuReferenceAsync(string path, ILogger logger, CancellationToken cancellation)
     {
         using Process process = new Process { StartInfo = StartInfo(path, s_cpuReferenceProbe) };
         try
@@ -624,7 +634,11 @@ public sealed class SoxEngine
 
         string stderr = await ReadStderrAsync(output, error);
         if (process.ExitCode == 0)
+        {
+            SoxLog.Exited(logger, process.Id, process.ExitCode, stderr.Trim());
             return null;
+        }
+        SoxLog.Failed(logger, process.Id, process.ExitCode, stderr.Trim());
 
         string failure = FailureReason(stderr);
         return EngineProblem.Of("cpu_reference_failed", new ErrorParameter("status", process.ExitCode)) with { Detail = string.IsNullOrEmpty(failure) ? null : failure };

@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using LuxDsp.Engine.Players;
 using LuxHPA.Protocol.Messages;
 using System.Threading.Channels;
@@ -343,6 +344,11 @@ internal sealed class Stream
     private readonly StreamMeters _meters;
 
     /// <summary>
+    /// The log of the player
+    /// </summary>
+    private readonly ILogger _logger;
+
+    /// <summary>
     /// The chain of the current epoch
     /// </summary>
     private StreamPlan _plan;
@@ -368,6 +374,7 @@ internal sealed class Stream
     /// <param name="epoch">The first epoch</param>
     /// <param name="autoplay">Playback starts as soon as the first epoch is prepared</param>
     /// <param name="events">Where the events for the actor go</param>
+    /// <param name="logger">The log of the player</param>
     /// <param name="cancel">Stops the stream</param>
     public Stream(
         Invocation sox,
@@ -377,9 +384,11 @@ internal sealed class Stream
         WireU64 epoch,
         bool autoplay,
         ChannelWriter<StreamEvent> events,
+        ILogger logger,
         CancellationToken cancel)
     {
         this._sox = sox;
+        this._logger = logger;
         this._plan = plan;
         this._first = first;
         this._player = player;
@@ -483,6 +492,7 @@ internal sealed class Stream
                 Discard = discard,
                 Buffered = bufferedSender,
                 Meters = this._meters,
+                Logger = this._logger,
                 Cancel = epochCancel.Token,
             }.RunAsync();
             bufferedSender = null;

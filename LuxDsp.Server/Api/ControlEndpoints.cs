@@ -107,11 +107,18 @@ public static class ControlEndpoints
                 ApiJsonContext.Relaxed.SystemInfo));
 
         // Probes both engines again; the pipelines and the settings keep using the results of startup
-        session.MapPost("/engine/verify", async (HttpContext http, StartupConfig config, SoxEngine engine, VulkanEngine vulkan, IHostApplicationLifetime lifetime) =>
+        session.MapPost("/engine/verify", async (
+            HttpContext http,
+            StartupConfig config,
+            SoxEngine engine,
+            VulkanEngine vulkan,
+            IHostApplicationLifetime lifetime,
+            ILogger<SoxEngine> soxLog,
+            ILogger<VulkanEngine> vulkanLog) =>
         {
             using CancellationTokenSource stop = CancellationTokenSource.CreateLinkedTokenSource(http.RequestAborted, lifetime.ApplicationStopping);
-            Task<SoxEngine> verified = SoxEngine.VerifyAsync(engine.Path, stop.Token);
-            Task<VulkanEngine> probed = VulkanEngine.ProbeAsync(vulkan.Path, config.DataDirectory, verified, stop.Token);
+            Task<SoxEngine> verified = SoxEngine.VerifyAsync(engine.Path, soxLog, stop.Token);
+            Task<VulkanEngine> probed = VulkanEngine.ProbeAsync(vulkan.Path, config.DataDirectory, verified, vulkanLog, stop.Token);
             return TypedResults.Json(new EngineCheck((await verified).ToModel(), (await probed).ToModel()), ApiJsonContext.Relaxed.EngineCheck);
         });
 
