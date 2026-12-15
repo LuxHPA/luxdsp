@@ -120,12 +120,6 @@
   <data name="errors.codes.method_not_allowed" xml:space="preserve">
     <value>Il server non supporta questa richiesta.</value>
   </data>
-  <data name="errors.codes.player_busy" xml:space="preserve">
-    <value>Il player ha troppe richieste di log in sospeso.</value>
-  </data>
-  <data name="errors.codes.player_timeout" xml:space="preserve">
-    <value>Il player non ha risposto in tempo.</value>
-  </data>
   <data name="errors.codes.player_offline" xml:space="preserve">
     <value>Il player non è connesso: l'uscita si verifica sui formati di un player connesso.</value>
   </data>

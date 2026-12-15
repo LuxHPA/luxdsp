@@ -120,12 +120,6 @@
   <data name="errors.codes.method_not_allowed" xml:space="preserve">
     <value>The server does not support this request.</value>
   </data>
-  <data name="errors.codes.player_busy" xml:space="preserve">
-    <value>The player has too many pending log requests.</value>
-  </data>
-  <data name="errors.codes.player_timeout" xml:space="preserve">
-    <value>The player did not answer in time.</value>
-  </data>
   <data name="errors.codes.player_offline" xml:space="preserve">
     <value>The player is not connected: the output is checked against the formats of a connected player.</value>
   </data>

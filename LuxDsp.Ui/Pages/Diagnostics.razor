@@ -143,7 +143,7 @@
                                       OptionText="@(level => L["diagnostics.levels." + level])"
                                       Placeholder="@L["diagnostics.choose"]"
                                       @bind-Value="_playerLevelChoice" />
-                        <FluentButton Type="ButtonType.Submit" Appearance="ButtonAppearance.Subtle" Class="text-action" Disabled="@(_playerLevelChoice is null || Live.Stale)">@L["diagnostics.apply"]</FluentButton>
+                        <FluentButton Type="ButtonType.Submit" Appearance="ButtonAppearance.Subtle" Class="text-action" Disabled="@(_playerLevelChoice is null || _playerLevelChoice == (_playerLevel is PlayerLogLevel saved ? Level(saved) : null) || Live.Stale)">@L["diagnostics.apply"]</FluentButton>
                     </form>
                 }
             </div>
@@ -189,14 +189,9 @@
     #region Constants
 
     /// <summary>
-    /// The page size of the server log API
+    /// The page size of the log APIs
     /// </summary>
-    private const int ServerPage = 200;
-
-    /// <summary>
-    /// The page size of the player log API
-    /// </summary>
-    private const int PlayerPage = 32;
+    private const int LogPage = 200;
 
     /// <summary>
     /// The lines each log keeps on the page
@@ -204,7 +199,7 @@
     private const int KeptLines = 1000;
 
     /// <summary>
-    /// The lines the server keeps, all of which go into the package
+    /// The lines the server keeps of its own log and of each player, all of which go into the package
     /// </summary>
     private const int ServerRing = 2000;
 
@@ -282,7 +277,7 @@
     private bool _stale = true;
 
     /// <summary>
-    /// The server lines read, the newest last
+    /// The server lines read, the newest first
     /// </summary>
     private List<ServerLogLine> _serverLines = [];
 
@@ -347,7 +342,7 @@
     private string _logPlayer = string.Empty;
 
     /// <summary>
-    /// The lines of the player shown, the newest last
+    /// The lines of the player shown, the newest first
     /// </summary>
     private List<PlayerLogLine> _playerLines = [];
 
@@ -360,6 +355,11 @@
     /// The player log level chosen, by name
     /// </summary>
     private string? _playerLevelChoice;
+
+    /// <summary>
+    /// The log level saved for the player shown; null when not read
+    /// </summary>
+    private PlayerLogLevel? _playerLevel;
 
     /// <summary>
     /// The diagnostic package is being put together
@@ -432,6 +432,7 @@
         this.Live.Changed += this.OnLiveChanged;
         this.ReadLive();
         _ = this.PollAsync();
+        _ = this.ReadPlayerLevelAsync();
         try
         {
             this._serverLevel = (await this.Api.GetServerLogLevelAsync(this._disposed.Token)).Level;
@@ -540,7 +541,42 @@
         this._playerCursor = 0;
         this._playerError = string.Empty;
         this._playerLevelChoice = null;
+        this._playerLevel = null;
         _ = this.PollAsync();
+        _ = this.ReadPlayerLevelAsync();
+    }
+
+    /// <summary>
+    /// Reads the log level saved for the player shown, which the level choice starts from
+    /// </summary>
+    private async Task ReadPlayerLevelAsync()
+    {
+        if (string.IsNullOrEmpty(this._logPlayer))
+            return;
+
+        int playerRead = this._playerGeneration;
+        try
+        {
+            PlayerLogLevelView saved = await this.Api.GetPlayerLogLevelAsync(this._logPlayer, this._disposed.Token);
+            if (playerRead != this._playerGeneration)
+                return;
+            this._playerLevel = saved.Level;
+            this._playerLevelChoice = Level(saved.Level);
+        }
+        catch (OperationCanceledException)
+        {
+            // The page closed
+            return;
+        }
+        catch (Exception failure)
+        {
+            if (!failure.IsRequestFailure())
+                throw;
+            if (playerRead != this._playerGeneration)
+                return;
+            this._playerError = this.L.ApiErrorMessage(failure, this.L["diagnostics.levelReadFailed"]);
+        }
+        this.StateHasChanged();
     }
 
     /// <summary>
@@ -593,7 +629,7 @@
 
         try
         {
-            await this.Api.SetPlayerLogLevelAsync(this._logPlayer, Enum.Parse<PlayerLogLevel>(this._playerLevelChoice, ignoreCase: true));
+            this._playerLevel = (await this.Api.SetPlayerLogLevelAsync(this._logPlayer, Enum.Parse<PlayerLogLevel>(this._playerLevelChoice, ignoreCase: true))).Level;
             await this.Toasts.SuccessAsync(this.L["diagnostics.playerLevelSet", this.L["diagnostics.levels." + this._playerLevelChoice].Value.ToLower(CultureInfo.CurrentCulture)]);
         }
         catch (Exception failure)
@@ -663,7 +699,7 @@
         string? player = string.IsNullOrEmpty(this._playerFilter) ? null : this._playerFilter;
         try
         {
-            ServerLogPage result = await this.Api.GetServerLogsAsync(this._serverCursor.ToString(CultureInfo.InvariantCulture), ServerPage, this._levelFilter, player, first, this._disposed.Token);
+            ServerLogPage result = await this.Api.GetServerLogsAsync(this._serverCursor.ToString(CultureInfo.InvariantCulture), LogPage, this._levelFilter, player, first, this._disposed.Token);
             while (serverRead == this._serverGeneration)
             {
                 // The newest page holds every matching line up to the latest one
@@ -677,18 +713,19 @@
                 }
 
                 // A read without new lines leaves the page as it is
+                // Each page is the oldest first and newer than the lines read: it goes on top, the newest first
                 if (result.Lines.Count > 0 || !string.IsNullOrEmpty(this._serverError))
                 {
                     this._serverError = string.Empty;
-                    this._serverLines = [.. this._serverLines.Concat(result.Lines).TakeLast(KeptLines)];
+                    this._serverLines = [.. Enumerable.Reverse(result.Lines).Concat(this._serverLines).Take(KeptLines)];
                     this.FilterLines();
                     changed = true;
                 }
 
-                if (first || result.Lines.Count != ServerPage)
+                if (first || result.Lines.Count != LogPage)
                     break;
 
-                result = await this.Api.GetServerLogsAsync(this._serverCursor.ToString(CultureInfo.InvariantCulture), ServerPage, this._levelFilter, player, false, this._disposed.Token);
+                result = await this.Api.GetServerLogsAsync(this._serverCursor.ToString(CultureInfo.InvariantCulture), LogPage, this._levelFilter, player, false, this._disposed.Token);
             }
         }
         catch (OperationCanceledException)
@@ -719,38 +756,35 @@
 
         bool changed = false;
         int playerRead = this._playerGeneration;
+        bool first = this._playerCursor == 0;
         string id = this._logPlayer;
         try
         {
-            ulong after = this._playerCursor;
-            if (after == 0)
-            {
-                // The player numbers its lines one by one: the newest page starts a page before the latest
-                ulong latest = (await this.Api.GetPlayerLogsAsync(id, "0", 1, this._disposed.Token)).LatestSequence.Value;
-                after = latest > PlayerPage ? latest - PlayerPage : 0;
-            }
-
+            PlayerLogPage result = await this.Api.GetPlayerLogsAsync(id, this._playerCursor.ToString(CultureInfo.InvariantCulture), LogPage, first, this._disposed.Token);
             while (playerRead == this._playerGeneration)
             {
-                PlayerLogPage result = await this.Api.GetPlayerLogsAsync(id, after.ToString(CultureInfo.InvariantCulture), PlayerPage, this._disposed.Token);
-                if (playerRead != this._playerGeneration)
-                    break;
+                // The newest page holds every line up to the latest one
+                if (first)
+                {
+                    this._playerCursor = result.LatestSequence.Value;
+                }
+                else if (result.Lines.Count > 0)
+                {
+                    this._playerCursor = result.Lines[result.Lines.Count - 1].Sequence.Value;
+                }
 
-                if (!string.IsNullOrEmpty(this._playerError))
+                // Each page is the oldest first and newer than the lines read: it goes on top, the newest first
+                if (result.Lines.Count > 0 || !string.IsNullOrEmpty(this._playerError))
                 {
                     this._playerError = string.Empty;
+                    this._playerLines = [.. Enumerable.Reverse(result.Lines).Concat(this._playerLines).Take(KeptLines)];
                     changed = true;
                 }
 
-                if (result.Lines.Count == 0)
+                if (first || result.Lines.Count != LogPage)
                     break;
 
-                this._playerCursor = result.Lines[result.Lines.Count - 1].Sequence.Value;
-                after = this._playerCursor;
-                this._playerLines = [.. this._playerLines.Concat(result.Lines).TakeLast(KeptLines)];
-                changed = true;
-                if (result.Lines.Count != PlayerPage)
-                    break;
+                result = await this.Api.GetPlayerLogsAsync(id, this._playerCursor.ToString(CultureInfo.InvariantCulture), LogPage, false, this._disposed.Token);
             }
         }
         catch (OperationCanceledException)
@@ -790,7 +824,7 @@
             Task<JsonNode?> impulses = this.ReadAsJsonAsync(this.Api.GetImpulsesAsync(), UiJson.Info<List<FirImpulse>>());
             Task<JsonNode?> logLevel = this.ReadAsJsonAsync(this.Api.GetServerLogLevelAsync(), UiJson.Info<LogLevelView>());
             Task<JsonNode?> serverLogs = this.ReadAsJsonAsync(
-                AllPagesAsync(async after => (await this.Api.GetServerLogsAsync(after, ServerPage)).Lines, line => line.Sequence, ServerPage, ServerRing),
+                AllPagesAsync(async after => (await this.Api.GetServerLogsAsync(after, LogPage)).Lines, line => line.Sequence, LogPage, ServerRing),
                 UiJson.Info<IReadOnlyList<ServerLogLine>>());
 
             JsonNode? playersNode = await playerList;
@@ -800,7 +834,7 @@
                 foreach (PlayerStatus player in playersRead.Result)
                 {
                     playerLogs[player.Id] = await this.ReadAsJsonAsync(
-                        AllPagesAsync(async after => (await this.Api.GetPlayerLogsAsync(player.Id, after, PlayerPage)).Lines, line => line.Sequence, PlayerPage, KeptLines),
+                        AllPagesAsync(async after => (await this.Api.GetPlayerLogsAsync(player.Id, after, LogPage)).Lines, line => line.Sequence, LogPage, ServerRing),
                         UiJson.Info<IReadOnlyList<PlayerLogLine>>());
                 }
             }

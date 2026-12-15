@@ -387,23 +387,38 @@ public sealed class LuxDspApi
         this.SendAsync<LogLevelView>(HttpMethod.Put, "api/log-level", Json(new LogLevelChange(level)), cancellationToken);
 
     /// <summary>
-    /// A page of a player's log lines after a sequence
+    /// The log lines the server keeps of a player after the <paramref name="after"/> sequence, the oldest of them or
+    /// with <paramref name="newest"/> the newest; <c>0</c> starts from the oldest line kept
     /// </summary>
     /// <param name="playerId">The player</param>
     /// <param name="after">The sequence the lines follow</param>
     /// <param name="limit">At most this many lines</param>
+    /// <param name="newest">The newest lines instead of the oldest</param>
     /// <param name="cancellationToken">Cancels the request</param>
     /// <returns>The lines</returns>
-    public Task<PlayerLogPage> GetPlayerLogsAsync(string playerId, string after, int limit, CancellationToken cancellationToken = default) =>
-        this.SendAsync<PlayerLogPage>(HttpMethod.Get, $"api/players/{Uri.EscapeDataString(playerId)}/logs?after={Uri.EscapeDataString(after)}&limit={limit}", null, cancellationToken);
+    public Task<PlayerLogPage> GetPlayerLogsAsync(string playerId, string after, int limit, bool newest = false, CancellationToken cancellationToken = default) =>
+        this.SendAsync<PlayerLogPage>(
+            HttpMethod.Get,
+            $"api/players/{Uri.EscapeDataString(playerId)}/logs?after={Uri.EscapeDataString(after)}&limit={limit}{(newest ? "&newest=true" : string.Empty)}",
+            null,
+            cancellationToken);
 
     /// <summary>
-    /// Sets the log level of a player
+    /// The log level saved for a player
+    /// </summary>
+    /// <param name="playerId">The player</param>
+    /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>The saved level</returns>
+    public Task<PlayerLogLevelView> GetPlayerLogLevelAsync(string playerId, CancellationToken cancellationToken = default) =>
+        this.SendAsync<PlayerLogLevelView>(HttpMethod.Get, $"api/players/{Uri.EscapeDataString(playerId)}/log-level", null, cancellationToken);
+
+    /// <summary>
+    /// Saves the log level of a player, which it runs at at once when connected and at each connection
     /// </summary>
     /// <param name="playerId">The player</param>
     /// <param name="level">The level</param>
     /// <param name="cancellationToken">Cancels the request</param>
-    /// <returns>The level the player applied</returns>
+    /// <returns>The saved level</returns>
     public Task<PlayerLogLevelView> SetPlayerLogLevelAsync(string playerId, PlayerLogLevel level, CancellationToken cancellationToken = default) =>
         this.SendAsync<PlayerLogLevelView>(HttpMethod.Put, $"api/players/{Uri.EscapeDataString(playerId)}/log-level", Json(new PlayerLogLevelChange(level)), cancellationToken);
 
