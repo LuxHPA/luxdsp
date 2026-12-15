@@ -839,7 +839,6 @@ internal sealed class Connection
                 return;
         }
 
-        PlaybackLog.VolumeReceived(logger, volume.Left, volume.Right, volume.NeutralVolume, fixedLevel);
         // A fixed output level of the source holds the player at unity: a level set on the device gives way to it at
         // once
         if (fixedLevel)

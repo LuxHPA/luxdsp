@@ -1,5 +1,6 @@
 using LuxDsp.Control;
 using LuxDsp.Engine;
+using LuxDsp.Sources;
 using LuxHPA.Api;
 using LuxHPA.Api.Json;
 using LuxHPA.Common.BaseModels;
@@ -85,7 +86,9 @@ public sealed class ApiErrorMiddleware
         catch (ControlException thrown)
         {
             // The client gets the code; the reason of the music server stays in the log
-            this._logger.LogWarning("{Method} {Path} control error={Error}", context.Request.Method, context.Request.Path, thrown.Message);
+            this._logger.LogLimited(
+                LogLevel.Warning, $"{context.Request.Method} {context.Request.Path} control error={thrown.Message}",
+                $"{context.Request.Method} {context.Request.Path} control error={thrown.Message}");
             error = thrown.Kind switch
             {
                 ControlErrorKind.NotFound => new ApiError(StatusCodes.Status404NotFound, CodedError.NotFoundCode),
@@ -98,7 +101,9 @@ public sealed class ApiErrorMiddleware
         {
             if (context.RequestAborted.IsCancellationRequested)
                 throw;
-            this._logger.LogError(exception, "{Method} {Path} failed", context.Request.Method, context.Request.Path);
+            this._logger.LogLimited(
+                LogLevel.Error, $"{context.Request.Method} {context.Request.Path} failed: {exception.GetType().Name}",
+                $"{context.Request.Method} {context.Request.Path} failed", exception);
             error = ApiError.Internal();
         }
 

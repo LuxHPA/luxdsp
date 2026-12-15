@@ -1,7 +1,9 @@
 using LuxDsp.Engine.Players;
 using LuxDsp.Server.Api;
 using LuxDsp.Server.Data;
+using LuxDsp.Sources;
 using LuxHPA.Api;
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Text;
 
@@ -11,7 +13,8 @@ namespace LuxDsp.Server.Logging;
 /// The server's own log: stdout, the file at <c>LUXDSP_LOG_FILE</c> when set and the recent lines kept in memory
 /// for the API receive the same events, under one filter that can change while the server runs. The lines the players
 /// send go to stdout and the file too, marked with their player, and each player keeps its own recent lines in memory,
-/// whether it is connected or not
+/// whether it is connected or not. A <see cref="LimitedLine"/> goes the first time for its reason within
+/// <see cref="LimitPeriod"/>; the next ones are counted and summed up in one line once the period ends
 /// </summary>
 public sealed class ServerLog : ILoggerProvider, ISupportExternalScope
 {
@@ -47,6 +50,11 @@ public sealed class ServerLog : ILoggerProvider, ISupportExternalScope
     /// </summary>
     private const string ServerTarget = "luxdsp";
 
+    /// <summary>
+    /// Most reasons of limited lines followed at once
+    /// </summary>
+    private const int MaxReasons = 1024;
+
     #endregion
 
     #region Fields
@@ -70,6 +78,17 @@ public sealed class ServerLog : ILoggerProvider, ISupportExternalScope
     /// The log file, if the log has one
     /// </summary>
     private readonly LogFile? _file;
+
+    /// <summary>
+    /// The reasons of the limited lines in their period and the lines counted, under <see cref="_lock"/>; at most
+    /// <see cref="MaxReasons"/>, since the peers of the reasons come from outside
+    /// </summary>
+    private readonly Dictionary<string, Burst> _bursts = new Dictionary<string, Burst>(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Sums up the limited lines every second, for the life of the process
+    /// </summary>
+    private readonly Timer _summaries;
 
     /// <summary>
     /// The scopes around the events, which may name their player
@@ -106,6 +125,7 @@ public sealed class ServerLog : ILoggerProvider, ISupportExternalScope
         this._filter = filter;
         this._level = level;
         this._file = file;
+        this._summaries = new Timer(_ => this.SumUp(Stopwatch.GetTimestamp()), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
     }
 
     #endregion
@@ -259,6 +279,26 @@ public sealed class ServerLog : ILoggerProvider, ISupportExternalScope
     public void SetScopeProvider(IExternalScopeProvider scopeProvider) => this._scopes = scopeProvider;
 
     /// <summary>
+    /// Writes the summary of each reason whose period ended at <paramref name="now"/> with lines counted, and forgets
+    /// the reasons with nothing left to sum up. The log calls it every second
+    /// </summary>
+    /// <param name="now">The <see cref="Stopwatch"/> timestamp the periods are measured to</param>
+    public void SumUp(long now)
+    {
+        lock (this._lock)
+        {
+            foreach ((string reason, Burst burst) in this._bursts)
+            {
+                if (Stopwatch.GetElapsedTime(burst.Since, now) < LimitPeriod)
+                    continue;
+                if (burst.Count > 0)
+                    this.Write(burst.Level, burst.Target, null, $"{burst.Count} more: {reason}");
+                this._bursts.Remove(reason);
+            }
+        }
+    }
+
+    /// <summary>
     /// The log outlives the host, to report its failures: the file closes with the process
     /// </summary>
     public void Dispose()
@@ -290,6 +330,54 @@ public sealed class ServerLog : ILoggerProvider, ISupportExternalScope
     }
 
     /// <summary>
+    /// Keeps the line and writes it to stdout and the file; under the lock
+    /// </summary>
+    /// <param name="level">The level of the line</param>
+    /// <param name="target">The category that wrote it</param>
+    /// <param name="player">The player it concerns, if any</param>
+    /// <param name="message">The text of the line</param>
+    private void Write(ServerLogLevel level, string target, string? player, string message)
+    {
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        string text = $"{now:yyyy-MM-ddTHH:mm:ss.ffffffZ} {level.ToString().ToUpperInvariant(),5} {target}: {message}";
+
+        this._latest++;
+        if (this._lines.Count == RetainedLines)
+            this._lines.Dequeue();
+        this._lines.Enqueue(new ServerLogLine(this._latest, now.ToUnixTimeMilliseconds(), level, target, player, message));
+        Console.Out.WriteLine(text);
+        this._file?.WriteLine(text);
+    }
+
+    /// <summary>
+    /// Whether a line of <paramref name="reason"/> is written: the first of its period is, the next ones are counted.
+    /// A new period writes first the summary of the one before, when no summary took it yet. Under the lock
+    /// </summary>
+    /// <param name="reason">The reason of the line</param>
+    /// <param name="level">The level of the line</param>
+    /// <param name="target">The category that wrote it</param>
+    /// <returns>True when the line is written</returns>
+    private bool Admits(string reason, ServerLogLevel level, string target)
+    {
+        long now = Stopwatch.GetTimestamp();
+
+        if (this._bursts.TryGetValue(reason, out Burst? burst))
+        {
+            if (Stopwatch.GetElapsedTime(burst.Since, now) < LimitPeriod)
+            {
+                burst.Count++;
+                return false;
+            }
+            if (burst.Count > 0)
+                this.Write(burst.Level, burst.Target, null, $"{burst.Count} more: {reason}");
+        }
+        // Past the bound a reason goes unlimited until the summaries free room
+        if (burst is not null || this._bursts.Count < MaxReasons)
+            this._bursts[reason] = new Burst(level, target, now);
+        return true;
+    }
+
+    /// <summary>
     /// The server's code logs at <paramref name="level"/>; the libraries keep only their errors
     /// </summary>
     /// <param name="level">The level of the server's code</param>
@@ -305,6 +393,11 @@ public sealed class ServerLog : ILoggerProvider, ISupportExternalScope
     #endregion
 
     #region Properties
+
+    /// <summary>
+    /// How long the lines of a reason are counted after the first
+    /// </summary>
+    public static TimeSpan LimitPeriod { get; } = TimeSpan.FromSeconds(10);
 
     /// <summary>
     /// The single level in force; <see langword="null"/> while a <c>LUXDSP_LOG_LEVEL</c> filter applies
@@ -342,6 +435,35 @@ public sealed class ServerLog : ILoggerProvider, ISupportExternalScope
         public ulong Latest { get; set; }
 
         #endregion
+    }
+
+    /// <summary>
+    /// The lines of a reason within its period
+    /// </summary>
+    /// <param name="level">The level of the first line</param>
+    /// <param name="target">The category of the first line</param>
+    /// <param name="since">When the first line was written, as a <see cref="Stopwatch"/> timestamp</param>
+    private sealed class Burst(ServerLogLevel level, string target, long since)
+    {
+        /// <summary>
+        /// The level of the first line
+        /// </summary>
+        public ServerLogLevel Level { get; } = level;
+
+        /// <summary>
+        /// The category of the first line
+        /// </summary>
+        public string Target { get; } = target;
+
+        /// <summary>
+        /// When the first line was written, as a <see cref="Stopwatch"/> timestamp
+        /// </summary>
+        public long Since { get; } = since;
+
+        /// <summary>
+        /// The lines counted after the first
+        /// </summary>
+        public long Count { get; set; }
     }
 
     /// <summary>
@@ -406,16 +528,11 @@ public sealed class ServerLog : ILoggerProvider, ISupportExternalScope
                 LogLevel.Warning => ServerLogLevel.Warn,
                 _ => ServerLogLevel.Error,
             };
-            DateTimeOffset now = DateTimeOffset.UtcNow;
-            string text = $"{now:yyyy-MM-ddTHH:mm:ss.ffffffZ} {level.ToString().ToUpperInvariant(),5} {this._target}: {message}";
             lock (this._log._lock)
             {
-                this._log._latest++;
-                if (this._log._lines.Count == RetainedLines)
-                    this._log._lines.Dequeue();
-                this._log._lines.Enqueue(new ServerLogLine(this._log._latest, now.ToUnixTimeMilliseconds(), level, this._target, player, message));
-                Console.Out.WriteLine(text);
-                this._log._file?.WriteLine(text);
+                if (state is LimitedLine limited && !this._log.Admits(limited.Reason, level, this._target))
+                    return;
+                this._log.Write(level, this._target, player, message);
             }
         }
 

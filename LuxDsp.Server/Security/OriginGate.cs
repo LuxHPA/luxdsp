@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Http.Features;
 using LuxDsp.Server.Configuration;
+using LuxDsp.Sources;
 using System.Net;
 
 namespace LuxDsp.Server.Security;
@@ -153,7 +154,8 @@ public sealed class OriginGate
     /// <param name="peer">The address of the peer</param>
     private void Refuse(HttpContext context, string reason, string peer)
     {
-        this._logger.LogWarning("request refused: {Reason} peer={Peer} path={Path}", reason, peer, context.Request.Path.Value);
+        this._logger.LogLimited(
+            LogLevel.Warning, $"request refused: {reason} peer={peer}", $"request refused: {reason} peer={peer} path={context.Request.Path.Value}");
         context.Response.StatusCode = StatusCodes.Status403Forbidden;
     }
 

@@ -932,7 +932,9 @@ public sealed partial class RoonPlayerControl : IPlayerControl
             }
             catch (InvalidDataException error)
             {
-                LogDeviceAmbiguous(this._logger, playerId, error.Message);
+                this._logger.LogLimited(
+                    LogLevel.Debug, $"Roon device of the player ambiguous player_id={playerId}",
+                    $"Roon device of the player ambiguous player_id={playerId} error={error.Message}");
                 continue;
             }
 
@@ -1126,15 +1128,6 @@ public sealed partial class RoonPlayerControl : IPlayerControl
     /// <param name="error">Why it failed</param>
     [LoggerMessage(Level = LogLevel.Warning, Message = "Roon Core did not answer the ping error={Error}")]
     private static partial void LogPingFailed(ILogger logger, string error);
-
-    /// <summary>
-    /// Logs a player whose MAC address more than one device of the Core has
-    /// </summary>
-    /// <param name="logger">The log of the control</param>
-    /// <param name="playerId">The id of the player</param>
-    /// <param name="error">Why it failed</param>
-    [LoggerMessage(Level = LogLevel.Debug, Message = "Roon device of the player ambiguous player_id={PlayerId} error={Error}")]
-    private static partial void LogDeviceAmbiguous(ILogger logger, string playerId, string error);
 
     /// <summary>
     /// Logs a device the control enabled

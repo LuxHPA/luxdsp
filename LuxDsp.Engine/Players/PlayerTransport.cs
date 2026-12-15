@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using LuxDsp.Sources;
 using System.Collections.Concurrent;
 using System.Net.WebSockets;
 
@@ -103,7 +104,9 @@ public sealed partial class PlayerTransport
             return false;
         if (!this._handshakes.Wait(0))
         {
-            LogHandshakeDropped(this._logger, control ? "control" : "audio", address);
+            this._logger.LogLimited(
+                LogLevel.Warning, $"player handshake dropped: capacity exhausted peer={address}",
+                $"dropping player {(control ? "control" : "audio")} handshake: capacity exhausted peer={address}");
             return false;
         }
         long id = Interlocked.Increment(ref this._lastId);
@@ -218,15 +221,6 @@ public sealed partial class PlayerTransport
             this._running.TryRemove(id, out _);
         }
     }
-
-    /// <summary>
-    /// Logs that a connection was refused because too many are in their handshake
-    /// </summary>
-    /// <param name="logger">The log</param>
-    /// <param name="kind">The connection, <c>control</c> or <c>audio</c></param>
-    /// <param name="peer">The address of the peer</param>
-    [LoggerMessage(Level = LogLevel.Warning, Message = "dropping player {Kind} handshake: capacity exhausted peer={Peer}")]
-    private static partial void LogHandshakeDropped(ILogger logger, string kind, string peer);
 
     /// <summary>
     /// Logs the connections still running when the transport stops waiting for them

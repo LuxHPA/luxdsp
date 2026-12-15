@@ -1,12 +1,15 @@
+using Microsoft.Extensions.Logging;
 using LuxDsp.Engine.Players;
 using LuxDsp.Server.Logging;
+using LuxDsp.Sources;
 using LuxHPA.Api;
+using System.Diagnostics;
 using LogLevel = LuxHPA.Protocol.Messages.LogLevel;
 
 namespace LuxDsp.Server.Tests;
 
 /// <summary>
-/// The lines the server keeps of each player
+/// The lines the server keeps of each player, and the lines it limits
 /// </summary>
 public sealed class ServerLogTests
 {
@@ -37,6 +40,30 @@ public sealed class ServerLogTests
         PlayerLogPage info = log.PlayerLines("player-a", 0, 200, PlayerLogLevel.Info, false);
         Assert.Equal(["7 log lines dropped by the player", "after the gap"], info.Lines.Select(line => line.Message));
         Assert.Equal("other player", Assert.Single(log.PlayerLines("player-b", 0, 200, PlayerLogLevel.Debug, false).Lines).Message);
+    }
+
+
+    /// <summary>
+    /// Within its period only the first line of a reason is written, the others are summed up in one line once the
+    /// period ends, and a reason of its own is not held back
+    /// </summary>
+    [Fact]
+    public void TheLinesOfAReasonAreSummedUpOncePerPeriod()
+    {
+        ServerLog log = ServerLog.Install(null);
+        ILogger logger = log.CreateLogger("LuxDsp.Server.Security.OriginGate");
+
+        for (int i = 0; i < 5; i++)
+            logger.LogLimited(Microsoft.Extensions.Logging.LogLevel.Warning, "request refused: origin peer=10.0.0.9", $"request refused {i}");
+        logger.LogLimited(Microsoft.Extensions.Logging.LogLevel.Warning, "request refused: origin peer=10.0.0.10", "other peer");
+        log.SumUp(Stopwatch.GetTimestamp());
+        Assert.Equal(["request refused 0", "other peer"], log.Lines(0, 200, ServerLogLevel.Debug, null, false).Lines.Select(line => line.Message));
+
+        log.SumUp(Stopwatch.GetTimestamp() + (long)(ServerLog.LimitPeriod.TotalSeconds * Stopwatch.Frequency));
+        ServerLogLine summary = log.Lines(0, 200, ServerLogLevel.Debug, null, false).Lines[^1];
+        Assert.Equal("4 more: request refused: origin peer=10.0.0.9", summary.Message);
+        Assert.Equal(ServerLogLevel.Warn, summary.Level);
+        Assert.Equal(3, log.Lines(0, 200, ServerLogLevel.Debug, null, false).Lines.Count);
     }
 
     #endregion

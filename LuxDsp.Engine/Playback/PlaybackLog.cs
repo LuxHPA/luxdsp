@@ -161,17 +161,6 @@ internal static partial class PlaybackLog
     public static partial void ReportsCancelled(ILogger logger, TrackTerminal terminal, int discarded);
 
     /// <summary>
-    /// A volume of the source
-    /// </summary>
-    /// <param name="logger">The log</param>
-    /// <param name="left">The left gain</param>
-    /// <param name="right">The right gain</param>
-    /// <param name="volume">The volume</param>
-    /// <param name="fixed">Whether the output level is fixed</param>
-    [LoggerMessage(Level = LogLevel.Debug, Message = "volume received left={Left} right={Right} volume={Volume} fixed={Fixed}")]
-    public static partial void VolumeReceived(ILogger logger, uint left, uint right, int volume, bool @fixed);
-
-    /// <summary>
     /// A device volume that gives way to the fixed output level of the source
     /// </summary>
     /// <param name="logger">The log</param>

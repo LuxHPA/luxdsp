@@ -741,7 +741,7 @@ public sealed partial class LmsPlayerControl : IPlayerControl
             {
                 if (!(error is ControlException || error is OperationCanceledException))
                     throw;
-                LogNotificationFailed(this._logger, error.Message);
+                this._logger.LogLimited(LogLevel.Warning, "LMS notification not taken", $"LMS notification not taken error={error.Message}");
             }
         }
     }
@@ -905,14 +905,6 @@ public sealed partial class LmsPlayerControl : IPlayerControl
         if (!this.Players.Current.Value.Any(player => player.Id == playerId))
             throw new ControlException(ControlErrorKind.NotFound, $"unknown player {playerId}");
     }
-
-    /// <summary>
-    /// Logs that a notification of Cometd was not taken
-    /// </summary>
-    /// <param name="logger">The log</param>
-    /// <param name="error">The message of the failure</param>
-    [LoggerMessage(Level = LogLevel.Warning, Message = "LMS notification not taken error={Error}")]
-    private static partial void LogNotificationFailed(ILogger logger, string error);
 
     /// <summary>
     /// Logs a command sent to LMS for a player
