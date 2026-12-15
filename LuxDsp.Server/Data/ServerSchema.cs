@@ -98,7 +98,7 @@ public sealed class ServerSchema : DatabaseSchema
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 name TEXT NOT NULL UNIQUE
             ) STRICT",
-            "INSERT INTO log_levels (name) VALUES ('error'), ('warn'), ('info'), ('debug'), ('trace')",
+            "INSERT INTO log_levels (name) VALUES ('error'), ('warn'), ('info'), ('debug')",
             @"CREATE TABLE IF NOT EXISTS runtime_settings (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 revision INTEGER NOT NULL,

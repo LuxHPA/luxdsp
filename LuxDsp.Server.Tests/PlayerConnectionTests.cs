@@ -17,6 +17,7 @@ using LuxDsp.Server.Security;
 using LuxHPA.Common.Database;
 using LuxHPA.Protocol;
 using OtpNet;
+using LogLevel = LuxHPA.Protocol.Messages.LogLevel;
 using System.Security.Cryptography;
 using LuxHPA.Protocol.Framing;
 using LuxHPA.Protocol.Messages;
@@ -50,6 +51,11 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
     /// The sessions of the server
     /// </summary>
     private AuthService _auth = null!;
+
+    /// <summary>
+    /// The registry of the players
+    /// </summary>
+    private PlayerRegistry _registry = null!;
 
     /// <summary>
     /// The data directory of the test, deleted at the end
@@ -90,8 +96,8 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
         SqliteDatabase database = new SqliteDatabase(Path.Combine(this._directory, "luxdsp.sqlite3"));
         await new EngineSchema().ApplyAsync(database);
         await new ServerSchema().ApplyAsync(database);
-        PlayerRegistry registry = new PlayerRegistry(database, () => null, NullLogger.Instance);
-        PlayerTransport transport = new PlayerTransport(registry, TimeSpan.FromMilliseconds(250), TimeSpan.FromSeconds(1), NullLogger.Instance);
+        this._registry = new PlayerRegistry(database, () => null, NullLogger.Instance, _ => { });
+        PlayerTransport transport = new PlayerTransport(this._registry, TimeSpan.FromMilliseconds(250), TimeSpan.FromSeconds(1), NullLogger.Instance);
         SessionStore sessions = await SessionStore.LoadAsync(database);
         RemoteAccessStore remote = new RemoteAccessStore(database);
         await remote.SaveTotpAsync(this._secret, DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 30 - 1);
@@ -175,6 +181,29 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
         });
         Assert.NotNull(ended);
         Assert.IsNotType<TimeoutException>(ended);
+    }
+
+    /// <summary>
+    /// A player gets its saved log level once its session is ready, and a new level saved while it is connected at once
+    /// </summary>
+    [Fact]
+    public async Task TheSavedLogLevelReachesTheConnectedPlayer()
+    {
+        RemoteLogin login = await this._auth.LoginRemoteAsync(
+            IPAddress.Loopback, new LuxHPA.Api.LoginRequest(Password, new Totp(this._secret).ComputeTotp()), "Phone");
+        string cookie = AuthService.SessionCookieValue(login.Session.Token);
+        await using PlayerConnection control = await PlayerConnection.OpenAsync(this._proxied, PlayerPaths.Control, true, cookie);
+        await control.SendAsync(Hello("player-level"));
+        ControlMessage.Welcome welcome = Assert.IsType<ControlMessage.Welcome>(await control.ReadAsync());
+        await using PlayerConnection audio = await PlayerConnection.OpenAsync(this._proxied, PlayerPaths.Audio, false, cookie);
+        await audio.SendAsync(new ControlMessage.AttachAudio { Session = welcome.Session, AudioToken = welcome.AudioToken });
+
+        Assert.IsType<ControlMessage.SessionReady>(await control.ReadAsync());
+        Assert.Equal(LogLevel.Info, Assert.IsType<ControlMessage.SetLogLevel>(await control.ReadAsync()).Level);
+
+        Assert.True(await this._registry.SetLogLevelAsync("player-level", LogLevel.Debug, CancellationToken.None));
+        Assert.Equal(LogLevel.Debug, Assert.IsType<ControlMessage.SetLogLevel>(await control.ReadAsync()).Level);
+        Assert.Equal(LogLevel.Debug, await this._registry.LogLevelAsync("player-level", CancellationToken.None));
     }
 
     #endregion

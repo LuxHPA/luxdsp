@@ -298,79 +298,22 @@ public sealed record ConversionContext(PlayerConversion Conversion, string? Prof
 public sealed record RegisteredPlayer(string Id, string Name, string? Profile);
 
 /// <summary>
-/// A log request to a player
+/// The log lines a player sent in one batch
 /// </summary>
-public abstract record LogQuery
-{
-    /// <summary>
-    /// The log lines after <paramref name="AfterSequence"/>, at most <paramref name="MaxLines"/>
-    /// </summary>
-    /// <param name="AfterSequence">The last line already read</param>
-    /// <param name="MaxLines">The lines to return at most</param>
-    public sealed record Lines(ulong AfterSequence, uint MaxLines) : LogQuery;
-
-    /// <summary>
-    /// Sets the player's log level
-    /// </summary>
-    /// <param name="Value">The level</param>
-    public sealed record Level(LogLevel Value) : LogQuery;
-}
+/// <param name="PlayerId">The player</param>
+/// <param name="Dropped">The lines the player dropped before the batch</param>
+/// <param name="Lines">The lines, in the order the player wrote them</param>
+public sealed record PlayerLogBatch(string PlayerId, ulong Dropped, IReadOnlyList<ReceivedLogLine> Lines);
 
 /// <summary>
-/// A player's reply to a log request, with both clocks read on its arrival
+/// A log line of a player, timed on the wall clock of the server
 /// </summary>
-/// <param name="Message">The reply: <c>LogLines</c> or <c>LogLevelApplied</c></param>
-/// <param name="PlayerJiffies">The player's jiffies when the reply arrived</param>
-/// <param name="UnixMs">The server's wall clock when the reply arrived, in milliseconds since the Unix epoch</param>
-public sealed record LogReply(ControlMessage Message, uint PlayerJiffies, ulong UnixMs)
-{
-    #region Public methods
-
-    /// <summary>
-    /// Server wall time, in milliseconds since the Unix epoch, of <paramref name="jiffies"/> read on the player before
-    /// the reply, within the 32-bit span of the clock. The jiffies of the reply are an estimate: a reading up to a
-    /// second ahead of it counts as the arrival.
-    /// </summary>
-    /// <param name="jiffies">The player's jiffies of a reading</param>
-    /// <returns>The server wall time of the reading, in milliseconds since the Unix epoch</returns>
-    public ulong UnixMsOf(uint jiffies)
-    {
-        uint age = unchecked(this.PlayerJiffies - jiffies);
-        if (age > uint.MaxValue - 1000)
-            age = 0;
-        return this.UnixMs > age ? this.UnixMs - age : 0;
-    }
-
-    #endregion
-}
-
-/// <summary>
-/// Why a log request found no answer
-/// </summary>
-public enum LogExchangeError
-{
-    /// <summary>
-    /// The player is not connected, or disconnected before answering
-    /// </summary>
-    NotConnected,
-
-    /// <summary>
-    /// The player has too many pending log requests
-    /// </summary>
-    Busy,
-
-    /// <summary>
-    /// The player did not answer in time
-    /// </summary>
-    Timeout,
-}
-
-/// <summary>
-/// The outcome of a log request: the reply, or why there is none
-/// </summary>
-/// <param name="Reply">The player's reply; <see langword="null"/> when the request failed</param>
-/// <param name="Error">Why the request found no answer; <see langword="null"/> when the player replied</param>
-public sealed record LogExchangeResult(LogReply? Reply, LogExchangeError? Error);
+/// <param name="PlayerJiffies">The player clock when the player wrote it</param>
+/// <param name="UnixMs">The wall time of the server at <paramref name="PlayerJiffies"/>, in milliseconds since the Unix epoch</param>
+/// <param name="Level">The level of the line</param>
+/// <param name="Component">The part of the player that wrote it</param>
+/// <param name="Message">The text</param>
+public sealed record ReceivedLogLine(uint PlayerJiffies, ulong UnixMs, LogLevel Level, string Component, string Message);
 
 /// <summary>
 /// Why a profile could not be assigned to a player

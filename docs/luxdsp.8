@@ -120,15 +120,17 @@ such as
 or
 .BR luxdsp=debug,info .
 The levels are
-.BR off ", " error ", " warn ", " info ", " debug " and " trace ;
+.BR off ", " error ", " warn ", " info " and " debug ;
 a target is a prefix of the log category, and the longest matching target
 decides.
+A target without a level logs at
+.BR debug .
 A bare level leaves the .NET libraries at
 .BR error .
 Directives that do not parse are ignored.
 Set, it overrides the level chosen in the web interface; unset, that level
 applies, and
-.B error
+.B info
 until one is chosen.
 .TP
 .B LUXDSP_PLAYER_HEARTBEAT_INTERVAL_MS

@@ -196,7 +196,7 @@ public static class ControlEndpoints
     {
         ulong after = 0;
         int limit = ServerLogPage;
-        ServerLogLevel level = ServerLogLevel.Trace;
+        ServerLogLevel level = ServerLogLevel.Debug;
         string? player = null;
         bool newest = false;
         foreach (KeyValuePair<string, StringValues> field in http.Request.Query)

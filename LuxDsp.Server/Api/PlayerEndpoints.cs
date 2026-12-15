@@ -2,6 +2,7 @@ using Microsoft.Extensions.Primitives;
 using LuxDsp.Engine;
 using LuxDsp.Engine.Conversion;
 using LuxDsp.Engine.Players;
+using LuxDsp.Server.Logging;
 using LuxDsp.Server.Settings;
 using LuxHPA.Api.Json;
 using LuxHPA.Common.BaseModels;
@@ -14,11 +15,20 @@ using M = LuxHPA.Api;
 namespace LuxDsp.Server.Api;
 
 /// <summary>
-/// The players: the connected ones, the registered ones and their removal, profile assignment, and the log and log
-/// level of a connected player
+/// The players: the connected ones, the registered ones and their removal, profile assignment, the log lines the server
+/// keeps of each player and the log level saved for it
 /// </summary>
 public static class PlayerEndpoints
 {
+    #region Constants
+
+    /// <summary>
+    /// The most lines of a page of a player's log
+    /// </summary>
+    private const int LogPage = 200;
+
+    #endregion
+
     #region Public methods
 
     /// <summary>
@@ -39,7 +49,8 @@ public static class PlayerEndpoints
 
         session.MapDelete("/players/{id}", ForgetAsync);
         session.MapPut("/players/{id}/profile", AssignProfileAsync);
-        session.MapGetAndHead("/players/{id}/logs", GetLogsAsync);
+        session.MapGetAndHead("/players/{id}/logs", GetLogs);
+        session.MapGetAndHead("/players/{id}/log-level", GetLogLevelAsync);
         session.MapPut("/players/{id}/log-level", SetLogLevelAsync);
     }
 
@@ -101,17 +112,20 @@ public static class PlayerEndpoints
     }
 
     /// <summary>
-    /// The log lines of a connected player after a sequence, read from the player itself. A field of the query that
-    /// is unknown, repeated or not valid is refused, in the order of the query, and the limit range after them
+    /// The log lines the server keeps of a player, as <c>/logs</c> takes its query: <c>after</c> a sequence, at most
+    /// <c>limit</c>, at a <c>level</c> or more severe, the <c>newest</c> ones. A field that is unknown, repeated or
+    /// not valid is refused, in the order of the query
     /// </summary>
     /// <param name="id">The id of the player</param>
     /// <param name="http">The request</param>
-    /// <param name="players">The registry of the players</param>
+    /// <param name="log">The log of the server, which keeps the lines of the players</param>
     /// <returns>The page of lines</returns>
-    private static async Task<IResult> GetLogsAsync(string id, HttpContext http, PlayerRegistry players)
+    private static IResult GetLogs(string id, HttpContext http, ServerLog log)
     {
         ulong after = 0;
-        uint maxLines = ProtocolLimits.MaxLogLines;
+        int limit = LogPage;
+        M.PlayerLogLevel level = M.PlayerLogLevel.Debug;
+        bool newest = false;
         foreach (KeyValuePair<string, StringValues> field in http.Request.Query)
         {
             string name = field.Key;
@@ -125,73 +139,65 @@ public static class PlayerEndpoints
                         throw ApiError.BadField(name);
                     break;
                 case "limit":
-                    if (!uint.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out maxLines))
+                    if (!ulong.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out ulong parsed))
                         throw ApiError.BadField(name);
+                    if (parsed == 0 || parsed > LogPage)
+                        throw ApiError.BadRequest(new ErrorParameter("field", "limit"), new ErrorParameter("min", 1), new ErrorParameter("max", LogPage));
+                    limit = (int)parsed;
+                    break;
+                case "level":
+                    M.PlayerLogLevel? parsedLevel = null;
+                    foreach (M.PlayerLogLevel candidate in Enum.GetValues<M.PlayerLogLevel>())
+                    {
+                        if (candidate.ToString().ToLowerInvariant() == value)
+                            parsedLevel = candidate;
+                    }
+                    if (parsedLevel is null)
+                        throw ApiError.BadField(name);
+                    level = parsedLevel.Value;
+                    break;
+                case "newest":
+                    if (value != "true" && value != "false")
+                        throw ApiError.BadField(name);
+                    newest = value == "true";
                     break;
                 default:
                     throw ApiError.BadField(name);
             }
         }
-        if (maxLines == 0 || maxLines > ProtocolLimits.MaxLogLines)
-            throw ApiError.BadRequest(new ErrorParameter("field", "limit"), new ErrorParameter("min", 1), new ErrorParameter("max", ProtocolLimits.MaxLogLines));
-
-        (LogReply? reply, LogExchangeError? error) = await players.ExchangeLogsAsync(id, new LogQuery.Lines(after, maxLines), http.RequestAborted);
-        if (reply?.Message is not ControlMessage.LogLines lines)
-        {
-            if (error is LogExchangeError failed)
-                throw LogExchangeFailure(failed);
-            throw ApiError.Internal();
-        }
-        List<M.PlayerLogLine> page = new List<M.PlayerLogLine>(lines.Lines.Count);
-        foreach (LogLine line in lines.Lines)
-        {
-            page.Add(new M.PlayerLogLine(
-                line.Sequence.Value,
-                line.PlayerJiffies,
-                reply.UnixMsOf(line.PlayerJiffies),
-                EnumModels.Map<LogLevel, M.PlayerLogLevel>(line.Level),
-                line.Component,
-                line.Message));
-        }
-        return TypedResults.Json(new M.PlayerLogPage(id, page, lines.LatestSequence.Value), ApiJsonContext.Relaxed.PlayerLogPage);
+        return TypedResults.Json(log.PlayerLines(id, after, limit, level, newest), ApiJsonContext.Relaxed.PlayerLogPage);
     }
 
     /// <summary>
-    /// Sets the log level of a connected player, once the player confirms it
+    /// The log level saved for a registered player
     /// </summary>
     /// <param name="id">The id of the player</param>
     /// <param name="http">The request</param>
     /// <param name="players">The registry of the players</param>
-    /// <returns>The level the player applied</returns>
-    private static async Task<IResult> SetLogLevelAsync(string id, HttpContext http, PlayerRegistry players)
+    /// <returns>The saved level</returns>
+    private static async Task<IResult> GetLogLevelAsync(string id, HttpContext http, PlayerRegistry players)
     {
-        LogLevel level = EnumModels.Map<M.PlayerLogLevel, LogLevel>((await ApiJson.ReadAsync(http, ApiJsonContext.Relaxed.PlayerLogLevelChange)).Level);
-        (LogReply? reply, LogExchangeError? error) = await players.ExchangeLogsAsync(id, new LogQuery.Level(level), http.RequestAborted);
-        if (error is LogExchangeError failed)
-            throw LogExchangeFailure(failed);
-        if (reply!.Message is not ControlMessage.LogLevelApplied applied || applied.Level != level)
-            throw ApiError.Internal();
+        if (await players.LogLevelAsync(id, http.RequestAborted) is not LogLevel level)
+            throw ApiError.NotFound("player");
         return TypedResults.Json(
-            new M.PlayerLogLevelView(id, EnumModels.Map<LogLevel, M.PlayerLogLevel>(applied.Level)),
+            new M.PlayerLogLevelView(id, EnumModels.Map<LogLevel, M.PlayerLogLevel>(level)),
             ApiJsonContext.Relaxed.PlayerLogLevelView);
     }
 
     /// <summary>
-    /// The API error of a log request without an answer
+    /// Saves the log level of a registered player, which applies at once when it is connected and at each of its
+    /// connections
     /// </summary>
-    /// <param name="error">Why the request has no answer</param>
-    /// <returns>The failure of the request</returns>
-    private static ApiError LogExchangeFailure(LogExchangeError error)
+    /// <param name="id">The id of the player</param>
+    /// <param name="http">The request</param>
+    /// <param name="players">The registry of the players</param>
+    /// <returns>The saved level</returns>
+    private static async Task<IResult> SetLogLevelAsync(string id, HttpContext http, PlayerRegistry players)
     {
-        switch (error)
-        {
-            case LogExchangeError.NotConnected:
-                return ApiError.NotFound("connected_player");
-            case LogExchangeError.Busy:
-                return ApiError.Unavailable("player_busy");
-            default:
-                return new ApiError(StatusCodes.Status504GatewayTimeout, "player_timeout");
-        }
+        M.PlayerLogLevel level = (await ApiJson.ReadAsync(http, ApiJsonContext.Relaxed.PlayerLogLevelChange)).Level;
+        if (!await players.SetLogLevelAsync(id, EnumModels.Map<M.PlayerLogLevel, LogLevel>(level), http.RequestAborted))
+            throw ApiError.NotFound("player");
+        return TypedResults.Json(new M.PlayerLogLevelView(id, level), ApiJsonContext.Relaxed.PlayerLogLevelView);
     }
 
     #endregion

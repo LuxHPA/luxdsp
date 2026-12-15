@@ -1,3 +1,5 @@
+using LuxDsp.Engine.Players;
+using LuxDsp.Server.Api;
 using LuxDsp.Server.Data;
 using LuxHPA.Api;
 using System.Runtime.CompilerServices;
@@ -7,21 +9,28 @@ namespace LuxDsp.Server.Logging;
 
 /// <summary>
 /// The server's own log: stdout, the file at <c>LUXDSP_LOG_FILE</c> when set and the recent lines kept in memory
-/// for the API receive the same events, under one filter that can change while the server runs
+/// for the API receive the same events, under one filter that can change while the server runs. The lines the players
+/// send go to stdout and the file too, marked with their player, and each player keeps its own recent lines in memory,
+/// whether it is connected or not
 /// </summary>
 public sealed class ServerLog : ILoggerProvider, ISupportExternalScope
 {
     #region Constants
 
     /// <summary>
-    /// Lines kept in memory; older ones are dropped
+    /// Lines kept in memory, of the server and of each player; older ones are dropped
     /// </summary>
     private const int RetainedLines = 2000;
 
     /// <summary>
     /// Longest message kept, in UTF-8 bytes
     /// </summary>
-    private const int MaxMessageBytes = 2048;
+    private const int MaxMessageBytes = 16 * 1024;
+
+    /// <summary>
+    /// The component of the lines the server adds to the log of a player
+    /// </summary>
+    private const string PlayerLogComponent = "luxdsp";
 
     /// <summary>
     /// Field that ties an event, or any scope around it, to a player
@@ -51,6 +60,11 @@ public sealed class ServerLog : ILoggerProvider, ISupportExternalScope
     /// The recent lines, for the API
     /// </summary>
     private readonly Queue<ServerLogLine> _lines = new Queue<ServerLogLine>();
+
+    /// <summary>
+    /// The recent lines of each player, by player id, for the API
+    /// </summary>
+    private readonly Dictionary<string, PlayerArchive> _players = new Dictionary<string, PlayerArchive>(StringComparer.Ordinal);
 
     /// <summary>
     /// The log file, if the log has one
@@ -99,8 +113,8 @@ public sealed class ServerLog : ILoggerProvider, ISupportExternalScope
     #region Public methods
 
     /// <summary>
-    /// Starts the log: <c>LUXDSP_LOG_LEVEL</c> sets the starting filter, only errors without it. With a file,
-    /// the unhandled exceptions reach it too
+    /// Starts the log: <c>LUXDSP_LOG_LEVEL</c> sets the starting filter; without it the server's code logs at info and
+    /// the libraries keep only their errors. With a file, the unhandled exceptions reach it too
     /// </summary>
     /// <param name="filePath">The path of the log file, or <see langword="null"/> for none</param>
     /// <returns>The log</returns>
@@ -124,8 +138,8 @@ public sealed class ServerLog : ILoggerProvider, ISupportExternalScope
         }
 
         ServerLog log = new ServerLog(
-            variable is null ? LogFilter.Parse("error") : LogFilter.Parse(variable),
-            variable is null ? ServerLogLevel.Error : null,
+            LogFilter.Parse(variable ?? $"error,{ServerTarget}=info"),
+            variable is null ? ServerLogLevel.Info : null,
             file);
         ILogger logger = log.CreateLogger(typeof(ServerLog).FullName!);
         if (fileError is not null)
@@ -158,6 +172,59 @@ public sealed class ServerLog : ILoggerProvider, ISupportExternalScope
                 line.Sequence.Value > after && line.Level <= level && (player is null || line.PlayerId == player));
             IEnumerable<ServerLogLine> lines = newest ? matching.Reverse().Take(limit).Reverse() : matching.Take(limit);
             return new ServerLogPage(lines.ToList(), this._latest);
+        }
+    }
+
+    /// <summary>
+    /// Keeps the lines of <paramref name="batch"/> for their player and writes them, marked with the player; the lines
+    /// the player dropped become a warning before them
+    /// </summary>
+    /// <param name="batch">The lines a player sent</param>
+    public void KeepPlayerLines(PlayerLogBatch batch)
+    {
+        lock (this._lock)
+        {
+            if (!this._players.TryGetValue(batch.PlayerId, out PlayerArchive? player))
+            {
+                player = new PlayerArchive();
+                this._players.Add(batch.PlayerId, player);
+            }
+            if (batch.Dropped != 0)
+            {
+                ReceivedLogLine first = batch.Lines.Count != 0
+                    ? batch.Lines[0]
+                    : new ReceivedLogLine(0, (ulong)DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), LuxHPA.Protocol.Messages.LogLevel.Warn, PlayerLogComponent, string.Empty);
+                this.KeepPlayerLine(batch.PlayerId, player, first with
+                {
+                    Level = LuxHPA.Protocol.Messages.LogLevel.Warn,
+                    Component = PlayerLogComponent,
+                    Message = $"{batch.Dropped} log lines dropped by the player",
+                });
+            }
+            foreach (ReceivedLogLine line in batch.Lines)
+                this.KeepPlayerLine(batch.PlayerId, player, line);
+        }
+    }
+
+    /// <summary>
+    /// Lines of <paramref name="playerId"/> after <paramref name="after"/>, at <paramref name="level"/> or more severe:
+    /// the oldest <paramref name="limit"/> of them, or the newest with <paramref name="newest"/>
+    /// </summary>
+    /// <param name="playerId">The player</param>
+    /// <param name="after">The sequence the lines follow</param>
+    /// <param name="limit">The most lines to return</param>
+    /// <param name="level">The least severe level to return</param>
+    /// <param name="newest">Whether to return the newest lines in place of the oldest</param>
+    /// <returns>The lines and the sequence of the last line kept of the player</returns>
+    public PlayerLogPage PlayerLines(string playerId, ulong after, int limit, PlayerLogLevel level, bool newest)
+    {
+        lock (this._lock)
+        {
+            if (!this._players.TryGetValue(playerId, out PlayerArchive? player))
+                return new PlayerLogPage(playerId, [], 0);
+            IEnumerable<PlayerLogLine> matching = player.Lines.Where(line => line.Sequence.Value > after && line.Level <= level);
+            IEnumerable<PlayerLogLine> lines = newest ? matching.Reverse().Take(limit).Reverse() : matching.Take(limit);
+            return new PlayerLogPage(playerId, lines.ToList(), player.Latest);
         }
     }
 
@@ -203,6 +270,26 @@ public sealed class ServerLog : ILoggerProvider, ISupportExternalScope
     #region Private methods
 
     /// <summary>
+    /// Keeps <paramref name="line"/> in the lines of <paramref name="player"/> and writes it; under the lock
+    /// </summary>
+    /// <param name="playerId">The id of the player</param>
+    /// <param name="player">The lines of the player</param>
+    /// <param name="line">The line</param>
+    private void KeepPlayerLine(string playerId, PlayerArchive player, ReceivedLogLine line)
+    {
+        PlayerLogLevel level = EnumModels.Map<LuxHPA.Protocol.Messages.LogLevel, PlayerLogLevel>(line.Level);
+        string text = $"{DateTimeOffset.FromUnixTimeMilliseconds((long)line.UnixMs):yyyy-MM-ddTHH:mm:ss.fffZ} " +
+            $"{level.ToString().ToUpperInvariant(),5} player {playerId} {line.Component}: {line.Message}";
+
+        player.Latest++;
+        if (player.Lines.Count == RetainedLines)
+            player.Lines.Dequeue();
+        player.Lines.Enqueue(new PlayerLogLine(player.Latest, line.PlayerJiffies, line.UnixMs, level, line.Component, line.Message));
+        Console.Out.WriteLine(text);
+        this._file?.WriteLine(text);
+    }
+
+    /// <summary>
     /// The server's code logs at <paramref name="level"/>; the libraries keep only their errors
     /// </summary>
     /// <param name="level">The level of the server's code</param>
@@ -236,6 +323,26 @@ public sealed class ServerLog : ILoggerProvider, ISupportExternalScope
     #endregion
 
     #region Nested classes
+
+    /// <summary>
+    /// The recent lines of a player
+    /// </summary>
+    private sealed class PlayerArchive
+    {
+        #region Properties
+
+        /// <summary>
+        /// The lines, the oldest first
+        /// </summary>
+        public Queue<PlayerLogLine> Lines { get; } = new Queue<PlayerLogLine>();
+
+        /// <summary>
+        /// The sequence of the last line
+        /// </summary>
+        public ulong Latest { get; set; }
+
+        #endregion
+    }
 
     /// <summary>
     /// The logger of a category
@@ -277,7 +384,8 @@ public sealed class ServerLog : ILoggerProvider, ISupportExternalScope
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => this._log._scopes.Push(state);
 
         /// <inheritdoc/>
-        public bool IsEnabled(LogLevel logLevel) => logLevel != LogLevel.None && this._log._filter.Enables(this._target, logLevel);
+        public bool IsEnabled(LogLevel logLevel) =>
+            logLevel != LogLevel.None && this._log._filter.Enables(this._target, logLevel == LogLevel.Trace ? LogLevel.Debug : logLevel);
 
         /// <inheritdoc/>
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
@@ -293,8 +401,7 @@ public sealed class ServerLog : ILoggerProvider, ISupportExternalScope
 
             ServerLogLevel level = logLevel switch
             {
-                LogLevel.Trace => ServerLogLevel.Trace,
-                LogLevel.Debug => ServerLogLevel.Debug,
+                LogLevel.Trace or LogLevel.Debug => ServerLogLevel.Debug,
                 LogLevel.Information => ServerLogLevel.Info,
                 LogLevel.Warning => ServerLogLevel.Warn,
                 _ => ServerLogLevel.Error,

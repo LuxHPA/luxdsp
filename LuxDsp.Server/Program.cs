@@ -148,7 +148,8 @@ try
     PlayerRegistry players = new PlayerRegistry(
         database,
         () => sources!.Active?.VolumeCurve,
-        serverLog.CreateLogger(typeof(PlayerRegistry).FullName!));
+        serverLog.CreateLogger(typeof(PlayerRegistry).FullName!),
+        serverLog.KeepPlayerLines);
     builder.Services.AddSingleton(players);
     builder.Services.AddSingleton(
         new ConversionChecks(players, profiles, vulkan, serverLog.CreateLogger(typeof(ConversionChecks).FullName!)));

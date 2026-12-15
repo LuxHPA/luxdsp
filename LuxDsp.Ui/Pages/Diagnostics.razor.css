@@ -26,7 +26,7 @@
 .level { font-weight: 600; }
 tr[data-level='error'] .level { color: var(--colorStatusDangerForeground1); }
 tr[data-level='warn'] .level { color: var(--colorStatusWarningForeground1); }
-tr[data-level='debug'] .level, tr[data-level='trace'] .level { color: var(--colorNeutralForeground3); }
+tr[data-level='debug'] .level { color: var(--colorNeutralForeground3); }
 /* Phones: the log on the screen surface, edge to edge, as tall as the screen leaves it between the bars. */
 @media (max-width: 640px) {
   /* With the keyboard open the screen leaves little: the log keeps a height of its own and the page scrolls. */

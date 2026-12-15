@@ -2,7 +2,7 @@ namespace LuxDsp.Server.Logging;
 
 /// <summary>
 /// A log filter in the directive syntax of <c>LUXDSP_LOG_LEVEL</c>: comma-separated <c>level</c>,
-/// <c>target=level</c> or <c>target</c> (every level), such as <c>info</c> or <c>luxdsp=debug,info</c>. A target
+/// <c>target=level</c> or <c>target</c> (debug), such as <c>info</c> or <c>luxdsp=debug,info</c>. A target
 /// is a prefix of the category, compared without case and with <c>::</c> between its parts, so <c>luxdsp</c>
 /// covers the server's own code. The longest matching target decides; a category no directive matches logs
 /// nothing. A bare level leaves the .NET libraries (<c>microsoft</c>, <c>system</c>) at errors unless a directive
@@ -60,7 +60,7 @@ public sealed class LogFilter
             {
                 LogLevel? bare = LevelOf(parts[0]);
                 target = bare is not null ? string.Empty : parts[0];
-                level = bare ?? LogLevel.Trace;
+                level = bare ?? LogLevel.Debug;
             }
             else
             {
@@ -127,7 +127,6 @@ public sealed class LogFilter
         "warn" => LogLevel.Warning,
         "info" => LogLevel.Information,
         "debug" => LogLevel.Debug,
-        "trace" => LogLevel.Trace,
         _ => null,
     };
 

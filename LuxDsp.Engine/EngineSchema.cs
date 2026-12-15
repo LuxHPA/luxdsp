@@ -63,6 +63,11 @@ public sealed class EngineSchema : DatabaseSchema
     public const string ModulatorKinds = "modulator_kinds";
 
     /// <summary>
+    /// The domain table of the log levels of the players, <see cref="LuxHPA.Protocol.Messages.LogLevel"/>
+    /// </summary>
+    public const string PlayerLogLevels = "player_log_levels";
+
+    /// <summary>
     /// The domain table of <see cref="Conversion.SdmFilter"/>
     /// </summary>
     public const string SdmFilters = "sdm_filters";
@@ -239,6 +244,11 @@ public sealed class EngineSchema : DatabaseSchema
                 name TEXT NOT NULL UNIQUE
             ) STRICT",
             "INSERT INTO conversion_modes (name) VALUES ('automatic'), ('per_source'), ('opus')",
+            @"CREATE TABLE IF NOT EXISTS player_log_levels (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL UNIQUE
+            ) STRICT",
+            "INSERT INTO player_log_levels (name) VALUES ('error'), ('warn'), ('info'), ('debug')",
             @"CREATE TABLE IF NOT EXISTS audio_formats (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 name TEXT NOT NULL UNIQUE
@@ -328,7 +338,8 @@ public sealed class EngineSchema : DatabaseSchema
                 pending_volume_right INTEGER,
                 bit_perfect INTEGER NOT NULL,
                 conversion_mode_id INTEGER NOT NULL REFERENCES conversion_modes(id),
-                opus_bitrate_kbps INTEGER
+                opus_bitrate_kbps INTEGER,
+                log_level_id INTEGER NOT NULL REFERENCES player_log_levels(id)
             ) STRICT",
             @"CREATE TABLE IF NOT EXISTS player_conversion_sections (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -466,6 +477,7 @@ public sealed class EngineSchema : DatabaseSchema
     protected override IReadOnlyList<DomainTable> Domains { get; } =
     [
         new DomainTable(ConversionModes, [ModeAutomatic, ModePerSource, ModeOpus]),
+        DomainTable.Of<LuxHPA.Protocol.Messages.LogLevel>(PlayerLogLevels),
         new DomainTable(AudioFormats, [FormatPcm, FormatDsd]),
         DomainTable.Of<Quality>(ResamplerQualities),
         DomainTable.Of<Phase>(ResamplerPhases),

@@ -2,17 +2,19 @@ using Microsoft.Data.Sqlite;
 using LuxDsp.Engine.Conversion;
 using LuxHPA.Common.BaseModels;
 using LuxHPA.Common.Database;
+using LuxHPA.Protocol.Messages;
 
 namespace LuxDsp.Engine.Players;
 
 /// <summary>
-/// The saved settings of a player that registers: its profile id, its conversion, and the device gains the source
-/// did not hold when it left
+/// The saved settings of a player that registers: its profile id, its conversion, the device gains the source
+/// did not hold when it left, and its log level
 /// </summary>
 /// <param name="ProfileId">The id of the assigned profile</param>
 /// <param name="Conversion">The saved conversion</param>
 /// <param name="PendingVolume">The stored device gains, without a neutral volume</param>
-internal sealed record StoredPlayer(string? ProfileId, PlayerConversion Conversion, PendingVolume? PendingVolume);
+/// <param name="LogLevel">The log level the player runs at</param>
+internal sealed record StoredPlayer(string? ProfileId, PlayerConversion Conversion, PendingVolume? PendingVolume, LogLevel LogLevel);
 
 /// <summary>
 /// The saved settings of a registered player that the API edits
@@ -71,24 +73,26 @@ internal sealed class PlayerStore : SqliteStore
                 return null;
             }
         }
-        // A new player has the default conversion; a known one keeps its own
+        // A new player has the default conversion and logs at info; a known one keeps its own
         await using SqliteCommand upsert = Command(
             connection,
             transaction,
-            @"INSERT INTO registered_players (player_key, mac, display_name, bit_perfect, conversion_mode_id)
-                VALUES ($player, $mac, $name, $bitPerfect, $mode)
+            @"INSERT INTO registered_players (player_key, mac, display_name, bit_perfect, conversion_mode_id, log_level_id)
+                VALUES ($player, $mac, $name, $bitPerfect, $mode, $level)
             ON CONFLICT(player_key) DO UPDATE SET display_name = excluded.display_name
             RETURNING id, mac, (SELECT profile_key FROM profiles WHERE id = profile_id), pending_volume_left, pending_volume_right,
-                bit_perfect, conversion_mode_id, opus_bitrate_kbps",
+                bit_perfect, conversion_mode_id, opus_bitrate_kbps, log_level_id",
             new CommandParameter("$player", playerId),
             new CommandParameter("$mac", mac),
             new CommandParameter("$name", name),
             new CommandParameter("$bitPerfect", PlayerConversion.Default.BitPerfect),
-            new CommandParameter("$mode", this.Domains.Id(EngineSchema.ConversionModes, EngineSchema.ModeAutomatic)));
+            new CommandParameter("$mode", this.Domains.Id(EngineSchema.ConversionModes, EngineSchema.ModeAutomatic)),
+            new CommandParameter("$level", this.Domains.Id(EngineSchema.PlayerLogLevels, LogLevel.Info)));
         long rowId;
         string? profileId;
         PendingVolume? pendingVolume = null;
         ConversionRow conversion;
+        LogLevel logLevel;
         await using (SqliteDataReader row = await upsert.ExecuteReaderAsync(cancellation))
         {
             await row.ReadAsync(cancellation);
@@ -103,8 +107,10 @@ internal sealed class PlayerStore : SqliteStore
             if (!row.IsDBNull(3) && !row.IsDBNull(4))
                 pendingVolume = new PendingVolume(row.GetInt32(3), row.GetInt32(4), null);
             conversion = new ConversionRow(row.GetInt64(5) != 0, row.GetInt64(6), row.IsDBNull(7) ? null : row.GetInt64(7));
+            logLevel = this.Domains.Value<LogLevel>(EngineSchema.PlayerLogLevels, row.GetInt64(8));
         }
-        StoredPlayer stored = new StoredPlayer(profileId, await this.ReadConversionAsync(connection, transaction, rowId, conversion, cancellation), pendingVolume);
+        StoredPlayer stored = new StoredPlayer(
+            profileId, await this.ReadConversionAsync(connection, transaction, rowId, conversion, cancellation), pendingVolume, logLevel);
         await transaction.CommitAsync(cancellation);
         return stored;
     }
@@ -199,6 +205,44 @@ internal sealed class PlayerStore : SqliteStore
             return false;
         await transaction.CommitAsync(cancellation);
         return true;
+    }
+
+    /// <summary>
+    /// The saved log level of a player; <see langword="null"/> when it is not registered
+    /// </summary>
+    /// <param name="playerId">The player</param>
+    /// <param name="cancellation">Cancels the read</param>
+    /// <returns>The saved log level; <see langword="null"/> when the player is not registered</returns>
+    /// <exception cref="SqliteException">The database failed</exception>
+    public async Task<LogLevel?> LogLevelAsync(string playerId, CancellationToken cancellation)
+    {
+        await using SqliteConnection connection = await this.OpenAsync();
+        await using SqliteCommand read = Command(
+            connection,
+            null,
+            "SELECT log_level_id FROM registered_players WHERE player_key = $player",
+            new CommandParameter("$player", playerId));
+        return await read.ExecuteScalarAsync(cancellation) is long id ? this.Domains.Value<LogLevel>(EngineSchema.PlayerLogLevels, id) : null;
+    }
+
+    /// <summary>
+    /// Saves the log level of a player; returns whether the player is registered
+    /// </summary>
+    /// <param name="playerId">The player</param>
+    /// <param name="level">The log level</param>
+    /// <param name="cancellation">Cancels the save</param>
+    /// <returns>Whether the player is registered</returns>
+    /// <exception cref="SqliteException">The database failed</exception>
+    public async Task<bool> SetLogLevelAsync(string playerId, LogLevel level, CancellationToken cancellation)
+    {
+        await using SqliteConnection connection = await this.OpenAsync();
+        await using SqliteCommand update = Command(
+            connection,
+            null,
+            "UPDATE registered_players SET log_level_id = $level WHERE player_key = $player",
+            new CommandParameter("$level", this.Domains.Id(EngineSchema.PlayerLogLevels, level)),
+            new CommandParameter("$player", playerId));
+        return await update.ExecuteNonQueryAsync(cancellation) != 0;
     }
 
     /// <summary>

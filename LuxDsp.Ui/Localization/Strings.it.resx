@@ -1599,9 +1599,6 @@
   <data name="diagnostics.levels.debug" xml:space="preserve">
     <value>Debug</value>
   </data>
-  <data name="diagnostics.levels.trace" xml:space="preserve">
-    <value>Trace</value>
-  </data>
   <data name="diagnostics.serverLevelSet" xml:space="preserve">
     <value>Livello di log del server: {0}</value>
   </data>

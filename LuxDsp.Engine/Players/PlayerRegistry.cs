@@ -10,6 +10,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Threading.Channels;
+using LogLevel = LuxHPA.Protocol.Messages.LogLevel;
 
 namespace LuxDsp.Engine.Players;
 
@@ -220,11 +221,6 @@ public sealed partial class PlayerRegistry
     private const int MaxActive = 128;
 
     /// <summary>
-    /// Log requests awaiting their reply, per player
-    /// </summary>
-    private const int MaxLogExchanges = 4;
-
-    /// <summary>
     /// Random session ids drawn before a registration gives up on a free one
     /// </summary>
     private const int SessionIdAttempts = 8;
@@ -233,15 +229,6 @@ public sealed partial class PlayerRegistry
     /// Players refused for their protocol version that the registry keeps, the most recent ones
     /// </summary>
     private const int MaxRejected = 32;
-
-    #endregion
-
-    #region Static fields
-
-    /// <summary>
-    /// How long a log request waits for its reply
-    /// </summary>
-    private static readonly TimeSpan s_logExchangeTimeout = TimeSpan.FromSeconds(5);
 
     #endregion
 
@@ -261,6 +248,11 @@ public sealed partial class PlayerRegistry
     /// The log of the registry and of the players' handles
     /// </summary>
     private readonly ILogger _logger;
+
+    /// <summary>
+    /// Keeps the log lines the players send
+    /// </summary>
+    private readonly Action<PlayerLogBatch> _playerLog;
 
     /// <summary>
     /// Keeps registrations, and removals of registered players, one at a time
@@ -299,6 +291,11 @@ public sealed partial class PlayerRegistry
     private ulong _nextGeneration = 1;
 
     /// <summary>
+    /// The request id of the last <c>SetLogLevel</c> sent to a player
+    /// </summary>
+    private ulong _lastLevelRequest;
+
+    /// <summary>
     /// The revision of the set of active players
     /// </summary>
     private ulong _lifecycleRevision;
@@ -322,11 +319,13 @@ public sealed partial class PlayerRegistry
     /// source it joins; <see langword="null"/> while no music server is configured
     /// </param>
     /// <param name="logger">The log of the registry and of the players' handles</param>
-    public PlayerRegistry(SqliteDatabase database, Func<VolumeCurve?> volumeCurve, ILogger logger)
+    /// <param name="playerLog">Keeps the log lines the players send, outside the lock of the registry</param>
+    public PlayerRegistry(SqliteDatabase database, Func<VolumeCurve?> volumeCurve, ILogger logger, Action<PlayerLogBatch> playerLog)
     {
         this._store = new PlayerStore(database);
         this._volumeCurve = volumeCurve;
         this._logger = logger;
+        this._playerLog = playerLog;
     }
 
     #endregion
@@ -533,79 +532,38 @@ public sealed partial class PlayerRegistry
     }
 
     /// <summary>
-    /// Sends a log request outside the epoch flow and waits for its correlated reply
+    /// The saved log level of a registered player
     /// </summary>
     /// <param name="playerId">The player</param>
-    /// <param name="query">The request</param>
-    /// <param name="cancellation">Cancels the wait for the reply</param>
-    /// <returns>The reply, or why there is none</returns>
-    public async Task<LogExchangeResult> ExchangeLogsAsync(string playerId, LogQuery query, CancellationToken cancellation)
+    /// <param name="cancellation">Cancels the read</param>
+    /// <returns>The saved level; <see langword="null"/> when the player is not registered</returns>
+    /// <exception cref="SqliteException">The database failed</exception>
+    public Task<LogLevel?> LogLevelAsync(string playerId, CancellationToken cancellation) =>
+        this._store.LogLevelAsync(playerId, cancellation);
+
+    /// <summary>
+    /// Saves the log level of a registered player, which it then runs at from every connection, and sends it at once
+    /// when the player is connected
+    /// </summary>
+    /// <param name="playerId">The player</param>
+    /// <param name="level">The level</param>
+    /// <param name="cancellation">Cancels the save</param>
+    /// <returns>Whether the player is registered</returns>
+    /// <exception cref="SqliteException">The database failed</exception>
+    public async Task<bool> SetLogLevelAsync(string playerId, LogLevel level, CancellationToken cancellation)
     {
-        TaskCompletionSource<LogReply> reply;
-        ulong generation;
-        ulong requestId;
+        if (!await this._store.SetLogLevelAsync(playerId, level, cancellation))
+            return false;
         lock (this._state)
         {
-            if (!this._byPlayer.TryGetValue(playerId, out Entry? entry) || !entry.Active)
-                return new LogExchangeResult(null, LogExchangeError.NotConnected);
-            if (entry.LogExchanges.Count >= MaxLogExchanges)
-                return new LogExchangeResult(null, LogExchangeError.Busy);
-            requestId = ++entry.LastLogRequest;
-            ControlMessage message;
-            switch (query)
-            {
-                case LogQuery.Lines lines:
-                    message = new ControlMessage.LogRequest
-                    {
-                        Session = entry.Session,
-                        RequestId = new WireU64(requestId),
-                        AfterSequence = new WireU64(lines.AfterSequence),
-                        MaxLines = lines.MaxLines,
-                    };
-                    break;
-                case LogQuery.Level level:
-                    message = new ControlMessage.SetLogLevel
-                    {
-                        Session = entry.Session,
-                        RequestId = new WireU64(requestId),
-                        Level = level.Value,
-                    };
-                    break;
-                default:
-                    throw new ArgumentOutOfRangeException(nameof(query));
-            }
-            if (!entry.Control.Writer.TryWrite(message))
-                return new LogExchangeResult(null, LogExchangeError.Busy);
-            reply = new TaskCompletionSource<LogReply>(TaskCreationOptions.RunContinuationsAsynchronously);
-            entry.LogExchanges.Add(requestId, reply);
-            generation = entry.Generation;
+            if (!this._byPlayer.TryGetValue(playerId, out Entry? entry))
+                return true;
+            entry.LogLevel = level;
+            // A player still in its handshake gets the level once its session is ready
+            if (entry.Active && !entry.Control.Writer.TryWrite(this.LevelRequest(entry)))
+                LogLevelNotSent(this._logger, playerId);
         }
-        try
-        {
-            return new LogExchangeResult(await reply.Task.WaitAsync(s_logExchangeTimeout, cancellation), null);
-        }
-        catch (TimeoutException)
-        {
-            return new LogExchangeResult(null, LogExchangeError.Timeout);
-        }
-        catch (OperationCanceledException)
-        {
-            if (cancellation.IsCancellationRequested)
-                throw;
-            // The player disconnected before answering
-            return new LogExchangeResult(null, LogExchangeError.NotConnected);
-        }
-        finally
-        {
-            if (!reply.Task.IsCompletedSuccessfully)
-            {
-                lock (this._state)
-                {
-                    if (this._byPlayer.TryGetValue(playerId, out Entry? entry) && entry.Generation == generation)
-                        entry.LogExchanges.Remove(requestId);
-                }
-            }
-        }
+        return true;
     }
 
     #endregion
@@ -864,6 +822,9 @@ public sealed partial class PlayerRegistry
             audio.Write(new AudioOutbound(new ControlMessage.AudioAttached { Session = session }, default, null, 0));
             if (!entry.Control.Writer.TryWrite(new ControlMessage.SessionReady { Session = session }))
                 return false;
+            // The player takes its saved level once its session is ready
+            if (!entry.Control.Writer.TryWrite(this.LevelRequest(entry)))
+                return false;
             entry.AudioToken = null;
             entry.AudioAddress = address;
             entry.Handle = new PlayerHandle(session, entry.Control.Writer, audio, entry.Events, entry.Flow, entry.Cancel, this._logger);
@@ -920,7 +881,10 @@ public sealed partial class PlayerRegistry
     /// <returns>What the control connection does after the message</returns>
     internal async ValueTask<InboundDisposition> HandleInboundAsync(string playerId, ulong generation, ControlMessage message)
     {
-        InboundDisposition disposition = this.Apply(playerId, generation, message, out Entry? device);
+        InboundDisposition disposition = this.Apply(playerId, generation, message, out Entry? device, out PlayerLogBatch? lines);
+        // The lines are kept outside the lock: they go to the log file
+        if (lines is not null)
+            this._playerLog(lines);
         // The device gains outlive the connection: they are stored once applied, outside the lock, and published only
         // once stored, so a source that confirms them cannot clear them before they are written. Without a music server
         // a level has no gain, and nothing is stored
@@ -976,7 +940,7 @@ public sealed partial class PlayerRegistry
                 if (profile is null)
                     throw RegistrationException.Storage(new InvalidOperationException("the assigned profile does not exist"));
             }
-            return new StoredRegistration(profile, stored.Conversion, stored.PendingVolume);
+            return new StoredRegistration(profile, stored.Conversion, stored.PendingVolume, stored.LogLevel);
         }
         catch (SqliteException error)
         {
@@ -1031,6 +995,7 @@ public sealed partial class PlayerRegistry
             ControlAddress = hello.ControlAddress,
             Profile = stored.Profile,
             Conversion = stored.Conversion,
+            LogLevel = stored.LogLevel,
             PlayerJiffies = hello.PlayerJiffies,
             Cancel = cancel,
             Events = new EventBroadcast(cancel.Token),
@@ -1069,20 +1034,26 @@ public sealed partial class PlayerRegistry
     /// <param name="generation">The connection it came on</param>
     /// <param name="message">The message</param>
     /// <param name="device">The entry of a device volume change to store and publish, otherwise <see langword="null"/></param>
+    /// <param name="lines">The log lines of a <c>LogLines</c> to keep, otherwise <see langword="null"/></param>
     /// <returns>What the control connection does after the message</returns>
-    private InboundDisposition Apply(string playerId, ulong generation, ControlMessage message, out Entry? device)
+    private InboundDisposition Apply(string playerId, ulong generation, ControlMessage message, out Entry? device, out PlayerLogBatch? lines)
     {
         device = null;
+        lines = null;
         lock (this._state)
         {
             if (!this._byPlayer.TryGetValue(playerId, out Entry? entry))
                 return InboundDisposition.Disconnect;
             if (entry.Generation != generation || PlayerMessages.SessionOf(message) != entry.Session)
                 return InboundDisposition.ProtocolViolation;
-            if (message is ControlMessage.LogLines lines)
-                return CompleteLogExchange(entry, lines.RequestId.Value, message);
-            if (message is ControlMessage.LogLevelApplied applied)
-                return CompleteLogExchange(entry, applied.RequestId.Value, message);
+            if (message is ControlMessage.LogLines batch)
+            {
+                lines = Received(entry, batch);
+                return InboundDisposition.Keep;
+            }
+            // The level is saved and sent again at every connection: its confirmation changes nothing
+            if (message is ControlMessage.LogLevelApplied)
+                return InboundDisposition.Keep;
 
             InboundDisposition? refused = ApplyToSession(entry, message);
             if (refused.HasValue)
@@ -1231,24 +1202,39 @@ public sealed partial class PlayerRegistry
     }
 
     /// <summary>
-    /// Completes the log request that <paramref name="reply"/> answers; under the lock
+    /// The lines of <paramref name="batch"/> timed on the wall clock of the server: the player clock and the wall clock
+    /// are read at its arrival, and a line is as old as the player clock says. A line up to a second ahead of the
+    /// estimate of the player clock counts as the arrival. Under the lock
     /// </summary>
-    /// <param name="entry">The entry of the player that replied</param>
-    /// <param name="requestId">The request id of the reply</param>
-    /// <param name="reply">The reply</param>
-    /// <returns><see cref="InboundDisposition.Keep"/> when a request waited for the reply, otherwise <see cref="InboundDisposition.IgnoredStale"/></returns>
-    private static InboundDisposition CompleteLogExchange(Entry entry, ulong requestId, ControlMessage reply)
+    /// <param name="entry">The entry of the player that sent the batch</param>
+    /// <param name="batch">The batch</param>
+    /// <returns>The lines to keep</returns>
+    private static PlayerLogBatch Received(Entry entry, ControlMessage.LogLines batch)
     {
-        if (!entry.LogExchanges.Remove(requestId, out TaskCompletionSource<LogReply>? exchange))
-            return InboundDisposition.IgnoredStale;
         uint jiffies;
         lock (entry.Flow.Gate)
         {
             jiffies = entry.Flow.Clock.Now();
         }
-        exchange.TrySetResult(new LogReply(reply, jiffies, (ulong)DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
-        return InboundDisposition.Keep;
+        ulong unixMs = (ulong)DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        List<ReceivedLogLine> lines = new List<ReceivedLogLine>(batch.Lines.Count);
+        foreach (LogLine line in batch.Lines)
+        {
+            uint age = unchecked(jiffies - line.PlayerJiffies);
+            if (age > uint.MaxValue - 1000)
+                age = 0;
+            lines.Add(new ReceivedLogLine(line.PlayerJiffies, unixMs > age ? unixMs - age : 0, line.Level, line.Component, line.Message));
+        }
+        return new PlayerLogBatch(entry.Id, batch.Dropped.Value, lines);
     }
+
+    /// <summary>
+    /// The <c>SetLogLevel</c> of the saved level of <paramref name="entry"/>; under the lock
+    /// </summary>
+    /// <param name="entry">The entry of the player</param>
+    /// <returns>The message</returns>
+    private ControlMessage.SetLogLevel LevelRequest(Entry entry) =>
+        new ControlMessage.SetLogLevel { Session = entry.Session, RequestId = new WireU64(++this._lastLevelRequest), Level = entry.LogLevel };
 
     /// <summary>
     /// An active player as the API shows it; under the lock
@@ -1365,6 +1351,15 @@ public sealed partial class PlayerRegistry
     [LoggerMessage(Level = Microsoft.Extensions.Logging.LogLevel.Warning, Message = "audio attachment token did not match pending session player_id={PlayerId}")]
     private static partial void LogTokenMismatch(ILogger logger, string playerId);
 
+    /// <summary>
+    /// Logs a log level saved for a connected player that its full control queue did not take; the player gets it at
+    /// its next connection
+    /// </summary>
+    /// <param name="logger">The log</param>
+    /// <param name="playerId">The player</param>
+    [LoggerMessage(Level = Microsoft.Extensions.Logging.LogLevel.Warning, Message = "log level saved but not sent, the control queue is full player_id={PlayerId}")]
+    private static partial void LogLevelNotSent(ILogger logger, string playerId);
+
     #endregion
 
     #region Properties
@@ -1404,7 +1399,8 @@ public sealed partial class PlayerRegistry
     /// <param name="Profile">The assigned profile, at its current revision</param>
     /// <param name="Conversion">The saved conversion</param>
     /// <param name="PendingVolume">The device gains the source did not hold when the player left</param>
-    private sealed record StoredRegistration(ProfileAssignment? Profile, PlayerConversion Conversion, PendingVolume? PendingVolume);
+    /// <param name="LogLevel">The log level the player runs at</param>
+    private sealed record StoredRegistration(ProfileAssignment? Profile, PlayerConversion Conversion, PendingVolume? PendingVolume, LogLevel LogLevel);
 
     /// <summary>
     /// The output a player opened for an epoch
@@ -1428,8 +1424,6 @@ public sealed partial class PlayerRegistry
             this.Cancel.Cancel();
             this.Control.Writer.TryComplete();
             this.Handle?.CloseAudio();
-            foreach (TaskCompletionSource<LogReply> reply in this.LogExchanges.Values)
-                reply.TrySetCanceled();
         }
 
         #endregion
@@ -1597,14 +1591,9 @@ public sealed partial class PlayerRegistry
         public bool Active => this.Handle is not null;
 
         /// <summary>
-        /// The id of the last log request sent to the player
+        /// The log level the player runs at, saved for it
         /// </summary>
-        public ulong LastLogRequest { get; set; }
-
-        /// <summary>
-        /// Log requests awaiting their reply, by request id; replies go only to the requester
-        /// </summary>
-        public Dictionary<ulong, TaskCompletionSource<LogReply>> LogExchanges { get; } = [];
+        public required LogLevel LogLevel { get; set; }
 
         #endregion
     }
