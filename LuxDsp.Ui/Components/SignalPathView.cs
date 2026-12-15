@@ -250,7 +250,7 @@ internal sealed record SignalPathView(bool Clipping, ulong Underruns, string Rou
             if (step.Kind == StepKind.Device && playback is not null)
                 this.AddPlayerValues(playback, chips, described.Details);
 
-            string code = step.Kind == StepKind.Decode ? CommandLine(step.Command) : string.Empty;
+            string code = step.Kind == StepKind.Decode ? CommandLine.Posix(step.Command) : string.Empty;
             return new SignalPathRow(
                 index.ToString(CultureInfo.InvariantCulture),
                 described.Icon,
@@ -385,7 +385,7 @@ internal sealed record SignalPathView(bool Clipping, ulong Underruns, string Rou
                 string.Empty,
                 chips,
                 details,
-                CommandLine(path.Steps[path.Chain.End - 1].Command),
+                CommandLine.Posix(path.Steps[path.Chain.End - 1].Command),
                 false,
                 steps);
         }
@@ -879,18 +879,6 @@ internal sealed record SignalPathView(bool Clipping, ulong Underruns, string Rou
             }
             return string.Join(", ", names);
         }
-
-        /// <summary>
-        /// A command line as a POSIX shell reads it: an argument made only of characters the shell leaves alone stays
-        /// as it is, any other one goes in single quotes, a single quote of its own written as <c>'\''</c>
-        /// </summary>
-        /// <param name="command">The executable, then its arguments</param>
-        /// <returns>The command line</returns>
-        private static string CommandLine(IReadOnlyList<string> command) =>
-            string.Join(' ', command.Select(argument =>
-                argument.Length > 0 && argument.All(character => char.IsAsciiLetterOrDigit(character) || "@%+=:,./_-".Contains(character))
-                    ? argument
-                    : "'" + argument.Replace("'", "'\\''", StringComparison.Ordinal) + "'"));
 
         /// <summary>
         /// The kind of signal a format carries
