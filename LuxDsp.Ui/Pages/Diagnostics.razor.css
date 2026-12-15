@@ -7,6 +7,8 @@
 .filters > ::deep fluent-field { flex: 1 1 10rem; max-width: 16rem; }
 .level-row { display: flex; align-items: flex-end; gap: var(--lux-space-2); margin-inline-start: auto; }
 .level-row ::deep fluent-field { width: 14rem; }
+/* The button stands beside the control of the field, above the gap Fluent leaves under it. */
+.level-row ::deep fluent-button { margin-block-end: var(--spacingVerticalXXS); }
 .log-card > .log-viewport { flex: 1 1 0; min-height: 8rem; overflow-y: auto; margin-inline: calc(-1 * var(--lux-space-4)); border-block: 1px solid var(--colorNeutralStroke2); }
 .log-count { margin: 0; font: var(--lux-type-caption); color: var(--colorNeutralForeground3); }
 .log-table { font-family: var(--fontFamilyMonospace); font-size: var(--fontSizeBase200); }
