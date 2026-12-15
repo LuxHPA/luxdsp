@@ -554,15 +554,17 @@ public sealed partial class PlayerRegistry
     {
         if (!await this._store.SetLogLevelAsync(playerId, level, cancellation))
             return false;
+        bool unsent;
         lock (this._state)
         {
             if (!this._byPlayer.TryGetValue(playerId, out Entry? entry))
                 return true;
             entry.LogLevel = level;
             // A player still in its handshake gets the level once its session is ready
-            if (entry.Active && !entry.Control.Writer.TryWrite(this.LevelRequest(entry)))
-                LogLevelNotSent(this._logger, playerId);
+            unsent = entry.Active && !entry.Control.Writer.TryWrite(this.LevelRequest(entry));
         }
+        if (unsent)
+            LogLevelNotSent(this._logger, playerId);
         return true;
     }
 
