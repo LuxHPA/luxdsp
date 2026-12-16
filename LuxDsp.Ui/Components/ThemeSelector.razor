@@ -4,7 +4,6 @@
 @* The choice of the theme, kept by the browser *@
 <LuxSelect TOption="ThemeMode"
            TValue="ThemeMode"
-           Class="theme-selector"
            Items="ThemeChoice.All"
            OptionText="@(mode => L["shell.themes." + mode.ToString().ToLowerInvariant()])"
            Value="@Choice.Mode"

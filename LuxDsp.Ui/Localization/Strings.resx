@@ -2214,12 +2214,6 @@
   <data name="graph.knotFrequency" xml:space="preserve">
     <value>Knot {0}, frequency</value>
   </data>
-  <data name="fluentui.FluentInputBase_Required" xml:space="preserve">
-    <value>Required</value>
-  </data>
-  <data name="fluentui.Toast_Dismiss" xml:space="preserve">
-    <value>Close</value>
-  </data>
   <data name="control.state.connected" xml:space="preserve">
     <value>Connected</value>
   </data>

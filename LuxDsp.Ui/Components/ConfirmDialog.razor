@@ -1,5 +1,5 @@
 @* A confirmation that the user answers before going on, with the fields it asks for, if any: Escape and the cancel button close it, the scrim does not *@
-<LuxDialog @ref="_dialog" Class="confirm-dialog" Title="@Title" Closed="Closed">
+<LuxDialog @ref="_dialog" Title="@Title" Closed="Closed">
     <ChildContent>
         @if (!string.IsNullOrEmpty(Text))
         {

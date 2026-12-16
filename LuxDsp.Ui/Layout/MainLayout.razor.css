@@ -12,11 +12,11 @@
   gap: var(--lux-space-16);
   height: var(--lux-top-bar-height);
   padding-inline: var(--lux-page-margin);
-  background: var(--colorNeutralBackground1);
-  border-bottom: 1px solid var(--colorNeutralStroke2);
+  background: var(--lux-surface-1);
+  border-bottom: 1px solid var(--lux-rule);
 }
-.brand { display: inline-flex; align-items: center; gap: var(--lux-space-8); color: var(--colorNeutralForeground1); font: var(--lux-type-label); text-decoration: none; border-radius: var(--lux-radius-3); }
-.brand:hover, .brand:active { color: var(--colorNeutralForeground1); text-decoration: none; }
+.brand { display: inline-flex; align-items: center; gap: var(--lux-space-8); color: var(--lux-text-1); font: var(--lux-type-label); text-decoration: none; border-radius: var(--lux-radius-3); }
+.brand:hover, .brand:active { color: var(--lux-text-1); text-decoration: none; }
 .brand-mark { display: block; width: 2rem; height: 2rem; }
 .topbar svg { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; width: 20px; height: 20px; stroke-width: 1.6; }
 .narrow-only { display: none; flex: none; }

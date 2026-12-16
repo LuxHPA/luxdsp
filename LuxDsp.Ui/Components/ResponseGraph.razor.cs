@@ -68,8 +68,7 @@ public sealed partial class ResponseGraph : IAsyncDisposable
     /// </summary>
     private static readonly string[] s_colors =
     [
-        "var(--colorBrandForeground1)", "var(--colorPaletteDarkOrangeForeground1)",
-        "var(--colorPaletteBerryForeground3)", "var(--colorPalettePurpleForeground2)",
+        "var(--lux-accent)", "var(--lux-text-1)", "var(--lux-text-2)", "var(--lux-line)",
     ];
 
     /// <summary>

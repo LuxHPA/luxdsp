@@ -26,7 +26,6 @@ The black-box tests of the running server are in [tests/blackbox](tests/blackbox
 
 ## License
 
-GPL-3.0-or-later, see [LICENSE](LICENSE). `LuxDsp.Ui/wwwroot/lib/imask/imask.min.js` is IMask, MIT
-License, text in `LuxDsp.Ui/wwwroot/lib/imask/LICENSE`. The interface carries the Geist fonts, under
-the SIL Open Font License 1.1, and the Lucide icons, under the ISC License, from `luxdesign`; the
+GPL-3.0-or-later, see [LICENSE](LICENSE). The interface carries the Geist fonts, under the SIL Open
+Font License 1.1, and the Lucide icons, under the ISC License, from `luxdesign`; the
 release archives have their licenses in `doc/licenses`.

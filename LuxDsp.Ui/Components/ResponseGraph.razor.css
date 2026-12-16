@@ -48,21 +48,21 @@
   .graph-paths legend, .graph-path-choice, .graph-path-choice ::deep .lux-checkbox { min-height: var(--lux-touch); }
 }
 .graph-probe-target { fill: transparent; outline: none; }
-.graph-probe-target:focus-visible { stroke: var(--colorStrokeFocus2); stroke-width: 2; }
-.graph-probe-line { stroke: var(--colorNeutralForeground3); stroke-dasharray: 3 3; }
-.graph-probe-phase { fill: var(--colorNeutralBackground1); stroke-width: 1.5; }
+.graph-probe-target:focus-visible { stroke: var(--lux-accent); stroke-width: 2; }
+.graph-probe-line { stroke: var(--lux-text-3); stroke-dasharray: 3 3; }
+.graph-probe-phase { fill: var(--lux-surface-1); stroke-width: 1.5; }
 .graph-reading > span { white-space: nowrap; }
 .path-swatch { display: inline-block; width: .9rem; border-top: 2px solid currentColor; vertical-align: middle; margin-inline-end: .3rem; }
 .graph-announcement { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.audio-graph text { font: var(--fontSizeBase200) var(--fontFamilyBase); fill: var(--colorNeutralForeground2); }
-.graph-grid { fill: none; stroke: var(--colorNeutralStroke2); stroke-width: 1; }
-.graph-zero { stroke: var(--colorNeutralForeground3); }
-.graph-axis { fill: none; stroke: var(--colorNeutralForeground3); }
+.audio-graph text { font: var(--lux-type-caption); fill: var(--lux-text-2); }
+.graph-grid { fill: none; stroke: var(--lux-rule); stroke-width: 1; }
+.graph-zero { stroke: var(--lux-line); }
+.graph-axis { fill: none; stroke: var(--lux-line); }
 .graph-curve { fill: none; }
 .graph-phase { stroke-dasharray: 5 4; }
-.eq-point { fill: var(--colorNeutralBackground1); stroke: var(--colorBrandStroke1); stroke-width: 2; }
+.eq-point { fill: var(--lux-surface-1); stroke: var(--lux-accent); stroke-width: 2; }
 .selected-band .eq-point { stroke-width: 3; }
-.gesture-selected .eq-point { fill: var(--colorBrandBackground); }
+.gesture-selected .eq-point { fill: var(--lux-accent); }
 .audio-graph .eq-hit { fill: transparent; stroke: transparent; cursor: grab; touch-action: none; pointer-events: visiblePainted; }
 .audio-graph .eq-hit:active { cursor: grabbing; }
-.eq-hit:focus { outline: none; stroke: var(--colorStrokeFocus2); stroke-width: 2; stroke-dasharray: 3 3; }
+.eq-hit:focus { outline: none; stroke: var(--lux-accent); stroke-width: 2; stroke-dasharray: 3 3; }

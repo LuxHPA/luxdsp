@@ -1,21 +1,21 @@
 /* The destinations: a row of subtle buttons in the top bar. */
-.main-nav { display: flex; align-items: center; gap: var(--spacingHorizontalXXS); flex: 1; min-width: 0; }
+.main-nav { display: flex; align-items: center; gap: var(--lux-space-2); flex: 1; min-width: 0; }
 .main-nav ::deep .nav-item {
   display: inline-flex;
   align-items: center;
-  gap: var(--spacingHorizontalSNudge);
+  gap: var(--lux-space-4);
   height: 32px;
-  padding: 0 var(--spacingHorizontalS);
-  color: var(--colorNeutralForeground2);
-  font-weight: var(--fontWeightSemibold);
+  padding: 0 var(--lux-space-8);
+  color: var(--lux-text-2);
+  font: var(--lux-type-body-strong);
   white-space: nowrap;
   text-decoration: none;
-  border-radius: var(--borderRadiusMedium);
+  border-radius: var(--lux-radius-5);
 }
 .main-nav ::deep svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.6; }
-@media (hover: hover) { .main-nav ::deep .nav-item:hover { color: var(--colorNeutralForeground2Hover); background: var(--colorSubtleBackgroundHover); } }
-.main-nav ::deep .nav-item:active { background: var(--colorSubtleBackgroundPressed); }
-.main-nav ::deep .nav-item.active { color: var(--colorBrandForeground1); background: var(--colorBrandBackground2); }
+@media (hover: hover) { .main-nav ::deep .nav-item:hover { color: var(--lux-text-1); background: color-mix(in srgb, var(--lux-text-1) 5%, transparent); } }
+.main-nav ::deep .nav-item:active { background: color-mix(in srgb, var(--lux-text-1) 9%, transparent); }
+.main-nav ::deep .nav-item.active { color: var(--lux-accent); background: color-mix(in srgb, var(--lux-accent) 12%, transparent); }
 
 /* A desktop narrower than the labels: the destinations show their icons, the labels stay for assistive technologies. */
 @media (min-width: 641px) and (max-width: 959px) {
@@ -31,8 +31,8 @@
     z-index: 3;
     gap: 0;
     padding-bottom: env(safe-area-inset-bottom);
-    background: var(--colorNeutralBackground1);
-    border-top: 1px solid var(--colorNeutralStroke2);
+    background: var(--lux-surface-1);
+    border-top: 1px solid var(--lux-rule);
   }
   /* Each destination grows from its own label, so the longest one still fits on the narrowest phones. */
   .main-nav ::deep .nav-item {
@@ -51,6 +51,6 @@
   .main-nav ::deep .nav-item span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; hyphens: none; }
   .main-nav ::deep svg { box-sizing: content-box; width: 24px; height: 24px; padding: var(--lux-space-4) var(--lux-space-16); border-radius: 16px; }
   .main-nav ::deep .nav-item:active { background: none; }
-  .main-nav ::deep .nav-item.active { color: var(--colorNeutralForeground1); font-weight: 600; background: none; }
-  .main-nav ::deep .nav-item.active svg { color: var(--colorBrandForeground1); background: var(--colorBrandBackground2); }
+  .main-nav ::deep .nav-item.active { color: var(--lux-text-1); font-weight: 600; background: none; }
+  .main-nav ::deep .nav-item.active svg { color: var(--lux-accent); background: color-mix(in srgb, var(--lux-accent) 12%, transparent); }
 }
