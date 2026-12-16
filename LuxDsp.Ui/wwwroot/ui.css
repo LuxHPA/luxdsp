@@ -166,33 +166,6 @@ code { font: var(--lux-type-mono); overflow-wrap: anywhere; }
   .form-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
-/* The texts around a response graph, in the caption type: its reading, its legend, the labels of its controls and of its paths. */
-.response-graph :is(.graph-reading, .graph-key, .graph-paths legend, .graph-control-group > span, .graph-path-choice .lux-checkbox) { font: var(--lux-type-caption); color: var(--lux-text-2); }
-.graph-reading :is(strong, b) { color: var(--lux-text-1); }
-.graph-key { border-radius: var(--lux-radius-5); background: color-mix(in srgb, var(--lux-surface-1) 85%, transparent); }
-.graph-key i, .path-swatch { border-top: 2px solid currentColor; }
-.graph-key .phase-key { border-top-style: dashed; }
-.graph-paths { border: 0; }
-/* The drawing of a response graph: its grid and axes in the rules, its points ringed in the accent, the probe dashed. */
-.audio-graph text { font: var(--lux-type-caption); fill: var(--lux-text-2); }
-.graph-grid { fill: none; stroke: var(--lux-rule); stroke-width: 1; }
-.graph-zero { stroke: var(--lux-line); }
-.graph-axis { fill: none; stroke: var(--lux-line); }
-.graph-curve { fill: none; }
-.graph-phase { stroke-dasharray: 5 4; }
-.eq-point { fill: var(--lux-surface-1); stroke: var(--lux-accent); stroke-width: 2; }
-.selected-band .eq-point { stroke-width: 3; }
-.gesture-selected .eq-point { fill: var(--lux-accent); }
-.audio-graph .eq-hit { fill: transparent; stroke: transparent; }
-.audio-graph .eq-hit:focus { stroke: var(--lux-accent); stroke-width: 2; stroke-dasharray: 3 3; }
-.graph-probe-target { fill: transparent; outline: none; }
-.graph-probe-target:focus-visible { stroke: var(--lux-accent); stroke-width: 2; }
-.graph-probe-line { stroke: var(--lux-text-3); stroke-dasharray: 3 3; }
-.graph-probe-phase { fill: var(--lux-surface-1); stroke-width: 1.5; }
-@media (max-width: 640px) {
-  .graph-key { background: none; }
-}
-
 /* The signal path: the steps on a rail of nodes, the SoX chain in a band, the details of a step on a panel. */
 .signal-path-dialog :is(.step, .band)::before { background: var(--lux-line); }
 .signal-path-dialog .node { color: var(--lux-text-2); background: var(--lux-surface-1); border: 2px solid var(--lux-line); border-radius: 50%; }

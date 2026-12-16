@@ -15,6 +15,16 @@ public sealed partial class ResponseGraph : IAsyncDisposable
     #region Constants
 
     /// <summary>
+    /// The dashes of a phase, dotted against the dashes of the magnitudes
+    /// </summary>
+    private const string PhaseDash = "2 4";
+
+    /// <summary>
+    /// The side of the marks of the reading cursor on the curves
+    /// </summary>
+    private const double ProbeMark = 7;
+
+    /// <summary>
     /// The top of the plot, in pixels from the top of the graph: the band above it holds the toolbar
     /// </summary>
     private const double PlotTop = 52;
@@ -64,12 +74,14 @@ public sealed partial class ResponseGraph : IAsyncDisposable
     private static readonly int[] s_phaseTicks = [-180, -90, 0, 90, 180];
 
     /// <summary>
-    /// The colours of the curves
+    /// The colours of the curves after the first, which alone takes the accent
     /// </summary>
-    private static readonly string[] s_colors =
-    [
-        "var(--lux-accent)", "var(--lux-text-1)", "var(--lux-text-2)", "var(--lux-line)",
-    ];
+    private static readonly string[] s_colors = ["var(--lux-text-1)", "var(--lux-text-2)", "var(--lux-line)"];
+
+    /// <summary>
+    /// The dashes of the curves after the first, which is solid; they turn with the colours
+    /// </summary>
+    private static readonly string[] s_dashes = ["6 3", "2 3", "8 3 2 3"];
 
     /// <summary>
     /// The keys the reading cursor takes
@@ -687,7 +699,7 @@ public sealed partial class ResponseGraph : IAsyncDisposable
                 series.Add(new GraphSeries(
                     transfer.InputChannel + ":" + transfer.OutputChannel,
                     () => transfer.Label ?? this.ChannelName(transfer.InputChannel) + " → " + this.ChannelName(transfer.OutputChannel),
-                    s_colors[((transfer.InputChannel - 1) * 2 + transfer.OutputChannel - 1) % s_colors.Length],
+                    series.Count,
                     transfer.MagnitudeDb,
                     phase,
                     frequencies));
@@ -698,14 +710,14 @@ public sealed partial class ResponseGraph : IAsyncDisposable
             foreach (int output in outputs)
             {
                 SummedCurve sum = SumTransfers(transfers.Where(transfer => transfer.OutputChannel == output).ToList(), bins, 1);
-                series.Add(new GraphSeries("output-" + output, () => this.ChannelName(output), s_colors[(output - 1) * 2 % s_colors.Length], sum.Magnitude, sum.Phase, frequencies));
+                series.Add(new GraphSeries("output-" + output, () => this.ChannelName(output), series.Count, sum.Magnitude, sum.Phase, frequencies));
             }
         }
         else if (outputs.Count > 0)
         {
             // The mean of the outputs: a chain that changes nothing stays at 0 dB
             SummedCurve sum = SumTransfers(transfers, bins, 1.0 / outputs.Count);
-            series.Add(new GraphSeries("overall", () => this.L["graph.overall"], s_colors[0], sum.Magnitude, sum.Phase, frequencies));
+            series.Add(new GraphSeries("overall", () => this.L["graph.overall"], 0, sum.Magnitude, sum.Phase, frequencies));
         }
         return series;
     }
@@ -1790,15 +1802,18 @@ public sealed partial class ResponseGraph : IAsyncDisposable
         /// </summary>
         /// <param name="key">What identifies the curve</param>
         /// <param name="label">The name of the curve, in the language in use</param>
-        /// <param name="color">The colour of the curve</param>
+        /// <param name="position">The place of the curve among the curves: the first one is in the accent and solid, the
+        /// others in the neutral tones with their dashes</param>
         /// <param name="magnitude">The magnitude at each frequency</param>
         /// <param name="phase">The phase at each frequency</param>
         /// <param name="frequencies">The analysed frequencies</param>
-        public GraphSeries(string key, Func<string> label, string color, IReadOnlyList<double?> magnitude, IReadOnlyList<double?> phase, IReadOnlyList<double> frequencies)
+        public GraphSeries(string key, Func<string> label, int position, IReadOnlyList<double?> magnitude, IReadOnlyList<double?> phase, IReadOnlyList<double> frequencies)
         {
             this.Key = key;
             this.Label = label;
-            this.Color = color;
+            this.First = position == 0;
+            this.Color = this.First ? "var(--lux-accent)" : s_colors[(position - 1) % s_colors.Length];
+            this.Dash = this.First ? null : s_dashes[(position - 1) % s_dashes.Length];
             this.Magnitude = magnitude;
             this.Phase = phase;
             for (int index = 0; index < magnitude.Count && index < frequencies.Count && !this.HasSignal; index++)
@@ -1820,9 +1835,19 @@ public sealed partial class ResponseGraph : IAsyncDisposable
         public Func<string> Label { get; }
 
         /// <summary>
+        /// The curve is the first one, in the accent and with its glow
+        /// </summary>
+        public bool First { get; }
+
+        /// <summary>
         /// The colour of the curve
         /// </summary>
         public string Color { get; }
+
+        /// <summary>
+        /// The dashes of the magnitude of the curve; <see langword="null"/> for a solid one
+        /// </summary>
+        public string? Dash { get; }
 
         /// <summary>
         /// The magnitude at each frequency

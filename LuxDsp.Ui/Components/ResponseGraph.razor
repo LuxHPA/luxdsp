@@ -98,8 +98,10 @@
                     {
                         for (int layer = 0; layer < group.Indices.Count; layer++)
                         {
-                            <path @key="@(group.Key + ":" + layer)" class="@(group.Phase ? "graph-curve graph-phase" : "graph-curve")" d="@group.Path"
-                                  stroke="@_series[group.Indices[layer]].Color"
+                            GraphSeries curve = _series[group.Indices[layer]];
+                            <path @key="@(group.Key + ":" + layer)" class="@(group.Phase ? "graph-curve graph-phase" : curve.First ? "graph-curve lit" : "graph-curve")" d="@group.Path"
+                                  stroke="@(group.Phase && curve.First ? "var(--lux-line)" : curve.Color)"
+                                  stroke-dasharray="@(group.Phase ? PhaseDash : curve.Dash)"
                                   stroke-width="@Svg(group.InnerWidth + (group.Indices.Count - 1 - layer) * 2.5)" />
                         }
                     }
@@ -112,11 +114,11 @@
                         {
                             @if (value.Magnitude is double magnitude)
                             {
-                                <circle cx="@Svg(X(reading.Frequency))" cy="@Svg(Y(magnitude))" r="3" fill="@value.Series.Color" />
+                                <rect x="@Svg(X(reading.Frequency) - ProbeMark / 2)" y="@Svg(Y(magnitude) - ProbeMark / 2)" width="@Svg(ProbeMark)" height="@Svg(ProbeMark)" rx="@Svg(LuxShape.RadiusNodeSmall)" fill="@value.Series.Color" />
                             }
                             @if (value.Phase is double phase)
                             {
-                                <circle class="graph-probe-phase" cx="@Svg(X(reading.Frequency))" cy="@Svg(PhaseY(phase))" r="3" stroke="@value.Series.Color" />
+                                <rect class="graph-probe-phase" x="@Svg(X(reading.Frequency) - ProbeMark / 2)" y="@Svg(PhaseY(phase) - ProbeMark / 2)" width="@Svg(ProbeMark)" height="@Svg(ProbeMark)" rx="@Svg(LuxShape.RadiusNodeSmall)" stroke="@value.Series.Color" />
                             }
                         }
                     </g>
@@ -137,13 +139,13 @@
                         {
                             valueText += ", Q " + point.Band.Q.ToString(CultureInfo.InvariantCulture);
                         }
-                        string? pointClass = point.Band is not null && selectedId == point.Band.Id ? "selected-band" : null;
+                        string? pointClass = point.Band is not null && selectedId == point.Band.Id ? "selected-band" : point.Band?.Bypass == true ? "bypassed-band" : null;
                         if (point.Key == _gesturePointKey)
                         {
                             pointClass = pointClass is null ? "gesture-selected" : pointClass + " gesture-selected";
                         }
                         <g @key="point.Key" class="@pointClass" visibility="@(inPlot ? null : "hidden")">
-                            <circle cx="@Svg(pointX)" cy="@Svg(pointY)" r="5" class="eq-point" />
+                            <rect x="@Svg(pointX - LuxSizes.NodeLarge / 2)" y="@Svg(pointY - LuxSizes.NodeLarge / 2)" width="@Svg(LuxSizes.NodeLarge)" height="@Svg(LuxSizes.NodeLarge)" rx="@Svg(LuxShape.RadiusNode)" class="eq-point" />
                             <circle @ref="_pointHits[point.Key]" id="@(_plotClipId + "-" + point.Key)" cx="@Svg(pointX)" cy="@Svg(pointY)" r="23" class="eq-hit" data-point="@point.Key"
                                     tabindex="@(inPlot ? "0" : "-1")" aria-hidden="@(inPlot ? null : "true")" role="slider"
                                     aria-keyshortcuts="@(point.GainDb is null ? "ArrowLeft ArrowRight" : "ArrowLeft ArrowRight ArrowUp ArrowDown")"
@@ -164,11 +166,11 @@
                 {
                     @foreach (GraphSeries curve in _series)
                     {
-                        <span @key="curve.Key"><i class="path-swatch" style="color: @curve.Color" aria-hidden="true"></i>@curve.Label()</span>
+                        <span @key="curve.Key">@Swatch(curve.Color, curve.Dash)@curve.Label()</span>
                     }
                 }
-                <span><i aria-hidden="true"></i>@L["graph.magnitudeDb"]</span>
-                <span><i class="phase-key" aria-hidden="true"></i>@L["graph.phaseDegrees"]</span>
+                <span>@Swatch("currentColor", null)@L["graph.magnitudeDb"]</span>
+                <span>@Swatch("currentColor", PhaseDash)@L["graph.phaseDegrees"]</span>
             </div>
         </div>
         <div class="graph-reading" aria-label="@L["graph.readings"]">
@@ -182,7 +184,7 @@
                 @foreach (ProbeValue value in reading.Values)
                 {
                     <span>
-                        <i class="path-swatch" style="color: @value.Series.Color" aria-hidden="true"></i>@value.Series.Label():
+                        @Swatch(value.Series.Color, value.Series.Dash)@value.Series.Label():
                         @if (value.Magnitude is double magnitude)
                         {
                             <b>@magnitude.ToString("#,0.0", CultureInfo.CurrentCulture) dB</b>
@@ -209,7 +211,7 @@
                                 <LuxCheckbox AriaLabel="@(path.HasSignal ? path.Label() : L["graph.noSignalLabel", path.Label()])"
                                              Value="@IsVisible(path)" Disabled="@(!path.HasSignal)"
                                              ValueChanged="@((bool visible) => Toggle(path, visible))">
-                                    <i class="path-swatch" style="color: @path.Color" aria-hidden="true"></i>@path.Label()
+                                    @Swatch(path.Color, path.Dash)@path.Label()
                                     @if (!path.HasSignal)
                                     {
                                         <span> · @L["graph.noSignal"]</span>
@@ -223,3 +225,14 @@
         </div>
     }
 </div>
+
+@code {
+    /// <summary>
+    /// The sample of a curve in the legend, the reading and the paths: a short line in its colour and with its dashes
+    /// </summary>
+    /// <param name="color">The colour of the curve</param>
+    /// <param name="dash">The dashes of the curve; <see langword="null"/> for a solid one</param>
+    /// <returns>The markup of the sample</returns>
+    private static RenderFragment Swatch(string color, string? dash) =>
+        @<svg class="path-swatch" viewBox="0 0 18 4" aria-hidden="true" focusable="false"><path d="M0 2H18" stroke="@color" stroke-dasharray="@dash" /></svg>;
+}
