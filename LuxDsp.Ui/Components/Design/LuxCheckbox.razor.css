@@ -1,0 +1,13 @@
+/* The native input lies over the whole label, which is its target; the box or the chip draws its state. */
+.lux-checkbox { position: relative; display: inline-flex; align-items: center; gap: var(--lux-space-12); min-height: var(--lux-touch); font: var(--lux-type-body); color: var(--lux-text-1); cursor: pointer; }
+.lux-checkbox input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
+.box { display: grid; place-items: center; flex: none; box-sizing: border-box; width: 18px; height: 18px; border: var(--lux-stroke-control) solid var(--lux-line); border-radius: var(--lux-radius-5); color: var(--lux-on-accent); }
+.box ::deep .lux-icon { width: 13px; height: 13px; stroke-width: 2.4; opacity: 0; }
+.checked .box { border-color: var(--lux-accent); background: var(--lux-accent); }
+.checked .box ::deep .lux-icon { opacity: 1; }
+.lux-checkbox input:focus-visible + .box { outline: var(--lux-stroke-light) solid var(--lux-accent); outline-offset: 3px; }
+.lux-checkbox:has(input:disabled) { opacity: .38; cursor: default; }
+/* The filter chip: as tall as a field, the ring of a control, the accent and the strong text when taken. */
+.filter-chip { gap: var(--lux-space-8); min-height: var(--lux-field); padding-inline: var(--lux-space-12) var(--lux-space-16); border-radius: var(--lux-radius-12); box-shadow: inset 0 0 0 var(--lux-stroke-hair) var(--lux-line); }
+.filter-chip.checked { box-shadow: inset 0 0 0 var(--lux-stroke-control) var(--lux-accent); font: var(--lux-type-body-strong); }
+.filter-chip:has(input:focus-visible) { outline: var(--lux-stroke-light) solid var(--lux-accent); outline-offset: 3px; }

@@ -9,7 +9,7 @@
 <div class="engine-status">
     <div class="card-header">
         <h2 id="engine-title">@L["settings.engineTitle"]</h2>
-        <IconButton Icon="LuxIcons.Retry" Label="@L["common.check"]" Disabled="@Live.Stale" Loading="@_checking" LoadingLabel="@L["common.checking"]" OnClick="VerifyAsync" />
+        <LuxButton Appearance="LuxButtonAppearance.Ghost" Disabled="@Live.Stale" Loading="@_checking" LoadingLabel="@L["common.checking"]" OnClick="VerifyAsync">@L["common.check"]</LuxButton>
     </div>
     @if (!string.IsNullOrEmpty(_error))
     {
@@ -19,11 +19,11 @@
     {
         <h3 id="engine-cpu" class="data-rows-title">@L["engine.cpu"]</h3>
         <dl class="data-rows" aria-labelledby="engine-cpu">
-            <div><dt>@L["engine.state"]</dt><dd>@State(_shown.Engine.Ready, _shown.Engine.Ready ? L["engine.ready"] : L["engine.unavailable"])</dd></div>
-            <div><dt>@L["engine.version"]</dt><dd>@(string.IsNullOrEmpty(_shown.Engine.Version) ? "—" : _shown.Engine.Version)</dd></div>
-            <div><dt>@L["settings.cpu_reference"]</dt><dd>@State(_shown.Engine.CpuReferenceProblem is null, _shown.Engine.CpuReferenceProblem is null ? L["engine.available"] : L["engine.notAvailable"], Text(_shown.Engine.CpuReferenceProblem))</dd></div>
-            <div><dt>@L["engine.effects"]</dt><dd class="data-list">@(_shown.Engine.Effects.Count > 0 ? string.Join(" · ", _shown.Engine.Effects) : "—")</dd></div>
-            <div><dt>@L["engine.formats"]</dt><dd class="data-list">@(_shown.Engine.Formats.Count > 0 ? string.Join(" · ", _shown.Engine.Formats) : "—")</dd></div>
+            <KeyValue Key="@L["engine.state"]">@State(_shown.Engine.Ready, _shown.Engine.Ready ? L["engine.ready"] : L["engine.unavailable"])</KeyValue>
+            <KeyValue Key="@L["engine.version"]">@(string.IsNullOrEmpty(_shown.Engine.Version) ? "—" : _shown.Engine.Version)</KeyValue>
+            <KeyValue Key="@L["settings.cpu_reference"]">@State(_shown.Engine.CpuReferenceProblem is null, _shown.Engine.CpuReferenceProblem is null ? L["engine.available"] : L["engine.notAvailable"], Text(_shown.Engine.CpuReferenceProblem))</KeyValue>
+            <KeyValue Key="@L["engine.effects"]" Class="data-list">@(_shown.Engine.Effects.Count > 0 ? string.Join(" · ", _shown.Engine.Effects) : "—")</KeyValue>
+            <KeyValue Key="@L["engine.formats"]" Class="data-list">@(_shown.Engine.Formats.Count > 0 ? string.Join(" · ", _shown.Engine.Formats) : "—")</KeyValue>
         </dl>
         @if (_shown.Engine.Problems.Count > 0)
         {
@@ -31,18 +31,18 @@
         }
         <h3 id="engine-vulkan" class="data-rows-title">@L["engine.vulkan"]</h3>
         <dl class="data-rows" aria-labelledby="engine-vulkan">
-            <div><dt>@L["engine.state"]</dt><dd>@State(_shown.Vulkan.Device is not null, _shown.Vulkan.Device is not null ? L["engine.ready"] : L["engine.unavailable"], Text(_shown.Vulkan.Problem))</dd></div>
+            <KeyValue Key="@L["engine.state"]">@State(_shown.Vulkan.Device is not null, _shown.Vulkan.Device is not null ? L["engine.ready"] : L["engine.unavailable"], Text(_shown.Vulkan.Problem))</KeyValue>
             @if (_shown.Vulkan.Device is VulkanDevice device)
             {
-                <div><dt>@L["engine.gpu"]</dt><dd>@device.Name</dd></div>
-                <div><dt>@L["engine.vulkanApi"]</dt><dd>@device.ApiVersion</dd></div>
-                <div><dt>FP64</dt><dd>@(device.ShaderFloat64 ? L["engine.yes"] : L["engine.no"])</dd></div>
+                <KeyValue Key="@L["engine.gpu"]">@device.Name</KeyValue>
+                <KeyValue Key="@L["engine.vulkanApi"]">@device.ApiVersion</KeyValue>
+                <KeyValue Key="FP64">@(device.ShaderFloat64 ? L["engine.yes"] : L["engine.no"])</KeyValue>
             }
             @if (_shown.Vulkan.Problem is null)
             {
                 @foreach (VulkanProfileCheck check in _shown.Vulkan.Profiles)
                 {
-                    <div><dt>@L["engine.profile", ProfileLabel(check.Profile)]</dt><dd>@State(check.Available, check.Available ? L["engine.available"] : L["engine.notAvailable"], Text(check.Reason))</dd></div>
+                    <KeyValue Key="@L["engine.profile", ProfileLabel(check.Profile)]">@State(check.Available, check.Available ? L["engine.available"] : L["engine.notAvailable"], Text(check.Reason))</KeyValue>
                 }
             }
         </dl>
@@ -110,14 +110,14 @@
     private string? Text(EngineProblem? problem) => problem is null ? null : this.L.ErrorText(problem.Code, problem.Params);
 
     /// <summary>
-    /// A state as a status dot and its label, with the reason the server gives under it
+    /// A state as a node and its label, with the reason the server gives under it
     /// </summary>
     /// <param name="good">The state is good</param>
     /// <param name="label">The label of the state</param>
     /// <param name="reason">Why the state is not good, when the server says</param>
     /// <returns>The markup of the state</returns>
     private static RenderFragment State(bool good, string label, string? reason = null) =>
-        @<span class="data-state"><span><Node Tone="@(good ? LuxTone.Good : LuxTone.Neutral)" />@label</span>@if (reason is not null) {<span class="data-reason">@reason</span>}</span>;
+        @<span class="data-state"><span><Node Tone="@(good ? LuxTone.Good : LuxTone.Neutral)" Filled="good" />@label</span>@if (reason is not null) {<span class="data-reason">@reason</span>}</span>;
 
     /// <summary>
     /// The name of a Vulkan profile, or its name on the wire when it has no label

@@ -19,10 +19,11 @@
     {
         <fieldset class="missing">
             <legend class="data-rows-title">@L["impulses.missing"]</legend>
-            <div class="rates filter-chips">
+            <div class="rates">
                 @foreach (uint rate in _missing)
                 {
                     <LuxCheckbox @key="rate"
+                                 Chip
                                  Label="@Formats.RateLabel(rate)"
                                  Disabled="@_busy"
                                  Value="@_chosen.Contains(rate)"

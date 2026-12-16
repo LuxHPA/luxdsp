@@ -245,7 +245,7 @@ code { font: var(--lux-type-mono); overflow-wrap: anywhere; }
 .card-header > .data-rows-title { margin-block: 0; }
 .data-state { display: grid; gap: 2px; }
 .data-state > span:first-child { display: inline-flex; align-items: center; gap: var(--lux-space-8); }
-.data-reason, .data-list { font: var(--lux-type-caption); color: var(--lux-text-2); }
+.data-reason, .data-list dd { font: var(--lux-type-caption); color: var(--lux-text-2); }
 .data-state { justify-items: end; }
 
 /* Repeated rows: headings in the label type, rows of 36 separated by the rule; a log table in Geist Mono. */
@@ -363,15 +363,6 @@ code { font: var(--lux-type-mono); overflow-wrap: anywhere; }
 .lux-switch-row .switch-label { min-width: 0; font: var(--lux-type-body); color: var(--lux-text-1); }
 .lux-switch-row:has(:disabled) { cursor: default; }
 .lux-switch-row:has(:disabled) .switch-label { opacity: .38; }
-
-.lux-checkbox { position: relative; display: inline-flex; align-items: center; gap: var(--lux-space-12); min-height: var(--lux-touch); font: var(--lux-type-body); color: var(--lux-text-1); cursor: pointer; }
-.lux-checkbox input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
-.lux-checkbox .box { display: grid; place-items: center; flex: none; box-sizing: border-box; width: 18px; height: 18px; border: 1.5px solid var(--lux-line); border-radius: var(--lux-radius-5); color: var(--lux-on-accent); }
-.lux-checkbox .box .lux-icon { width: 13px; height: 13px; stroke-width: 2.4; opacity: 0; }
-.lux-checkbox input:checked + .box { border-color: var(--lux-accent); background: var(--lux-accent); }
-.lux-checkbox input:checked + .box .lux-icon { opacity: 1; }
-.lux-checkbox input:focus-visible + .box { outline: var(--lux-stroke-light) solid var(--lux-accent); outline-offset: 3px; }
-.lux-checkbox:has(input:disabled) { opacity: .38; cursor: default; }
 
 /* Yard: the options of a short exclusive choice. */
 .lux-yard { display: flex; flex-wrap: wrap; column-gap: var(--lux-space-24); }

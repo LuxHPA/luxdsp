@@ -5,11 +5,12 @@
 <div class="module-fields @(Element.Bypass ? "disabled-fields" : null)">
     @if (HasChannelChoice)
     {
-        <fieldset class="channels filter-chips">
+        <fieldset class="channels">
             <legend class="muted">@L["module.channels"]</legend>
             @foreach (ChannelLabel channel in s_channelLabels)
             {
                 <LuxCheckbox @key="channel.Number"
+                             Chip
                              Label="@channel.Label"
                              Value="@HasChannel(channel.Number)"
                              ValueChanged="@(checkedNow => ToggleChannelAsync(channel.Number, checkedNow))" />

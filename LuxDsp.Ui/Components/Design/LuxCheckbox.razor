@@ -1,7 +1,17 @@
-@* One of several choices that can be taken together: a squircle of 18 filled with the accent and a check when taken *@
-<label class="lux-checkbox @Class" @attributes="AdditionalAttributes">
-    <input type="checkbox" name="@Name" checked="@(_drawn ?? Value)" disabled="@Disabled" aria-label="@AriaLabel" @onchange="ChangedAsync" />
-    <span class="box" aria-hidden="true"><LuxIcon Icon="LuxIcons.Confirm" /></span>
+@*
+    One of several choices that can be taken together: a squircle of 18 filled with the accent and a check when taken; as
+    a filter chip, a label with a ring that turns to the accent when taken, with a node before its text
+*@
+<label class="lux-checkbox @(Chip ? "filter-chip" : null) @(Checked ? "checked" : null) @Class" @attributes="AdditionalAttributes">
+    <input type="checkbox" name="@Name" checked="@Checked" disabled="@Disabled" aria-label="@AriaLabel" @onchange="ChangedAsync" />
+    @if (Chip)
+    {
+        <Node Tone="@(Checked ? LuxTone.Accent : LuxTone.Neutral)" Filled="Checked" />
+    }
+    else
+    {
+        <span class="box" aria-hidden="true"><LuxIcon Icon="LuxIcons.Confirm" /></span>
+    }
     @if (Label is not null || ChildContent is not null)
     {
         <span class="checkbox-label">@Label@ChildContent</span>
@@ -38,6 +48,17 @@
     #endregion
 
     #region Properties
+
+    /// <summary>
+    /// The choice is drawn as taken: the state the user gave while its owner takes it, else the value
+    /// </summary>
+    private bool Checked => this._drawn ?? this.Value;
+
+    /// <summary>
+    /// The checkbox is a filter chip
+    /// </summary>
+    [Parameter]
+    public bool Chip { get; set; }
 
     /// <summary>
     /// The choice is taken
