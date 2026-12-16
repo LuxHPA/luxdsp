@@ -3,12 +3,15 @@
 @using System.Text
 @*
     A chip: the squircle body with three pins above and three below, drawn from the geometry of the design library for
-    its side, in its state, with its content, an icon, centred on the body. A frame that changes its size, as the stem
-    does, sets its width; the chip keeps its proportions
+    its side, in its state, with its content, an icon, centred on the body; a dead chip is empty. A frame that changes
+    its size, as the stem does, sets its width; the chip keeps its proportions
 *@
 <span class="lux-chip @State.ToString().ToLowerInvariant() @Class" style="@_style">
     @_drawing
-    @ChildContent
+    @if (State != ChipState.Dead)
+    {
+        @ChildContent
+    }
 </span>
 
 @code {
@@ -65,7 +68,7 @@
     public ChipState State { get; set; } = ChipState.On;
 
     /// <summary>
-    /// The content centred on the body, an icon
+    /// The content centred on the body, an icon, shown unless the chip is dead
     /// </summary>
     [Parameter]
     public RenderFragment? ChildContent { get; set; }

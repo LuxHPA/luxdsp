@@ -9,7 +9,6 @@
 .idle { color: var(--lux-text-1); }
 .idle ::deep .chip-body { fill: var(--lux-surface-bg); stroke: var(--lux-text-1); }
 .idle ::deep .chip-pin { fill: var(--lux-text-1); }
-.dead { color: var(--lux-error); }
 .dead ::deep .chip-body { fill: none; stroke: var(--lux-error); stroke-dasharray: 3 3; }
 .dead ::deep .chip-pin { fill: var(--lux-error); }
 .nav { color: var(--lux-accent); }
