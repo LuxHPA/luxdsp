@@ -10,7 +10,7 @@ namespace LuxDsp.Ui.Components.Design;
 /// <summary>
 /// The design tokens of the pages as CSS variables named <c>--lux-*</c>, written once in the head of the host page from
 /// the design library: the fonts, the type scale, the spacing, the radii, the sizes and the motion on the root; the
-/// colours, the shadows and the glow on the body, light by default and dark with <c>data-theme="dark"</c>. It is the
+/// colours, the shadows and the glow on the body and the backdrops of its dialogs, light by default and dark with <c>data-theme="dark"</c>. It is the
 /// only place of the pages that holds a visual value
 /// </summary>
 public sealed class LuxTokens : ComponentBase
@@ -135,8 +135,9 @@ public sealed class LuxTokens : ComponentBase
         Variable(css, "motion-ignite-glow-delay", "0ms");
         css.Append("}}");
 
-        Theme(css, "body", "light", dark: false);
-        Theme(css, "body[data-theme=\"dark\"]", "dark", dark: true);
+        // The backdrops of the dialogs take the theme too: before Chromium 122 they inherit nothing from the page
+        Theme(css, "body,body ::backdrop", "light", dark: false);
+        Theme(css, "body[data-theme=\"dark\"],body[data-theme=\"dark\"] ::backdrop", "dark", dark: true);
         return css.ToString();
     }
 
