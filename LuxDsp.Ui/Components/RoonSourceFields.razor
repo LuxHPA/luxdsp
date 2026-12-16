@@ -3,19 +3,17 @@
     on the host of the source
 *@
 <div class="address-row">
-    <FluentSelect TOption="RoonProfile"
-                  TValue="string"
-                  Label="@L["source.roonProfile"]"
-                  Name="roonProfile"
-                  Items="Profiles"
-                  OptionValue="@(profile => profile.Id)"
-                  OptionText="@(profile => profile.Name)"
-                  Placeholder="@L["source.roonProfileChoose"]"
-                  Value="@(Profiles.Any(profile => profile.Id == ProfileId) ? ProfileId : null)"
-                  ValueChanged="@((string? id) => ProfileIdChanged.InvokeAsync(id ?? string.Empty))" />
-    <FluentButton Type="ButtonType.Button" Appearance="ButtonAppearance.Subtle" Disabled="@(Reading || !CanRead)" OnClick="OnRead">
-        @(Reading ? L["source.roonProfilesReading"] : L["source.roonProfilesRead"])
-    </FluentButton>
+    <LuxSelect TOption="RoonProfile"
+               TValue="string"
+               Label="@L["source.roonProfile"]"
+               Name="roonProfile"
+               Items="Profiles"
+               OptionValue="@(profile => profile.Id)"
+               OptionText="@(profile => profile.Name)"
+               Placeholder="@L["source.roonProfileChoose"]"
+               Value="@(Profiles.Any(profile => profile.Id == ProfileId) ? ProfileId : null)"
+               ValueChanged="@((string? id) => ProfileIdChanged.InvokeAsync(id ?? string.Empty))" />
+    <LuxButton Disabled="@(!CanRead)" Loading="@Reading" LoadingLabel="@L["source.roonProfilesReading"]" OnClick="@(() => OnRead.InvokeAsync())">@L["source.roonProfilesRead"]</LuxButton>
 </div>
 
 @code {

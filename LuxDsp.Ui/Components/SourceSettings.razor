@@ -16,50 +16,48 @@
             <SaveAction Disabled="@(_saving || !Dirty || Live.Stale || string.IsNullOrEmpty(_source))" Dirty="Dirty" Saving="_saving" OnSave="SaveAsync" />
         }
     </div>
-    <FluentRadioGroup TValue="string"
-                      Class="source-kind"
-                      Orientation="Orientation.Horizontal"
-                      Name="source"
-                      AriaLabel="@L["source.server"]"
-                      Value="_source"
-                      ValueChanged="SourceChangedAsync">
+    <Yard TValue="string"
+          Class="source-kind"
+          Name="source"
+          AriaLabel="@L["source.server"]"
+          Value="_source"
+          ValueChanged="SourceChangedAsync">
         @foreach (SourceInfo source in _sources)
         {
-            <FluentRadio @key="source.Kind" TValue="string" Value="@source.Kind" Label="@source.Name" />
+            <YardOption @key="source.Kind" TValue="string" Value="@source.Kind" Label="@source.Name" />
         }
-    </FluentRadioGroup>
+    </Yard>
     <div class="address-row">
-        <FluentTextInput Class="host-field"
-                         Label="@L["source.host"]"
-                         Name="sourceHost"
-                         AutoComplete="off"
-                         Spellcheck="false"
-                         Placeholder="192.168.1.10"
-                         Immediate
-                         @bind-Value="_host"
-                         @bind-Value:after="EditedAsync" />
-        <FluentNumberInput TValue="int?"
-                           Class="port-field"
-                           Label="@L["source.port"]"
-                           Name="sourcePort"
-                           Min="1"
-                           Max="65535"
-                           Step="1"
-                           Immediate
-                           @bind-Value="_port"
-                           @bind-Value:after="EditedAsync" />
-        <FluentButton Type="ButtonType.Button" Appearance="ButtonAppearance.Subtle" Disabled="@(_checking || Address is null)" OnClick="CheckAsync">
-            @(_checking ? L["common.checking"] : L["common.check"])
-        </FluentButton>
+        <LuxTextInput Class="host-field"
+                      Label="@L["source.host"]"
+                      Name="sourceHost"
+                      AutoComplete="off"
+                      spellcheck="false"
+                      Placeholder="192.168.1.10"
+                      Mono
+                      Immediate
+                      @bind-Value="_host"
+                      @bind-Value:after="EditedAsync" />
+        <LuxNumberInput TValue="int?"
+                        Class="port-field"
+                        Label="@L["source.port"]"
+                        Name="sourcePort"
+                        Min="1"
+                        Max="65535"
+                        Step="1"
+                        Immediate
+                        @bind-Value="_port"
+                        @bind-Value:after="EditedAsync" />
+        <LuxButton Disabled="@(Address is null)" Loading="@_checking" LoadingLabel="@L["common.checking"]" OnClick="CheckAsync">@L["common.check"]</LuxButton>
     </div>
     @if (Offered is not null)
     {
-        <FluentDivider role="separator" />
+        <LuxDivider />
         <div class="control-field">
-            <FluentCheckbox Label="@L["source.control"]"
-                            Name="control"
-                            @bind-Value="_control"
-                            @bind-Value:after="ControlChangedAsync" />
+            <LuxCheckbox Label="@L["source.control"]"
+                         Name="control"
+                         @bind-Value="_control"
+                         @bind-Value:after="ControlChangedAsync" />
             @if (_control && SavedControl && _source == SavedSource)
             {
                 <ControlStateText State="@(Live.Snapshot?.Control ?? ControlState.None)" />

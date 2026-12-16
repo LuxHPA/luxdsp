@@ -10,6 +10,10 @@
     @if (Loading)
     {
         <LoadingThread Width="32" Class="wait" />
+        @if (LoadingLabel is not null)
+        {
+            <span class="visually-hidden" role="status">@LoadingLabel</span>
+        }
     }
 </button>
 @if (Tooltip is not null && Id is not null)
@@ -71,6 +75,12 @@
     /// </summary>
     [Parameter]
     public bool Loading { get; set; }
+
+    /// <summary>
+    /// What is running, read as a status while <see cref="Loading"/>, as «Signing in…»
+    /// </summary>
+    [Parameter]
+    public string? LoadingLabel { get; set; }
 
     /// <summary>
     /// The button takes the focus when the dialog it is in opens

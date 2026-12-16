@@ -1,10 +1,10 @@
-.source-form { display: grid; gap: var(--lux-space-12); }
+.source-form { display: grid; gap: var(--lux-space-16); }
 /* The host takes the line, the port and its check stay at their width; the labels stay on one line */
-.address-row { display: flex; align-items: flex-end; gap: var(--lux-space-8); }
-.address-row ::deep fluent-field > [slot='label'] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.address-row { display: flex; align-items: flex-end; gap: var(--lux-space-20); }
+.address-row ::deep .field-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .address-row ::deep .host-field { flex: 1 1 auto; min-width: 0; }
 .address-row ::deep .port-field { flex: 0 0 10rem; }
-.control-field { display: flex; align-items: center; gap: var(--lux-space-12); }
+.control-field { display: flex; align-items: center; gap: var(--lux-space-20); }
 
 /* Phones: the host has its own row, the port and its check share the next one */
 @media (max-width: 640px) {

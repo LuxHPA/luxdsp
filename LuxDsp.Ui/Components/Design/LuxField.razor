@@ -7,7 +7,7 @@
     <div class="field-control">@ChildContent</div>
     @if (!string.IsNullOrEmpty(Message))
     {
-        <p class="field-message" id="@MessageId">@Message</p>
+        <p class="field-message" id="@MessageId" role="@(Invalid ? "alert" : null)">@Message</p>
     }
 </div>
 

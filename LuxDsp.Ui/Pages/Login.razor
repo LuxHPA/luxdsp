@@ -16,48 +16,37 @@
         </div>
         <h1 id="login-title">@L["login.title"]</h1>
         <form method="post" @onsubmit="SubmitAsync" novalidate>
-            <FluentTextInput @key="@($"password:{_passwordRevision}")"
-                             @ref="_passwordInput"
-                             Label="@L["common.password"]"
-                             Name="password"
-                             TextInputType="TextInputType.Password"
-                             AutoComplete="current-password"
-                             Required="true"
-                             MessageState="MessageState.Error"
-                             MessageCondition="@(_ => Invalid)"
-                             Autofocus
-                             Immediate
-                             @bind-Value="_password"
-                             OnFocusOut="@(() => _touched = true)"
-                             aria-invalid="@(Invalid ? "true" : null)"
-                             aria-describedby="@DescribedBy">
-                <MessageTemplate><span id="password-error" role="alert">@L["login.passwordRequired"]</span></MessageTemplate>
-            </FluentTextInput>
-            <FluentTextInput @key="@($"code:{_codeRevision}")"
-                             @ref="_codeInput"
-                             Label="@L["login.code"]"
-                             Name="totp"
-                             TextInputType="TextInputType.Text"
-                             AutoComplete="one-time-code"
-                             InputMode="TextInputMode.Numeric"
-                             MaxLength="6"
-                             Required="true"
-                             MessageState="MessageState.Error"
-                             MessageCondition="@(_ => CodeInvalid)"
-                             Immediate
-                             @bind-Value="_code"
-                             OnFocusOut="@(() => _codeTouched = true)"
-                             aria-invalid="@(CodeInvalid ? "true" : null)"
-                             aria-describedby="@(CodeInvalid ? "code-error" : null)">
-                <MessageTemplate><span id="code-error" role="alert">@L["login.codeRequired"]</span></MessageTemplate>
-            </FluentTextInput>
+            <LuxTextInput @ref="_passwordInput"
+                          Label="@L["common.password"]"
+                          Name="password"
+                          Type="password"
+                          AutoComplete="current-password"
+                          Invalid="@Invalid"
+                          Message="@(Invalid ? L["login.passwordRequired"].Value : null)"
+                          Autofocus
+                          Immediate
+                          @bind-Value="_password"
+                          required
+                          @onfocusout="@(() => _touched = true)"
+                          DescribedBy="@(_errorMessage is null ? null : "login-error")" />
+            <LuxTextInput @ref="_codeInput"
+                          Label="@L["login.code"]"
+                          Name="totp"
+                          AutoComplete="one-time-code"
+                          MaxLength="6"
+                          Invalid="@CodeInvalid"
+                          Message="@(CodeInvalid ? L["login.codeRequired"].Value : null)"
+                          Mono
+                          Immediate
+                          @bind-Value="_code"
+                          required
+                          inputmode="numeric"
+                          @onfocusout="@(() => _codeTouched = true)" />
             @if (_errorMessage is not null)
             {
-                <FluentMessageBar Id="login-error" Intent="MessageBarIntent.Error" role="alert">@_errorMessage</FluentMessageBar>
+                <LuxMessageBar Kind="LuxMessageKind.Error" id="login-error" role="alert">@_errorMessage</LuxMessageBar>
             }
-            <FluentButton Appearance="ButtonAppearance.Primary" Type="ButtonType.Submit" Disabled="@_submitting">
-                @(_submitting ? L["login.submitting"] : L["login.submit"])
-            </FluentButton>
+            <LuxButton Appearance="LuxButtonAppearance.Primary" Type="submit" Loading="@_submitting" LoadingLabel="@L["login.submitting"]">@L["login.submit"]</LuxButton>
         </form>
     </div>
 </section>
@@ -96,25 +85,14 @@
     private string? _errorMessage;
 
     /// <summary>
-    /// Changes when a failed login empties the password, so the field is drawn again empty: once typed into, the field
-    /// no longer takes the value it is given
-    /// </summary>
-    private int _passwordRevision;
-
-    /// <summary>
-    /// Changes when a failed login empties the code, so the field is drawn again empty
-    /// </summary>
-    private int _codeRevision;
-
-    /// <summary>
     /// The password field
     /// </summary>
-    private FluentTextInput? _passwordInput;
+    private LuxTextInput? _passwordInput;
 
     /// <summary>
     /// The code field
     /// </summary>
-    private FluentTextInput? _codeInput;
+    private LuxTextInput? _codeInput;
 
     /// <summary>
     /// The first field a failed login emptied takes the focus after the next render
@@ -181,10 +159,8 @@
             if (failure.ApiErrorCode() == "wrong_credentials")
             {
                 this._password = string.Empty;
-                this._passwordRevision++;
             }
             this._code = string.Empty;
-            this._codeRevision++;
             // The fields emptied here wait for the user again: the error above them says what went wrong
             this._focusEmptied = true;
             this._touched = false;
@@ -212,21 +188,6 @@
     /// The code field was left or submitted empty
     /// </summary>
     private bool CodeInvalid => this._codeTouched && string.IsNullOrEmpty(this._code);
-
-    /// <summary>
-    /// The id of the message that describes the password field: the login error, else the missing password; null for none
-    /// </summary>
-    private string? DescribedBy
-    {
-        get
-        {
-            if (this._errorMessage is not null)
-                return "login-error";
-            if (this.Invalid)
-                return "password-error";
-            return null;
-        }
-    }
 
     #endregion
 }

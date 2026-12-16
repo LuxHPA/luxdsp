@@ -1,14 +1,14 @@
 /* The steps in the header, the current one marked; the card of the step, with the navigation at its end. */
-.steps { display: flex; align-items: center; gap: var(--lux-space-16); margin: 0; padding: 0; list-style: none; font: var(--lux-type-body-strong); color: var(--colorNeutralForeground3); }
+.steps { display: flex; align-items: center; gap: var(--lux-space-16); margin: 0; padding: 0; list-style: none; font: var(--lux-type-body-strong); color: var(--lux-text-3); }
 .steps li { display: inline-flex; align-items: center; gap: var(--lux-space-8); white-space: nowrap; }
-.steps .current { color: var(--colorNeutralForeground1); }
-.steps .done { color: var(--colorNeutralForeground2); }
-.number { display: inline-grid; place-items: center; width: 24px; height: 24px; border: 1px solid currentColor; border-radius: 50%; font: var(--lux-type-caption); }
-.current .number { color: var(--colorNeutralForegroundOnBrand); background: var(--colorBrandBackground); border-color: var(--colorBrandBackground); }
-.done .number { color: var(--colorBrandForeground1); border-color: var(--colorBrandStroke1); }
+.steps .current { color: var(--lux-text-1); }
+.steps .done { color: var(--lux-text-2); }
+.number { display: inline-grid; place-items: center; width: 24px; height: 24px; box-sizing: border-box; border: 1.5px solid var(--lux-line); border-radius: var(--lux-radius-5); font: var(--lux-type-caption); }
+.current .number { color: var(--lux-on-accent); background: var(--lux-accent); border-color: var(--lux-accent); }
+.done .number { color: var(--lux-accent); border-color: var(--lux-accent); }
 .wizard { display: grid; gap: var(--lux-space-12); }
 .waiting { display: inline-flex; align-items: center; gap: var(--lux-space-8); }
-.wizard-actions { display: flex; justify-content: end; gap: var(--lux-space-8); padding-top: var(--lux-space-12); border-top: 1px solid var(--colorNeutralStroke2); }
+.wizard-actions { display: flex; justify-content: end; align-items: center; gap: var(--lux-space-24); padding-top: var(--lux-space-16); border-top: 1px solid var(--lux-rule); }
 /* Phones: the language is in the menu of the bar, the steps fill their row */
 @media (max-width: 640px) {
   .setup-language { display: none; }

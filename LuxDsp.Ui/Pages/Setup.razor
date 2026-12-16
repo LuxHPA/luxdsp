@@ -47,7 +47,7 @@
                         }
                         else
                         {
-                            <span class="waiting"><FluentSpinner Size="SpinnerSize.Tiny" aria-hidden="true" />@L["setup.waiting"]</span>
+                            <span class="waiting"><LoadingThread Width="32" />@L["setup.waiting"]</span>
                         }
                     </dd>
                 </div>
@@ -58,17 +58,15 @@
     <div class="wizard-actions">
         @if (_step > 0)
         {
-            <FluentButton Type="ButtonType.Button" Appearance="ButtonAppearance.Subtle" OnClick="@(() => _step--)">@L["setup.back"]</FluentButton>
+            <LuxButton OnClick="@(() => _step--)">@L["setup.back"]</LuxButton>
         }
         @if (_step < s_steps.Length - 1)
         {
-            <FluentButton Type="ButtonType.Button" Appearance="ButtonAppearance.Primary" Disabled="@(!CanAdvance || _advancing)" OnClick="NextAsync">@L["setup.next"]</FluentButton>
+            <LuxButton Appearance="LuxButtonAppearance.Primary" Disabled="@(!CanAdvance || _advancing)" OnClick="NextAsync">@L["setup.next"]</LuxButton>
         }
         else
         {
-            <FluentButton Type="ButtonType.Button" Appearance="ButtonAppearance.Primary" Disabled="@_submitting" OnClick="FinishAsync">
-                @(_submitting ? L["setup.finishing"] : L["setup.finish"])
-            </FluentButton>
+            <LuxButton Appearance="LuxButtonAppearance.Primary" Loading="@_submitting" LoadingLabel="@L["setup.finishing"]" OnClick="FinishAsync">@L["setup.finish"]</LuxButton>
         }
     </div>
 </section>

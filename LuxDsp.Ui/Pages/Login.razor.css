@@ -1,16 +1,15 @@
-/* A card in the middle of the window: the brand, the title, the password and the sign in; the language in the upper
-   corner, where the other pages have it. */
-.auth-page { display: grid; grid-template-columns: minmax(0, 24rem); justify-content: center; align-content: center; gap: var(--lux-space-12); min-height: calc(100dvh - 2 * var(--lux-space-24)); }
-.auth-card { display: grid; gap: var(--lux-space-16); padding: var(--lux-space-24); background: var(--colorNeutralBackground1); border: 1px solid var(--colorNeutralStroke2); border-radius: var(--lux-radius-22); }
+/* A column of 360 in the middle of the window: the brand, the title, the password and the sign in; the language in the
+   upper corner, where the other pages have it. */
+.auth-page { display: grid; grid-template-columns: minmax(0, 360px); justify-content: center; align-content: center; gap: var(--lux-space-12); min-height: calc(100dvh - 2 * var(--lux-space-24)); }
+.auth-card { display: grid; gap: var(--lux-space-24); }
 .auth-brand { display: flex; align-items: center; gap: var(--lux-space-12); font: var(--lux-type-label); }
 .auth-brand img { border-radius: var(--lux-radius-12); }
-.auth-card h1 { margin: 0; font: var(--lux-type-display-sm); }
-form { display: grid; gap: var(--lux-space-12); }
-form ::deep fluent-button { width: 100%; }
-.language { position: fixed; top: var(--lux-space-12); inset-inline-end: var(--lux-page-margin); }
-/* Phones: the form on the screen surface, from the top. */
+.auth-card h1 { margin: 0; }
+form { display: grid; gap: var(--lux-space-20); }
+form ::deep .lux-button { justify-self: end; }
+.language { position: fixed; top: var(--lux-space-12); inset-inline-end: var(--lux-page-margin); width: 160px; }
+/* Phones: the form from the top. */
 @media (max-width: 640px) {
   .auth-page { grid-template-columns: minmax(0, 1fr); align-content: start; min-height: 0; padding-block-start: var(--lux-space-12); }
-  .auth-card { padding: 0; background: none; border: 0; }
   .language { position: static; justify-self: end; }
 }

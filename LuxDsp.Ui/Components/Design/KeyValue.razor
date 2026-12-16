@@ -1,5 +1,5 @@
-@* A row of data: the key on the left in text.2, the value on the right, in Geist Mono when it is a technical datum *@
-<div class="lux-key-value @(Mono ? "mono" : null) @Class">
+@* A row of data in a <dl class="data-rows">: the key on the left in text.2, the value on the right, in Geist Mono when it is a technical datum *@
+<div class="@(Mono ? "mono" : null) @Class">
     <dt>@Key</dt>
     <dd>@ChildContent</dd>
 </div>

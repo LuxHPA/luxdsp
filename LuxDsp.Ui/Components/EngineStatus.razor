@@ -9,14 +9,7 @@
 <div class="engine-status">
     <div class="card-header">
         <h2 id="engine-title">@L["settings.engineTitle"]</h2>
-        @if (_checking)
-        {
-            <span class="save-action saving" role="status" aria-label="@L["common.checking"]"><FluentSpinner Size="SpinnerSize.Tiny" /></span>
-        }
-        else
-        {
-            <IconButton Icon="@s_checkIcon" Label="@L["common.check"]" Disabled="@Live.Stale" OnClick="VerifyAsync" />
-        }
+        <IconButton Icon="LuxIcons.Retry" Label="@L["common.check"]" Disabled="@Live.Stale" Loading="@_checking" LoadingLabel="@L["common.checking"]" OnClick="VerifyAsync" />
     </div>
     @if (!string.IsNullOrEmpty(_error))
     {
@@ -34,7 +27,7 @@
         </dl>
         @if (_shown.Engine.Problems.Count > 0)
         {
-            <FluentMessageBar Layout="MessageBarLayout.MultiLine" Intent="MessageBarIntent.Error">@L["engine.problems", string.Join(" · ", _shown.Engine.Problems.Select(Text))]</FluentMessageBar>
+            <LuxMessageBar Kind="LuxMessageKind.Error">@L["engine.problems", string.Join(" · ", _shown.Engine.Problems.Select(Text))]</LuxMessageBar>
         }
         <h3 id="engine-vulkan" class="data-rows-title">@L["engine.vulkan"]</h3>
         <dl class="data-rows" aria-labelledby="engine-vulkan">
@@ -56,20 +49,11 @@
     }
     else if (string.IsNullOrEmpty(_error))
     {
-        <FluentSpinner Size="SpinnerSize.Small" aria-label="@L["engine.reading"]" />
+        <LoadingThread Label="@L["engine.reading"]" />
     }
 </div>
 
 @code {
-    #region Static fields
-
-    /// <summary>
-    /// The icon of the new check
-    /// </summary>
-    private static readonly LuxHPA.Design.Icons.LuxIcon s_checkIcon = LuxIcons.Retry;
-
-    #endregion
-
     #region Fields
 
     /// <summary>
@@ -133,7 +117,7 @@
     /// <param name="reason">Why the state is not good, when the server says</param>
     /// <returns>The markup of the state</returns>
     private static RenderFragment State(bool good, string label, string? reason = null) =>
-        @<span class="data-state"><span><i class="status-dot @(good ? "ok" : null)" aria-hidden="true"></i>@label</span>@if (reason is not null) {<span class="data-reason">@reason</span>}</span>;
+        @<span class="data-state"><span><StatusDot Tone="@(good ? LuxTone.Good : LuxTone.Neutral)" />@label</span>@if (reason is not null) {<span class="data-reason">@reason</span>}</span>;
 
     /// <summary>
     /// The name of a Vulkan profile, or its name on the wire when it has no label

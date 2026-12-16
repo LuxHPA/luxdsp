@@ -1,5 +1,3 @@
-@inject Embedding Embedding
-
 @*
     The top app bar of a screen: back arrow, title, the sections of the screen and action icons. On a phone it is the only
     bar at the top, with the sections on a row of their own under the title; on a desktop it is the one header row of the
@@ -8,14 +6,7 @@
 <header class="app-bar @Class">
     @if (Back.HasDelegate)
     {
-        <FluentButton Class="app-bar-back"
-                      Appearance="ButtonAppearance.Subtle"
-                      Type="ButtonType.Button"
-                      IconOnly
-                      IconStart="@s_backIcon"
-                      Tooltip="@Embedding.Tooltip(BackLabel)"
-                      aria-label="@BackLabel"
-                      OnClick="@(() => Back.InvokeAsync())" />
+        <IconButton Class="app-bar-back" Icon="LuxIcons.Back" Label="@BackLabel" OnClick="@(() => Back.InvokeAsync())" />
     }
     <div class="app-bar-title">
         @if (TitleContent is not null)
@@ -42,15 +33,6 @@
 </header>
 
 @code {
-    #region Static fields
-
-    /// <summary>
-    /// The icon of the back arrow
-    /// </summary>
-    private static readonly Icon s_backIcon = new Icons.Regular.Size24.ArrowLeft();
-
-    #endregion
-
     #region Properties
 
     /// <summary>

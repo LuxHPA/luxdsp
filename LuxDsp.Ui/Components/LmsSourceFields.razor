@@ -2,30 +2,30 @@
     The control of LMS: the port of its web interface and, when its password protection is on, the user and the password
 *@
 <div class="form-grid">
-    <FluentNumberInput TValue="int?"
-                       Label="@L["source.webPort"]"
-                       Name="webPort"
-                       Min="1"
-                       Max="65535"
-                       Step="1"
-                       Immediate
-                       Value="WebPort"
-                       ValueChanged="WebPortChanged" />
-    <FluentTextInput Label="@L["source.username"]"
-                     Name="lmsUsername"
-                     AutoComplete="off"
-                     Spellcheck="false"
-                     Immediate
-                     Value="@Username"
-                     ValueChanged="UsernameChanged" />
-    <FluentTextInput Label="@L["source.password"]"
-                     Name="lmsPassword"
-                     TextInputType="TextInputType.Password"
-                     AutoComplete="new-password"
-                     Placeholder="@(KeepsPassword ? L["source.passwordSet"].Value : null)"
-                     Immediate
-                     Value="@Password"
-                     ValueChanged="PasswordChanged" />
+    <LuxNumberInput TValue="int?"
+                    Label="@L["source.webPort"]"
+                    Name="webPort"
+                    Min="1"
+                    Max="65535"
+                    Step="1"
+                    Immediate
+                    Value="WebPort"
+                    ValueChanged="WebPortChanged" />
+    <LuxTextInput Label="@L["source.username"]"
+                  Name="lmsUsername"
+                  AutoComplete="off"
+                  spellcheck="false"
+                  Immediate
+                  Value="@Username"
+                  ValueChanged="UsernameChanged" />
+    <LuxTextInput Label="@L["source.password"]"
+                  Name="lmsPassword"
+                  Type="password"
+                  AutoComplete="new-password"
+                  Placeholder="@(KeepsPassword ? L["source.passwordSet"].Value : null)"
+                  Immediate
+                  Value="@Password"
+                  ValueChanged="PasswordChanged" />
 </div>
 
 @code {

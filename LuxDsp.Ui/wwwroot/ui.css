@@ -116,15 +116,14 @@ fluent-button[icon-only] svg { width: 24px; height: 24px; }
 
 .card {
   min-width: 0;
-  padding: var(--lux-space-16);
-  background: var(--colorNeutralBackground1);
-  border: 1px solid var(--colorNeutralStroke2);
+  padding: var(--lux-space-20) 22px;
+  background: var(--lux-surface-1);
   border-radius: var(--lux-radius-14);
 }
 /* The cards share the width of the page, as the lists under them do, as many per row as fit. */
 .card-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: var(--lux-space-24); align-items: stretch; }
 .card-header { display: flex; align-items: center; gap: var(--lux-space-8); min-height: var(--lux-touch); margin-block: calc(-1 * var(--lux-space-4)); }
-.card-header > h2, .card-header > h3 { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card-header > h2, .card-header > h3 { flex: 1 1 auto; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--lux-type-body-strong); color: var(--lux-text-1); text-transform: none; letter-spacing: 0; }
 .card-actions { display: flex; align-items: center; gap: 0; flex: none; margin-inline-end: calc(-1 * var(--lux-space-8)); }
 .page-section { display: grid; gap: var(--lux-space-12); margin-block-start: var(--lux-space-36); }
 .empty-state { padding: var(--lux-space-36) var(--lux-space-16); color: var(--colorNeutralForeground3); text-align: center; }
@@ -185,10 +184,12 @@ fluent-button[icon-only] svg { width: 24px; height: 24px; }
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.status-dot { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--colorNeutralForeground4); }
-.status-dot.ok { background: var(--lux-good); }
-.status-dot.warn { background: var(--lux-warning); }
-.status-dot.bad { background: var(--lux-error); }
+/* StatusDot: a filled node of 9 in the colour of a state. */
+.status-dot { display: inline-block; flex: none; width: 9px; height: 9px; border-radius: 3px; background: var(--lux-line); }
+.status-dot.accent { background: var(--lux-accent); }
+.status-dot.good { background: var(--lux-good); }
+.status-dot.warning { background: var(--lux-warning); }
+.status-dot.error { background: var(--lux-error); }
 
 /* ---- Forms ---- */
 
@@ -313,8 +314,8 @@ fluent-dialog.screen-dialog::part(dialog) { margin-block: var(--lux-top-bar-heig
 
 .stack { display: grid; gap: var(--spacingVerticalS); min-width: 0; }
 
-.field-help, .muted { margin: 0; color: var(--colorNeutralForeground3); font-size: var(--fontSizeBase200); font-weight: var(--fontWeightRegular); }
-.field-error { margin: 0; color: var(--colorStatusDangerForeground1); font-size: var(--fontSizeBase200); }
+.field-help, .muted { margin: 0; color: var(--lux-text-2); font: var(--lux-type-caption); }
+.field-error { margin: 0; color: var(--lux-error); font: var(--lux-type-caption); }
 /* Fields side by side in equal columns, their labels on one line; one field per row on phones. */
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacingHorizontalS); }
 fluent-message-bar { overflow-wrap: anywhere; }
@@ -341,15 +342,17 @@ fluent-button.text-action[disabled] { color: var(--colorNeutralForegroundDisable
     Technical data as rows: the label at the start, the value beside it in the same column on every row, a divider
     between rows; a group of rows has a caption title.
 */
-.data-rows { display: grid; grid-template-columns: 14rem minmax(0, 1fr); margin: 0; font: var(--lux-type-body); }
-.data-rows > div { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; column-gap: var(--lux-space-16); align-items: baseline; padding-block: var(--lux-space-8); border-top: 1px solid var(--colorNeutralStroke3); }
+.data-rows { display: grid; margin: 0; font: var(--lux-type-body); }
+.data-rows > div { display: flex; align-items: baseline; justify-content: space-between; gap: var(--lux-space-16); min-height: var(--lux-row-1); box-sizing: border-box; padding-block: var(--lux-space-12); border-top: 1px solid var(--lux-rule); }
 .data-rows > div:first-child { border-top: 0; }
-.data-rows dt { color: var(--colorNeutralForeground3); }
-.data-rows dd { margin: 0; min-width: 0; overflow-wrap: anywhere; white-space: pre-line; font-variant-numeric: tabular-nums; color: var(--colorNeutralForeground1); }
-.data-rows-title { margin: var(--lux-space-8) 0 0; font: var(--lux-type-caption); font-weight: 600; color: var(--colorNeutralForeground2); }
+.data-rows dt { flex: none; max-width: 50%; color: var(--lux-text-2); }
+.data-rows dd { margin: 0; min-width: 0; overflow-wrap: anywhere; white-space: pre-line; text-align: end; color: var(--lux-text-1); }
+.data-rows .mono dd { font: var(--lux-type-mono); }
+.data-rows-title { margin: var(--lux-space-16) 0 var(--lux-space-4); font: var(--lux-type-label); letter-spacing: var(--lux-type-label-tracking); text-transform: uppercase; color: var(--lux-text-2); }
 .data-state { display: grid; gap: 2px; }
 .data-state > span:first-child { display: inline-flex; align-items: center; gap: var(--lux-space-8); }
-.data-reason, .data-list { font: var(--lux-type-caption); color: var(--colorNeutralForeground3); }
+.data-reason, .data-list { font: var(--lux-type-caption); color: var(--lux-text-2); }
+.data-state { justify-items: end; }
 @media (max-width: 640px) {
   .data-rows { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
 }
@@ -508,7 +511,7 @@ fluent-tablist { isolation: isolate; }
 .yard-option:has(input:focus-visible) { outline: var(--lux-stroke-light) solid var(--lux-accent); outline-offset: 3px; border-radius: var(--lux-radius-12); }
 .yard-option:has(input:disabled) { opacity: .38; cursor: default; }
 
-/* Tabs, disclosure, cards, data rows, tags and states of the design library. */
+/* Tabs, disclosure, tags and states of the design library. */
 .lux-tabs { display: flex; gap: 22px; overflow-x: auto; scrollbar-width: none; }
 .lux-tab { position: relative; flex: none; min-height: var(--lux-touch); padding: 0; border: 0; background: none; color: var(--lux-text-2); font: var(--lux-type-body); cursor: pointer; white-space: nowrap; }
 .lux-tab[aria-selected="true"] { color: var(--lux-text-1); font-weight: 550; }
@@ -518,25 +521,12 @@ fluent-tablist { isolation: isolate; }
 .lux-disclosure > summary .chevron { width: var(--lux-icon-field); height: var(--lux-icon-field); color: var(--lux-text-2); transition: transform var(--lux-motion-yard); }
 .lux-disclosure[open] > summary .chevron { transform: rotate(180deg); }
 .lux-disclosure .disclosure-body { display: flex; flex-direction: column; gap: var(--lux-space-16); padding-top: var(--lux-space-8); }
-.lux-card { display: flex; flex-direction: column; gap: var(--lux-space-16); min-width: 0; padding: var(--lux-space-20) 22px; border-radius: var(--lux-radius-14); background: var(--lux-surface-1); }
-.lux-card .card-header { display: flex; align-items: center; gap: var(--lux-space-8); min-height: var(--lux-touch); margin-block: calc(-1 * var(--lux-space-4)); }
-.lux-card .card-header h2 { flex: 1 1 auto; min-width: 0; margin: 0; font: var(--lux-type-body-strong); color: var(--lux-text-1); text-transform: none; letter-spacing: 0; }
-.lux-card .card-actions { display: flex; align-items: center; margin-inline-end: -8px; }
-.lux-key-value { display: flex; align-items: baseline; justify-content: space-between; gap: var(--lux-space-16); min-height: var(--lux-row-1); padding-block: var(--lux-space-12); box-sizing: border-box; }
-.lux-key-value dt { flex: none; max-width: 50%; color: var(--lux-text-2); }
-.lux-key-value dd { min-width: 0; margin: 0; text-align: end; overflow-wrap: anywhere; }
-.lux-key-value.mono dd { font: var(--lux-type-mono); }
 .lux-tag { display: inline-flex; align-items: center; gap: 6px; min-height: var(--lux-chip); font: var(--lux-type-caption); color: var(--lux-text-2); white-space: nowrap; }
 .lux-tag + .lux-tag::before { content: '·'; margin-inline-end: 2px; color: var(--lux-text-2); }
 .lux-tag.accent { color: var(--lux-accent); }
 .lux-tag.good { color: var(--lux-good); }
 .lux-tag.warning { color: var(--lux-warning); }
 .lux-tag.error { color: var(--lux-error); }
-.lux-status-dot { display: inline-block; flex: none; width: 9px; height: 9px; border-radius: 3px; background: var(--lux-line); }
-.lux-status-dot.accent { background: var(--lux-accent); }
-.lux-status-dot.good { background: var(--lux-good); }
-.lux-status-dot.warning { background: var(--lux-warning); }
-.lux-status-dot.error { background: var(--lux-error); }
 .lux-empty-state { display: flex; flex-direction: column; align-items: flex-start; gap: var(--lux-space-12); padding-block: var(--lux-space-24); }
 .lux-empty-state .empty-mark { display: flex; align-items: center; }
 .lux-empty-state .thread { width: 48px; height: 1.5px; background: var(--lux-line); }

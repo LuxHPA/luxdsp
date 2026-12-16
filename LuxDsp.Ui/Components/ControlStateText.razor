@@ -2,7 +2,7 @@
 @if (State != ControlState.None)
 {
     <span class="control-state" role="status">
-        <i class="status-dot @Tone" aria-hidden="true"></i>
+        <StatusDot Tone="Tone" />
         <span>@L["control.state." + LuxHPA.Api.Json.SnakeCaseEnumConverter<ControlState>.Name(State)]</span>
     </span>
 }
@@ -19,7 +19,7 @@
     /// <summary>
     /// The tone of the dot: good when connected, a fault otherwise
     /// </summary>
-    private string Tone => this.State == ControlState.Connected ? "ok" : "bad";
+    private LuxTone Tone => this.State == ControlState.Connected ? LuxTone.Good : LuxTone.Error;
 
     #endregion
 }

@@ -12,7 +12,7 @@
            autofocus="@Autofocus"
            aria-label="@AriaLabel"
            aria-invalid="@(Invalid ? "true" : null)"
-           aria-describedby="@(string.IsNullOrEmpty(Message) ? null : _messageId)"
+           aria-describedby="@DescribedByIds"
            @oninput="Typed"
            @onchange="Left"
            @attributes="AdditionalAttributes" />
@@ -30,6 +30,16 @@
     /// The id of the message under the input
     /// </summary>
     private readonly string _messageId = LuxId.New();
+
+    #endregion
+
+    #region Public methods
+
+    /// <summary>
+    /// Gives the input the focus
+    /// </summary>
+    /// <returns>A task that completes when the input has the focus</returns>
+    public ValueTask FocusAsync() => this.Element.FocusAsync();
 
     #endregion
 
@@ -60,6 +70,17 @@
     #endregion
 
     #region Properties
+
+    /// <summary>
+    /// The ids of what describes the input: <see cref="DescribedBy"/>, then the message under it
+    /// </summary>
+    private string? DescribedByIds => (this.DescribedBy, string.IsNullOrEmpty(this.Message)) switch
+    {
+        (null, true) => null,
+        (null, false) => this._messageId,
+        (_, true) => this.DescribedBy,
+        _ => $"{this.DescribedBy} {this._messageId}",
+    };
 
     /// <summary>
     /// The input, to give it the focus
@@ -137,6 +158,12 @@
     /// </summary>
     [Parameter]
     public string? Message { get; set; }
+
+    /// <summary>
+    /// The id of an element elsewhere that describes the input, as an error of the whole form
+    /// </summary>
+    [Parameter]
+    public string? DescribedBy { get; set; }
 
     /// <summary>
     /// The value is refused

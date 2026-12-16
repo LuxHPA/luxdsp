@@ -47,7 +47,7 @@
                             else
                             {
                                 <span class="data-state">
-                                    <span><i class="status-dot @(player.Source.Connected ? "ok" : "bad")" aria-hidden="true"></i>@(player.Source.Connected ? L["playerInfo.sourceConnected"] : L["playerInfo.sourceDisconnected"])</span>
+                                    <span><StatusDot Tone="@(player.Source.Connected ? LuxTone.Good : LuxTone.Error)" />@(player.Source.Connected ? L["playerInfo.sourceConnected"] : L["playerInfo.sourceDisconnected"])</span>
                                     @if (player.Source.Error is string sourceError)
                                     {
                                         <span class="data-reason">@L["players.sourceErrors." + sourceError]</span>
