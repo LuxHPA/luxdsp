@@ -1,0 +1,56 @@
+@*
+    The node of a step on the ribbon of a chain, at the start of its row: filled while the step is on, empty while it is
+    off, with the ribbon passing beside it, a lit chip while the step is open. It only shows the state: the command that
+    changes it is in the row
+*@
+<span class="bypass-node @Link.ToString().ToLowerInvariant() @(Bypassed ? "bypassed" : null)" aria-hidden="true">
+    @if (Bypassed)
+    {
+        <svg class="detour" viewBox="0 0 24 100" preserveAspectRatio="none" focusable="false"><path d="M12 0V18C12 32 1 30 1 50S12 68 12 82V100" /></svg>
+    }
+    else
+    {
+        <span class="ribbon"></span>
+    }
+    @if (Selected)
+    {
+        <Chip Side="SelectedChip" />
+    }
+    else
+    {
+        <Node Large Tone="@(Link == ChainLink.Add ? LuxTone.Neutral : LuxTone.Strong)" Filled="@(Link != ChainLink.Add && !Bypassed)" Dashed="@(Link == ChainLink.Add)" />
+    }
+</span>
+
+@code {
+    #region Constants
+
+    /// <summary>
+    /// The side of the chip of the open step
+    /// </summary>
+    private const double SelectedChip = 22;
+
+    #endregion
+
+    #region Properties
+
+    /// <summary>
+    /// Where the node stands on the ribbon
+    /// </summary>
+    [Parameter]
+    public ChainLink Link { get; set; } = ChainLink.Step;
+
+    /// <summary>
+    /// The step is off: its node is empty and the ribbon passes beside it
+    /// </summary>
+    [Parameter]
+    public bool Bypassed { get; set; }
+
+    /// <summary>
+    /// The step is the one open: its node is a lit chip
+    /// </summary>
+    [Parameter]
+    public bool Selected { get; set; }
+
+    #endregion
+}

@@ -1,0 +1,2 @@
+/* The rows leave the column of the ribbon at their start; the ribbon joins them, so they need no rule between them. */
+.filter-chain ::deep .list-row { padding-inline-start: calc(var(--lux-space-16) + var(--lux-space-24) + var(--lux-space-8)); border-top: 0; }

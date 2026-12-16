@@ -105,7 +105,7 @@ code { font: var(--lux-type-mono); overflow-wrap: anywhere; }
   .list-row.selected::after { content: ''; position: absolute; inset: auto 0 0 var(--lux-space-16); height: var(--lux-stroke-light); background: var(--lux-accent); filter: var(--lux-glow); }
   .list-row.selected .list-headline { font-weight: var(--lux-type-body-strong-active-weight); }
 }
-.list-row.bypassed .list-text { opacity: .6; }
+.list-row.bypassed :is(.list-headline, .list-supporting) { color: var(--lux-text-3); }
 /* The row that adds an entry to the list: its icon and its text in the accent. */
 .list-row > .add-row { gap: var(--lux-space-12); color: var(--lux-accent); }
 .list-row > .add-row .lux-icon { width: var(--lux-icon-field); height: var(--lux-icon-field); }
@@ -118,8 +118,7 @@ code { font: var(--lux-type-mono); overflow-wrap: anywhere; }
   .list.card { margin-inline-end: calc(-1 * var(--lux-page-margin)); background: none; border: 0; border-radius: 0; }
 }
 
-/* The rows of the chain of a profile, separated by the rule; the response under the element on the rule too. */
-.effect-list > .list-row { border-top: 1px solid var(--lux-rule); }
+/* The response under the element of a profile, on the rule. */
 .inspector .response-panel { border-block-start: 1px solid var(--lux-rule); }
 
 /* ---- Steps ---- */

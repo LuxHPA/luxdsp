@@ -107,9 +107,10 @@
 
     <section id="profile-dsp" hidden="@(!EditorOpen)" aria-label="@L["editor.chain"]">
         <div class="chain-grid">
-            <div class="chain-panel card list" role="group" aria-label="@L["editor.chainElements"]">
+            <FilterChain Class="chain-panel card list" role="group" aria-label="@L["editor.chainElements"]">
                 @{ bool headroomSelected = _section == EditorSection.Headroom; }
                 <div class="list-row selectable @(headroomSelected ? "selected" : null)">
+                    <BypassNode Link="ChainLink.First" Selected="headroomSelected" />
                     <button @ref="_headroomButton"
                             type="button"
                             id="headroom-button"
@@ -134,6 +135,7 @@
                         string label = FilterName(module);
                         string menuId = $"filter-menu-{module.Id}";
                         <li @key="module.Id" class="list-row selectable @(isSelected ? "selected" : null) @(module.Bypass ? "bypassed" : null)">
+                            <BypassNode Bypassed="module.Bypass" Selected="isSelected" />
                             <LuxSwitch Class="filter-enabled"
                                        AriaLabel="@L["editor.filterActive", index + 1, label]"
                                        Value="@(!module.Bypass)"
@@ -160,6 +162,7 @@
                     }
                 </ol>
                 <div class="list-row">
+                    <BypassNode Link="ChainLink.Add" />
                     <button type="button"
                             class="row-button add-row"
                             aria-haspopup="dialog"
@@ -168,7 +171,7 @@
                         <LuxIcon Icon="LuxIcons.Add" />@L["editor.addFilter"]
                     </button>
                 </div>
-            </div>
+            </FilterChain>
             @if (_section == EditorSection.Headroom)
             {
                 <section id="headroom-settings" class="inspector card" aria-labelledby="headroom-title">

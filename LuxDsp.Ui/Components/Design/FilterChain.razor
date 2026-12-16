@@ -1,0 +1,31 @@
+@*
+    The chain of the elements of a profile: its rows, each with the BypassNode of its step at the start, on one ribbon
+    that runs down the side of the list, with no rules between the rows
+*@
+<div class="filter-chain @Class" @attributes="AdditionalAttributes">
+    @ChildContent
+</div>
+
+@code {
+    #region Properties
+
+    /// <summary>
+    /// The rows of the chain
+    /// </summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>
+    /// Classes added to the chain
+    /// </summary>
+    [Parameter]
+    public string? Class { get; set; }
+
+    /// <summary>
+    /// Attributes added to the chain
+    /// </summary>
+    [Parameter(CaptureUnmatchedValues = true)]
+    public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    #endregion
+}

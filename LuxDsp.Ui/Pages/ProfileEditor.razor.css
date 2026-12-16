@@ -15,16 +15,16 @@
   align-items: start;
   gap: var(--lux-space-16);
 }
-.chain-panel {
+.chain-grid ::deep .chain-panel {
   position: sticky;
   top: var(--lux-editor-top);
   max-block-size: calc(100dvh - var(--lux-editor-top) - var(--lux-space-16));
   overflow-y: auto;
   scrollbar-width: thin;
 }
-.effect-list { margin: 0; padding: 0; list-style: none; }
-.chain-panel ::deep .filter-enabled { flex: none; }
-.chain-panel ::deep .row-button .list-text { padding-block: var(--lux-space-8); }
+.chain-grid ::deep .effect-list { margin: 0; padding: 0; list-style: none; }
+.chain-grid ::deep .filter-enabled { flex: none; }
+.chain-grid ::deep .row-button .list-text { padding-block: var(--lux-space-8); }
 
 /* The element: its type, name, state and actions on one row, its values on the next, then its response. */
 .inspector { display: grid; gap: var(--lux-space-12); min-width: 0; padding-block: var(--lux-space-12); }
@@ -56,8 +56,8 @@
 /* Phones: the chain and the element are two screens, each with its own bar. */
 @media (max-width: 640px) {
   .chain-grid { --lux-editor-top: 0px; grid-template-columns: minmax(0, 1fr); }
-  .chain-panel { position: static; max-block-size: none; overflow: visible; }
-  .detail-open .chain-panel, .workspace:not(.detail-open) .inspector { display: none; }
+  .chain-grid ::deep .chain-panel { position: static; max-block-size: none; overflow: visible; }
+  .detail-open ::deep .chain-panel, .workspace:not(.detail-open) .inspector { display: none; }
   .detail-open ::deep .list-bar { display: none; }
   .detail-open ::deep .detail-bar { display: flex; }
   /* The element's bar names it and holds its actions. */
