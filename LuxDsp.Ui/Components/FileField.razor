@@ -1,17 +1,8 @@
-@inject PageScript Script
-
-@* A form field that chooses one or more files with a button and lists the names chosen *@
-<div class="file-field">
-    <FluentLabel>@Label</FluentLabel>
+@* A form field that chooses one or more files with a ghost button and lists the names chosen beside it *@
+<div class="file-field" role="group" aria-labelledby="@_labelId">
+    <span class="file-label" id="@_labelId">@Label</span>
     <div class="choice">
-        <label class="file-button">
-            @L["impulses.chooseFiles"]
-            <InputFile id="@_inputId"
-                       class="visually-hidden"
-                       multiple
-                       accept="@Accept"
-                       OnChange="ChooseAsync" />
-        </label>
+        <FileButton Label="@L["impulses.chooseFiles"]" Accept="@Accept" Multiple OnChange="@(change => FilesChanged.InvokeAsync(change.GetMultipleFiles(change.FileCount)))" />
         <span class="names">@(Files.Count > 0 ? string.Join(", ", Files.Select(file => file.Name)) : L["impulses.noFileChosen"])</span>
     </div>
 </div>
@@ -20,23 +11,9 @@
     #region Fields
 
     /// <summary>
-    /// The id of the file input, which is cleared after each choice so the same files can be chosen again
+    /// The id of the label, which names the field
     /// </summary>
-    private readonly string _inputId = Identifier.NewId();
-
-    #endregion
-
-    #region Private methods
-
-    /// <summary>
-    /// Raises <see cref="FilesChanged"/> with the files of a choice
-    /// </summary>
-    /// <param name="change">The choice</param>
-    private async Task ChooseAsync(InputFileChangeEventArgs change)
-    {
-        await this.Script.ClearFileInputAsync(this._inputId);
-        await this.FilesChanged.InvokeAsync(change.GetMultipleFiles(change.FileCount));
-    }
+    private readonly string _labelId = LuxId.New();
 
     #endregion
 

@@ -69,9 +69,6 @@
   .inspector-row > h2, .inspector-row > .card-actions { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .inspector-row ::deep .inspector-name { flex: 1 1 10rem; }
   .inspector { padding: 0; background: none; border: 0; }
-  /* The list opens its elements; it marks none of them. */
-  .chain-panel .list-row.selected { background: none; }
-  .chain-panel .list-row.selected::before { content: none; }
   .workspace ::deep .rate-field { width: auto; flex: 1 1 auto; }
   /* The graph comes first: on a phone its gestures are the main way to edit; the fields follow it */
   .inspector { gap: var(--lux-space-12); }

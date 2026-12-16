@@ -332,7 +332,7 @@ export function showDialog(dialog) {
   }
   openers.set(dialog, document.activeElement);
   dialog.showModal();
-  const first = dialog.querySelector('input:not([type="hidden"]):not([disabled]), textarea:not([disabled])')
+  const first = dialog.querySelector('input:not([type="hidden"]):not([type="file"]):not([disabled]), textarea:not([disabled]), [data-chooses-files]:not([disabled])')
     ?? dialog.querySelector('[data-autofocus]')
     ?? dialog.querySelector('.lux-dialog-actions button:not([data-danger]):not([disabled])');
   first?.focus();
@@ -359,5 +359,13 @@ document.addEventListener('click', (event) => {
     if (!inside) {
       dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
     }
+  }
+});
+
+/** A button that chooses files opens its file input within the click, as the browser requires. */
+document.addEventListener('click', (event) => {
+  const button = event.target instanceof Element ? event.target.closest('[data-chooses-files]') : null;
+  if (button && !button.disabled) {
+    document.getElementById(button.dataset.choosesFiles)?.click();
   }
 });

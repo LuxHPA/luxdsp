@@ -29,6 +29,8 @@
 }
 .field-control ::deep input::placeholder { color: var(--lux-text-3); opacity: 1; }
 .mono .field-control ::deep :is(input, .field-value) { font: var(--lux-type-mono-lg); }
+/* A placeholder stands for a missing value, as «SoX default»: it is text, in the type of the body. */
+.mono .field-control ::deep input::placeholder { font: var(--lux-type-body); }
 .field-message { margin: 0; font: var(--lux-type-caption); color: var(--lux-text-2); overflow-wrap: anywhere; }
 .invalid .field-message { color: var(--lux-error); }
 .disabled { opacity: .38; }

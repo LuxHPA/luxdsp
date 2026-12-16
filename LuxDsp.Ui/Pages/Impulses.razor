@@ -4,7 +4,6 @@
 @inject LuxDspApi Api
 @inject LiveState Live
 @inject Toasts Toasts
-@inject PageScript Script
 
 @* The FIR library: the impulses beside the one open, with its variants and the response of each; on a phone the open one has its own screen *@
 <LuxPageTitle Key="titles.impulses" />
@@ -37,22 +36,22 @@
     @if (!string.IsNullOrEmpty(_pageError))
     {
         <div class="page-error">
-            <FluentMessageBar Layout="MessageBarLayout.MultiLine" Intent="MessageBarIntent.Error" role="alert">
+            <LuxMessageBar Kind="LuxMessageKind.Error" role="alert">
                 <ChildContent>@_pageError</ChildContent>
-                <ActionsTemplate><FluentButton Type="ButtonType.Button" Size="ButtonSize.Small" OnClick="LoadAsync">@L["common.retry"]</FluentButton></ActionsTemplate>
-            </FluentMessageBar>
+                <Actions><LuxButton Appearance="LuxButtonAppearance.GhostSmall" OnClick="LoadAsync">@L["common.retry"]</LuxButton></Actions>
+            </LuxMessageBar>
         </div>
     }
 
     @if (_loading)
     {
-        <FluentSpinner Size="SpinnerSize.Small" aria-label="@L["impulses.loading"]" />
+        <LoadingThread Label="@L["impulses.loading"]" />
     }
     else if (_impulses.Count == 0)
     {
-        <div class="empty-state">
-            <FluentButton Type="ButtonType.Button" Appearance="ButtonAppearance.Primary" OnClick="OpenImportAsync">@L["impulses.import"]</FluentButton>
-        </div>
+        <EmptyState>
+            <Actions><LuxButton Appearance="LuxButtonAppearance.Primary" OnClick="OpenImportAsync">@L["impulses.import"]</LuxButton></Actions>
+        </EmptyState>
     }
     else
     {
@@ -62,18 +61,17 @@
                 {
                     bool isSelected = impulse.Id == _selectedId;
                     <li @key="impulse.Id" class="@(isSelected ? "list-row selectable selected" : "list-row selectable")">
-                        <FluentButton Class="row-button"
-                                      Type="ButtonType.Button"
-                                      Appearance="ButtonAppearance.Transparent"
-                                      aria-pressed="@(isSelected ? "true" : "false")"
-                                      OnClick="@(async () => { _detailOpen = true; await SelectAsync(impulse, true); })">
+                        <button type="button"
+                                class="row-button"
+                                aria-pressed="@(isSelected ? "true" : "false")"
+                                @onclick="@(async () => { _detailOpen = true; await SelectAsync(impulse, true); })">
                             <span class="list-text">
                                 <span class="list-headline">@impulse.Name</span>
                                 <span class="list-supporting numeric">
                                     @Formats.RateListLabel(impulse.Variants.Select(variant => variant.SampleRateHz)) · @L["formats.channelCount", impulse.Channels] · @TapsLabel(impulse)
                                 </span>
                             </span>
-                        </FluentButton>
+                        </button>
                     </li>
                 }
             </ul>
@@ -98,16 +96,15 @@
 
                     <ResponseGraph class="impulse-graph" Response="_graphResponse" ByPath>
                         <h3 class="visually-hidden">@L["impulses.graph"]</h3>
-                        <FluentSelect TOption="FirVariant"
-                                      TValue="uint?"
-                                      Class="rate-field"
-                                      Label="@L["impulses.variant"]"
-                                      LabelPosition="LabelPosition.Before"
-                                      Items="selected.Variants"
-                                      OptionValue="@(variant => variant.SampleRateHz)"
-                                      OptionText="@(variant => Formats.RateLabel(variant.SampleRateHz))"
-                                      @bind-Value="_graphRate"
-                                      @bind-Value:after="LoadGraphAsync" />
+                        <LuxSelect TOption="FirVariant"
+                                   TValue="uint?"
+                                   Class="rate-field"
+                                   Label="@L["impulses.variant"]"
+                                   Items="selected.Variants"
+                                   OptionValue="@(variant => variant.SampleRateHz)"
+                                   OptionText="@(variant => Formats.RateLabel(variant.SampleRateHz))"
+                                   @bind-Value="_graphRate"
+                                   @bind-Value:after="LoadGraphAsync" />
                     </ResponseGraph>
                     @if (!string.IsNullOrEmpty(_graphError))
                     {
@@ -115,7 +112,7 @@
                     }
                     else if (_graphResponse is null)
                     {
-                        <FluentSpinner Size="SpinnerSize.Small" aria-label="@L["impulses.computing"]" />
+                        <LoadingThread Label="@L["impulses.computing"]" />
                     }
 
                     <dl class="data-rows">
@@ -135,7 +132,7 @@
                                 @for (int index = 0; index < usedBy.Count; index++)
                                 {
                                     ProfileListing profile = usedBy[index];
-                                    <FluentLink Inline Href="@($"profiles/{Uri.EscapeDataString(profile.Id)}")">@profile.Document.Name</FluentLink>@(index < usedBy.Count - 1 ? ", " : null)
+                                    <a href="@($"profiles/{Uri.EscapeDataString(profile.Id)}")">@profile.Document.Name</a>@(index < usedBy.Count - 1 ? ", " : null)
                                 }
                             </dd>
                         </div>
@@ -163,21 +160,18 @@
                         }
                     </ul>
                     <div class="add-variant">
-                        <FluentNumberInput TValue="uint?"
-                                           Class="text-rate"
-                                           Label="@L["impulses.textRate"]"
-                                           Name="variantTextRate"
-                                           Min="MinimumRate"
-                                           Max="MaximumRate"
-                                           @bind-Value="_textRate" />
-                        <label class="file-button">
-                            @L["impulses.addVariant"]
-                            <InputFile id="@_variantInputId"
-                                       class="visually-hidden"
-                                       accept="@ImpulseFile.Accept"
-                                       disabled="@(_busy || Live.Stale)"
-                                       OnChange="@(async change => { await Script.ClearFileInputAsync(_variantInputId); await AddVariantAsync(selected, change.File); })" />
-                        </label>
+                        <LuxNumberInput TValue="uint?"
+                                        Class="text-rate"
+                                        Label="@L["impulses.textRate"]"
+                                        Name="variantTextRate"
+                                        Min="MinimumRate"
+                                        Max="MaximumRate"
+                                        Unit="Hz"
+                                        @bind-Value="_textRate" />
+                        <FileButton Label="@L["impulses.addVariant"]"
+                                    Accept="@ImpulseFile.Accept"
+                                    Disabled="@(_busy || Live.Stale)"
+                                    OnChange="@(change => AddVariantAsync(selected, change.File))" />
                     </div>
                     <MissingVariants Impulse="selected" Generated="ReplaceAsync" />
                 </section>
@@ -186,36 +180,32 @@
     }
 </section>
 
-<FluentDialog @ref="_importDialog" Modal="false" Class="confirm-dialog" aria-labelledby="import-title">
-    <form @onsubmit="ImportAsync" novalidate>
-        <FluentDialogBody>
-            <TitleTemplate><h2 id="import-title">@L["impulses.importTitle"]</h2></TitleTemplate>
-            <ChildContent>
-                <div class="stack">
-                    <FileField Label="@L["impulses.file"]" Accept="@ImpulseFile.Accept" Files="_importFiles.Files" FilesChanged="ChooseFiles" />
-                    <FluentTextInput Label="@L["impulses.name"]" Name="importName" MaxLength="128" @bind-Value="_importName" />
-                    @if (_importFiles.Format == ImpulseFileFormat.Text)
-                    {
-                        <FluentNumberInput TValue="uint?"
-                                           Label="@L["impulses.coefficientRate"]"
-                                           Name="importRate"
-                                           Min="MinimumRate"
-                                           Max="MaximumRate"
-                                           @bind-Value="_textRate" />
-                    }
-                    @if (!string.IsNullOrEmpty(_importError))
-                    {
-                        <p class="field-error" role="alert">@_importError</p>
-                    }
-                </div>
-            </ChildContent>
-            <ActionTemplate>
-                <FluentButton Type="ButtonType.Button" Appearance="ButtonAppearance.Subtle" OnClick="@(() => _importDialog!.HideAsync())">@L["common.cancel"]</FluentButton>
-                <FluentButton Type="ButtonType.Submit" Appearance="ButtonAppearance.Subtle" Class="text-action" Disabled="@(_busy || Live.Stale)">@(_busy ? L["impulses.importing"] : L["impulses.import"])</FluentButton>
-            </ActionTemplate>
-        </FluentDialogBody>
-    </form>
-</FluentDialog>
+<LuxDialog @ref="_importDialog" Title="@L["impulses.importTitle"]">
+    <ChildContent>
+        <form id="@_importFormId" class="stack" @onsubmit="ImportAsync" novalidate>
+            <FileField Label="@L["impulses.file"]" Accept="@ImpulseFile.Accept" Files="_importFiles.Files" FilesChanged="ChooseFiles" />
+            <LuxTextInput Label="@L["impulses.name"]" Name="importName" MaxLength="128" @bind-Value="_importName" />
+            @if (_importFiles.Format == ImpulseFileFormat.Text)
+            {
+                <LuxNumberInput TValue="uint?"
+                                Label="@L["impulses.coefficientRate"]"
+                                Name="importRate"
+                                Min="MinimumRate"
+                                Max="MaximumRate"
+                                Unit="Hz"
+                                @bind-Value="_textRate" />
+            }
+            @if (!string.IsNullOrEmpty(_importError))
+            {
+                <p class="field-error" role="alert">@_importError</p>
+            }
+        </form>
+    </ChildContent>
+    <Actions>
+        <LuxButton OnClick="@(() => _importDialog!.HideAsync())">@L["common.cancel"]</LuxButton>
+        <LuxButton Appearance="LuxButtonAppearance.Primary" Type="submit" form="@_importFormId" Disabled="@Live.Stale" Loading="@_busy" LoadingLabel="@L["impulses.importing"]">@L["impulses.import"]</LuxButton>
+    </Actions>
+</LuxDialog>
 
 <ConfirmDialog @ref="_deleteDialog"
                Title="@DeleteTitle"
@@ -259,14 +249,14 @@
     #region Fields
 
     /// <summary>
-    /// The id of the file input that adds a variant, cleared after every choice so the same file can be chosen again
+    /// The id of the form of the import, which its submit button names from the actions of the dialog
     /// </summary>
-    private readonly string _variantInputId = Identifier.NewId();
+    private readonly string _importFormId = LuxId.New();
 
     /// <summary>
     /// The dialog of the import
     /// </summary>
-    private FluentDialog? _importDialog;
+    private LuxDialog? _importDialog;
 
     /// <summary>
     /// The dialog that confirms a deletion
@@ -811,7 +801,7 @@
     /// <summary>
     /// The field that edits the name of the open impulse: in the header of its card, and in the bar of its screen on a phone
     /// </summary>
-    private RenderFragment RenameField => @<FluentTextInput Class="title-input" aria-label="@L["impulses.name"]" Name="rename" MaxLength="128" Immediate @bind-Value="_renameValue" />;
+    private RenderFragment RenameField => @<LuxTextInput Class="title-input" AriaLabel="@L["impulses.name"]" Name="rename" MaxLength="128" Immediate @bind-Value="_renameValue" />;
 
     /// <summary>
     /// The impulse shown in detail, if any

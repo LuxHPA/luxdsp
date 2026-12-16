@@ -17,25 +17,23 @@
     }
     else if (_missing.Count > 0)
     {
-        <fieldset class="missing" disabled="@_busy">
+        <fieldset class="missing">
             <legend class="data-rows-title">@L["impulses.missing"]</legend>
             <div class="rates filter-chips">
                 @foreach (uint rate in _missing)
                 {
-                    <FluentCheckbox @key="rate"
-                                    Label="@Formats.RateLabel(rate)"
-                                    LabelPosition="LabelPosition.After"
-                                    Disabled="@_busy"
-                                    Value="@_chosen.Contains(rate)"
-                                    ValueChanged="@(selected => Toggle(rate, selected))" />
+                    <LuxCheckbox @key="rate"
+                                 Label="@Formats.RateLabel(rate)"
+                                 Disabled="@_busy"
+                                 Value="@_chosen.Contains(rate)"
+                                 ValueChanged="@(selected => Toggle(rate, selected))" />
                 }
-                <FluentButton Type="ButtonType.Button"
-                              Appearance="ButtonAppearance.Subtle"
-                              Class="text-action"
-                              Disabled="@(_busy || _chosen.Count == 0 || Live.Stale)"
-                              OnClick="GenerateAsync">
-                    @GenerateLabel
-                </FluentButton>
+                <LuxButton Disabled="@(_chosen.Count == 0 || Live.Stale)"
+                           Loading="@_busy"
+                           LoadingLabel="@L["impulses.generating"]"
+                           OnClick="GenerateAsync">
+                    @L[_chosen.Count == 1 ? "impulses.generate.one" : "impulses.generate.other", _chosen.Count]
+                </LuxButton>
             </div>
         </fieldset>
     }
@@ -169,20 +167,6 @@
     /// </summary>
     [Parameter]
     public EventCallback<FirImpulse> Generated { get; set; }
-
-    /// <summary>
-    /// The text of the generation button: the count of the rates chosen, or that the generation is running
-    /// </summary>
-    private string GenerateLabel
-    {
-        get
-        {
-            if (this._busy)
-                return this.L["impulses.generating"];
-            string key = this._chosen.Count == 1 ? "impulses.generate.one" : "impulses.generate.other";
-            return this.L[key, this._chosen.Count];
-        }
-    }
 
     #endregion
 }

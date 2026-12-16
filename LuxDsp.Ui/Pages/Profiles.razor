@@ -10,40 +10,35 @@
 @inject IFileSaver Files
 @inject Toasts Toasts
 @inject NavigationManager Navigation
-@inject PageScript Script
 
 @* The saved profiles as a list: a row opens the editor, its menu duplicates, exports or deletes; the bar creates and imports *@
 <LuxPageTitle Key="titles.profiles" />
 <AppBar Title="@L["titles.profiles"]" TitleId="profiles-title" Menu>
     <Actions>
-        <label id="@(_importInputId + "-label")" class="icon-action">
-            <FluentIcon Value="@s_importIcon" aria-hidden="true" />
-            <InputFile id="@_importInputId" class="visually-hidden" accept=".json,application/json" aria-label="@L["profiles.import"]" OnChange="ChooseImportAsync" />
-        </label>
-        <HoverTip Anchor="@(_importInputId + "-label")" Text="@L["profiles.import"]" />
-        <IconButton Icon="@s_addIcon" Label="@L["profiles.create"]" OnClick="CreateAsync" />
+        <FileButton Icon="LuxIcons.Import" Label="@L["profiles.import"]" Accept=".json,application/json" OnChange="ChooseImportAsync" />
+        <IconButton Icon="LuxIcons.Add" Label="@L["profiles.create"]" OnClick="CreateAsync" />
     </Actions>
 </AppBar>
 
 @if (!string.IsNullOrEmpty(_pageError))
 {
     <div class="page-error">
-        <FluentMessageBar Layout="MessageBarLayout.MultiLine" Intent="MessageBarIntent.Error" role="alert">
+        <LuxMessageBar Kind="LuxMessageKind.Error" role="alert">
             <ChildContent>@_pageError</ChildContent>
-            <ActionsTemplate><FluentButton Type="ButtonType.Button" Size="ButtonSize.Small" OnClick="LoadAsync">@L["common.retry"]</FluentButton></ActionsTemplate>
-        </FluentMessageBar>
+            <Actions><LuxButton Appearance="LuxButtonAppearance.GhostSmall" OnClick="LoadAsync">@L["common.retry"]</LuxButton></Actions>
+        </LuxMessageBar>
     </div>
 }
 
 @if (_loading)
 {
-    <FluentSpinner Size="SpinnerSize.Small" aria-label="@L["profiles.loading"]" />
+    <LoadingThread Label="@L["profiles.loading"]" />
 }
 else if (_profiles.Count == 0)
 {
-    <div class="empty-state">
-        <FluentButton Type="ButtonType.Button" Appearance="ButtonAppearance.Primary" OnClick="CreateAsync">@L["profiles.create"]</FluentButton>
-    </div>
+    <EmptyState>
+        <Actions><LuxButton Appearance="LuxButtonAppearance.Primary" OnClick="CreateAsync">@L["profiles.create"]</LuxButton></Actions>
+    </EmptyState>
 }
 else
 {
@@ -59,58 +54,46 @@ else
                         <span class="list-supporting numeric">@(profile.Document.Elements.Count == 1 ? L["editor.filterCountOne"] : L["editor.filtersCount", profile.Document.Elements.Count])@(assigned ? " · " + string.Join(", ", profile.Players.Select(player => player.Name)) : null) · @Formats.DateTimeLabel(profile.UpdatedAt)</span>
                     </span>
                 </a>
-                <FluentButton Id="@menuId"
-                              Appearance="ButtonAppearance.Subtle"
-                              Type="ButtonType.Button"
-                              IconOnly
-                              IconStart="@s_moreIcon"
-                              aria-label="@L["profiles.actionsOf", profile.Document.Name]" />
-                <FluentMenu Trigger="@menuId">
-                    <FluentMenuList>
-                        <FluentMenuItem OnClick="@(() => DuplicateAsync(profile))">@L["profiles.duplicate"]</FluentMenuItem>
-                        <FluentMenuItem OnClick="@(() => ExportAsync(profile))">@L["profiles.export"]</FluentMenuItem>
-                        <FluentDivider role="separator" />
-                        <FluentMenuItem Class="danger-item" Disabled="@Live.Stale" OnClick="@(() => AskDeleteAsync(profile))">@L["common.delete"]</FluentMenuItem>
-                    </FluentMenuList>
-                </FluentMenu>
+                <IconButton Id="@menuId" Icon="LuxIcons.More" Label="@L["profiles.actionsOf", profile.Document.Name]" aria-haspopup="menu" aria-expanded="false" />
+                <LuxMenu Anchor="@menuId">
+                    <LuxMenuItem OnClick="@(() => DuplicateAsync(profile))">@L["profiles.duplicate"]</LuxMenuItem>
+                    <LuxMenuItem OnClick="@(() => ExportAsync(profile))">@L["profiles.export"]</LuxMenuItem>
+                    <LuxDivider />
+                    <LuxMenuItem Danger Disabled="@Live.Stale" OnClick="@(() => AskDeleteAsync(profile))">@L["common.delete"]</LuxMenuItem>
+                </LuxMenu>
             </li>
         }
     </ul>
 }
 
-<FluentDialog @ref="_importDialog" Modal="false" Class="confirm-dialog" aria-labelledby="import-title" OnStateChange="ImportStateChanged">
-    <FluentDialogBody>
-        <TitleTemplate><h2 id="import-title">@L["profiles.importTitle"]</h2></TitleTemplate>
-        <ChildContent>
-            <div class="stack">
-                @if (_importing)
-                {
-                    <FluentSpinner Size="SpinnerSize.Small" aria-label="@L["profiles.reading"]" />
-                }
-                @if (!string.IsNullOrEmpty(_importError))
-                {
-                    <p class="field-error" role="alert">@_importError</p>
-                }
-                @if (_preview is ProfileImportPreview current)
-                {
-                    <dl class="data-rows">
-                        <div><dt>@L["profiles.name"]</dt><dd>@(string.IsNullOrEmpty(current.Document.Name) ? "—" : current.Document.Name)</dd></div>
-                        <div><dt>@L["editor.headroom"]</dt><dd>@(current.Document.AutoHeadroom ? L["editor.autoHeadroomShort"] : Formats.DbLabel(current.Document.HeadroomDb, 15))</dd></div>
-                        <div><dt>@L["profiles.filters"]</dt><dd>@current.Document.Elements.Count</dd></div>
-                    </dl>
-                    @if (current.Validation is ImportValidation.Invalid invalid)
-                    {
-                        <FluentMessageBar Layout="MessageBarLayout.MultiLine" Intent="MessageBarIntent.Warning">@L["profiles.invalid", L.ErrorText(invalid.Error.Code, invalid.Error.Params)]</FluentMessageBar>
-                    }
-                }
-            </div>
-        </ChildContent>
-        <ActionTemplate>
-            <FluentButton Type="ButtonType.Button" Appearance="ButtonAppearance.Subtle" OnClick="@(() => _importDialog!.HideAsync())">@L["common.cancel"]</FluentButton>
-            <FluentButton Type="ButtonType.Button" Appearance="ButtonAppearance.Subtle" Class="text-action" Disabled="@(_preview is null)" OnClick="OpenImportAsync">@L["profiles.openInEditor"]</FluentButton>
-        </ActionTemplate>
-    </FluentDialogBody>
-</FluentDialog>
+<LuxDialog @ref="_importDialog" Title="@L["profiles.importTitle"]" Closed="ImportClosed">
+    <ChildContent>
+        @if (_importing)
+        {
+            <LoadingThread Label="@L["profiles.reading"]" />
+        }
+        @if (!string.IsNullOrEmpty(_importError))
+        {
+            <p class="field-error" role="alert">@_importError</p>
+        }
+        @if (_preview is ProfileImportPreview current)
+        {
+            <dl class="data-rows">
+                <div><dt>@L["profiles.name"]</dt><dd>@(string.IsNullOrEmpty(current.Document.Name) ? "—" : current.Document.Name)</dd></div>
+                <div><dt>@L["editor.headroom"]</dt><dd>@(current.Document.AutoHeadroom ? L["editor.autoHeadroomShort"] : Formats.DbLabel(current.Document.HeadroomDb, 15))</dd></div>
+                <div><dt>@L["profiles.filters"]</dt><dd>@current.Document.Elements.Count</dd></div>
+            </dl>
+            @if (current.Validation is ImportValidation.Invalid invalid)
+            {
+                <LuxMessageBar Kind="LuxMessageKind.Warning">@L["profiles.invalid", L.ErrorText(invalid.Error.Code, invalid.Error.Params)]</LuxMessageBar>
+            }
+        }
+    </ChildContent>
+    <Actions>
+        <LuxButton OnClick="@(() => _importDialog!.HideAsync())">@L["common.cancel"]</LuxButton>
+        <LuxButton Appearance="LuxButtonAppearance.Primary" Disabled="@(_preview is null)" OnClick="OpenImportAsync">@L["profiles.openInEditor"]</LuxButton>
+    </Actions>
+</LuxDialog>
 
 <ConfirmDialog @ref="_newDialog"
                Title="@L["profiles.newTitle"]"
@@ -119,7 +102,7 @@ else
                ConfirmDisabled="@string.IsNullOrWhiteSpace(_newName)"
                Confirmed="ConfirmNewAsync"
                Closed="@(() => _newName = string.Empty)">
-    <FluentTextInput Label="@L["profiles.name"]" AutoComplete="off" Autofocus Immediate @bind-Value="_newName" />
+    <LuxTextInput Label="@L["profiles.name"]" AutoComplete="off" Autofocus Immediate @bind-Value="_newName" />
 </ConfirmDialog>
 
 <ConfirmDialog @ref="_deleteDialog"
@@ -145,21 +128,6 @@ else
     #region Static fields
 
     /// <summary>
-    /// The icon of the creation
-    /// </summary>
-    private static readonly LuxHPA.Design.Icons.LuxIcon s_addIcon = LuxIcons.Add;
-
-    /// <summary>
-    /// The icon of the import
-    /// </summary>
-    private static readonly Icon s_importIcon = new Icons.Regular.Size24.ArrowUpload();
-
-    /// <summary>
-    /// The icon of the menu of a profile
-    /// </summary>
-    private static readonly Icon s_moreIcon = new Icons.Regular.Size24.MoreVertical();
-
-    /// <summary>
     /// The characters a file name cannot hold on the common file systems
     /// </summary>
     private static readonly Regex s_fileNameUnsafe = new Regex(@"[\\/:*?""<>|]+");
@@ -169,14 +137,9 @@ else
     #region Fields
 
     /// <summary>
-    /// The id of the file input of the import, cleared after every choice so the same file can be chosen again
-    /// </summary>
-    private readonly string _importInputId = Identifier.NewId();
-
-    /// <summary>
     /// The dialog that previews an import
     /// </summary>
-    private FluentDialog? _importDialog;
+    private LuxDialog? _importDialog;
 
     /// <summary>
     /// The dialog that confirms a deletion
@@ -366,7 +329,6 @@ else
     /// <param name="change">The file chosen</param>
     private async Task ChooseImportAsync(InputFileChangeEventArgs change)
     {
-        await this.Script.ClearFileInputAsync(this._importInputId);
         IBrowserFile file = change.File;
         this._preview = null;
         this._importError = string.Empty;
@@ -411,11 +373,8 @@ else
     /// <summary>
     /// Drops the preview when the import dialog closes
     /// </summary>
-    /// <param name="change">The change of the state of the dialog</param>
-    private void ImportStateChanged(DialogEventArgs change)
+    private void ImportClosed()
     {
-        if (change.State != DialogState.Closed)
-            return;
         this._preview = null;
         this._importError = string.Empty;
     }

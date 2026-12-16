@@ -69,12 +69,9 @@ code { font: var(--lux-type-mono); overflow-wrap: anywhere; }
 .app-bar .title-input fluent-text-input::part(root) { height: var(--lux-touch); background: transparent; border-color: transparent; border-bottom-color: var(--colorNeutralStroke1); border-radius: 0; padding-inline: 0; }
 .app-bar .title-input fluent-text-input::part(control) { font: var(--lux-type-display-sm); text-overflow: ellipsis; }
 .app-bar .title-input fluent-text-input:hover::part(root) { border-bottom-color: var(--colorNeutralStroke1Hover); }
-
-/* An action of the bar that picks a file: a label around the hidden file input, drawn as an icon button. */
-.icon-action { display: inline-grid; place-items: center; flex: none; width: var(--lux-touch); height: var(--lux-touch); border-radius: var(--lux-radius-12); color: var(--colorNeutralForeground2); cursor: pointer; }
-.icon-action:hover { background: var(--colorSubtleBackgroundHover); }
-.icon-action:has(input:focus-visible) { outline: 2px solid var(--colorStrokeFocus2); }
-.icon-action svg { width: 24px; height: 24px; }
+/* A title written in a field: in the bar of a screen, and in the header of a card. */
+.app-bar .title-input .field-control input { font: var(--lux-type-display-sm); text-overflow: ellipsis; }
+.card-header .title-input .field-control input { font: var(--lux-type-body-strong); text-overflow: ellipsis; }
 
 /* Filter chips: checkboxes drawn as M3 filter chips, the chosen ones tinted with their check. */
 .filter-chips fluent-field { min-height: var(--lux-field); align-content: center; padding-inline: var(--lux-space-8) var(--lux-space-12); border: 1px solid var(--colorNeutralStroke1); border-radius: var(--lux-radius-12); white-space: nowrap; }
@@ -124,7 +121,6 @@ fluent-button[icon-only] svg { width: 24px; height: 24px; }
 .card-header > h2, .card-header > h3 { flex: 1 1 auto; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--lux-type-body-strong); color: var(--lux-text-1); text-transform: none; letter-spacing: 0; }
 .card-actions { display: flex; align-items: center; gap: 0; flex: none; margin-inline-end: calc(-1 * var(--lux-space-8)); }
 .page-section { display: grid; gap: var(--lux-space-12); margin-block-start: var(--lux-space-36); }
-.empty-state { padding: var(--lux-space-36) var(--lux-space-16); color: var(--colorNeutralForeground3); text-align: center; }
 
 @media (max-width: 640px) {
   .card-grid { gap: var(--lux-space-16); }
@@ -149,14 +145,22 @@ fluent-button[icon-only] svg { width: 24px; height: 24px; }
 .list-headline { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--lux-type-body-strong); color: var(--lux-text-1); }
 .list-supporting { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--lux-type-caption); color: var(--lux-text-2); }
 /* A row that opens something: the whole row is the button. */
-.list-row > .row-button { flex: 1 1 auto; align-self: stretch; min-width: 0; height: auto; min-height: var(--lux-row-2); margin-block: -1px; padding: 0; justify-content: flex-start; border: 0; border-radius: 0; font: var(--lux-type-body-strong); }
+.list-row > .row-button { display: flex; flex: 1 1 auto; align-self: stretch; align-items: center; min-width: 0; height: auto; min-height: var(--lux-row-2); margin-block: -1px; padding: 0; justify-content: flex-start; border: 0; border-radius: 0; background: none; color: inherit; font: var(--lux-type-body-strong); text-align: start; cursor: pointer; }
 .list-row > .row-button::part(content) { display: flex; width: 100%; min-width: 0; }
 /* A row that opens a page: the whole row is the link. */
 .list-row > .row-link { display: flex; flex: 1 1 auto; align-self: stretch; align-items: center; min-width: 0; min-height: var(--lux-row-2); color: inherit; text-decoration: none; }
-.list-row > .row-link:focus-visible { outline: 2px solid var(--colorStrokeFocus2); outline-offset: -2px; }
-.list-row.selectable:hover { background: var(--colorSubtleBackgroundHover); }
-.list-row.selected, .list-row.selected:hover { background: var(--colorSubtleBackgroundSelected); }
-.list-row.selected::before { content: ''; position: absolute; inset-block: var(--lux-space-8); inset-inline-start: 0; width: 3px; border-radius: 0 3px 3px 0; background: var(--colorBrandBackground); }
+/* The ring of the whole row stays inside the list, which cuts what overflows it. */
+.list-row > :is(.row-button, .row-link):focus-visible { outline-offset: calc(-1 * var(--lux-stroke-light)); border-radius: 0; }
+/*
+    The pressed veil of a row. The selected row has a thread of light under it, from its text to the edge, and its title
+    in 650; on phones a list opens its rows as screens of their own and marks none of them.
+*/
+.list-row.selectable:active { background: color-mix(in srgb, var(--lux-text-1) 9%, transparent); }
+@media (hover: hover) { .list-row.selectable:hover:not(:active) { background: color-mix(in srgb, var(--lux-text-1) 5%, transparent); } }
+@media (min-width: 641px) {
+  .list-row.selected::after { content: ''; position: absolute; inset: auto 0 0 var(--lux-space-16); height: var(--lux-stroke-light); background: var(--lux-accent); filter: var(--lux-glow); }
+  .list-row.selected .list-headline { font-weight: var(--lux-type-body-strong-active-weight); }
+}
 .list-row.bypassed .list-text { opacity: .6; }
 .list-row .add-row { color: var(--colorBrandForeground1); }
 
@@ -276,23 +280,7 @@ fluent-dialog.screen-dialog::part(dialog) { margin-block: var(--lux-top-bar-heig
   .app-bar.in-dialog { min-height: var(--lux-app-bar); padding-block: 0; }
 }
 
-/* A label drawn as a Fluent button that opens the file input it holds; the input, visually hidden, keeps the keyboard focus. */
-.file-button {
-  position: relative; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; vertical-align: middle;
-  min-width: 96px; min-height: 32px; padding: 0 var(--spacingHorizontalM);
-  background-color: var(--colorNeutralBackground1); color: var(--colorNeutralForeground1);
-  border: var(--strokeWidthThin) solid var(--colorNeutralStroke1); border-radius: var(--borderRadiusMedium);
-  font-family: var(--fontFamilyBase); font-size: var(--fontSizeBase300); font-weight: var(--fontWeightSemibold); line-height: var(--lineHeightBase300);
-  cursor: pointer; user-select: none;
-  transition-property: background, border, color; transition-duration: var(--durationFaster); transition-timing-function: var(--curveEasyEase);
-}
-.file-button:hover { background-color: var(--colorNeutralBackground1Hover); color: var(--colorNeutralForeground1Hover); border-color: var(--colorNeutralStroke1Hover); }
-.file-button:hover:active { background-color: var(--colorNeutralBackground1Pressed); color: var(--colorNeutralForeground1Pressed); border-color: var(--colorNeutralStroke1Pressed); }
-.file-button:has(:focus-visible) { border-color: var(--colorTransparentStroke); outline: var(--strokeWidthThick) solid var(--colorTransparentStroke); box-shadow: var(--shadow4), 0 0 0 2px var(--colorStrokeFocus2); }
-.file-button:has(:disabled), .file-button:has(:disabled):hover, .file-button:has(:disabled):hover:active { background-color: var(--colorNeutralBackgroundDisabled); color: var(--colorNeutralForegroundDisabled); border-color: var(--colorNeutralStrokeDisabled); cursor: not-allowed; }
-@media screen and (prefers-reduced-motion: reduce) { .file-button { transition-duration: 0.01ms; } }
-
-.stack { display: grid; gap: var(--spacingVerticalS); min-width: 0; }
+.stack { display: grid; gap: var(--lux-space-16); min-width: 0; }
 
 .field-help, .muted { margin: 0; color: var(--lux-text-2); font: var(--lux-type-caption); }
 .field-error { margin: 0; color: var(--lux-error); font: var(--lux-type-caption); }

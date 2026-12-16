@@ -1,0 +1,92 @@
+@inject PageScript Script
+
+@* An action that chooses files: a ghost button with its label, or an icon button with its label as tooltip, which opens the file input beside it; the input is emptied after each choice, so that the same files can be chosen again *@
+<InputFile id="@_inputId"
+           class="visually-hidden"
+           tabindex="-1"
+           aria-hidden="true"
+           accept="@Accept"
+           multiple="@Multiple"
+           disabled="@Disabled"
+           OnChange="ChosenAsync" />
+@if (Icon is not null)
+{
+    <IconButton Icon="Icon" Label="@Label" Disabled="@Disabled" Class="@Class" data-chooses-files="@_inputId" />
+}
+else
+{
+    <LuxButton Disabled="@Disabled" Class="@Class" data-chooses-files="@_inputId">@Label</LuxButton>
+}
+
+@code {
+    #region Fields
+
+    /// <summary>
+    /// The id of the file input, which the button opens
+    /// </summary>
+    private readonly string _inputId = LuxId.New();
+
+    #endregion
+
+    #region Private methods
+
+    /// <summary>
+    /// Empties the input and raises <see cref="OnChange"/> with the choice
+    /// </summary>
+    /// <param name="change">The choice</param>
+    /// <returns>A task that completes when the choice is handled</returns>
+    private async Task ChosenAsync(InputFileChangeEventArgs change)
+    {
+        await this.Script.ClearFileInputAsync(this._inputId);
+        await this.OnChange.InvokeAsync(change);
+    }
+
+    #endregion
+
+    #region Properties
+
+    /// <summary>
+    /// The label of the button, or its tooltip and accessible name when it is an icon
+    /// </summary>
+    [Parameter, EditorRequired]
+    public string Label { get; set; } = string.Empty;
+
+    /// <summary>
+    /// The icon, from <see cref="LuxHPA.Design.Icons.LuxIcons"/>: the action is an icon button
+    /// </summary>
+    [Parameter]
+    public LuxHPA.Design.Icons.LuxIcon? Icon { get; set; }
+
+    /// <summary>
+    /// The file types offered, as the <c>accept</c> attribute of a file input
+    /// </summary>
+    [Parameter]
+    public string? Accept { get; set; }
+
+    /// <summary>
+    /// Several files can be chosen together
+    /// </summary>
+    [Parameter]
+    public bool Multiple { get; set; }
+
+    /// <summary>
+    /// The action cannot be used
+    /// </summary>
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    /// <summary>
+    /// Classes added to the button
+    /// </summary>
+    [Parameter]
+    public string? Class { get; set; }
+
+    /// <summary>
+    /// Raised with the files of each choice. A caller reads each with <see cref="IBrowserFile.OpenReadStream"/> and the
+    /// size limit of its import as <c>maxAllowedSize</c>: the default limit is 500 KB
+    /// </summary>
+    [Parameter]
+    public EventCallback<InputFileChangeEventArgs> OnChange { get; set; }
+
+    #endregion
+}

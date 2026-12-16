@@ -5,14 +5,13 @@
 .detail { display: grid; gap: var(--lux-space-12); min-width: 0; }
 .detail-header { margin: 0; }
 .detail-header ::deep .title-input { flex: 1 1 auto; min-width: 0; }
-.detail-header ::deep .title-input fluent-text-input::part(root) { height: var(--lux-touch); background: transparent; border-color: transparent; border-bottom-color: var(--colorNeutralStroke1); border-radius: 0; padding-inline: 0; }
-.detail-header ::deep .title-input fluent-text-input::part(control) { font: var(--lux-type-label); text-overflow: ellipsis; }
 .variant-list { margin-inline: calc(-1 * var(--lux-space-16)); }
 .variant-list > .list-row { min-height: var(--lux-row-2); }
 .add-variant { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--lux-space-8) var(--lux-space-12); }
 .add-variant ::deep .text-rate { width: 14rem; }
 ::deep .impulse-graph { --lux-graph-height: 320px; }
-::deep .impulse-graph fluent-field.rate-field { width: auto; grid-template-columns: auto auto; }
+/* The variant beside its label, as the other controls of the graph. */
+::deep .impulse-graph .rate-field { grid-template-rows: none; grid-template-columns: auto minmax(8rem, auto); align-items: center; column-gap: var(--lux-space-8); }
 @media (max-width: 1024px) and (min-width: 641px) {
   .library { grid-template-columns: minmax(16rem, 20rem) minmax(0, 1fr); }
 }
@@ -22,8 +21,6 @@
   .detail-open .impulse-list, .workspace:not(.detail-open) .detail { display: none; }
   .detail-open ::deep .list-bar { display: none; }
   .detail-open ::deep .detail-bar { display: flex; }
-  .impulse-list .list-row.selected { background: none; }
-  .impulse-list .list-row.selected::before { content: none; }
   .detail { padding: 0; background: none; border: 0; }
   .detail-header { display: none; }
   .rename { display: flex; flex: 1 1 auto; min-width: 0; }
