@@ -14,7 +14,7 @@
     @if (_open)
     {
         <header class="lux-dialog-header">
-            <h2 id="@_titleId">@Title</h2>
+            <TaperTitle Text="@(Title ?? string.Empty)" Level="2" Size="LuxType.DisplaySm" Id="@_titleId" />
             @HeaderContent
         </header>
         <div class="lux-dialog-body">@ChildContent</div>

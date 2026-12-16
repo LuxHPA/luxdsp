@@ -1,5 +1,5 @@
 .lux-dialog-header { display: flex; flex: none; align-items: center; gap: var(--lux-space-8); min-width: 0; }
-.lux-dialog-header h2 { flex: 1 1 auto; min-width: 0; margin: 0; font: var(--lux-type-display-sm); color: var(--lux-text-1); text-transform: none; letter-spacing: 0; overflow-wrap: anywhere; }
+.lux-dialog-header ::deep .taper-title { flex: 1 1 auto; }
 /* The content scrolls between the header and the actions; its padding keeps the focus rings of its controls in view. */
 .lux-dialog-body { display: flex; flex: 1 1 auto; flex-direction: column; gap: var(--lux-space-16); min-width: 0; min-height: 0; margin: calc(-1 * var(--lux-space-8)); padding: var(--lux-space-8); overflow-y: auto; }
 .lux-dialog-actions { display: flex; flex: none; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--lux-space-24); }
