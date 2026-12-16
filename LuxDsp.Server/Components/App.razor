@@ -31,6 +31,19 @@
 @* Inside LuxDroid the body carries the theme of the app from the first paint: data-embedded for the pages, data-theme
    for the colours *@
 <body data-embedded="@_embedded" data-theme="@(_embedded == "dark" ? "dark" : null)">
+    @* In a browser the theme it keeps, read as theme.js reads it, holds from the first paint too; theme.js follows it afterwards *@
+    <script>
+        try {
+            if (!document.body.dataset.embedded) {
+                const mode = JSON.parse(localStorage.getItem('fluentui-blazor:theme-settings'))?.mode;
+                if (mode === 'dark' || (mode !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)) {
+                    document.body.setAttribute('data-theme', 'dark');
+                }
+            }
+        } catch {
+            // Without a storage, or with a kept value that is not JSON, theme.js applies the theme when the pages start
+        }
+    </script>
     <Routes @rendermode="s_interactive" Embedded="@_embedded" />
     <ReconnectModal />
     @* Every page is interactive, so a navigation never loads a page from the server: one requested before the router
