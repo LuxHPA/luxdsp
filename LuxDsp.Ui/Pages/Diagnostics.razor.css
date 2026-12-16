@@ -24,7 +24,7 @@
 @media (max-width: 640px) {
   /* With the keyboard open the screen leaves little: the log keeps a height of its own and the page scrolls. */
   .diagnostics { height: 100dvh; min-height: 24rem; }
-  .log-card { padding: 0; background: none; }
+  .log-card { padding: 0; }
   .filters > ::deep .lux-field { max-width: none; flex-basis: 9rem; }
   .filters > ::deep .text-filter { flex-basis: 100%; }
   .level-row { flex-basis: 100%; margin: 0; }

@@ -27,6 +27,11 @@ public sealed class LuxTokens : ComponentBase
     /// </summary>
     private const string MonoFamily = "Geist Mono";
 
+    /// <summary>
+    /// The widest the content of a desktop page grows, from content.left
+    /// </summary>
+    private const double ContentMaxWidth = 1200;
+
     #endregion
 
     #region Static fields
@@ -99,7 +104,8 @@ public sealed class LuxTokens : ComponentBase
         Variable(css, "icon", Px(LuxSizes.Icon));
         Variable(css, "icon-small", Px(LuxSizes.IconSmall));
         Variable(css, "icon-field", Px(LuxSizes.IconField));
-        Frame(css, LuxFrame.Desktop, LuxType.Display);
+        Frame(css, LuxFrame.Desktop, StemShoulder.Desktop, LuxType.Display);
+        Variable(css, "content-max", Px(ContentMaxWidth));
         Variable(css, "taper-last", Number(TaperWeights.Last));
 
         foreach (LuxTransition motion in Motions())
@@ -113,12 +119,12 @@ public sealed class LuxTokens : ComponentBase
         Variable(css, "row-1", Px(LuxSizes.RowMenu));
         Variable(css, "row-2", Px(LuxSizes.RowMedia));
         Variable(css, "row-menu", Px(LuxSizes.RowMenu));
-        Frame(css, LuxFrame.Phone, LuxType.DisplayMd);
+        Frame(css, LuxFrame.Phone, StemShoulder.Phone, LuxType.DisplayMd);
         css.Append("}}");
 
         // Inside LuxDroid the pages take the frame of the phone at every width, as the app around them
         css.Append("body[data-embedded]{");
-        Frame(css, LuxFrame.Phone, LuxType.DisplayMd);
+        Frame(css, LuxFrame.Phone, StemShoulder.Phone, LuxType.DisplayMd);
         css.Append('}');
 
         css.Append("@media (prefers-reduced-motion:reduce){:root{");
@@ -160,9 +166,20 @@ public sealed class LuxTokens : ComponentBase
     /// </summary>
     /// <param name="css">The style sheet being built</param>
     /// <param name="frame">The frame of the window class</param>
+    /// <param name="shoulder">The shoulder at the top of the stem of the window class</param>
     /// <param name="title">The size the title of a page starts from before it steps down</param>
-    private static void Frame(StringBuilder css, LuxFrame frame, LuxTypeStyle title)
+    private static void Frame(StringBuilder css, LuxFrame frame, StemShoulder shoulder, LuxTypeStyle title)
     {
+        // The shoulder as a mask over the top of the stem, in the coordinates of the stem: from its inner edge at the
+        // top, bending out and down to its outer edge
+        double width = frame.StemWidth;
+        string curve = FormattableString.Invariant(
+            $"M{width} 0C{width - shoulder.InnerPull} {shoulder.TopDrop} 0 {shoulder.OuterDrop} 0 {shoulder.Height}L{width} {shoulder.Height}Z");
+        string mask = FormattableString.Invariant(
+            $"%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 {width} {shoulder.Height}'%3E%3Cpath d='{curve}'/%3E%3C/svg%3E");
+        Variable(css, "stem-top", Px(shoulder.Top));
+        Variable(css, "stem-shoulder", Px(shoulder.Height));
+        Variable(css, "stem-shoulder-mask", $"url(\"data:image/svg+xml,{mask}\")");
         Variable(css, "stem", Px(frame.StemWidth));
         Variable(css, "stem-inset", Px(frame.StemInset));
         Variable(css, "content-left", Px(frame.ContentLeft));

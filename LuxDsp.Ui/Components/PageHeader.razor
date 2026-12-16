@@ -1,11 +1,18 @@
 @*
     The header of a page: the back arrow, the tapered title, or a field that edits it and reads as the title, the
     reconnection beside it, then the sections of the page and its action icons. It stays at the top while the page
-    scrolls, over a fade of the background, and names the browser tab when it is the header of the page
+    scrolls, over a fade of the background, and names the browser tab when it is the header of the page. Above the
+    header of the page, on a desktop with the destinations, the name of LuxDSP leads to the players
 *@
+@inject AuthState Auth
+@inject Embedding Embedding
 @if (DocumentTitle is not null)
 {
     <PageTitle>@DocumentTitle · LuxDSP</PageTitle>
+}
+@if (DocumentTitle is not null && Auth.Authenticated && !Auth.WizardRequired && !Embedding.Embedded)
+{
+    <a class="page-brand" href="players" aria-label="@L["shell.home"]">LuxDSP</a>
 }
 <header class="page-header @Class">
     @if (Back.HasDelegate)

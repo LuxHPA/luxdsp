@@ -23,7 +23,6 @@
   scrollbar-width: thin;
 }
 .effect-list { margin: 0; padding: 0; list-style: none; }
-.effect-list > .list-row { border-top: 1px solid var(--lux-rule); }
 .chain-panel ::deep .filter-enabled { flex: none; }
 .chain-panel ::deep .row-button .list-text { padding-block: var(--lux-space-8); }
 
@@ -41,7 +40,6 @@
   display: grid;
   gap: var(--lux-space-4);
   padding-block-start: var(--lux-space-8);
-  border-block-start: 1px solid var(--lux-rule);
 }
 .workspace ::deep .rate-field { width: 13rem; }
 /* In the toolbar of a graph the rate takes the width of its value. */
@@ -65,12 +63,12 @@
   /* The element's bar names it and holds its actions. */
   .inspector-row > h2, .inspector-row > .card-actions { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .inspector-row ::deep .inspector-name { flex: 1 1 10rem; }
-  .inspector { padding: 0; background: none; border: 0; }
+  .inspector { padding: 0; }
   .workspace ::deep .rate-field { width: auto; flex: 1 1 auto; }
   /* The graph comes first: on a phone its gestures are the main way to edit; the fields follow it */
   .inspector { gap: var(--lux-space-12); }
-  .response-panel { --lux-graph-height: max(240px, calc(100dvh - 27rem)); order: -1; padding-block-start: 0; border-block-start: 0; }
-  .response-page { --lux-graph-height: max(260px, calc(100dvh - 15.5rem)); padding: 0; background: none; border: 0; }
+  .response-panel { --lux-graph-height: max(240px, calc(100dvh - 27rem)); order: -1; padding-block-start: 0; }
+  .response-page { --lux-graph-height: max(260px, calc(100dvh - 15.5rem)); padding: 0; }
   .response-panel ::deep .rate-field, .response-page ::deep .rate-field { display: none; }
   .rate-menu { display: block; }
 }

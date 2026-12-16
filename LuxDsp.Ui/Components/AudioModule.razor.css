@@ -26,6 +26,10 @@
     .crossfeed-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .eq-fields > ::deep :first-child, .crossfeed-fields > ::deep :first-child { grid-column: 1 / -1; }
   }
+  /* An inspector too narrow for three values side by side: one field per row. */
+  @container module-fields (max-width: 26rem) {
+    .eq-fields, .crossfeed-fields { grid-template-columns: minmax(0, 1fr); }
+  }
 }
 @media (max-width: 640px) {
   .module-fields > ::deep * { flex-basis: 100%; }

@@ -118,6 +118,10 @@ code { font: var(--lux-type-mono); overflow-wrap: anywhere; }
   .list.card { margin-inline-end: calc(-1 * var(--lux-page-margin)); background: none; border: 0; border-radius: 0; }
 }
 
+/* The rows of the chain of a profile, separated by the rule; the response under the element on the rule too. */
+.effect-list > .list-row { border-top: 1px solid var(--lux-rule); }
+.inspector .response-panel { border-block-start: 1px solid var(--lux-rule); }
+
 /* ---- States ---- */
 
 /* StatusDot: a filled node of 9 in the colour of a state. */
@@ -138,6 +142,25 @@ code { font: var(--lux-type-mono); overflow-wrap: anywhere; }
 .steps .done .number { color: var(--lux-accent); border-color: var(--lux-accent); }
 .wizard-actions { border-top: var(--lux-stroke-hair) solid var(--lux-rule); }
 
+/* ---- Frame and page header ---- */
+
+/* The commands at the bottom of the stem: their icons and values on the ribbon. */
+.stem-command { border: 0; background: none; color: var(--lux-on-ribbon); }
+.stem-command .command-label { font: var(--lux-type-label); }
+.stem-command::before, .stem .stem-narrow .icon-button::before { background: var(--lux-on-ribbon); }
+.stem .stem-narrow .icon-button, .stem .stem-narrow .icon-button[aria-expanded="true"] { color: var(--lux-on-ribbon); }
+/* The header of a page on the background of the page, which fades under it over what scrolls. */
+.page-header { background: var(--lux-surface-bg); }
+.page-header::after { background: linear-gradient(var(--lux-surface-bg), transparent); }
+/* A field that edits the title is in the size of the title, 600; at rest its value shows only in the tapered drawing. */
+.page-header .title-field .field-control input { font: var(--taper-font, var(--lux-type-display)); font-weight: 600; letter-spacing: var(--taper-tracking, var(--lux-type-display-tracking)); }
+.page-header .title-field.filled:not(:focus-within) .field-control input { color: transparent; }
+/* The name of LuxDSP above the header of the page. */
+.page-brand { font: var(--lux-type-label); letter-spacing: var(--lux-type-label-tracking); text-transform: uppercase; color: var(--lux-text-2); text-decoration: none; }
+.page-brand:hover, .page-brand:active { color: var(--lux-text-1); text-decoration: none; }
+/* The message of the dialog the framework opens while the link to LuxDSP is restored. */
+#components-reconnect-modal p { color: var(--lux-text-1); }
+
 /* ---- Forms ---- */
 
 .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: var(--lux-space-12) var(--lux-space-16); }
@@ -156,6 +179,28 @@ code { font: var(--lux-type-mono); overflow-wrap: anywhere; }
 .response-graph :is(.graph-reading, .graph-key, .graph-paths legend, .graph-control-group > span, .graph-path-choice .lux-checkbox) { font: var(--lux-type-caption); color: var(--lux-text-2); }
 .graph-reading :is(strong, b) { color: var(--lux-text-1); }
 .graph-key { border-radius: var(--lux-radius-5); background: color-mix(in srgb, var(--lux-surface-1) 85%, transparent); }
+.graph-key i, .path-swatch { border-top: 2px solid currentColor; }
+.graph-key .phase-key { border-top-style: dashed; }
+.graph-paths { border: 0; }
+/* The drawing of a response graph: its grid and axes in the rules, its points ringed in the accent, the probe dashed. */
+.audio-graph text { font: var(--lux-type-caption); fill: var(--lux-text-2); }
+.graph-grid { fill: none; stroke: var(--lux-rule); stroke-width: 1; }
+.graph-zero { stroke: var(--lux-line); }
+.graph-axis { fill: none; stroke: var(--lux-line); }
+.graph-curve { fill: none; }
+.graph-phase { stroke-dasharray: 5 4; }
+.eq-point { fill: var(--lux-surface-1); stroke: var(--lux-accent); stroke-width: 2; }
+.selected-band .eq-point { stroke-width: 3; }
+.gesture-selected .eq-point { fill: var(--lux-accent); }
+.audio-graph .eq-hit { fill: transparent; stroke: transparent; }
+.audio-graph .eq-hit:focus { stroke: var(--lux-accent); stroke-width: 2; stroke-dasharray: 3 3; }
+.graph-probe-target { fill: transparent; outline: none; }
+.graph-probe-target:focus-visible { stroke: var(--lux-accent); stroke-width: 2; }
+.graph-probe-line { stroke: var(--lux-text-3); stroke-dasharray: 3 3; }
+.graph-probe-phase { fill: var(--lux-surface-1); stroke-width: 1.5; }
+@media (max-width: 640px) {
+  .graph-key { background: none; }
+}
 
 /* The signal path: the steps on a rail of nodes, the SoX chain in a band, the details of a step on a panel. */
 .signal-path-dialog :is(.step, .band)::before { background: var(--lux-line); }
@@ -249,6 +294,9 @@ code { font: var(--lux-type-mono); overflow-wrap: anywhere; }
   .data-table td:has(+ td)::after { content: '·'; margin-inline-start: var(--lux-space-8); color: var(--lux-text-2); }
   .data-table .no-data td { flex: 1 0 100%; }
   .log-table td:last-child { color: var(--lux-text-1); }
+  /* The log, the open impulse, the element of a profile and its response lie on the screen surface. */
+  .card:is(.log-card, .detail, .inspector, .response-page) { background: none; border: 0; }
+  .inspector .response-panel { border-block-start: 0; }
 }
 
 /* Popups of the design library: the list of a select and the menus, anchored by controls.js. */

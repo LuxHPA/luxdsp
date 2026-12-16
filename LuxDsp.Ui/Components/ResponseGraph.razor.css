@@ -21,15 +21,14 @@
 .audio-graph.graph-probing { cursor: crosshair; }
 .graph-reading { min-height: 1lh; display: flex; flex-wrap: wrap; gap: var(--lux-space-4) var(--lux-space-16); align-items: baseline; font-variant-numeric: tabular-nums; }
 .graph-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--lux-space-8) var(--lux-space-20); }
-.graph-paths { min-width: 0; margin: 0; padding: 0; border: 0; }
+.graph-paths { min-width: 0; margin: 0; padding: 0; }
 .graph-paths legend { float: left; display: flex; align-items: center; min-height: 32px; margin-inline-end: var(--lux-space-12); padding: 0; }
 .graph-path-list { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--lux-space-16); }
 .graph-path-choice { display: inline-flex; align-items: center; min-height: 32px; }
 .graph-path-choice ::deep .lux-checkbox { min-height: 32px; }
 .graph-key { position: absolute; inset-block-end: calc(var(--axis-room) + 6px); inset-inline-end: calc(var(--plot-right) + 6px); display: flex; flex-wrap: wrap; gap: var(--lux-space-4) var(--lux-space-16); padding: 2px var(--lux-space-8); pointer-events: none; }
 .graph-key span { display: inline-flex; align-items: center; gap: var(--lux-space-4); }
-.graph-key i { width: 1.2rem; border-top: 2px solid currentColor; }
-.graph-key .phase-key { border-top-style: dashed; }
+.graph-key i { width: 1.2rem; }
 @container graph-plot (max-width: 860px) {
   .graph-controls { display: none; }
   .zoom-menu { display: block; }
@@ -52,25 +51,12 @@
   .by-path .graph-plot > .graph-toolbar { position: relative; inset: auto; block-size: auto; flex-wrap: wrap; gap: 0 var(--lux-space-16); }
   .by-path .graph-plot > .graph-toolbar .graph-heading { flex: 1 1 100%; flex-wrap: wrap; }
   .by-path .graph-plot > .audio-graph { margin-block-start: calc(20px - var(--plot-top)); }
-  .graph-key { position: static; flex-wrap: nowrap; gap: var(--lux-space-12); padding: 0; background: none; white-space: nowrap; overflow: hidden; }
+  .graph-key { position: static; flex-wrap: nowrap; gap: var(--lux-space-12); padding: 0; white-space: nowrap; overflow: hidden; }
   .graph-paths legend, .graph-path-choice, .graph-path-choice ::deep .lux-checkbox { min-height: var(--lux-touch); }
 }
-.graph-probe-target { fill: transparent; outline: none; }
-.graph-probe-target:focus-visible { stroke: var(--lux-accent); stroke-width: 2; }
-.graph-probe-line { stroke: var(--lux-text-3); stroke-dasharray: 3 3; }
-.graph-probe-phase { fill: var(--lux-surface-1); stroke-width: 1.5; }
 .graph-reading > span { white-space: nowrap; }
-.path-swatch { display: inline-block; width: .9rem; border-top: 2px solid currentColor; vertical-align: middle; margin-inline-end: .3rem; }
+.path-swatch { display: inline-block; width: .9rem; vertical-align: middle; margin-inline-end: .3rem; }
 .graph-announcement { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.audio-graph text { font: var(--lux-type-caption); fill: var(--lux-text-2); }
-.graph-grid { fill: none; stroke: var(--lux-rule); stroke-width: 1; }
-.graph-zero { stroke: var(--lux-line); }
-.graph-axis { fill: none; stroke: var(--lux-line); }
-.graph-curve { fill: none; }
-.graph-phase { stroke-dasharray: 5 4; }
-.eq-point { fill: var(--lux-surface-1); stroke: var(--lux-accent); stroke-width: 2; }
-.selected-band .eq-point { stroke-width: 3; }
-.gesture-selected .eq-point { fill: var(--lux-accent); }
-.audio-graph .eq-hit { fill: transparent; stroke: transparent; cursor: grab; touch-action: none; pointer-events: visiblePainted; }
+.audio-graph .eq-hit { cursor: grab; touch-action: none; pointer-events: visiblePainted; }
 .audio-graph .eq-hit:active { cursor: grabbing; }
-.eq-hit:focus { outline: none; stroke: var(--lux-accent); stroke-width: 2; stroke-dasharray: 3 3; }
+.eq-hit:focus { outline: none; }

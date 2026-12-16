@@ -1,22 +1,26 @@
 /*
-    The stem: the ribbon from stem.inset, 12 under the top of the window to 12 above its bottom, its left side rounding
-    into the top and the bottom as wide as the stem. Its content gathers at the bottom; the shoulders keep it clear.
+    The stem: the ribbon from stem.inset, from the top of its shoulder to 12 above the bottom of the window. Its top is the
+    shoulder, a curve from the inner edge down to the outer one; its bottom rounds its outer side as wide as the stem.
+    Its content gathers at the bottom, under the shoulder.
 */
 .stem {
   position: fixed;
   z-index: 4;
-  inset-block: var(--lux-space-12);
+  top: var(--lux-stem-top);
+  bottom: var(--lux-space-12);
   left: var(--lux-stem-inset);
   display: flex;
   flex-direction: column;
   align-items: stretch;
   width: var(--lux-stem);
-  padding-block: var(--lux-stem) calc(var(--lux-stem) / 2);
+  padding-block: var(--lux-stem-shoulder) calc(var(--lux-stem) / 2);
   overflow-y: auto;
   scrollbar-width: none;
-  border-radius: var(--lux-stem) 0 0 var(--lux-stem);
+  border-end-start-radius: var(--lux-stem);
   background: linear-gradient(var(--lux-ribbon-1), var(--lux-ribbon-2), var(--lux-ribbon-3));
   color: var(--lux-on-ribbon);
+  -webkit-mask: var(--lux-stem-shoulder-mask) 0 0 / 100% var(--lux-stem-shoulder) no-repeat, linear-gradient(#000, #000) 0 var(--lux-stem-shoulder) / 100% 100% no-repeat;
+  mask: var(--lux-stem-shoulder-mask) 0 0 / 100% var(--lux-stem-shoulder) no-repeat, linear-gradient(#000, #000) 0 var(--lux-stem-shoulder) / 100% 100% no-repeat;
 }
 .stem::-webkit-scrollbar { display: none; }
 .stem > :first-child { margin-block-start: auto; }
@@ -55,8 +59,12 @@
 @media (hover: hover) { .stem-nav ::deep .nav-item:hover::before { opacity: .05; } }
 .stem-nav ::deep .nav-item:focus-visible { outline-offset: calc(-1 * var(--lux-stroke-light)); }
 
-/* The content from content.left to content.right. */
+/* The content from content.left to content.right, at most content.max wide on a desktop. */
 .frame-content { display: block; min-width: 0; min-height: 100dvh; padding-inline: var(--lux-content-left) var(--lux-page-margin); padding-block-end: var(--lux-space-36); }
+/* A desktop wider than the content: the content keeps its width from content.left. */
+@media (min-width: 641px) {
+  body:not([data-embedded]) .frame-content { max-width: calc(var(--lux-content-left) + var(--lux-content-max) + var(--lux-page-margin)); }
+}
 
 /* A desktop narrower than the labels of the destinations: the icons alone, the names for assistive technologies. */
 @media (min-width: 641px) and (max-width: 959px) {

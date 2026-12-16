@@ -20,7 +20,7 @@
   .detail-open .impulse-list, .workspace:not(.detail-open) .detail { display: none; }
   .detail-open ::deep .list-bar { display: none; }
   .detail-open ::deep .detail-bar { display: flex; }
-  .detail { padding: 0; background: none; border: 0; }
+  .detail { padding: 0; }
   .detail-header { display: none; }
   .rename { display: flex; flex: 1 1 auto; min-width: 0; }
   .add-variant ::deep .text-rate { width: 100%; }

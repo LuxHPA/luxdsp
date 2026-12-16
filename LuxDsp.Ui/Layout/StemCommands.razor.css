@@ -8,14 +8,10 @@
   width: 100%;
   height: var(--lux-nav-pitch);
   padding: 0;
-  border: 0;
-  background: none;
-  color: var(--lux-on-ribbon);
   cursor: pointer;
 }
 .stem-command ::deep .lux-icon { width: var(--lux-nav-icon); height: var(--lux-nav-icon); }
-.command-label { max-width: 100%; overflow: hidden; font: var(--lux-type-label); text-overflow: ellipsis; white-space: nowrap; }
-.stem-command::before, .stem-narrow ::deep .icon-button::before { background: var(--lux-on-ribbon); }
+.command-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stem-command::before { content: ''; position: absolute; inset: 0; opacity: 0; transition: opacity var(--lux-motion-press); }
 .stem-command:active::before, .stem-command[aria-expanded="true"]::before { opacity: .09; }
 @media (hover: hover) { .stem-command:hover::before { opacity: .05; } }
@@ -25,7 +21,7 @@ body[data-theme="dark"] .stem-command ::deep .light-icon, body:not([data-theme="
 
 /* The ⋮ on the ribbon. */
 .stem-narrow { display: none; justify-content: center; align-items: center; height: var(--lux-nav-pitch); }
-.stem-narrow ::deep .icon-button, .stem-narrow ::deep .icon-button[aria-expanded="true"] { width: 100%; color: var(--lux-on-ribbon); }
+.stem-narrow ::deep .icon-button { width: 100%; }
 
 /* Narrower desktops and phones: the commands in the menu of the ⋮. */
 @media (max-width: 1359px) {

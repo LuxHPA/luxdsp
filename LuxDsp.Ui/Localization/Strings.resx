@@ -69,6 +69,9 @@
   <data name="shell.starting" xml:space="preserve">
     <value>Starting LuxDSP</value>
   </data>
+  <data name="shell.home" xml:space="preserve">
+    <value>LuxDSP, go to the players</value>
+  </data>
   <data name="shell.navigation" xml:space="preserve">
     <value>Main navigation</value>
   </data>

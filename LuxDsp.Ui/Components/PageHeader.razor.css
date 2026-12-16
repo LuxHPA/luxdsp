@@ -11,9 +11,8 @@
   gap: var(--lux-space-4) var(--lux-space-8);
   min-height: var(--lux-app-bar);
   margin-block-end: var(--lux-space-24);
-  background: var(--lux-surface-bg);
 }
-.page-header::after { content: ''; position: absolute; inset: 100% 0 auto; height: var(--lux-space-24); background: linear-gradient(var(--lux-surface-bg), transparent); pointer-events: none; }
+.page-header::after { content: ''; position: absolute; inset: 100% 0 auto; height: var(--lux-space-24); pointer-events: none; }
 .page-header ::deep .page-title { flex: 1 1 0; }
 .page-header ::deep .page-back { margin-inline-start: calc(-1 * var(--lux-space-8)); }
 .page-status { display: flex; flex: none; align-items: center; }
@@ -29,9 +28,8 @@
 */
 .title-field { position: relative; min-width: 0; }
 .title-field ::deep .field-control { min-height: 0; }
-.title-field ::deep .field-control input { height: auto; font: var(--taper-font, var(--lux-type-display)); font-weight: 600; letter-spacing: var(--taper-tracking, var(--lux-type-display-tracking)); text-overflow: ellipsis; }
+.title-field ::deep .field-control input { height: auto; text-overflow: ellipsis; }
 .title-field ::deep .taper-title { position: absolute; inset: 0 0 auto; pointer-events: none; }
-.title-field.filled:not(:focus-within) ::deep .field-control input { color: transparent; }
 .title-field:not(:focus-within) ::deep .field-control::after { visibility: hidden; }
 .title-field:focus-within ::deep .taper-title, .title-field:not(.filled) ::deep .taper-title { visibility: hidden; }
 
@@ -43,4 +41,10 @@
   .page-header:has(.page-tabs) ::deep .page-title { flex: 1 1 0; }
   .page-tabs { order: 1; flex: 1 0 100%; margin: 0; }
   .page-tabs ::deep .lux-tabs { box-sizing: border-box; width: 100%; }
+}
+
+/* The name of LuxDSP above the header of the page, a link to the players on a desktop. */
+.page-brand { display: flex; align-items: center; width: fit-content; min-height: var(--lux-space-36); }
+@media (max-width: 640px) {
+  .page-brand { display: none; }
 }

@@ -5,4 +5,3 @@
 .reconnecting, .disconnected { display: none; flex-direction: column; align-items: center; gap: var(--lux-space-20); text-align: center; }
 #components-reconnect-modal:is(.components-reconnect-show, .components-reconnect-retrying) .reconnecting,
 #components-reconnect-modal:is(.components-reconnect-failed, .components-reconnect-paused, .components-reconnect-resume-failed) .disconnected { display: flex; }
-p { color: var(--lux-text-1); }
