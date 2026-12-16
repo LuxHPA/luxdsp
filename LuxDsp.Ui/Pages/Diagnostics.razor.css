@@ -3,40 +3,33 @@
 .log-card { display: flex; flex: 1 1 0; flex-direction: column; gap: var(--lux-space-12); min-height: 0; }
 .log-card[hidden] { display: none; }
 .log-card > * { flex: none; }
-.filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--lux-space-12); }
-.filters > ::deep fluent-field { flex: 1 1 10rem; max-width: 16rem; }
-.level-row { display: flex; align-items: flex-end; gap: var(--lux-space-8); margin-inline-start: auto; }
-.level-row ::deep fluent-field { width: 14rem; }
-/* The button stands beside the control of the field, above the gap Fluent leaves under it. */
-.level-row ::deep fluent-button { margin-block-end: var(--spacingVerticalXXS); }
-.log-card > .log-viewport { flex: 1 1 0; min-height: 8rem; overflow-y: auto; margin-inline: calc(-1 * var(--lux-space-16)); border-block: 1px solid var(--colorNeutralStroke2); }
-.log-count { margin: 0; font: var(--lux-type-caption); color: var(--colorNeutralForeground3); }
-.log-table { font-family: var(--fontFamilyMonospace); font-size: var(--fontSizeBase200); }
+.filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--lux-space-12) var(--lux-space-24); }
+.filters > ::deep .lux-field { flex: 1 1 10rem; max-width: 16rem; }
+.level-row { display: flex; align-items: flex-end; gap: var(--lux-space-16); margin-inline-start: auto; }
+.level-row ::deep .lux-field { width: 14rem; }
+.log-card > .log-viewport { flex: 1 1 0; min-height: 8rem; overflow-y: auto; margin-inline: -22px; }
 /* Each row is a grid of its own, on columns of fixed width. */
 .log-table tr {
   --lux-cell-padding: calc(2 * var(--lux-space-8));
   display: grid;
-  grid-template-columns: calc(18ch + var(--lux-cell-padding)) calc(7ch + var(--lux-cell-padding)) minmax(0, calc(38ch + var(--lux-cell-padding))) minmax(0, 1fr);
+  grid-template-columns: calc(18ch + var(--lux-cell-padding)) calc(9ch + var(--lux-cell-padding)) minmax(0, calc(38ch + var(--lux-cell-padding))) minmax(0, 1fr);
 }
 .log-table .no-data td { grid-column: 1 / -1; }
-.log-table th { height: auto; }
-.log-table td { height: auto; padding-block: 2px; }
+.log-table td { padding-block: 2px; }
+/* The level is a tag as tall as the line of the row. */
+.log-table ::deep .lux-tag { min-height: 0; }
 .nowrap { white-space: nowrap; }
 .message { white-space: pre-wrap; }
-.level { font-weight: 600; }
-tr[data-level='error'] .level { color: var(--colorStatusDangerForeground1); }
-tr[data-level='warn'] .level { color: var(--colorStatusWarningForeground1); }
-tr[data-level='debug'] .level { color: var(--colorNeutralForeground3); }
 /* Phones: the log on the screen surface, edge to edge, as tall as the screen leaves it between the bars. */
 @media (max-width: 640px) {
   /* With the keyboard open the screen leaves little: the log keeps a height of its own and the page scrolls. */
   .diagnostics { height: calc(100dvh - var(--lux-tab-bar-height)); min-height: 24rem; }
-  .log-card { padding: 0; background: none; border: 0; }
-  .filters > ::deep fluent-field { max-width: none; flex-basis: 9rem; }
-  .filters > ::deep fluent-field:has(fluent-text-input) { flex-basis: 100%; }
+  .log-card { padding: 0; background: none; }
+  .filters > ::deep .lux-field { max-width: none; flex-basis: 9rem; }
+  .filters > ::deep .text-filter { flex-basis: 100%; }
   .level-row { flex-basis: 100%; margin: 0; }
-  .level-row ::deep fluent-field { flex: 1 1 auto; width: auto; }
-  .log-card > .log-viewport { padding-inline: var(--lux-space-16); }
+  .level-row ::deep .lux-field { flex: 1 1 auto; width: auto; }
+  .log-card > .log-viewport { margin-inline: 0; }
   .log-table tr { display: flex; flex-wrap: wrap; column-gap: var(--lux-space-8); }
-  .log-table td.message { flex: 1 0 100%; color: var(--colorNeutralForeground1); }
+  .log-table td.message { flex: 1 0 100%; }
 }

@@ -70,9 +70,6 @@ code { font: var(--lux-type-mono); overflow-wrap: anywhere; }
 .app-bar .title-input fluent-text-input::part(control) { font: var(--lux-type-display-sm); text-overflow: ellipsis; }
 .app-bar .title-input fluent-text-input:hover::part(root) { border-bottom-color: var(--colorNeutralStroke1Hover); }
 
-/* The save of an editing screen. */
-.save-action.saving { display: inline-grid; place-items: center; width: var(--lux-touch); height: var(--lux-touch); }
-
 /* An action of the bar that picks a file: a label around the hidden file input, drawn as an icon button. */
 .icon-action { display: inline-grid; place-items: center; flex: none; width: var(--lux-touch); height: var(--lux-touch); border-radius: var(--lux-radius-12); color: var(--colorNeutralForeground2); cursor: pointer; }
 .icon-action:hover { background: var(--colorSubtleBackgroundHover); }
@@ -110,6 +107,7 @@ fluent-button[icon-only] svg { width: 24px; height: 24px; }
   .app-bar-tabs { order: 1; flex: 1 0 100%; margin: 0 calc(-1 * var(--lux-space-4)); }
   .app-bar-tabs .fluent-tabs { width: 100%; }
   .app-bar-tabs fluent-tab { flex: 1; justify-content: center; min-height: var(--lux-touch); }
+  .app-bar-tabs .lux-tabs { box-sizing: border-box; width: 100%; margin: -6px 0; padding-inline: var(--lux-space-16); }
 }
 
 /* ---- Cards, sections, grids ---- */
@@ -357,30 +355,32 @@ fluent-button.text-action[disabled] { color: var(--colorNeutralForegroundDisable
   .data-rows { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
 }
 
-/* Repeated rows: tables with the look of the Fluent 2 data grid. */
+/* Repeated rows: headings in the label type, rows of 36 separated by the rule; a log table in Geist Mono. */
 .data-table { width: 100%; border-collapse: collapse; table-layout: auto; }
 .data-table th {
   height: 36px;
-  color: var(--colorNeutralForeground1);
-  font-size: var(--fontSizeBase300);
-  font-weight: var(--fontWeightSemibold);
-  line-height: var(--lineHeightBase300);
+  color: var(--lux-text-2);
+  font: var(--lux-type-label);
+  letter-spacing: var(--lux-type-label-tracking);
+  text-transform: uppercase;
   text-align: start;
+  overflow-wrap: normal;
 }
 .data-table th, .data-table td {
-  padding: var(--spacingVerticalXS) var(--spacingHorizontalS);
-  border-bottom: 1px solid var(--colorNeutralStroke2);
+  padding: var(--lux-space-4) var(--lux-space-8);
+  border-bottom: 1px solid var(--lux-rule);
   vertical-align: middle;
   overflow-wrap: anywhere;
 }
-.data-table td { height: 40px; color: var(--colorNeutralForeground1); }
-.data-table th { overflow-wrap: normal; }
-.data-table tbody tr:hover { background: var(--colorSubtleBackgroundHover); }
+.data-table td { height: 36px; color: var(--lux-text-1); }
+@media (hover: hover) { .data-table tbody tr:hover { background: var(--lux-surface-2); } }
 /* The empty state is a sentence of the interface, also in tables drawn in the log font. */
-.data-table .no-data td { font: var(--lux-type-body); color: var(--colorNeutralForeground3); }
-/* The rows of a log table are grids of their own. */
+.data-table .no-data td { font: var(--lux-type-body); color: var(--lux-text-2); }
+/* The rows of a log table are grids of their own, as tall as their text. */
+.log-table { font: var(--lux-type-mono); }
 .log-table, .log-table > thead, .log-table > tbody { display: block; }
-.log-table > thead { position: sticky; top: 0; z-index: 1; background: var(--colorNeutralBackground1); }
+.log-table > thead { position: sticky; top: 0; z-index: 1; background: var(--lux-surface-1); }
+.log-table :is(th, td) { height: auto; }
 
 /* The language selector takes the width of the longest language. */
 :is(.language-selector, .theme-selector) fluent-dropdown { width: auto; min-width: 8rem; }
@@ -407,10 +407,11 @@ fluent-button.text-action[disabled] { color: var(--colorNeutralForegroundDisable
   /* A table becomes a list: each row a block with its values on one line. */
   .data-table, .data-table tbody { display: block; }
   .data-table thead { display: none; }
-  .data-table tbody tr { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacingVerticalXXS) var(--spacingHorizontalS); min-height: 56px; padding: var(--spacingVerticalS) 0; border-bottom: 1px solid var(--colorNeutralStroke2); }
-  .data-table td { display: block; height: auto; padding: 0; border: 0; color: var(--colorNeutralForeground2); font-size: var(--fontSizeBase200); line-height: var(--lineHeightBase200); }
-  .data-table td:has(+ td)::after { content: '·'; margin-inline-start: var(--spacingHorizontalS); color: var(--colorNeutralForeground3); }
+  .data-table tbody tr { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--lux-space-8); min-height: 56px; padding: var(--lux-space-8) 0; border-bottom: 1px solid var(--lux-rule); }
+  .data-table td { display: block; height: auto; padding: 0; border: 0; color: var(--lux-text-2); }
+  .data-table td:has(+ td)::after { content: '·'; margin-inline-start: var(--lux-space-8); color: var(--lux-text-2); }
   .data-table .no-data td { flex: 1 0 100%; }
+  .log-table td:last-child { color: var(--lux-text-1); }
 }
 
 /* The line under the selected tab stacks within its tab list, under the bar at the top of the page. */
@@ -512,7 +513,8 @@ fluent-tablist { isolation: isolate; }
 .yard-option:has(input:disabled) { opacity: .38; cursor: default; }
 
 /* Tabs, disclosure, tags and states of the design library. */
-.lux-tabs { display: flex; gap: 22px; overflow-x: auto; scrollbar-width: none; }
+/* The tabs scroll sideways; their padding keeps the focus ring of a tab within the scroll. */
+.lux-tabs { display: flex; gap: 22px; margin: -6px; padding: 6px; overflow-x: auto; scrollbar-width: none; }
 .lux-tab { position: relative; flex: none; min-height: var(--lux-touch); padding: 0; border: 0; background: none; color: var(--lux-text-2); font: var(--lux-type-body); cursor: pointer; white-space: nowrap; }
 .lux-tab[aria-selected="true"] { color: var(--lux-text-1); font-weight: 550; }
 .lux-tab[aria-selected="true"]::after { content: ''; position: absolute; inset: auto 0 0; height: var(--lux-stroke-light); background: var(--lux-accent); }

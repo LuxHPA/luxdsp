@@ -19,61 +19,53 @@
 <div class="diagnostics">
     <AppBar Title="@L["titles.diagnostics"]" TitleId="diagnostics-title" Menu>
         <Tabs>
-            <FluentTabs aria-label="@L["diagnostics.logs"]" ActiveTabId="@_tab" ActiveTabIdChanged="@(id => _tab = id ?? SERVER_TAB)">
-                <FluentTab Id="@SERVER_TAB" Header="@L["diagnostics.serverLog"]" aria-controls="server-log" />
-                <FluentTab Id="@PLAYER_TAB" Header="@L["diagnostics.playerLog"]" aria-controls="player-log" />
-            </FluentTabs>
+            <LuxTabs AriaLabel="@L["diagnostics.logs"]" @bind-ActiveId="_tab">
+                <LuxTab Id="@SERVER_TAB" Header="@L["diagnostics.serverLog"]" aria-controls="server-log" />
+                <LuxTab Id="@PLAYER_TAB" Header="@L["diagnostics.playerLog"]" aria-controls="player-log" />
+            </LuxTabs>
         </Tabs>
         <Actions>
-            <IconButton Icon="@(_paused ? s_resumeIcon : s_pauseIcon)" Label="@(_paused ? L["diagnostics.resume"] : L["diagnostics.pause"])" OnClick="TogglePause" />
-            @if (_packaging)
-            {
-                <span class="save-action saving" role="status" aria-label="@L["diagnostics.packaging"]"><FluentSpinner Size="SpinnerSize.Tiny" /></span>
-            }
-            else
-            {
-                <IconButton Icon="@s_downloadIcon" Label="@L["diagnostics.download"]" OnClick="DownloadPackageAsync" />
-            }
+            <IconButton Icon="@(_paused ? LuxIcons.Play : LuxIcons.Pause)" Label="@(_paused ? L["diagnostics.resume"] : L["diagnostics.pause"])" OnClick="TogglePause" />
+            <IconButton Icon="LuxIcons.Download" Label="@L["diagnostics.download"]" Loading="@_packaging" LoadingLabel="@L["diagnostics.packaging"]" OnClick="DownloadPackageAsync" />
         </Actions>
     </AppBar>
 
     <section id="server-log" class="card log-card" hidden="@(_tab != SERVER_TAB)" aria-labelledby="diagnostics-title">
         <div class="filters">
-            <FluentSelect TOption="ServerLogLevel"
-                          TValue="ServerLogLevel"
-                          Class="filter"
-                          Label="@L["diagnostics.minimumLevel"]"
-                          Items="s_serverLevels"
-                          OptionText="@LevelLabel"
-                          @bind-Value="_levelFilter"
-                          @bind-Value:after="FiltersChanged" />
-            <FluentSelect TOption="PlayerName"
-                          TValue="string"
-                          Class="filter"
-                          Label="@L["diagnostics.player"]"
-                          Items="@([new PlayerName(string.Empty, L["diagnostics.allPlayers"]), .. _players])"
-                          OptionValue="@(player => player.Id)"
-                          OptionText="@(player => player.Name)"
-                          @bind-Value="_playerFilter"
-                          @bind-Value:after="FiltersChanged" />
-            <FluentTextInput Class="filter text-filter"
-                             Label="@L["diagnostics.text"]"
-                             TextInputType="TextInputType.Search"
-                             Placeholder="@L["diagnostics.search"]"
-                             Immediate
-                             @bind-Value="_textFilter"
-                             @bind-Value:after="FilterLines" />
+            <LuxSelect TOption="ServerLogLevel"
+                       TValue="ServerLogLevel"
+                       Class="filter"
+                       Label="@L["diagnostics.minimumLevel"]"
+                       Items="s_serverLevels"
+                       OptionText="@LevelLabel"
+                       @bind-Value="_levelFilter"
+                       @bind-Value:after="FiltersChanged" />
+            <LuxSelect TOption="PlayerName"
+                       TValue="string"
+                       Class="filter"
+                       Label="@L["diagnostics.player"]"
+                       Items="@([new PlayerName(string.Empty, L["diagnostics.allPlayers"]), .. _players])"
+                       OptionValue="@(player => player.Id)"
+                       OptionText="@(player => player.Name)"
+                       @bind-Value="_playerFilter"
+                       @bind-Value:after="FiltersChanged" />
+            <LuxTextInput Class="filter text-filter"
+                          Label="@L["diagnostics.text"]"
+                          Type="search"
+                          Placeholder="@L["diagnostics.search"]"
+                          Immediate
+                          @bind-Value="_textFilter"
+                          @bind-Value:after="FilterLines" />
             <form class="level-row" @onsubmit="SetServerLevelAsync">
-                <FluentSelect TOption="string"
-                              TValue="string"
-                              Label="@L["diagnostics.serverLevel"]"
-                              Name="serverLevel"
-                              Items="s_serverLevelNames"
-                              OptionValue="@(level => level)"
-                              OptionText="@(level => L["diagnostics.levels." + level])"
-                              Placeholder="@(_serverLevelRead && _serverLevel is null ? L["diagnostics.customLevel"].Value : null)"
-                              @bind-Value="_serverLevelChoice" />
-                <FluentButton Type="ButtonType.Submit" Appearance="ButtonAppearance.Subtle" Class="text-action" Disabled="@(_serverLevelChoice is null || _serverLevelChoice == (_serverLevel is ServerLogLevel level ? Level(level) : null) || Live.Stale)">@L["diagnostics.apply"]</FluentButton>
+                <LuxSelect TOption="string"
+                           TValue="string"
+                           Label="@L["diagnostics.serverLevel"]"
+                           Name="serverLevel"
+                           Items="s_serverLevelNames"
+                           OptionText="@(level => L["diagnostics.levels." + level])"
+                           Placeholder="@(_serverLevelRead && _serverLevel is null ? L["diagnostics.customLevel"].Value : null)"
+                           @bind-Value="_serverLevelChoice" />
+                <LuxButton Type="submit" Disabled="@(_serverLevelChoice is null || _serverLevelChoice == (_serverLevel is ServerLogLevel level ? Level(level) : null) || Live.Stale)">@L["diagnostics.apply"]</LuxButton>
             </form>
         </div>
         @if (!string.IsNullOrEmpty(_levelError))
@@ -97,9 +89,9 @@
                 <tbody>
                     <Virtualize Items="_visibleLines" Context="line" ItemSize="RowHeight" SpacerElement="tr">
                         <ItemContent>
-                            <tr @key="line.Sequence" data-level="@Level(line.Level)">
+                            <tr @key="line.Sequence">
                                 <td class="nowrap">@Formats.LogTimeLabel(line.UnixMs)</td>
-                                <td><span class="level">@LevelLabel(line.Level)</span></td>
+                                <td><Tag Tone="@Tone(Level(line.Level))">@LevelLabel(line.Level)</Tag></td>
                                 <td>@line.Target@if (line.PlayerId is string player) {<text> · @(_players.FirstOrDefault(known => known.Id == player)?.Name ?? player)</text>}</td>
                                 <td class="message">@line.Message</td>
                             </tr>
@@ -111,39 +103,38 @@
                 </tbody>
             </table>
         </div>
-        <p class="log-count">@L["diagnostics.showing", _visibleLines.Count, ServerRing]</p>
+        <p class="muted">@L["diagnostics.showing", _visibleLines.Count, ServerRing]</p>
     </section>
 
     <section id="player-log" class="card log-card" hidden="@(_tab != PLAYER_TAB)" aria-labelledby="diagnostics-title">
         @if (_players.Count == 0)
         {
-            <p class="empty-state">@L["diagnostics.noPlayers"]</p>
+            <EmptyState Title="@L["diagnostics.noPlayers"]" />
         }
         else
         {
             <div class="filters">
-                <FluentSelect TOption="PlayerName"
-                              TValue="string"
-                              Class="filter"
-                              Label="@L["diagnostics.player"]"
-                              Items="@([new PlayerName(string.Empty, L["diagnostics.choosePlayer"]), .. _players])"
-                              OptionValue="@(player => player.Id)"
-                              OptionText="@(player => player.Name)"
-                              @bind-Value="_logPlayer"
-                              @bind-Value:after="PlayerChanged" />
+                <LuxSelect TOption="PlayerName"
+                           TValue="string"
+                           Class="filter"
+                           Label="@L["diagnostics.player"]"
+                           Items="@([new PlayerName(string.Empty, L["diagnostics.choosePlayer"]), .. _players])"
+                           OptionValue="@(player => player.Id)"
+                           OptionText="@(player => player.Name)"
+                           @bind-Value="_logPlayer"
+                           @bind-Value:after="PlayerChanged" />
                 @if (!string.IsNullOrEmpty(_logPlayer))
                 {
                     <form class="level-row" @onsubmit="SetPlayerLevelAsync">
-                        <FluentSelect TOption="string"
-                                      TValue="string"
-                                      Label="@L["diagnostics.playerLevel"]"
-                                      Name="playerLevel"
-                                      Items="s_playerLevelNames"
-                                      OptionValue="@(level => level)"
-                                      OptionText="@(level => L["diagnostics.levels." + level])"
-                                      Placeholder="@L["diagnostics.choose"]"
-                                      @bind-Value="_playerLevelChoice" />
-                        <FluentButton Type="ButtonType.Submit" Appearance="ButtonAppearance.Subtle" Class="text-action" Disabled="@(_playerLevelChoice is null || _playerLevelChoice == (_playerLevel is PlayerLogLevel saved ? Level(saved) : null) || Live.Stale)">@L["diagnostics.apply"]</FluentButton>
+                        <LuxSelect TOption="string"
+                                   TValue="string"
+                                   Label="@L["diagnostics.playerLevel"]"
+                                   Name="playerLevel"
+                                   Items="s_playerLevelNames"
+                                   OptionText="@(level => L["diagnostics.levels." + level])"
+                                   Placeholder="@L["diagnostics.choose"]"
+                                   @bind-Value="_playerLevelChoice" />
+                        <LuxButton Type="submit" Disabled="@(_playerLevelChoice is null || _playerLevelChoice == (_playerLevel is PlayerLogLevel saved ? Level(saved) : null) || Live.Stale)">@L["diagnostics.apply"]</LuxButton>
                     </form>
                 }
             </div>
@@ -166,9 +157,9 @@
                         <tbody>
                             <Virtualize Items="_playerLines" Context="line" ItemSize="RowHeight" SpacerElement="tr">
                                 <ItemContent>
-                                    <tr @key="line.Sequence" data-level="@Level(line.Level)">
+                                    <tr @key="line.Sequence">
                                         <td class="nowrap">@Formats.LogTimeLabel((long)line.UnixMs)</td>
-                                        <td><span class="level">@L["diagnostics.levels." + Level(line.Level)]</span></td>
+                                        <td><Tag Tone="@Tone(Level(line.Level))">@L["diagnostics.levels." + Level(line.Level)]</Tag></td>
                                         <td>@line.Component</td>
                                         <td class="message">@line.Message</td>
                                     </tr>
@@ -206,7 +197,7 @@
     /// <summary>
     /// The height of a log row on one line, in pixels, from which the rows to draw are estimated
     /// </summary>
-    private const float RowHeight = 26;
+    private const float RowHeight = 21;
 
     /// <summary>
     /// The id of the tab of the server log
@@ -221,21 +212,6 @@
     #endregion
 
     #region Static fields
-
-    /// <summary>
-    /// The icon of the pause of the reads
-    /// </summary>
-    private static readonly LuxHPA.Design.Icons.LuxIcon s_pauseIcon = LuxIcons.Pause;
-
-    /// <summary>
-    /// The icon of the resumption of the reads
-    /// </summary>
-    private static readonly LuxHPA.Design.Icons.LuxIcon s_resumeIcon = LuxIcons.Play;
-
-    /// <summary>
-    /// The icon of the download of the diagnostic package
-    /// </summary>
-    private static readonly LuxHPA.Design.Icons.LuxIcon s_downloadIcon = LuxIcons.Download;
 
     /// <summary>
     /// The pause between two reads of the logs
@@ -495,6 +471,18 @@
     /// <param name="level">The level</param>
     /// <returns>The name, as in the resource keys of the levels</returns>
     private static string Level(PlayerLogLevel level) => SnakeCaseEnumConverter<PlayerLogLevel>.Name(level);
+
+    /// <summary>
+    /// The colour of the tag of a log level: errors and warnings stand out
+    /// </summary>
+    /// <param name="level">The wire name of the level</param>
+    /// <returns>The tone of the tag</returns>
+    private static LuxTone Tone(string level) => level switch
+    {
+        "error" => LuxTone.Error,
+        "warn" => LuxTone.Warning,
+        _ => LuxTone.Neutral,
+    };
 
     /// <summary>
     /// The localized name of a server log level
