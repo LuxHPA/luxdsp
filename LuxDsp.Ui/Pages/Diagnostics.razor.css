@@ -1,5 +1,5 @@
 /* The log of the tab fills the window under the header: the filters on one line, then the lines with their own scroll. */
-.diagnostics { display: flex; flex-direction: column; height: calc(100dvh - var(--lux-top-bar-height) - var(--lux-space-24)); min-height: 30rem; }
+.diagnostics { display: flex; flex-direction: column; height: calc(100dvh - var(--lux-space-24)); min-height: 30rem; }
 .log-card { display: flex; flex: 1 1 0; flex-direction: column; gap: var(--lux-space-12); min-height: 0; }
 .log-card[hidden] { display: none; }
 .log-card > * { flex: none; }
@@ -23,7 +23,7 @@
 /* Phones: the log on the screen surface, edge to edge, as tall as the screen leaves it between the bars. */
 @media (max-width: 640px) {
   /* With the keyboard open the screen leaves little: the log keeps a height of its own and the page scrolls. */
-  .diagnostics { height: calc(100dvh - var(--lux-tab-bar-height)); min-height: 24rem; }
+  .diagnostics { height: 100dvh; min-height: 24rem; }
   .log-card { padding: 0; background: none; }
   .filters > ::deep .lux-field { max-width: none; flex-basis: 9rem; }
   .filters > ::deep .text-filter { flex-basis: 100%; }

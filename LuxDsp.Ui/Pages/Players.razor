@@ -7,8 +7,7 @@
 @inject Toasts Toasts
 
 @* The connected players, live, with their state and profile assignment, the players refused for their protocol version until they connect, and the registered players that are not connected, which can be deleted *@
-<LuxPageTitle Key="titles.players" />
-<AppBar Title="@L["titles.players"]" TitleId="players-title" Menu />
+<PageHeader Title="@L["titles.players"]" DocumentTitle="@L["titles.players"]" TitleId="players-title" />
 
 @if (Live.Snapshot is not ControlSnapshot snapshot)
 {

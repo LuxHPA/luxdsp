@@ -9,8 +9,8 @@ namespace LuxDsp.Ui.Components.Design;
 
 /// <summary>
 /// The design tokens of the pages as CSS variables named <c>--lux-*</c>, written once in the head of the host page from
-/// the design library: the fonts, the type scale, the spacing, the radii, the sizes and the motion on the root; the
-/// colours, the shadows and the glow on the body and the backdrops of its dialogs, light by default and dark with <c>data-theme="dark"</c>. It is the
+/// the design library: the fonts, the type scale, the spacing, the radii, the sizes and the motion on the root, with the
+/// measures of the L frame of the desktop and, up to the phone width and inside LuxDroid, of the phone; the colours, the shadows and the glow on the body and the backdrops of its dialogs, light by default and dark with <c>data-theme="dark"</c>. It is the
 /// only place of the pages that holds a visual value
 /// </summary>
 public sealed class LuxTokens : ComponentBase
@@ -26,16 +26,6 @@ public sealed class LuxTokens : ComponentBase
     /// The family of Geist Mono in the pages
     /// </summary>
     private const string MonoFamily = "Geist Mono";
-
-    /// <summary>
-    /// The height of the navigation bar of a desktop, until the L frame takes its place
-    /// </summary>
-    private const double TopBarHeight = 56;
-
-    /// <summary>
-    /// The height of the navigation bar at the bottom of a phone, until the L frame takes its place
-    /// </summary>
-    private const double TabBarHeight = 64;
 
     #endregion
 
@@ -109,10 +99,8 @@ public sealed class LuxTokens : ComponentBase
         Variable(css, "icon", Px(LuxSizes.Icon));
         Variable(css, "icon-small", Px(LuxSizes.IconSmall));
         Variable(css, "icon-field", Px(LuxSizes.IconField));
-        Variable(css, "app-bar", Px(LuxFrame.Desktop.HeaderMin));
-        Variable(css, "page-margin", Px(LuxFrame.Desktop.ContentRight));
-        Variable(css, "top-bar-height", Px(TopBarHeight));
-        Variable(css, "tab-bar-height", Px(TabBarHeight));
+        Frame(css, LuxFrame.Desktop, LuxType.Display);
+        Variable(css, "taper-last", Number(TaperWeights.Last));
 
         foreach (LuxTransition motion in Motions())
             Variable(css, Name(motion.Name), Transition(motion));
@@ -125,9 +113,13 @@ public sealed class LuxTokens : ComponentBase
         Variable(css, "row-1", Px(LuxSizes.RowMenu));
         Variable(css, "row-2", Px(LuxSizes.RowMedia));
         Variable(css, "row-menu", Px(LuxSizes.RowMenu));
-        Variable(css, "app-bar", Px(LuxFrame.Phone.HeaderMin));
-        Variable(css, "page-margin", Px(LuxFrame.Phone.ContentRight));
+        Frame(css, LuxFrame.Phone, LuxType.DisplayMd);
         css.Append("}}");
+
+        // Inside LuxDroid the pages take the frame of the phone at every width, as the app around them
+        css.Append("body[data-embedded]{");
+        Frame(css, LuxFrame.Phone, LuxType.DisplayMd);
+        css.Append('}');
 
         css.Append("@media (prefers-reduced-motion:reduce){:root{");
         foreach (LuxTransition motion in Motions())
@@ -161,6 +153,26 @@ public sealed class LuxTokens : ComponentBase
         IReadOnlyList<LuxShadow> glow = dark ? LuxElevation.Glow.Dark : LuxElevation.Glow.Light;
         Variable(css, "glow", string.Join(' ', glow.Select(layer => $"drop-shadow({Px(layer.X)} {Px(layer.Y)} {Px(layer.Blur)} {Color(layer.Color)})")));
         css.Append('}');
+    }
+
+    /// <summary>
+    /// The measures of the L frame, and the first size of the tapered title, of a window class
+    /// </summary>
+    /// <param name="css">The style sheet being built</param>
+    /// <param name="frame">The frame of the window class</param>
+    /// <param name="title">The size the title of a page starts from before it steps down</param>
+    private static void Frame(StringBuilder css, LuxFrame frame, LuxTypeStyle title)
+    {
+        Variable(css, "stem", Px(frame.StemWidth));
+        Variable(css, "stem-inset", Px(frame.StemInset));
+        Variable(css, "content-left", Px(frame.ContentLeft));
+        Variable(css, "page-margin", Px(frame.ContentRight));
+        Variable(css, "app-bar", Px(frame.HeaderMin));
+        Variable(css, "nav-pitch", Px(frame.NavPitch));
+        Variable(css, "nav-icon", Px(frame.NavIcon));
+        Variable(css, "nav-chip", Px(frame.NavChip));
+        Variable(css, "nav-label", frame.NavLabels ? "block" : "none");
+        Variable(css, "taper-first", Number(TaperWeights.Steps.ToList().IndexOf(title)));
     }
 
     /// <summary>

@@ -1,25 +1,8 @@
+/* As wide as its message; the dialog itself takes the focus only so that the page under it is inert. */
+#components-reconnect-modal { width: fit-content; }
+#components-reconnect-modal:focus-visible { outline: none; }
 /* The framework marks the dialog with the state of the connection: reconnecting, or lost until the user retries. */
-#components-reconnect-modal {
-  border: 0;
-  border-radius: var(--lux-radius-22);
-  padding: var(--lux-space-24);
-  background: var(--lux-surface-1);
-  color: var(--lux-text-1);
-  box-shadow: var(--lux-shadow-dialog);
-  font: inherit;
-  text-align: center;
-}
-#components-reconnect-modal::backdrop { background: var(--lux-scrim); }
-#components-reconnect-modal p { margin: 0; }
-.reconnecting, .disconnected { display: none; }
+.reconnecting, .disconnected { display: none; flex-direction: column; align-items: center; gap: var(--lux-space-20); text-align: center; }
 #components-reconnect-modal:is(.components-reconnect-show, .components-reconnect-retrying) .reconnecting,
-#components-reconnect-modal:is(.components-reconnect-failed, .components-reconnect-paused, .components-reconnect-resume-failed) .disconnected { display: block; }
-#components-reconnect-modal button {
-  margin: var(--lux-space-16) auto 0;
-  border: 0;
-  border-radius: var(--lux-radius-12);
-  padding: var(--lux-space-8) var(--lux-space-16);
-  background: var(--lux-accent);
-  color: var(--lux-on-accent);
-  font: var(--lux-type-body-strong);
-}
+#components-reconnect-modal:is(.components-reconnect-failed, .components-reconnect-paused, .components-reconnect-resume-failed) .disconnected { display: flex; }
+p { color: var(--lux-text-1); }

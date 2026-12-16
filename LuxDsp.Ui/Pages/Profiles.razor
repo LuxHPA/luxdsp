@@ -12,13 +12,12 @@
 @inject NavigationManager Navigation
 
 @* The saved profiles as a list: a row opens the editor, its menu duplicates, exports or deletes; the bar creates and imports *@
-<LuxPageTitle Key="titles.profiles" />
-<AppBar Title="@L["titles.profiles"]" TitleId="profiles-title" Menu>
+<PageHeader Title="@L["titles.profiles"]" DocumentTitle="@L["titles.profiles"]" TitleId="profiles-title">
     <Actions>
         <FileButton Icon="LuxIcons.Import" Label="@L["profiles.import"]" Accept=".json,application/json" OnChange="ChooseImportAsync" />
         <IconButton Icon="LuxIcons.Add" Label="@L["profiles.create"]" OnClick="CreateAsync" />
     </Actions>
-</AppBar>
+</PageHeader>
 
 @if (!string.IsNullOrEmpty(_pageError))
 {

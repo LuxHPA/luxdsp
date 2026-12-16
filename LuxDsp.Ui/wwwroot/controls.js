@@ -52,10 +52,23 @@ function step(popup, current, key) {
   }
 }
 
-/** Places a popup under its anchor, or above it when there is no room below, within the viewport. */
+/**
+ * Places a popup under its anchor, or above it when there is no room below, within the viewport; a popup aligned
+ * beside its anchor opens at its right, from its top, rising as far as the viewport asks.
+ */
 function place(popup, anchor) {
   const margin = 8;
   const bounds = anchor.getBoundingClientRect();
+  if (popup.dataset.align === 'beside') {
+    popup.style.maxHeight = '';
+    const room = innerHeight - 2 * margin;
+    if (popup.offsetHeight > room) {
+      popup.style.maxHeight = `${room}px`;
+    }
+    popup.style.top = `${Math.max(margin, Math.min(bounds.top, innerHeight - margin - popup.offsetHeight))}px`;
+    popup.style.left = `${Math.min(bounds.right + margin, innerWidth - popup.offsetWidth - margin)}px`;
+    return;
+  }
   const widen = Number(popup.dataset.widen ?? 0);
   if (popup.dataset.widen !== undefined) {
     popup.style.minWidth = `${bounds.width + 2 * widen}px`;
@@ -341,3 +354,64 @@ document.addEventListener('click', (event) => {
     document.getElementById(button.dataset.choosesFiles)?.click();
   }
 });
+
+// Tapered titles: each takes the largest size, from the one of the window class, that keeps it on one line. A field
+// that edits a title (data-taper-scope) takes the size of the title it draws.
+
+const TAPER = '[data-taper-steps]';
+
+/** The width each title was fitted at, so that a change of its height alone fits nothing again. */
+const fittedWidths = new WeakMap();
+
+/** Fits a title on one line, stepping down from the size of the window class. */
+function fitTitle(title, force) {
+  const width = title.clientWidth;
+  if (!width || (!force && fittedWidths.get(title) === width)) {
+    return;
+  }
+  fittedWidths.set(title, width);
+  const scope = title.closest('[data-taper-scope]') ?? title;
+  const steps = title.dataset.taperSteps.split(' ');
+  const first = Number(getComputedStyle(title).getPropertyValue('--lux-taper-first')) || 0;
+  for (let index = first; index < steps.length; index++) {
+    scope.style.setProperty('--taper-font', `var(--lux-${steps[index]})`);
+    scope.style.setProperty('--taper-tracking', `var(--lux-${steps[index]}-tracking)`);
+    if (title.scrollWidth <= title.clientWidth) {
+      return;
+    }
+  }
+}
+
+const resizedTitles = new ResizeObserver((entries) => entries.forEach((entry) => fitTitle(entry.target, false)));
+
+/** The titles in or around the nodes a change touched. */
+function titlesOf(nodes) {
+  const titles = new Set();
+  nodes.forEach((node) => {
+    const element = node instanceof Element ? node : node.parentElement;
+    const around = element?.closest(TAPER);
+    if (around) {
+      titles.add(around);
+    }
+    element?.querySelectorAll(TAPER).forEach((title) => titles.add(title));
+  });
+  return titles;
+}
+
+/** Titles that appear are watched; titles whose text changes are fitted again; titles that go are no longer watched. */
+new MutationObserver((records) => {
+  titlesOf(records.flatMap((record) => [...record.removedNodes])).forEach((title) => {
+    if (!title.isConnected) {
+      resizedTitles.unobserve(title);
+    }
+  });
+  titlesOf(records.flatMap((record) => [record.target, ...record.addedNodes])).forEach((title) => {
+    if (title.isConnected) {
+      resizedTitles.observe(title);
+      fitTitle(title, true);
+    }
+  });
+}).observe(document.body, { childList: true, subtree: true, characterData: true });
+
+/** The fonts change the width of every title once they arrive. */
+document.fonts.ready.then(() => document.querySelectorAll(TAPER).forEach((title) => fitTitle(title, true)));

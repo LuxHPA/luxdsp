@@ -15,9 +15,8 @@
 @inject IJSRuntime JS
 
 @* The server and player logs, one per tab, read by polling, with their log levels; the bar pauses the reading and downloads the diagnostic package *@
-<LuxPageTitle Key="titles.diagnostics" />
 <div class="diagnostics">
-    <AppBar Title="@L["titles.diagnostics"]" TitleId="diagnostics-title" Menu>
+    <PageHeader Title="@L["titles.diagnostics"]" DocumentTitle="@L["titles.diagnostics"]" TitleId="diagnostics-title">
         <Tabs>
             <LuxTabs AriaLabel="@L["diagnostics.logs"]" @bind-ActiveId="_tab">
                 <LuxTab Id="@SERVER_TAB" Header="@L["diagnostics.serverLog"]" aria-controls="server-log" />
@@ -28,7 +27,7 @@
             <IconButton Icon="@(_paused ? LuxIcons.Play : LuxIcons.Pause)" Label="@(_paused ? L["diagnostics.resume"] : L["diagnostics.pause"])" OnClick="TogglePause" />
             <IconButton Icon="LuxIcons.Download" Label="@L["diagnostics.download"]" Loading="@_packaging" LoadingLabel="@L["diagnostics.packaging"]" OnClick="DownloadPackageAsync" />
         </Actions>
-    </AppBar>
+    </PageHeader>
 
     <section id="server-log" class="card log-card" hidden="@(_tab != SERVER_TAB)" aria-labelledby="diagnostics-title">
         <div class="filters">

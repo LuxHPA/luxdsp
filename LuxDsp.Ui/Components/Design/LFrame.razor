@@ -1,0 +1,48 @@
+@*
+    The L frame: the stem along the left edge with the destinations in its lower half and the commands of the page at
+    its bottom, under a rule; the content from content.left. The stem neither scrolls with the page nor hides; it scrolls
+    on its own only when the window is too short for it
+*@
+<div class="lux-frame">
+    <div class="stem">
+        @if (Destinations is not null)
+        {
+            <nav class="stem-nav" aria-label="@NavigationLabel">@Destinations</nav>
+        }
+        @if (Commands is not null)
+        {
+            <div class="stem-commands">@Commands</div>
+        }
+    </div>
+    <main class="frame-content">@ChildContent</main>
+</div>
+
+@code {
+    #region Properties
+
+    /// <summary>
+    /// The destinations, <see cref="NavItem"/>; without them the stem is empty, as during the first start
+    /// </summary>
+    [Parameter]
+    public RenderFragment? Destinations { get; set; }
+
+    /// <summary>
+    /// The name of the navigation, for assistive technologies
+    /// </summary>
+    [Parameter]
+    public string? NavigationLabel { get; set; }
+
+    /// <summary>
+    /// The commands at the bottom of the stem, under a rule
+    /// </summary>
+    [Parameter]
+    public RenderFragment? Commands { get; set; }
+
+    /// <summary>
+    /// The page
+    /// </summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    #endregion
+}

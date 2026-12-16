@@ -34,6 +34,13 @@
   .graph-controls { display: none; }
   .zoom-menu { display: block; }
 }
+/* A desktop plot too narrow for its toolbar on the band above it: the toolbar wraps above the plot. */
+@media (min-width: 641px) {
+  @container graph-plot (max-width: 26rem) {
+    .graph-plot > .graph-toolbar { position: relative; inset: auto; block-size: auto; flex-wrap: wrap; gap: 0 var(--lux-space-12); }
+    .graph-plot > .audio-graph { margin-block-start: calc(20px - var(--plot-top)); }
+  }
+}
 /*
     Phones: the views and the icons of the rate and the zoom in the upper corner of the plot, the legend on one line under
     it; a graph by path keeps its heading, so its toolbar wraps above the plot.

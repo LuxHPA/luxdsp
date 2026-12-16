@@ -1,5 +1,5 @@
 @* A menu anchored to the button whose id is Anchor, which carries aria-haspopup="menu": the arrows move among the items, Enter or Space runs one, Escape closes it and gives the focus back to the button *@
-<div class="lux-popup lux-menu @Class" popover="manual" role="menu" data-anchor="@Anchor" data-align="end" aria-labelledby="@Anchor" @attributes="AdditionalAttributes">
+<div class="lux-popup lux-menu @Class" popover="manual" role="menu" data-anchor="@Anchor" data-align="@(Beside ? "beside" : "end")" aria-labelledby="@Anchor" @attributes="AdditionalAttributes">
     @ChildContent
 </div>
 
@@ -17,6 +17,12 @@
     /// </summary>
     [Parameter]
     public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>
+    /// The menu opens beside its button, towards the content, rather than under it, as from the stem
+    /// </summary>
+    [Parameter]
+    public bool Beside { get; set; }
 
     /// <summary>
     /// Classes added to the menu

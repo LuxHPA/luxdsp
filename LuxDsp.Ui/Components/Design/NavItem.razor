@@ -1,0 +1,33 @@
+@*
+    A destination on the stem: its icon on the ribbon, its label under it where the frame shows labels, its name for
+    assistive technologies always; the current destination has its icon in the accent on a chip dug into the ribbon
+*@
+<NavLink class="nav-item" href="@Href" ActiveClass="active" aria-label="@Label">
+    <Chip Side="LuxFrame.Desktop.NavChip" Class="nav-chip" />
+    <LuxIcon Icon="Icon" Class="nav-icon" />
+    <span class="nav-label" aria-hidden="true">@Label</span>
+</NavLink>
+
+@code {
+    #region Properties
+
+    /// <summary>
+    /// The address of the destination, relative to the base of the interface; its pages below it keep it current
+    /// </summary>
+    [Parameter, EditorRequired]
+    public string Href { get; set; } = string.Empty;
+
+    /// <summary>
+    /// The name of the destination
+    /// </summary>
+    [Parameter, EditorRequired]
+    public string Label { get; set; } = string.Empty;
+
+    /// <summary>
+    /// The icon of the destination, from <see cref="LuxHPA.Design.Icons.LuxIcons"/>
+    /// </summary>
+    [Parameter, EditorRequired]
+    public LuxHPA.Design.Icons.LuxIcon Icon { get; set; } = default!;
+
+    #endregion
+}

@@ -1,0 +1,64 @@
+/*
+    The stem: the ribbon from stem.inset, 12 under the top of the window to 12 above its bottom, its left side rounding
+    into the top and the bottom as wide as the stem. Its content gathers at the bottom; the shoulders keep it clear.
+*/
+.stem {
+  position: fixed;
+  z-index: 4;
+  inset-block: var(--lux-space-12);
+  left: var(--lux-stem-inset);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  width: var(--lux-stem);
+  padding-block: var(--lux-stem) calc(var(--lux-stem) / 2);
+  overflow-y: auto;
+  scrollbar-width: none;
+  border-radius: var(--lux-stem) 0 0 var(--lux-stem);
+  background: linear-gradient(var(--lux-ribbon-1), var(--lux-ribbon-2), var(--lux-ribbon-3));
+  color: var(--lux-on-ribbon);
+}
+.stem::-webkit-scrollbar { display: none; }
+.stem > :first-child { margin-block-start: auto; }
+.stem-nav, .stem-commands { display: flex; flex: none; flex-direction: column; }
+/* The rule between the destinations and the commands. */
+.stem-nav + .stem-commands::before {
+  content: '';
+  align-self: center;
+  width: 50%;
+  height: var(--lux-stroke-hair);
+  margin-block: var(--lux-space-12);
+  background: color-mix(in srgb, var(--lux-on-ribbon) 35%, transparent);
+}
+
+/* A destination: its icon, on the chip when current, then its label, on the pitch of the frame. */
+.stem-nav ::deep .nav-item {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto auto;
+  justify-items: center;
+  align-content: center;
+  height: var(--lux-nav-pitch);
+  color: var(--lux-on-ribbon);
+  text-decoration: none;
+}
+.stem-nav ::deep .nav-item > :is(.nav-chip, .nav-icon) { grid-area: 1 / 1; }
+.stem-nav ::deep .nav-chip { width: var(--lux-nav-chip); visibility: hidden; }
+.stem-nav ::deep .nav-chip .chip-body { fill: var(--lux-surface-bg); }
+.stem-nav ::deep .nav-chip .chip-pin { fill: var(--lux-on-ribbon); }
+.stem-nav ::deep .nav-icon { position: relative; align-self: center; width: var(--lux-nav-icon); height: var(--lux-nav-icon); }
+.stem-nav ::deep .nav-label { display: var(--lux-nav-label); max-width: 100%; overflow: hidden; font: var(--lux-type-label); text-overflow: ellipsis; white-space: nowrap; }
+.stem-nav ::deep .nav-item.active .nav-chip { visibility: visible; }
+.stem-nav ::deep .nav-item.active .nav-icon { color: var(--lux-accent); }
+.stem-nav ::deep .nav-item::before { content: ''; position: absolute; inset: 0; background: var(--lux-on-ribbon); opacity: 0; transition: opacity var(--lux-motion-press); }
+.stem-nav ::deep .nav-item:active::before { opacity: .09; }
+@media (hover: hover) { .stem-nav ::deep .nav-item:hover::before { opacity: .05; } }
+.stem-nav ::deep .nav-item:focus-visible { outline-offset: calc(-1 * var(--lux-stroke-light)); }
+
+/* The content from content.left to content.right. */
+.frame-content { display: block; min-width: 0; min-height: 100dvh; padding-inline: var(--lux-content-left) var(--lux-page-margin); padding-block-end: var(--lux-space-36); }
+
+/* A desktop narrower than the labels of the destinations: the icons alone, the names for assistive technologies. */
+@media (min-width: 641px) and (max-width: 959px) {
+  .stem-nav ::deep .nav-label { display: none; }
+}

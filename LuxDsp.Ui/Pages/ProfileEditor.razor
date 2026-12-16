@@ -12,15 +12,14 @@
 @inject PageScript Script
 
 @* Edits a profile: the chain of elements, the headroom and the frequency response, computed by the server *@
-<LuxPageTitle Key="titles.profile" />
 <NavigationLock OnBeforeInternalNavigation="BeforeNavigationAsync" />
 <section class="workspace @(_detailOpen ? "detail-open" : null)" aria-label="@L["editor.workspace"]">
     @{
         ProfileElement? selectedElement = _section == EditorSection.Chain ? SelectedModule : null;
         int selectedIndex = selectedElement is null ? -1 : IndexOf(selectedElement.Id);
     }
-    <AppBar Class="list-bar" Back="@(() => Navigation.NavigateTo("profiles"))" BackLabel="@L["editor.back"]">
-        <TitleContent>
+    <PageHeader Class="list-bar" Title="@_document.Name" DocumentTitle="@L["titles.profile"]" Back="@(() => Navigation.NavigateTo("profiles"))" BackLabel="@L["editor.back"]">
+        <TitleField>
             <LuxTextInput Class="title-input"
                           AriaLabel="@L["editor.name"]"
                           MaxLength="@_catalog?.Limits.MaximumNameCharacters"
@@ -29,7 +28,7 @@
                           Immediate
                           Value="@_document.Name"
                           ValueChanged="@(name => EditAsync(_document with { Name = name ?? string.Empty }, false))" />
-        </TitleContent>
+        </TitleField>
         <Tabs>
             <LuxTabs AriaLabel="@L["editor.sections"]"
                      ActiveId="@(EditorOpen ? CHAIN_TAB : RESPONSE_TAB)"
@@ -41,9 +40,9 @@
         <Actions>
             <SaveAction Disabled="@(_loading || _stale || (!_dirty && _profile is not null))" Dirty="_dirty" Saving="_saving" OnSave="SaveAsync" />
         </Actions>
-    </AppBar>
+    </PageHeader>
     @* On a phone the element has its own screen, with its own bar *@
-    <AppBar Class="detail-bar"
+    <PageHeader Class="detail-bar"
             Title="@DetailTitle(selectedElement)"
             Back="CloseDetailAsync"
             BackLabel="@L["editor.backToFilters"]">
@@ -58,7 +57,7 @@
             }
             <SaveAction Disabled="@(_loading || _stale || (!_dirty && _profile is not null))" Dirty="_dirty" Saving="_saving" OnSave="SaveAsync" />
         </Actions>
-    </AppBar>
+    </PageHeader>
     @* The errors of the page, its save and its analyses, compact at the top; a retry only where it can change the outcome *@
     @if (!string.IsNullOrEmpty(_pageError) || !string.IsNullOrEmpty(_saveError) || !string.IsNullOrEmpty(_graphError) || (_document.AutoHeadroom && !string.IsNullOrEmpty(_headroomError)))
     {

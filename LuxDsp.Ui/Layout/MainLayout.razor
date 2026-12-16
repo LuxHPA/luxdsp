@@ -3,57 +3,24 @@
 @inject AuthState Auth
 @inject LiveState Live
 @inject Embedding Embedding
-@inject ProfileDraft Drafts
 @inject NavigationManager Navigation
 
-@* The shell: the top bar with the navigation while a session exists, then the current page *@
-<div class="shell">
-    @if (Auth.Authenticated && !Auth.WizardRequired)
-    {
-        <header class="topbar">
-            <a class="brand" href="players" aria-label="@L["shell.home"]">
-                <img class="brand-mark" src="_content/LuxDsp.Ui/logo-32.png" srcset="_content/LuxDsp.Ui/logo-32.png 1x, _content/LuxDsp.Ui/logo-64.png 2x, _content/LuxDsp.Ui/logo-96.png 3x" width="32" height="32" alt="" />
-                <span class="brand-text">LuxDSP</span>
-            </a>
-            <NavMenu />
-            <span class="sync-status" aria-live="polite">
-                @if (_shownStale)
-                {
-                    <Tag Tone="LuxTone.Warning" Dot>@L["shell.reconnecting"]</Tag>
-                }
-            </span>
-            @* Inside LuxDroid the language is the one of the phone, the theme and the session the ones of the app *@
-            @if (!Embedding.Embedded)
-            {
-                <div class="wide-only">
-                    <LanguageSelector />
-                </div>
-                <div class="wide-only">
-                    <ThemeSelector />
-                </div>
-                @if (Auth.LoginRequired)
-                {
-                    <div class="wide-only">
-                        <LuxButton Class="sign-out" IconStart="LuxIcons.SignOut" OnClick="@(() => Auth.SignOutAsync(Drafts))">@L["shell.signOut"]</LuxButton>
-                    </div>
-                }
-                @* Narrower desktops: the language, the theme and the sign out in one menu *@
-                <div class="narrow-only">
-                    <ShellMenu />
-                </div>
-            }
-        </header>
-    }
-    <main class="page-content">
+@*
+    The shell: the L frame, with the destinations while a session exists outside the first start and the commands of the
+    language, the theme and the session outside LuxDroid, then the current page; the pages show the link as stale beside
+    their title
+*@
+<LFrame NavigationLabel="@L["shell.navigation"]" Destinations="@(Auth.Authenticated && !Auth.WizardRequired ? Destinations : null)" Commands="@(Embedding.Embedded ? null : Commands)">
+    <CascadingValue Name="@PageHeader.ReconnectingValue" Value="_shownStale">
         @Body
-    </main>
-</div>
+    </CascadingValue>
+</LFrame>
 
 @code {
     #region Fields
 
     /// <summary>
-    /// Whether the top bar shows the live state as stale
+    /// Whether the pages show the live state as stale
     /// </summary>
     private bool _shownStale;
 
@@ -114,6 +81,26 @@
             this.StateHasChanged();
         });
     }
+
+    #endregion
+
+    #region Properties
+
+    /// <summary>
+    /// The destinations of the navigation, in the order shown
+    /// </summary>
+    private RenderFragment Destinations => @<text>
+        <NavItem Href="players" Label="@L["titles.players"]" Icon="LuxIcons.Players" />
+        <NavItem Href="profiles" Label="@L["titles.profiles"]" Icon="LuxIcons.Profiles" />
+        <NavItem Href="impulses" Label="@L["titles.impulses"]" Icon="LuxIcons.Impulses" />
+        <NavItem Href="settings" Label="@L["titles.settings"]" Icon="LuxIcons.Settings" />
+        <NavItem Href="diagnostics" Label="@L["titles.diagnostics"]" Icon="LuxIcons.Diagnostics" />
+    </text>;
+
+    /// <summary>
+    /// The commands at the bottom of the stem
+    /// </summary>
+    private static RenderFragment Commands => @<StemCommands />;
 
     #endregion
 }

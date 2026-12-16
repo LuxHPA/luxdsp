@@ -6,20 +6,19 @@
 @inject Toasts Toasts
 
 @* The FIR library: the impulses beside the one open, with its variants and the response of each; on a phone the open one has its own screen *@
-<LuxPageTitle Key="titles.impulses" />
 <section class="@(_detailOpen ? "workspace detail-open" : "workspace")" aria-labelledby="impulses-title">
-    <AppBar Class="list-bar" Title="@L["titles.impulses"]" TitleId="impulses-title" Menu>
+    <PageHeader Class="list-bar" Title="@L["titles.impulses"]" DocumentTitle="@L["titles.impulses"]" TitleId="impulses-title">
         <Actions>
             <IconButton Icon="@s_importIcon" Label="@L["impulses.import"]" OnClick="OpenImportAsync" />
         </Actions>
-    </AppBar>
-    <AppBar Class="detail-bar" Back="@(() => _detailOpen = false)" BackLabel="@L["impulses.backToLibrary"]">
-        <TitleContent>
+    </PageHeader>
+    <PageHeader Class="detail-bar" Title="@_renameValue" Back="@(() => _detailOpen = false)" BackLabel="@L["impulses.backToLibrary"]">
+        <TitleField>
             @if (Selected is FirImpulse named)
             {
                 <form class="rename" @onsubmit="@(() => RenameAsync(named))">@RenameField</form>
             }
-        </TitleContent>
+        </TitleField>
         <Actions>
             @if (Selected is FirImpulse shown)
             {
@@ -31,7 +30,7 @@
                             OnClick="@(() => AskDeleteAsync(shown, null))" />
             }
         </Actions>
-    </AppBar>
+    </PageHeader>
 
     @if (!string.IsNullOrEmpty(_pageError))
     {

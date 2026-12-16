@@ -1,0 +1,87 @@
+@using LuxHPA.Design.Geometry
+@using System.Globalization
+@using System.Text
+@using System.Text.Encodings.Web
+@*
+    The tapered title: one line where every letter has its own weight, from the first to the last, spaces included. It
+    starts at the size of the window class and steps down while it does not fit (controls.js); past the last step it ends
+    with an ellipsis in the last weight. As a heading it is read by its text; otherwise it only draws a title a field holds
+*@
+@if (Heading)
+{
+    <h1 id="@Id" class="taper-title @Class" tabindex="-1" aria-label="@Text" data-taper-steps="@s_steps">@_letters</h1>
+}
+else
+{
+    <span class="taper-title @Class" aria-hidden="true" data-taper-steps="@s_steps">@_letters</span>
+}
+
+@code {
+    #region Static fields
+
+    /// <summary>
+    /// The sizes the title steps down through, as the names of their variables
+    /// </summary>
+    private static readonly string s_steps = string.Join(' ', TaperWeights.Steps.Select(step => step.Name.Replace('.', '-')));
+
+    #endregion
+
+    #region Fields
+
+    /// <summary>
+    /// The letters of the title, each with its weight, hidden from assistive technologies
+    /// </summary>
+    private MarkupString _letters;
+
+    #endregion
+
+    #region Protected methods
+
+    /// <inheritdoc />
+    protected override void OnParametersSet()
+    {
+        string[] letters = new string[new StringInfo(this.Text).LengthInTextElements];
+        TextElementEnumerator elements = StringInfo.GetTextElementEnumerator(this.Text);
+        for (int index = 0; elements.MoveNext(); index++)
+            letters[index] = elements.GetTextElement();
+
+        StringBuilder markup = new StringBuilder("<span aria-hidden=\"true\">");
+        for (int index = 0; index < letters.Length; index++)
+        {
+            int weight = (int)Math.Round(TaperWeights.Weight(index, letters.Length));
+            markup.Append(CultureInfo.InvariantCulture, $"<span style=\"font-weight:{weight}\">{HtmlEncoder.Default.Encode(letters[index])}</span>");
+        }
+        markup.Append("</span>");
+        this._letters = new MarkupString(markup.ToString());
+    }
+
+    #endregion
+
+    #region Properties
+
+    /// <summary>
+    /// The text of the title
+    /// </summary>
+    [Parameter, EditorRequired]
+    public string Text { get; set; } = string.Empty;
+
+    /// <summary>
+    /// The title is the heading of the page, which the page can focus, rather than the drawing of a title a field holds
+    /// </summary>
+    [Parameter]
+    public bool Heading { get; set; }
+
+    /// <summary>
+    /// The id of the heading, for the landmarks it names
+    /// </summary>
+    [Parameter]
+    public string? Id { get; set; }
+
+    /// <summary>
+    /// Classes added to the title
+    /// </summary>
+    [Parameter]
+    public string? Class { get; set; }
+
+    #endregion
+}

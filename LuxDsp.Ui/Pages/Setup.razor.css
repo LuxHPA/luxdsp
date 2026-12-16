@@ -1,16 +1,11 @@
-/* The steps in the header, the current one marked; the card of the step, with the navigation at its end. */
-.steps { display: flex; align-items: center; gap: var(--lux-space-16); margin: 0; padding: 0; list-style: none; font: var(--lux-type-body-strong); color: var(--lux-text-3); }
+/* The steps in the header; the card of the step, with the navigation at its end. */
+.steps { display: flex; align-items: center; gap: var(--lux-space-16); margin: 0; padding: 0; list-style: none; }
 .steps li { display: inline-flex; align-items: center; gap: var(--lux-space-8); white-space: nowrap; }
-.steps .current { color: var(--lux-text-1); }
-.steps .done { color: var(--lux-text-2); }
-.number { display: inline-grid; place-items: center; width: 24px; height: 24px; box-sizing: border-box; border: 1.5px solid var(--lux-line); border-radius: var(--lux-radius-5); font: var(--lux-type-caption); }
-.current .number { color: var(--lux-on-accent); background: var(--lux-accent); border-color: var(--lux-accent); }
-.done .number { color: var(--lux-accent); border-color: var(--lux-accent); }
+.number { display: inline-grid; place-items: center; width: 24px; height: 24px; }
 .wizard { display: grid; gap: var(--lux-space-12); }
 .waiting { display: inline-flex; align-items: center; gap: var(--lux-space-8); }
-.wizard-actions { display: flex; justify-content: end; align-items: center; gap: var(--lux-space-24); padding-top: var(--lux-space-16); border-top: 1px solid var(--lux-rule); }
-/* Phones: the language is in the menu of the bar, the steps fill their row */
+.wizard-actions { display: flex; justify-content: end; align-items: center; gap: var(--lux-space-24); padding-top: var(--lux-space-16); }
+/* Phones: the steps wrap on their rows */
 @media (max-width: 640px) {
-  .setup-language { display: none; }
-  .steps { justify-content: space-between; min-height: var(--lux-touch); padding-inline: var(--lux-space-12); gap: var(--lux-space-8); }
+  .steps { flex-wrap: wrap; min-height: var(--lux-touch); gap: var(--lux-space-4) var(--lux-space-12); }
 }

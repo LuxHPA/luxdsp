@@ -4,51 +4,41 @@
 @inject NavigationManager Navigation
 
 @* The sign-in with the password and the code of the second factor: it opens the setup, the requested page or the players *@
-<LuxPageTitle Key="titles.login" />
+<PageHeader Title="@L["login.title"]" DocumentTitle="@L["titles.login"]" TitleId="login-title" />
 <section class="auth-page" aria-labelledby="login-title">
-    <div class="language">
-        <LanguageSelector />
-    </div>
-    <div class="auth-card">
-        <div class="auth-brand">
-            <img src="_content/LuxDsp.Ui/logo-64.png" srcset="_content/LuxDsp.Ui/logo-64.png 1x, _content/LuxDsp.Ui/logo-96.png 2x" width="48" height="48" alt="" />
-            <span>LuxDSP</span>
-        </div>
-        <h1 id="login-title">@L["login.title"]</h1>
-        <form method="post" @onsubmit="SubmitAsync" novalidate>
-            <LuxTextInput @ref="_passwordInput"
-                          Label="@L["common.password"]"
-                          Name="password"
-                          Type="password"
-                          AutoComplete="current-password"
-                          Invalid="@Invalid"
-                          Message="@(Invalid ? L["login.passwordRequired"].Value : null)"
-                          Autofocus
-                          Immediate
-                          @bind-Value="_password"
-                          required
-                          @onfocusout="@(() => _touched = true)"
-                          DescribedBy="@(_errorMessage is null ? null : "login-error")" />
-            <LuxTextInput @ref="_codeInput"
-                          Label="@L["login.code"]"
-                          Name="totp"
-                          AutoComplete="one-time-code"
-                          MaxLength="6"
-                          Invalid="@CodeInvalid"
-                          Message="@(CodeInvalid ? L["login.codeRequired"].Value : null)"
-                          Mono
-                          Immediate
-                          @bind-Value="_code"
-                          required
-                          inputmode="numeric"
-                          @onfocusout="@(() => _codeTouched = true)" />
-            @if (_errorMessage is not null)
-            {
-                <LuxMessageBar Kind="LuxMessageKind.Error" id="login-error" role="alert">@_errorMessage</LuxMessageBar>
-            }
-            <LuxButton Appearance="LuxButtonAppearance.Primary" Type="submit" Loading="@_submitting" LoadingLabel="@L["login.submitting"]">@L["login.submit"]</LuxButton>
-        </form>
-    </div>
+    <form method="post" @onsubmit="SubmitAsync" novalidate>
+        <LuxTextInput @ref="_passwordInput"
+                      Label="@L["common.password"]"
+                      Name="password"
+                      Type="password"
+                      AutoComplete="current-password"
+                      Invalid="@Invalid"
+                      Message="@(Invalid ? L["login.passwordRequired"].Value : null)"
+                      Autofocus
+                      Immediate
+                      @bind-Value="_password"
+                      required
+                      @onfocusout="@(() => _touched = true)"
+                      DescribedBy="@(_errorMessage is null ? null : "login-error")" />
+        <LuxTextInput @ref="_codeInput"
+                      Label="@L["login.code"]"
+                      Name="totp"
+                      AutoComplete="one-time-code"
+                      MaxLength="6"
+                      Invalid="@CodeInvalid"
+                      Message="@(CodeInvalid ? L["login.codeRequired"].Value : null)"
+                      Mono
+                      Immediate
+                      @bind-Value="_code"
+                      required
+                      inputmode="numeric"
+                      @onfocusout="@(() => _codeTouched = true)" />
+        @if (_errorMessage is not null)
+        {
+            <LuxMessageBar Kind="LuxMessageKind.Error" id="login-error" role="alert">@_errorMessage</LuxMessageBar>
+        }
+        <LuxButton Appearance="LuxButtonAppearance.Primary" Type="submit" Loading="@_submitting" LoadingLabel="@L["login.submitting"]">@L["login.submit"]</LuxButton>
+    </form>
 </section>
 
 @code {

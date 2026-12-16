@@ -1,4 +1,4 @@
-.lux-snackbar-region { position: fixed; z-index: 30; left: var(--lux-page-margin); right: var(--lux-page-margin); bottom: calc(12px + env(safe-area-inset-bottom)); display: flex; pointer-events: none; }
+.lux-snackbar-region { position: fixed; z-index: 30; left: var(--lux-content-left); right: var(--lux-page-margin); bottom: calc(var(--lux-space-12) + env(safe-area-inset-bottom)); display: flex; pointer-events: none; }
 .lux-snackbar {
   display: flex;
   align-items: center;

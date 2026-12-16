@@ -8,8 +8,7 @@
 @inject NavigationManager Navigation
 
 @* The first-start procedure: each step opens once the previous one checks out *@
-<LuxPageTitle Key="titles.setup" />
-<AppBar Title="@L["setup.title"]" TitleId="setup-title" Menu>
+<PageHeader Title="@L["setup.title"]" DocumentTitle="@L["titles.setup"]" TitleId="setup-title">
     <Tabs>
         <ol class="steps" aria-label="@L["setup.stepsLabel"]">
             @for (int index = 0; index < s_steps.Length; index++)
@@ -21,10 +20,7 @@
             }
         </ol>
     </Tabs>
-    <Actions>
-        <div class="setup-language"><LanguageSelector /></div>
-    </Actions>
-</AppBar>
+</PageHeader>
 
 <section class="card wizard" aria-labelledby="setup-title">
     @switch (_step)

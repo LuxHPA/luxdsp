@@ -5,8 +5,8 @@
 * { box-sizing: border-box; }
 
 html, body { min-width: 320px; margin: 0; background: var(--lux-surface-bg); }
-/* What the page brings into view on focus stops under the navigation and the sticky app bar. */
-html { scroll-padding-block-start: calc(var(--lux-top-bar-height) + var(--lux-app-bar)); }
+/* What the page brings into view on focus stops under the header of the page and its fade. */
+html { scroll-padding-block-start: calc(var(--lux-app-bar) + var(--lux-space-24)); }
 
 body { color: var(--lux-text-1); font: var(--lux-type-body); font-feature-settings: "tnum"; }
 
@@ -30,62 +30,25 @@ code { font: var(--lux-type-mono); overflow-wrap: anywhere; }
 /* An element with `hidden` stays hidden whatever display its own rules give it. */
 [hidden] { display: none !important; }
 
-/* ---- Top app bar ---- */
+/* ---- Dialogs ---- */
 
-/*
-    Desktop: the one header row of the page under the navigation, sticky with it; the content starts right under it.
-    No screen stacks a second bar or a band of tabs under it: the sections of a screen are tabs within this row.
-*/
-.app-bar {
-  position: sticky;
-  top: var(--lux-top-bar-height);
-  z-index: 3;
-  display: flex;
-  align-items: center;
-  gap: var(--lux-space-4);
-  min-height: var(--lux-app-bar);
-  margin-block-end: 0;
+/* The surface of a dialog: the one of LuxDialog, and the one the framework opens while the link to LuxDSP is restored. */
+.lux-dialog {
+  box-sizing: border-box;
+  width: min(var(--dialog-width), calc(100vw - 2 * var(--lux-page-margin)));
+  max-height: calc(100dvh - 48px);
+  margin: auto;
+  padding: var(--lux-space-24);
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--lux-radius-22);
   background: var(--lux-surface-1);
+  color: var(--lux-text-1);
+  box-shadow: 0 0 0 1px var(--lux-rule), var(--lux-shadow-dialog);
 }
-.app-bar-title { flex: 1 1 0; min-width: 0; display: flex; align-items: center; }
-.app-bar-title h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.app-bar-back { margin-inline-start: calc(-1 * var(--lux-space-8)); }
-.app-bar-actions { display: flex; align-items: center; gap: var(--lux-space-4); flex: none; margin-inline-start: auto; }
-/* The sections of the screen follow the title; the title then takes only the room it needs. */
-.app-bar-tabs { flex: none; min-width: 0; margin-inline-start: var(--lux-space-16); }
-.app-bar:has(.app-bar-tabs) .app-bar-title { flex: 0 1 28rem; }
-/* The tabs share the line of the title field: both are of the touch height, centred in the bar. */
-.app-bar-tabs { display: flex; align-items: center; }
-.app-bar .shell-menu { display: none; }
-/* A title that edits a name: the field reads as the title until it is used. */
-.app-bar .title-input { width: min(100%, 32rem); }
-/* A title written in a field: in the bar of a screen, and in the header of a card. */
-.app-bar .title-input .field-control input { font: var(--lux-type-display-sm); text-overflow: ellipsis; }
-.card-header .title-input .field-control input { font: var(--lux-type-body-strong); text-overflow: ellipsis; }
-
-@media (max-width: 640px) {
-  /* The only bar at the top of a phone screen, edge to edge. */
-  .app-bar {
-    top: 0;
-    flex-wrap: wrap;
-    margin-inline: calc(-1 * var(--lux-page-margin));
-    margin-block-end: var(--lux-space-12);
-    padding-inline: var(--lux-space-4);
-    background: var(--lux-surface-1);
-    border-bottom: 1px solid var(--lux-rule);
-  }
-  .app-bar-back { margin-inline-start: 0; }
-  .app-bar-title { padding-inline-start: var(--lux-space-12); }
-  .app-bar-back + .app-bar-title { padding-inline-start: var(--lux-space-4); }
-  .app-bar .shell-menu { display: flex; align-items: center; }
-  .app-bar .title-input { width: 100%; }
-  .app-bar:has(.app-bar-tabs) { row-gap: 0; margin-block-end: var(--lux-space-4); }
-  .app-bar:has(.app-bar-tabs) .app-bar-title { flex: 1 1 0; }
-  .app-bar > :not(.app-bar-tabs) { min-height: var(--lux-app-bar); }
-  /* The sections take a row of their own under the title, edge to edge. */
-  .app-bar-tabs { order: 1; flex: 1 0 100%; margin: 0 calc(-1 * var(--lux-space-4)); }
-  .app-bar-tabs .lux-tabs { box-sizing: border-box; width: 100%; margin: -6px 0; padding-inline: var(--lux-space-16); }
-}
+.lux-dialog[open] { display: flex; flex-direction: column; gap: var(--lux-space-20); animation: dialog-in var(--lux-motion-confluence); }
+.lux-dialog::backdrop { background: var(--lux-scrim); }
+@keyframes dialog-in { from { opacity: 0; transform: scale(.96); } }
 
 /* ---- Cards, sections, grids ---- */
 
@@ -99,6 +62,8 @@ code { font: var(--lux-type-mono); overflow-wrap: anywhere; }
 .card-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: var(--lux-space-24); align-items: stretch; }
 .card-header { display: flex; align-items: center; gap: var(--lux-space-8); min-height: var(--lux-touch); margin-block: calc(-1 * var(--lux-space-4)); }
 .card-header > h2, .card-header > h3 { flex: 1 1 auto; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--lux-type-body-strong); color: var(--lux-text-1); text-transform: none; letter-spacing: 0; }
+/* A name written in a field in the header of a card. */
+.card-header .title-input .field-control input { font: var(--lux-type-body-strong); text-overflow: ellipsis; }
 .card-actions { display: flex; align-items: center; gap: 0; flex: none; margin-inline-end: calc(-1 * var(--lux-space-8)); }
 .page-section { display: grid; gap: var(--lux-space-12); margin-block-start: var(--lux-space-36); }
 
@@ -149,8 +114,8 @@ code { font: var(--lux-type-mono); overflow-wrap: anywhere; }
 @media (max-width: 640px) {
   /* The data of a row wraps rather than being cut. */
   .list-supporting { white-space: normal; }
-  /* A list is edge to edge on the surface of the screen: no card around it, only the dividers between its rows. */
-  .list.card { margin-inline: calc(-1 * var(--lux-page-margin)); background: none; border: 0; border-radius: 0; }
+  /* A list is on the surface of the screen up to its right edge: no card around it, only the dividers between its rows. */
+  .list.card { margin-inline-end: calc(-1 * var(--lux-page-margin)); background: none; border: 0; border-radius: 0; }
 }
 
 /* ---- States ---- */
@@ -161,6 +126,17 @@ code { font: var(--lux-type-mono); overflow-wrap: anywhere; }
 .status-dot.good { background: var(--lux-good); }
 .status-dot.warning { background: var(--lux-warning); }
 .status-dot.error { background: var(--lux-error); }
+
+/* ---- Steps ---- */
+
+/* The steps of a procedure: the number of each in a node, the current one filled with the accent, those done outlined in it. */
+.steps { font: var(--lux-type-body-strong); color: var(--lux-text-3); }
+.steps .current { color: var(--lux-text-1); }
+.steps .done { color: var(--lux-text-2); }
+.steps .number { border: var(--lux-stroke-control) solid var(--lux-line); border-radius: var(--lux-radius-5); font: var(--lux-type-caption); }
+.steps .current .number { color: var(--lux-on-accent); background: var(--lux-accent); border-color: var(--lux-accent); }
+.steps .done .number { color: var(--lux-accent); border-color: var(--lux-accent); }
+.wizard-actions { border-top: var(--lux-stroke-hair) solid var(--lux-rule); }
 
 /* ---- Forms ---- */
 
@@ -265,10 +241,6 @@ code { font: var(--lux-type-mono); overflow-wrap: anywhere; }
 
 /* Phones. */
 @media (max-width: 640px) {
-  /* The page scrolls between the app bar and the tab bar. */
-  html { scroll-padding-block: var(--lux-top-bar-height) calc(var(--lux-tab-bar-height) + env(safe-area-inset-bottom)); }
-  /* A text field with the focus has the keyboard open: the tab bar gives way, so it does not cover the field. */
-  body:has(:is(input, textarea):focus-within) .main-nav { display: none; }
   /* A table becomes a list: each row a block with its values on one line. */
   .data-table, .data-table tbody { display: block; }
   .data-table thead { display: none; }

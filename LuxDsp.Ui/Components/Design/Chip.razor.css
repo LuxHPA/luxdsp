@@ -1,0 +1,4 @@
+/* The drawing sets the size of the chip; its content sits in the middle of the body. */
+.lux-chip { position: relative; display: inline-grid; place-items: center; flex: none; }
+.lux-chip ::deep .chip-shape { display: block; width: 100%; height: auto; }
+.lux-chip > ::deep :not(.chip-shape) { position: absolute; }

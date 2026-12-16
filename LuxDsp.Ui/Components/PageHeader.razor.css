@@ -1,0 +1,46 @@
+/*
+    The row of the title, header.min high, at the top of the page while it scrolls, on the background of the page with a
+    fade under it over what scrolls; the title takes the room the sections and the actions leave.
+*/
+.page-header {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: var(--lux-space-4) var(--lux-space-8);
+  min-height: var(--lux-app-bar);
+  margin-block-end: var(--lux-space-24);
+  background: var(--lux-surface-bg);
+}
+.page-header::after { content: ''; position: absolute; inset: 100% 0 auto; height: var(--lux-space-24); background: linear-gradient(var(--lux-surface-bg), transparent); pointer-events: none; }
+.page-header ::deep .page-title { flex: 1 1 0; }
+.page-header ::deep .page-back { margin-inline-start: calc(-1 * var(--lux-space-8)); }
+.page-status { display: flex; flex: none; align-items: center; }
+.page-status:empty { display: none; }
+.page-actions { display: flex; flex: none; align-items: center; gap: var(--lux-space-4); margin-inline-start: auto; }
+/* The sections follow the title, which then takes only the room it needs. */
+.page-tabs { display: flex; flex: none; align-items: center; min-width: 0; margin-inline-start: var(--lux-space-16); }
+.page-header:has(.page-tabs) ::deep .page-title { flex: 0 1 28rem; }
+
+/*
+    A field that edits the title reads as the title: the tapered drawing of its value over it while it is not in use,
+    its value in the size of the title, 600, while it is typed.
+*/
+.title-field { position: relative; min-width: 0; }
+.title-field ::deep .field-control { min-height: 0; }
+.title-field ::deep .field-control input { height: auto; font: var(--taper-font, var(--lux-type-display)); font-weight: 600; letter-spacing: var(--taper-tracking, var(--lux-type-display-tracking)); text-overflow: ellipsis; }
+.title-field ::deep .taper-title { position: absolute; inset: 0 0 auto; pointer-events: none; }
+.title-field.filled:not(:focus-within) ::deep .field-control input { color: transparent; }
+.title-field:not(:focus-within) ::deep .field-control::after { visibility: hidden; }
+.title-field:focus-within ::deep .taper-title, .title-field:not(.filled) ::deep .taper-title { visibility: hidden; }
+
+/* Phones: the sections take a row of their own under the title. */
+@media (max-width: 640px) {
+  .page-header { flex-wrap: wrap; margin-block-end: var(--lux-space-12); }
+  /* The first row keeps the height of the header whatever it holds. */
+  .page-header::before { content: ''; height: var(--lux-app-bar); margin-inline-end: calc(-1 * var(--lux-space-8)); }
+  .page-header:has(.page-tabs) ::deep .page-title { flex: 1 1 0; }
+  .page-tabs { order: 1; flex: 1 0 100%; margin: 0; }
+  .page-tabs ::deep .lux-tabs { box-sizing: border-box; width: 100%; }
+}

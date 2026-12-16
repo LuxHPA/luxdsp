@@ -1,0 +1,17 @@
+/*
+    One line in the size the fitting chose, the last weight on the line and on its ellipsis; the letters carry their own
+    weights. Before the fitting runs the title takes the size of the window class.
+*/
+.taper-title {
+  display: block;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font: var(--taper-font, var(--lux-type-display));
+  font-weight: var(--lux-taper-last);
+  letter-spacing: var(--taper-tracking, var(--lux-type-display-tracking));
+  color: var(--lux-text-1);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-transform: none;
+}

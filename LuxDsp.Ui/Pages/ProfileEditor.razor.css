@@ -9,7 +9,7 @@
     card, the response of the element takes the height the fields leave.
 */
 .chain-grid {
-  --lux-editor-top: calc(var(--lux-top-bar-height) + var(--lux-app-bar));
+  --lux-editor-top: calc(var(--lux-app-bar) + var(--lux-space-24));
   display: grid;
   grid-template-columns: minmax(18rem, 22rem) minmax(0, 1fr);
   align-items: start;
