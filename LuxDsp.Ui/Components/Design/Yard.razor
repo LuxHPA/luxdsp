@@ -1,26 +1,62 @@
+@using System.Globalization
+@using System.Text
+@typeparam TOption
 @typeparam TValue
 
-@* A choice among two or three short options, each a radio of a native group: the arrows move the choice within the group; with a label above it and a message under it, in the error colour when the value is refused *@
-@if (Label is null && Message is null)
-{
-    @Group
-}
-else
-{
-    <div class="lux-yard-field @(Invalid ? "invalid" : null) @Class">
-        @if (Label is not null)
-        {
-            <span class="yard-label" id="@_labelId">@Label</span>
-        }
-        @Group
-        @if (!string.IsNullOrEmpty(Message))
-        {
-            <p class="yard-message" id="@_messageId" role="@(Invalid ? "alert" : null)">@Message</p>
-        }
+@*
+    A choice among two or three short options, each a radio of a native group on a row sensitive in full: the arrows move
+    the choice within the group. Each option is a ribbon that thins into the chip at the end; the chosen one carries the
+    accent. With a label above it and a message under it, in the error colour when the value is refused
+*@
+<div class="lux-yard-field @(Invalid ? "invalid" : null) @Class">
+    @if (Label is not null)
+    {
+        <span class="yard-label" id="@_labelId">@Label</span>
+    }
+    <div class="lux-yard"
+         role="radiogroup"
+         style="@_style"
+         aria-label="@AriaLabel"
+         aria-labelledby="@(Label is null ? null : _labelId)"
+         aria-describedby="@(string.IsNullOrEmpty(Message) ? null : _messageId)"
+         aria-invalid="@(Invalid ? "true" : null)">
+        <div class="yard-options">
+            @for (int index = 0; index < Items.Count; index++)
+            {
+                TOption option = Items[index];
+                bool chosen = index == _chosen;
+                <label @key="index" class="yard-option @(chosen ? "chosen" : null)">
+                    <input type="radio" name="@(Name ?? _name)" checked="@chosen" disabled="@Disabled" @onchange="@(() => ChooseAsync(option))" />
+                    <span class="yard-text">@OptionText(option)</span>
+                    <Node Tone="@(chosen ? LuxTone.Accent : LuxTone.Neutral)" Filled="chosen" />
+                </label>
+            }
+        </div>
+        <svg class="yard-ribbons" viewBox="@_viewBox" preserveAspectRatio="none" aria-hidden="true" focusable="false">@_ribbons</svg>
+        <Chip Side="LuxChips.OptionDesktop" State="@(_chosen >= 0 && !Disabled ? ChipState.On : ChipState.Idle)" Class="yard-chip" />
     </div>
-}
+    @if (!string.IsNullOrEmpty(Message))
+    {
+        <p class="yard-message" id="@_messageId" role="@(Invalid ? "alert" : null)">@Message</p>
+    }
+</div>
 
 @code {
+    #region Constants
+
+    /// <summary>
+    /// The width of the drawing of the ribbons, in rows, which the layout stretches to the room between the options and
+    /// the chip
+    /// </summary>
+    private const double RibbonsWidth = 3;
+
+    /// <summary>
+    /// How far each ribbon arrives from the centre of the chip, as a fraction of how far its option is from it
+    /// </summary>
+    private const double Spread = 0.12;
+
+    #endregion
+
     #region Fields
 
     /// <summary>
@@ -39,27 +75,90 @@ else
     private readonly string _messageId = LuxId.New();
 
     /// <summary>
+    /// The index of the option drawn as chosen, -1 for none
+    /// </summary>
+    private int _chosen = -1;
+
+    /// <summary>
     /// The choice the user made, drawn while its owner takes it
     /// </summary>
     private (TValue? Value, bool Choosing) _drawn;
 
+    /// <summary>
+    /// The box of the drawing of the ribbons
+    /// </summary>
+    private string _viewBox = string.Empty;
+
+    /// <summary>
+    /// The ribbons, the chosen one last, over the others
+    /// </summary>
+    private MarkupString _ribbons;
+
+    /// <summary>
+    /// The number of rows, the height of the drawing of the ribbons
+    /// </summary>
+    private string _style = string.Empty;
+
     #endregion
 
-    #region Internal methods
+    #region Protected methods
+
+    /// <inheritdoc />
+    protected override void OnParametersSet()
+    {
+        TValue? drawn = this._drawn.Choosing ? this._drawn.Value : this.Value;
+        this._chosen = -1;
+        for (int index = 0; index < this.Items.Count; index++)
+        {
+            if (EqualityComparer<TValue?>.Default.Equals(this.ValueOf(this.Items[index]), drawn))
+                this._chosen = index;
+        }
+
+        // The drawing is in rows of one unit, stretched to the rows of the window class
+        double height = this.Items.Count;
+        double centre = height / 2;
+        double start = LuxShape.Yard.RibbonStart / LuxSizes.RowMenuDesktop / 2;
+        double end = LuxShape.Yard.RibbonEnd / LuxSizes.RowMenuDesktop / 2;
+        double middle = RibbonsWidth * 0.55;
+        StringBuilder svg = new StringBuilder();
+        foreach (int index in Enumerable.Range(0, this.Items.Count).OrderBy(index => index == this._chosen))
+        {
+            double y = index + 0.5;
+            double arrival = centre - (centre - y) * Spread;
+            svg.Append(CultureInfo.InvariantCulture,
+                $"<path class=\"{(index == this._chosen ? "ribbon chosen" : "ribbon")}\" d=\"M0 {y - start}C{middle} {y - start} {middle} {arrival - end} {RibbonsWidth} {arrival - end}V{arrival + end}C{middle} {arrival + end} {middle} {y + start} 0 {y + start}Z\"/>");
+        }
+        this._ribbons = new MarkupString(svg.ToString());
+        this._viewBox = string.Create(CultureInfo.InvariantCulture, $"0 0 {RibbonsWidth} {height}");
+        this._style = string.Create(CultureInfo.InvariantCulture, $"--yard-rows:{this.Items.Count}");
+    }
+
+    #endregion
+
+    #region Private methods
+
+    /// <summary>
+    /// The value of an option
+    /// </summary>
+    /// <param name="option">The option</param>
+    /// <returns>Its value</returns>
+    private TValue? ValueOf(TOption option) => this.OptionValue is null ? (TValue?)(object?)option : this.OptionValue(option);
 
     /// <summary>
     /// Chooses an option, which stays chosen as its owner keeps it
     /// </summary>
-    /// <param name="value">The value of the option</param>
+    /// <param name="option">The option</param>
     /// <returns>A task that completes when the value is given</returns>
-    internal async Task ChooseAsync(TValue value)
+    private async Task ChooseAsync(TOption option)
     {
         // The choice is drawn first, so that a choice the owner refuses is drawn back
-        this._drawn = (value, true);
+        this._drawn = (this.ValueOf(option), true);
+        this.OnParametersSet();
         this.StateHasChanged();
         await Task.Yield();
-        await this.ValueChanged.InvokeAsync(value);
+        await this.ValueChanged.InvokeAsync(this._drawn.Value!);
         this._drawn = default;
+        this.OnParametersSet();
         this.StateHasChanged();
     }
 
@@ -68,28 +167,22 @@ else
     #region Properties
 
     /// <summary>
-    /// The group of the radios
+    /// The options
     /// </summary>
-    private RenderFragment Group => @<div class="lux-yard @(Label is null && Message is null ? Class : null)"
-                                          role="radiogroup"
-                                          aria-label="@AriaLabel"
-                                          aria-labelledby="@(AriaLabelledBy ?? (Label is null ? null : _labelId))"
-                                          aria-describedby="@(string.IsNullOrEmpty(Message) ? null : _messageId)"
-                                          aria-invalid="@(Invalid ? "true" : null)">
-        <CascadingValue Value="this">
-            @ChildContent
-        </CascadingValue>
-    </div>;
+    [Parameter, EditorRequired]
+    public IReadOnlyList<TOption> Items { get; set; } = [];
 
     /// <summary>
-    /// The name of the radios of the group
+    /// The text of an option
     /// </summary>
-    internal string GroupName => this.Name ?? this._name;
+    [Parameter, EditorRequired]
+    public Func<TOption, string> OptionText { get; set; } = default!;
 
     /// <summary>
-    /// The value drawn as chosen
+    /// The value of an option; the option itself without it
     /// </summary>
-    internal TValue? Drawn => this._drawn.Choosing ? this._drawn.Value : this.Value;
+    [Parameter]
+    public Func<TOption, TValue>? OptionValue { get; set; }
 
     /// <summary>
     /// The value of the chosen option
@@ -104,22 +197,10 @@ else
     public EventCallback<TValue> ValueChanged { get; set; }
 
     /// <summary>
-    /// The options, <see cref="YardOption{TValue}"/>
-    /// </summary>
-    [Parameter]
-    public RenderFragment? ChildContent { get; set; }
-
-    /// <summary>
     /// The name read for the group
     /// </summary>
     [Parameter]
     public string? AriaLabel { get; set; }
-
-    /// <summary>
-    /// The id of the element whose text names the group
-    /// </summary>
-    [Parameter]
-    public string? AriaLabelledBy { get; set; }
 
     /// <summary>
     /// The label above the group
@@ -152,7 +233,7 @@ else
     public bool Disabled { get; set; }
 
     /// <summary>
-    /// Classes added to the group
+    /// Classes added to the field
     /// </summary>
     [Parameter]
     public string? Class { get; set; }

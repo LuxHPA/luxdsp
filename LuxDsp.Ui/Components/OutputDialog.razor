@@ -170,16 +170,6 @@
     /// </summary>
     private const uint DefaultOpusBitrateKbps = 192;
 
-    /// <summary>
-    /// The most options of a choice shown as a yard; a choice with more is a select
-    /// </summary>
-    private const int YardOptions = 3;
-
-    /// <summary>
-    /// The longest text of an option of a choice shown as a yard; a choice with a longer one is a select
-    /// </summary>
-    private const int YardLabelLength = 14;
-
     #endregion
 
     #region Static fields
@@ -407,22 +397,6 @@
             problem = this.L["output.notOffered"].Value;
         }
         int selected = items.FindIndex(item => EqualityComparer<T>.Default.Equals(item.Value, current));
-        if (items.Count is >= 2 and <= YardOptions && items.TrueForAll(item => item.Label.Length <= YardLabelLength))
-        {
-            return @<Yard TValue="int"
-                          Name="@name"
-                          Label="@label"
-                          Disabled="@(!Editable)"
-                          Value="selected"
-                          ValueChanged="@(index => changed(items[index].Value))"
-                          Message="@problem"
-                          Invalid="@(problem is not null)">
-                @foreach (Choice<T> item in items)
-                {
-                    <YardOption @key="item.Index" TValue="int" Value="item.Index" Label="@item.Label" />
-                }
-            </Yard>;
-        }
         return @<LuxSelect TOption="Choice<T>"
                            TValue="int"
                            Name="@name"

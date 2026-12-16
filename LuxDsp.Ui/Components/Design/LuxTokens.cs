@@ -97,6 +97,7 @@ public sealed class LuxTokens : ComponentBase
         Variable(css, "row-1", Px(LuxSizes.RowData));
         Variable(css, "row-2", Px(LuxSizes.RowFilterDesktop));
         Variable(css, "row-menu", Px(LuxSizes.RowMenuDesktop));
+        Variable(css, "chip-option", Px(LuxChips.OptionDesktop));
         Variable(css, "chip", Px(LuxSizes.TagHeight));
         Variable(css, "button", Px(LuxSizes.ButtonHeight));
         Variable(css, "button-ghost", Px(LuxSizes.ButtonGhostHeight));
@@ -119,6 +120,7 @@ public sealed class LuxTokens : ComponentBase
         Variable(css, "row-1", Px(LuxSizes.RowMenu));
         Variable(css, "row-2", Px(LuxSizes.RowMedia));
         Variable(css, "row-menu", Px(LuxSizes.RowMenu));
+        Variable(css, "chip-option", Px(LuxChips.Option));
         Frame(css, LuxFrame.Phone, StemShoulder.Phone, LuxType.DisplayMd);
         css.Append("}}");
 

@@ -364,18 +364,6 @@ code { font: var(--lux-type-mono); overflow-wrap: anywhere; }
 .lux-switch-row:has(:disabled) { cursor: default; }
 .lux-switch-row:has(:disabled) .switch-label { opacity: .38; }
 
-/* Yard: the options of a short exclusive choice. */
-.lux-yard { display: flex; flex-wrap: wrap; column-gap: var(--lux-space-24); }
-.yard-option { position: relative; display: inline-flex; align-items: center; gap: var(--lux-space-8); min-height: var(--lux-field); font: var(--lux-type-body); color: var(--lux-text-2); cursor: pointer; }
-.yard-option input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
-.yard-option .node { flex: none; width: 9px; height: 9px; border-radius: 3px; box-shadow: inset 0 0 0 1.5px var(--lux-line); transition: background var(--lux-motion-yard); }
-.yard-option:has(input:checked) { color: var(--lux-text-1); font-weight: 600; }
-.yard-option:has(input:checked) .node { background: var(--lux-accent); box-shadow: none; }
-.yard-option:has(input:focus-visible) { outline: var(--lux-stroke-light) solid var(--lux-accent); outline-offset: 3px; border-radius: var(--lux-radius-12); }
-.yard-option:has(input:disabled) { opacity: .38; cursor: default; }
-.lux-yard-field { display: grid; align-content: end; gap: var(--lux-space-4); min-width: 0; }
-.yard-label, .yard-message { margin: 0; font: var(--lux-type-caption); color: var(--lux-text-2); overflow-wrap: anywhere; }
-.lux-yard-field.invalid .yard-message { color: var(--lux-error); }
 
 /* Tabs, disclosure, tags and states of the design library. */
 /* The tabs scroll sideways; their padding keeps the focus ring of a tab within the scroll. */

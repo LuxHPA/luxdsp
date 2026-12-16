@@ -16,17 +16,16 @@
             <SaveAction Disabled="@(_saving || !Dirty || Live.Stale || string.IsNullOrEmpty(_source))" Dirty="Dirty" Saving="_saving" OnSave="SaveAsync" />
         }
     </div>
-    <Yard TValue="string"
+    <Yard TOption="SourceInfo"
+          TValue="string"
           Class="source-kind"
           Name="source"
           AriaLabel="@L["source.server"]"
+          Items="_sources"
+          OptionText="@(source => source.Name)"
+          OptionValue="@(source => source.Kind)"
           Value="_source"
-          ValueChanged="SourceChangedAsync">
-        @foreach (SourceInfo source in _sources)
-        {
-            <YardOption @key="source.Kind" TValue="string" Value="@source.Kind" Label="@source.Name" />
-        }
-    </Yard>
+          ValueChanged="SourceChangedAsync" />
     <div class="address-row">
         <LuxTextInput Class="host-field"
                       Label="@L["source.host"]"
