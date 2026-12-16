@@ -1,4 +1,4 @@
 /* The profile takes the line, its read stays at the end; the label stays on one line */
-.address-row { display: flex; align-items: flex-end; gap: var(--lux-space-2); }
+.address-row { display: flex; align-items: flex-end; gap: var(--lux-space-8); }
 .address-row ::deep fluent-field { flex: 1 1 auto; min-width: 0; }
 .address-row ::deep fluent-field > [slot='label'] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

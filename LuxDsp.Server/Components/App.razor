@@ -1,6 +1,8 @@
 @using LuxDsp.Server.Admin
 @using LuxDsp.Server.Security
 @using LuxDsp.Ui.Components
+@using LuxDsp.Ui.Components.Design
+@using LuxHPA.Design.Tokens
 @using LuxDsp.Ui.Services
 @using System.Globalization
 @inject AuthService Auth
@@ -12,14 +14,15 @@
     <base href="/" />
     <title>LuxDSP</title>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff" />
-    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#292929" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="@Hex(LuxColors.SurfaceBg.Light)" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="@Hex(LuxColors.SurfaceBg.Dark)" />
     <link rel="icon" href="@Assets["_content/LuxDsp.Ui/favicon.ico"]" sizes="16x16 32x32 48x48" />
     <link rel="icon" type="image/png" href="@Assets["_content/LuxDsp.Ui/favicon-32.png"]" sizes="32x32" />
     <link rel="icon" type="image/png" href="@Assets["_content/LuxDsp.Ui/favicon-16.png"]" sizes="16x16" />
     <link rel="icon" type="image/png" href="@Assets["_content/LuxDsp.Ui/icon-192.png"]" sizes="192x192" />
     <link rel="apple-touch-icon" href="@Assets["_content/LuxDsp.Ui/apple-touch-icon.png"]" />
     <ResourcePreloader />
+    <LuxTokens />
     <link rel="stylesheet" href="@Assets["_content/LuxDsp.Ui/theme.css"]" />
     <link rel="stylesheet" href="@Assets["_content/LuxDsp.Ui/ui.css"]" />
     <link rel="stylesheet" href="@Assets["luxdsp.styles.css"]" />
@@ -103,6 +106,13 @@
     #endregion
 
     #region Private methods
+
+    /// <summary>
+    /// An opaque colour of the design library as the browser bar takes it
+    /// </summary>
+    /// <param name="argb">The colour, as 0xAARRGGBB</param>
+    /// <returns>The colour as <c>#rrggbb</c></returns>
+    private static string Hex(uint argb) => $"#{argb & 0xFFFFFF:x6}";
 
     /// <summary>
     /// A cookie of the pages, for the session of the browser or for <paramref name="maxAge"/>

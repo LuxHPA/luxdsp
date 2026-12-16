@@ -39,7 +39,7 @@
     flex: 1 1 auto;
     flex-direction: column;
     justify-content: center;
-    gap: var(--lux-space-1);
+    gap: var(--lux-space-4);
     min-width: 0;
     height: var(--lux-tab-bar-height);
     padding: 0;
@@ -49,7 +49,7 @@
     background: none;
   }
   .main-nav ::deep .nav-item span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; hyphens: none; }
-  .main-nav ::deep svg { box-sizing: content-box; width: 24px; height: 24px; padding: var(--lux-space-1) var(--lux-space-4); border-radius: 16px; }
+  .main-nav ::deep svg { box-sizing: content-box; width: 24px; height: 24px; padding: var(--lux-space-4) var(--lux-space-16); border-radius: 16px; }
   .main-nav ::deep .nav-item:active { background: none; }
   .main-nav ::deep .nav-item.active { color: var(--colorNeutralForeground1); font-weight: 600; background: none; }
   .main-nav ::deep .nav-item.active svg { color: var(--colorBrandForeground1); background: var(--colorBrandBackground2); }

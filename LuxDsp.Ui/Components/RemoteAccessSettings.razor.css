@@ -1,14 +1,14 @@
 /* The QR code of the new secret on white, as the cameras read it, with the secret to type below it and the code. */
-.totp-setup { display: grid; gap: var(--lux-space-3); justify-items: center; }
-.totp-qr { width: 12rem; height: 12rem; padding: var(--lux-space-2); background: #fff; border-radius: var(--lux-radius-s); }
+.totp-setup { display: grid; gap: var(--lux-space-12); justify-items: center; }
+.totp-qr { width: 12rem; height: 12rem; padding: var(--lux-space-8); background: #fff; border-radius: var(--lux-radius-12); }
 .totp-secret { overflow-wrap: anywhere; font-size: var(--fontSizeBase200); user-select: all; }
 .totp-setup ::deep fluent-text-input { justify-self: stretch; }
 
 /* The new password and its repetition, one below the other. */
-.password-setup { display: grid; gap: var(--lux-space-3); }
+.password-setup { display: grid; gap: var(--lux-space-12); }
 
 /* The state of a row on one line with its actions at the end of the value column; without room the actions go below
    it, still at the end, and wrap themselves rather than leave the card. */
-.row-with-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--lux-space-2) var(--lux-space-3); }
+.row-with-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--lux-space-8) var(--lux-space-12); }
 .row-value { white-space: nowrap; }
-.row-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; flex: 0 0 auto; max-width: 100%; margin-inline-start: auto; margin-block: calc(-1 * var(--lux-space-2)); margin-inline-end: calc(-1 * var(--lux-space-2)); }
+.row-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; flex: 0 0 auto; max-width: 100%; margin-inline-start: auto; margin-block: calc(-1 * var(--lux-space-8)); margin-inline-end: calc(-1 * var(--lux-space-8)); }

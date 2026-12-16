@@ -1,15 +1,15 @@
-.page-error { margin-bottom: var(--lux-space-3); }
+.page-error { margin-bottom: var(--lux-space-12); }
 /* The library beside the impulse open in it, as the profile editor; the bar of the open impulse exists only on a phone. */
 .workspace ::deep .detail-bar { display: none; }
-.library { display: grid; grid-template-columns: minmax(18rem, 22rem) minmax(0, 1fr); align-items: start; gap: var(--lux-space-4); }
-.detail { display: grid; gap: var(--lux-space-3); min-width: 0; }
+.library { display: grid; grid-template-columns: minmax(18rem, 22rem) minmax(0, 1fr); align-items: start; gap: var(--lux-space-16); }
+.detail { display: grid; gap: var(--lux-space-12); min-width: 0; }
 .detail-header { margin: 0; }
 .detail-header ::deep .title-input { flex: 1 1 auto; min-width: 0; }
 .detail-header ::deep .title-input fluent-text-input::part(root) { height: var(--lux-touch); background: transparent; border-color: transparent; border-bottom-color: var(--colorNeutralStroke1); border-radius: 0; padding-inline: 0; }
-.detail-header ::deep .title-input fluent-text-input::part(control) { font: var(--lux-type-section); text-overflow: ellipsis; }
-.variant-list { margin-inline: calc(-1 * var(--lux-space-4)); }
+.detail-header ::deep .title-input fluent-text-input::part(control) { font: var(--lux-type-label); text-overflow: ellipsis; }
+.variant-list { margin-inline: calc(-1 * var(--lux-space-16)); }
 .variant-list > .list-row { min-height: var(--lux-row-2); }
-.add-variant { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--lux-space-2) var(--lux-space-3); }
+.add-variant { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--lux-space-8) var(--lux-space-12); }
 .add-variant ::deep .text-rate { width: 14rem; }
 ::deep .impulse-graph { --lux-graph-height: 320px; }
 ::deep .impulse-graph fluent-field.rate-field { width: auto; grid-template-columns: auto auto; }

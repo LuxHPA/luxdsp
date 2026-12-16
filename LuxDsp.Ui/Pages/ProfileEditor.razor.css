@@ -2,8 +2,8 @@
 
 /* The element's own bar exists only on a phone, when the element has its own screen. */
 .workspace ::deep .detail-bar { display: none; }
-.workspace-notices { display: grid; gap: var(--lux-space-2); margin-block-end: var(--lux-space-2); }
-.workspace-notices ::deep fluent-message-bar { min-height: 0; padding-block: var(--lux-space-1); font: var(--lux-type-caption); }
+.workspace-notices { display: grid; gap: var(--lux-space-8); margin-block-end: var(--lux-space-8); }
+.workspace-notices ::deep fluent-message-bar { min-height: 0; padding-block: var(--lux-space-4); font: var(--lux-type-caption); }
 
 /*
     The chain beside the element open in it, both as tall as the window under the header: the list scrolls within its
@@ -14,23 +14,23 @@
   display: grid;
   grid-template-columns: minmax(18rem, 22rem) minmax(0, 1fr);
   align-items: start;
-  gap: var(--lux-space-4);
+  gap: var(--lux-space-16);
 }
 .chain-panel {
   position: sticky;
   top: var(--lux-editor-top);
-  max-block-size: calc(100dvh - var(--lux-editor-top) - var(--lux-space-4));
+  max-block-size: calc(100dvh - var(--lux-editor-top) - var(--lux-space-16));
   overflow-y: auto;
   scrollbar-width: thin;
 }
 .effect-list { margin: 0; padding: 0; list-style: none; }
-.effect-list > .list-row { padding-inline-start: var(--lux-space-2); border-top: 1px solid var(--colorNeutralStroke3); }
+.effect-list > .list-row { padding-inline-start: var(--lux-space-8); border-top: 1px solid var(--colorNeutralStroke3); }
 .chain-panel ::deep .filter-enabled { flex: none; }
-.chain-panel ::deep .row-button .list-text { padding-block: var(--lux-space-2); }
+.chain-panel ::deep .row-button .list-text { padding-block: var(--lux-space-8); }
 
 /* The element: its type, name, state and actions on one row, its values on the next, then its response. */
-.inspector { display: grid; gap: var(--lux-space-3); min-width: 0; padding-block: var(--lux-space-3); }
-.inspector-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--lux-space-2) var(--lux-space-4); min-width: 0; }
+.inspector { display: grid; gap: var(--lux-space-12); min-width: 0; padding-block: var(--lux-space-12); }
+.inspector-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--lux-space-8) var(--lux-space-16); min-width: 0; }
 .inspector-row > h2 { flex: none; }
 .inspector-row.fields { align-items: flex-end; }
 .inspector-row > .card-actions { margin-inline-start: auto; }
@@ -40,8 +40,8 @@
 .response-panel {
   --lux-graph-height: max(240px, calc(100dvh - 20.5rem));
   display: grid;
-  gap: var(--lux-space-1);
-  padding-block-start: var(--lux-space-2);
+  gap: var(--lux-space-4);
+  padding-block-start: var(--lux-space-8);
   border-block-start: 1px solid var(--colorNeutralStroke2);
 }
 .workspace ::deep .rate-field { width: 13rem; }
@@ -52,7 +52,7 @@
 .response-panel ::deep .rate-field, .response-page ::deep .rate-field { grid-template-columns: auto auto; }
 /* On a phone the rate in the corner of a graph is an icon with its menu */
 .rate-menu { display: none; }
-.response-page { --lux-graph-height: max(260px, calc(100dvh - 16rem)); display: grid; gap: var(--lux-space-1); padding-block: var(--lux-space-3); }
+.response-page { --lux-graph-height: max(260px, calc(100dvh - 16rem)); display: grid; gap: var(--lux-space-4); padding-block: var(--lux-space-12); }
 
 @media (max-width: 1024px) and (min-width: 641px) {
   .chain-grid { grid-template-columns: minmax(16rem, 20rem) minmax(0, 1fr); }
@@ -74,7 +74,7 @@
   .chain-panel .list-row.selected::before { content: none; }
   .workspace ::deep .rate-field { width: auto; flex: 1 1 auto; }
   /* The graph comes first: on a phone its gestures are the main way to edit; the fields follow it */
-  .inspector { gap: var(--lux-space-3); }
+  .inspector { gap: var(--lux-space-12); }
   .response-panel { --lux-graph-height: max(240px, calc(100dvh - 27rem)); order: -1; padding-block-start: 0; border-block-start: 0; }
   .response-page { --lux-graph-height: max(260px, calc(100dvh - 15.5rem)); padding: 0; background: none; border: 0; }
   .response-panel ::deep .rate-field, .response-page ::deep .rate-field { display: none; }

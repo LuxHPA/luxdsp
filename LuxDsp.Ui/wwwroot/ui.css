@@ -1,87 +1,31 @@
 /*
-    The design language of the pages, described in the UI design page of the manual (ui_design): Material 3 metrics
-    drawn with the Fluent components and the Fluent colours of theme.css. Every size of a page or component comes from
-    these tokens.
+    The base of the pages: the elements, the layout primitives shared by the pages and the rules no component owns. Every
+    value comes from the --lux-* tokens that LuxTokens writes in the head of the page.
 */
-:root {
-  color-scheme: light dark;
-
-  /* Spacing, on the 4 px grid. */
-  --lux-space-1: 4px;
-  --lux-space-2: 8px;
-  --lux-space-3: 12px;
-  --lux-space-4: 16px;
-  --lux-space-5: 24px;
-  --lux-space-6: 32px;
-
-  /* Type scale: M3 sizes and line heights, Fluent weights. */
-  --lux-type-title: 600 22px/28px var(--fontFamilyBase);
-  --lux-type-section: 600 16px/24px var(--fontFamilyBase);
-  --lux-type-body: 400 14px/20px var(--fontFamilyBase);
-  --lux-type-label: 600 14px/20px var(--fontFamilyBase);
-  --lux-type-caption: 400 12px/16px var(--fontFamilyBase);
-
-  /* Shape. */
-  --lux-radius-xs: 4px;
-  --lux-radius-s: 8px;
-  --lux-radius-m: 12px;
-  --lux-radius-xl: 28px;
-
-  /* Sizes. */
-  --lux-touch: 40px;
-  --lux-field: 32px;
-  --lux-app-bar: 56px;
-  --lux-row-1: 48px;
-  --lux-row-2: 60px;
-  --lux-chip: 24px;
-  --lux-page-margin: var(--lux-space-5);
-  --lux-top-bar-height: 56px;
-  --lux-tab-bar-height: 64px;
-
-  /* Muted states: a dot in the status colour beside a neutral label. */
-  --lux-chip-bg: var(--colorNeutralBackground3);
-  --lux-chip-fg: var(--colorNeutralForeground2);
-  --lux-ok: var(--colorStatusSuccessForeground1);
-  --lux-warn: var(--colorStatusWarningForeground1);
-  --lux-bad: var(--colorStatusDangerForeground1);
-}
-
-/* Phones: M3 compact window, 48 px touch targets, the app bar and the list rows of M3. */
-@media (max-width: 640px) {
-  :root {
-    --lux-touch: 48px;
-    --lux-field: 48px;
-    --lux-app-bar: 64px;
-    --lux-row-1: 56px;
-    --lux-row-2: 72px;
-    --lux-page-margin: var(--lux-space-4);
-  }
-}
-
 * { box-sizing: border-box; }
 
-html, body { min-width: 320px; margin: 0; background: var(--colorNeutralBackground2); }
+html, body { min-width: 320px; margin: 0; background: var(--lux-surface-bg); }
 /* What the page brings into view on focus stops under the navigation and the sticky app bar. */
 html { scroll-padding-block-start: calc(var(--lux-top-bar-height) + var(--lux-app-bar)); }
 
-body { color: var(--colorNeutralForeground1); font: var(--lux-type-body); }
+body { color: var(--lux-text-1); font: var(--lux-type-body); font-feature-settings: "tnum"; }
 
 h1, h2, h3, h4, p { margin: 0; }
-h1 { font: var(--lux-type-title); }
-h2, h3, .section-title { font: var(--lux-type-section); }
-h4 { font: var(--lux-type-label); }
-p { color: var(--colorNeutralForeground2); }
+h1 { font: var(--lux-type-display-sm); }
+h2, h3, .section-title { font: var(--lux-type-label); letter-spacing: var(--lux-type-label-tracking); text-transform: uppercase; color: var(--lux-text-2); }
+h4 { font: var(--lux-type-body-strong); }
+p { color: var(--lux-text-2); }
 /* Tooltips show on hover only: a device without hover, or with a touch screen, shows none, even on a tap or a long
    press. Every hint of the pages is a tooltip, since a native title would show on a long press. */
 @media (hover: none), (pointer: coarse) { fluent-tooltip { display: none !important; } }
-a { color: var(--colorBrandForegroundLink); }
-a:hover { color: var(--colorBrandForegroundLinkHover); }
-code { font-family: var(--fontFamilyMonospace); font-size: 12px; overflow-wrap: anywhere; }
+a { color: var(--lux-accent); }
+code { font: var(--lux-type-mono); overflow-wrap: anywhere; }
 .numeric { font-variant-numeric: tabular-nums; }
 
 :focus-visible:not(fluent-dropdown > [slot='control'], fluent-option) {
-  outline: 2px solid var(--colorStrokeFocus2);
-  outline-offset: 2px;
+  outline: var(--lux-stroke-light) solid var(--lux-accent);
+  outline-offset: 3px;
+  border-radius: var(--lux-radius-12);
 }
 /* A heading receives focus only to bring the reader to the panel it opens. */
 :is(h1, h2, h3)[tabindex='-1']:focus-visible { outline: none; }
@@ -101,17 +45,17 @@ code { font-family: var(--fontFamilyMonospace); font-size: 12px; overflow-wrap: 
   z-index: 3;
   display: flex;
   align-items: center;
-  gap: var(--lux-space-1);
+  gap: var(--lux-space-4);
   min-height: var(--lux-app-bar);
   margin-block-end: 0;
   background: var(--colorNeutralBackground2);
 }
 .app-bar-title { flex: 1 1 0; min-width: 0; display: flex; align-items: center; }
 .app-bar-title h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.app-bar-back { margin-inline-start: calc(-1 * var(--lux-space-2)); }
-.app-bar-actions { display: flex; align-items: center; gap: var(--lux-space-1); flex: none; margin-inline-start: auto; }
+.app-bar-back { margin-inline-start: calc(-1 * var(--lux-space-8)); }
+.app-bar-actions { display: flex; align-items: center; gap: var(--lux-space-4); flex: none; margin-inline-start: auto; }
 /* The sections of the screen follow the title; the title then takes only the room it needs. */
-.app-bar-tabs { flex: none; min-width: 0; margin-inline-start: var(--lux-space-4); }
+.app-bar-tabs { flex: none; min-width: 0; margin-inline-start: var(--lux-space-16); }
 .app-bar:has(.app-bar-tabs) .app-bar-title { flex: 0 1 28rem; }
 .app-bar-tabs .fluent-tabs { width: auto; }
 /* The sections are the screen itself: the panels of the tabs stay empty, and the selected tab is marked on the bar's lower edge. */
@@ -123,7 +67,7 @@ code { font-family: var(--fontFamilyMonospace); font-size: 12px; overflow-wrap: 
 /* A title that edits a name: the field reads as the title until it is used. */
 .app-bar .title-input { width: min(100%, 32rem); }
 .app-bar .title-input fluent-text-input::part(root) { height: var(--lux-touch); background: transparent; border-color: transparent; border-bottom-color: var(--colorNeutralStroke1); border-radius: 0; padding-inline: 0; }
-.app-bar .title-input fluent-text-input::part(control) { font: var(--lux-type-title); text-overflow: ellipsis; }
+.app-bar .title-input fluent-text-input::part(control) { font: var(--lux-type-display-sm); text-overflow: ellipsis; }
 .app-bar .title-input fluent-text-input:hover::part(root) { border-bottom-color: var(--colorNeutralStroke1Hover); }
 
 /* The save of an editing screen. */
@@ -131,13 +75,13 @@ code { font-family: var(--fontFamilyMonospace); font-size: 12px; overflow-wrap: 
 .save-action.dirty:not([disabled]) { color: var(--colorBrandForeground1); }
 
 /* An action of the bar that picks a file: a label around the hidden file input, drawn as an icon button. */
-.icon-action { display: inline-grid; place-items: center; flex: none; width: var(--lux-touch); height: var(--lux-touch); border-radius: var(--lux-radius-s); color: var(--colorNeutralForeground2); cursor: pointer; }
+.icon-action { display: inline-grid; place-items: center; flex: none; width: var(--lux-touch); height: var(--lux-touch); border-radius: var(--lux-radius-12); color: var(--colorNeutralForeground2); cursor: pointer; }
 .icon-action:hover { background: var(--colorSubtleBackgroundHover); }
 .icon-action:has(input:focus-visible) { outline: 2px solid var(--colorStrokeFocus2); }
 .icon-action svg { width: 24px; height: 24px; }
 
 /* Filter chips: checkboxes drawn as M3 filter chips, the chosen ones tinted with their check. */
-.filter-chips fluent-field { min-height: var(--lux-field); align-content: center; padding-inline: var(--lux-space-2) var(--lux-space-3); border: 1px solid var(--colorNeutralStroke1); border-radius: var(--lux-radius-s); white-space: nowrap; }
+.filter-chips fluent-field { min-height: var(--lux-field); align-content: center; padding-inline: var(--lux-space-8) var(--lux-space-12); border: 1px solid var(--colorNeutralStroke1); border-radius: var(--lux-radius-12); white-space: nowrap; }
 .filter-chips fluent-field:has(fluent-checkbox:state(checked)) { background: var(--colorBrandBackground2); border-color: var(--colorBrandStroke2); }
 
 /* Icon buttons: square targets of the touch size. */
@@ -150,21 +94,21 @@ fluent-button[icon-only] svg { width: 24px; height: 24px; }
     top: 0;
     flex-wrap: wrap;
     margin-inline: calc(-1 * var(--lux-page-margin));
-    margin-block-end: var(--lux-space-3);
-    padding-inline: var(--lux-space-1);
+    margin-block-end: var(--lux-space-12);
+    padding-inline: var(--lux-space-4);
     background: var(--colorNeutralBackground1);
     border-bottom: 1px solid var(--colorNeutralStroke2);
   }
   .app-bar-back { margin-inline-start: 0; }
-  .app-bar-title { padding-inline-start: var(--lux-space-3); }
-  .app-bar-back + .app-bar-title { padding-inline-start: var(--lux-space-1); }
+  .app-bar-title { padding-inline-start: var(--lux-space-12); }
+  .app-bar-back + .app-bar-title { padding-inline-start: var(--lux-space-4); }
   .app-bar .shell-menu { display: flex; align-items: center; }
   .app-bar .title-input { width: 100%; }
-  .app-bar:has(.app-bar-tabs) { row-gap: 0; margin-block-end: var(--lux-space-1); }
+  .app-bar:has(.app-bar-tabs) { row-gap: 0; margin-block-end: var(--lux-space-4); }
   .app-bar:has(.app-bar-tabs) .app-bar-title { flex: 1 1 0; }
   .app-bar > :not(.app-bar-tabs) { min-height: var(--lux-app-bar); }
   /* The sections take a row of their own under the title, edge to edge. */
-  .app-bar-tabs { order: 1; flex: 1 0 100%; margin: 0 calc(-1 * var(--lux-space-1)); }
+  .app-bar-tabs { order: 1; flex: 1 0 100%; margin: 0 calc(-1 * var(--lux-space-4)); }
   .app-bar-tabs .fluent-tabs { width: 100%; }
   .app-bar-tabs fluent-tab { flex: 1; justify-content: center; min-height: var(--lux-touch); }
 }
@@ -173,22 +117,22 @@ fluent-button[icon-only] svg { width: 24px; height: 24px; }
 
 .card {
   min-width: 0;
-  padding: var(--lux-space-4);
+  padding: var(--lux-space-16);
   background: var(--colorNeutralBackground1);
   border: 1px solid var(--colorNeutralStroke2);
-  border-radius: var(--lux-radius-m);
+  border-radius: var(--lux-radius-14);
 }
 /* The cards share the width of the page, as the lists under them do, as many per row as fit. */
-.card-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: var(--lux-space-5); align-items: stretch; }
-.card-header { display: flex; align-items: center; gap: var(--lux-space-2); min-height: var(--lux-touch); margin-block: calc(-1 * var(--lux-space-1)); }
+.card-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: var(--lux-space-24); align-items: stretch; }
+.card-header { display: flex; align-items: center; gap: var(--lux-space-8); min-height: var(--lux-touch); margin-block: calc(-1 * var(--lux-space-4)); }
 .card-header > h2, .card-header > h3 { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.card-actions { display: flex; align-items: center; gap: 0; flex: none; margin-inline-end: calc(-1 * var(--lux-space-2)); }
-.page-section { display: grid; gap: var(--lux-space-3); margin-block-start: var(--lux-space-6); }
-.empty-state { padding: var(--lux-space-6) var(--lux-space-4); color: var(--colorNeutralForeground3); text-align: center; }
+.card-actions { display: flex; align-items: center; gap: 0; flex: none; margin-inline-end: calc(-1 * var(--lux-space-8)); }
+.page-section { display: grid; gap: var(--lux-space-12); margin-block-start: var(--lux-space-36); }
+.empty-state { padding: var(--lux-space-36) var(--lux-space-16); color: var(--colorNeutralForeground3); text-align: center; }
 
 @media (max-width: 640px) {
-  .card-grid { gap: var(--lux-space-4); }
-  .page-section { margin-block-start: var(--lux-space-5); }
+  .card-grid { gap: var(--lux-space-16); }
+  .page-section { margin-block-start: var(--lux-space-24); }
 }
 
 /* ---- Lists ---- */
@@ -199,29 +143,29 @@ fluent-button[icon-only] svg { width: 24px; height: 24px; }
   position: relative;
   display: flex;
   align-items: center;
-  gap: var(--lux-space-2);
+  gap: var(--lux-space-8);
   min-height: var(--lux-row-2);
-  padding-inline: var(--lux-space-4) var(--lux-space-2);
+  padding-inline: var(--lux-space-16) var(--lux-space-8);
   border-top: 1px solid var(--colorNeutralStroke3);
 }
 .list-row:first-child { border-top: 0; }
 .list-text { display: grid; flex: 1 1 auto; min-width: 0; text-align: start; }
-.list-headline { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--lux-type-label); color: var(--colorNeutralForeground1); }
+.list-headline { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--lux-type-body-strong); color: var(--colorNeutralForeground1); }
 .list-supporting { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--lux-type-caption); color: var(--colorNeutralForeground3); }
 /* A row that opens something: the whole row is the button. */
-.list-row > .row-button { flex: 1 1 auto; align-self: stretch; min-width: 0; height: auto; min-height: var(--lux-row-2); margin-block: -1px; padding: 0; justify-content: flex-start; border: 0; border-radius: 0; font: var(--lux-type-label); }
+.list-row > .row-button { flex: 1 1 auto; align-self: stretch; min-width: 0; height: auto; min-height: var(--lux-row-2); margin-block: -1px; padding: 0; justify-content: flex-start; border: 0; border-radius: 0; font: var(--lux-type-body-strong); }
 .list-row > .row-button::part(content) { display: flex; width: 100%; min-width: 0; }
 /* A row that opens a page: the whole row is the link. */
 .list-row > .row-link { display: flex; flex: 1 1 auto; align-self: stretch; align-items: center; min-width: 0; min-height: var(--lux-row-2); color: inherit; text-decoration: none; }
 .list-row > .row-link:focus-visible { outline: 2px solid var(--colorStrokeFocus2); outline-offset: -2px; }
 .list-row.selectable:hover { background: var(--colorSubtleBackgroundHover); }
 .list-row.selected, .list-row.selected:hover { background: var(--colorSubtleBackgroundSelected); }
-.list-row.selected::before { content: ''; position: absolute; inset-block: var(--lux-space-2); inset-inline-start: 0; width: 3px; border-radius: 0 3px 3px 0; background: var(--colorBrandBackground); }
+.list-row.selected::before { content: ''; position: absolute; inset-block: var(--lux-space-8); inset-inline-start: 0; width: 3px; border-radius: 0 3px 3px 0; background: var(--colorBrandBackground); }
 .list-row.bypassed .list-text { opacity: .6; }
 .list-row .add-row { color: var(--colorBrandForeground1); }
 
 @media (max-width: 640px) {
-  .list-headline { font: var(--lux-type-section); }
+  .list-headline { font: var(--lux-type-label); }
   /* The data of a row wraps rather than being cut. */
   .list-supporting { white-space: normal; }
   /* A list is edge to edge on the surface of the screen: no card around it, only the dividers between its rows. */
@@ -233,20 +177,19 @@ fluent-button[icon-only] svg { width: 24px; height: 24px; }
 .chip {
   display: inline-flex;
   align-items: center;
-  gap: var(--lux-space-1);
+  gap: var(--lux-space-4);
   height: var(--lux-chip);
-  padding-inline: var(--lux-space-2);
-  border-radius: var(--lux-radius-s);
-  background: var(--lux-chip-bg);
-  color: var(--lux-chip-fg);
+  padding-inline: var(--lux-space-8);
+  border-radius: var(--lux-radius-12);
+  color: var(--lux-text-2);
   font: var(--lux-type-caption);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 .status-dot { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--colorNeutralForeground4); }
-.status-dot.ok { background: var(--lux-ok); }
-.status-dot.warn { background: var(--lux-warn); }
-.status-dot.bad { background: var(--lux-bad); }
+.status-dot.ok { background: var(--lux-good); }
+.status-dot.warn { background: var(--lux-warning); }
+.status-dot.bad { background: var(--lux-error); }
 
 /* ---- Forms ---- */
 
@@ -260,27 +203,27 @@ fluent-field[label-position='after'] { grid-template-rows: 1fr auto; }
 /* A radio group adds no margin of its own and no gap for its empty label and message rows. */
 fluent-radio-group { margin: 0; }
 fluent-field:has(> fluent-radio-group) { row-gap: 0; }
-fluent-field[label-position='before'] { grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: var(--lux-space-2); }
+fluent-field[label-position='before'] { grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: var(--lux-space-8); }
 fluent-field[label-position='before'] > [slot='label'] { white-space: nowrap; }
 fluent-text-input, fluent-dropdown { width: 100%; min-width: 0; }
 fluent-text-input::part(root) { height: var(--lux-field); }
 /* The chosen value stays on one line, cut with an ellipsis. */
 fluent-dropdown > [slot='control'] { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: var(--lux-space-3) var(--lux-space-4); }
+.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: var(--lux-space-12) var(--lux-space-16); }
 .form-grid > .switch-row, .form-grid > .facts, .form-grid > .wide { grid-column: 1 / -1; }
-.form-sections { display: grid; gap: var(--lux-space-5); }
-.form-section { display: grid; gap: var(--lux-space-3); min-width: 0; }
+.form-sections { display: grid; gap: var(--lux-space-24); }
+.form-section { display: grid; gap: var(--lux-space-12); min-width: 0; }
 /* A boolean: the switch right after its label, both centred on the row; the field of the switch adds no box of its own. */
-.switch-row { display: flex; align-items: center; gap: var(--lux-space-2); min-height: var(--lux-touch); }
+.switch-row { display: flex; align-items: center; gap: var(--lux-space-8); min-height: var(--lux-touch); }
 .switch-row > label { font: var(--lux-type-body); color: var(--colorNeutralForeground1); }
 .switch-row > fluent-field { display: contents; }
 /* Dark: the track of a switch that is on takes a saturated teal, so the state reads at a glance. */
 body[data-theme="dark"] fluent-switch { --colorCompoundBrandBackground: #3fb8b2; --colorCompoundBrandBackgroundHover: #5cc5c0; --colorCompoundBrandBackgroundPressed: #2a9e98; }
 /* An expandable group of fields, flat: a row with a chevron. */
 .disclosure fluent-accordion-item::part(heading) { min-height: var(--lux-touch); padding-inline: 0; }
-.disclosure fluent-accordion-item::part(button) { padding-inline: 0; font: var(--lux-type-label); }
+.disclosure fluent-accordion-item::part(button) { padding-inline: 0; font: var(--lux-type-body-strong); }
 .disclosure fluent-accordion-item { max-width: none; }
-.disclosure fluent-accordion-item::part(content) { margin-inline: 0; padding-block-end: var(--lux-space-2); }
+.disclosure fluent-accordion-item::part(content) { margin-inline: 0; padding-block-end: var(--lux-space-8); }
 
 @media (max-width: 640px) {
   .form-grid { grid-template-columns: minmax(0, 1fr); }
@@ -290,11 +233,11 @@ body[data-theme="dark"] fluent-switch { --colorCompoundBrandBackground: #3fb8b2;
 
 /* ---- Selects and menus fit the viewport ---- */
 
-fluent-listbox[popover] { max-inline-size: calc(100vw - 2 * var(--lux-space-4)); max-block-size: calc(100dvh - 2 * var(--lux-space-4)); border-radius: var(--lux-radius-xs); }
+fluent-listbox[popover] { max-inline-size: calc(100vw - 2 * var(--lux-space-16)); max-block-size: calc(100dvh - 2 * var(--lux-space-16)); border-radius: var(--lux-radius-3); }
 fluent-option { white-space: normal; }
 /* A select shows its focus ring only for the keyboard: Fluent draws it on any focus, a tap included. */
 fluent-dropdown:not(:has(> :focus-visible)) { --colorStrokeFocus1: transparent; --colorStrokeFocus2: transparent; }
-fluent-menu-list[popover] { max-inline-size: calc(100vw - 2 * var(--lux-space-4)); max-block-size: calc(100dvh - 2 * var(--lux-space-4)); overflow-y: auto; }
+fluent-menu-list[popover] { max-inline-size: calc(100vw - 2 * var(--lux-space-16)); max-block-size: calc(100dvh - 2 * var(--lux-space-16)); overflow-y: auto; }
 fluent-menu-item.danger-item:not([disabled]) { color: var(--colorStatusDangerForeground1); }
 
 /* Phones: the options of a select rise as a bottom sheet over the screen, as wide as it, with rows of 48 px. */
@@ -307,12 +250,12 @@ fluent-menu-item.danger-item:not([disabled]) { color: var(--colorStatusDangerFor
     max-inline-size: none;
     max-block-size: 70dvh;
     margin: 0;
-    padding: var(--lux-space-2) 0 calc(var(--lux-space-2) + env(safe-area-inset-bottom));
-    border-radius: var(--lux-radius-xl) var(--lux-radius-xl) 0 0;
+    padding: var(--lux-space-8) 0 calc(var(--lux-space-8) + env(safe-area-inset-bottom));
+    border-radius: var(--lux-radius-22) var(--lux-radius-22) 0 0;
     box-shadow: 0 -8px 32px rgb(0 0 0 / 28%);
     position-try-fallbacks: none;
   }
-  fluent-listbox[popover] fluent-option { min-height: var(--lux-touch); padding-inline: var(--lux-space-4); }
+  fluent-listbox[popover] fluent-option { min-height: var(--lux-touch); padding-inline: var(--lux-space-16); }
   /* Switches and checkboxes keep their drawn size; a transparent box around them makes the 48 px target. */
   fluent-switch, fluent-checkbox { position: relative; contain: none; }
   fluent-switch::after, fluent-checkbox::after { content: ''; position: absolute; inset: -14px -4px; }
@@ -323,7 +266,7 @@ fluent-menu-item.danger-item:not([disabled]) { color: var(--colorStatusDangerFor
 /* ---- Dialogs ---- */
 
 /* Dialogs: the width of the content, within the viewport; a dialog sets its own with `--lux-dialog-width`. */
-fluent-dialog[fuib]:not([size])::part(dialog) { width: calc(100% - 2 * var(--lux-space-4)); max-width: var(--lux-dialog-width, 600px); border-radius: var(--lux-radius-xl); }
+fluent-dialog[fuib]:not([size])::part(dialog) { width: calc(100% - 2 * var(--lux-space-16)); max-width: var(--lux-dialog-width, 600px); border-radius: var(--lux-radius-22); }
 fluent-dialog-body > [slot='title'] { overflow-wrap: anywhere; }
 /* The sticky title stays above the dropdowns, which raise their own control, when the content scrolls under it. */
 fluent-dialog-body::part(title) { z-index: 2; }
@@ -334,22 +277,22 @@ fluent-dialog-body::part(title) { z-index: 2; }
 .screen-dialog fluent-dialog-body::part(actions) { display: none; }
 .screen-dialog [slot='title'] { flex: 1 1 auto; min-width: 0; }
 /* Desktop: a screen in a dialog opens at the top, under the navigation, as a page would, and scrolls within the window. */
-fluent-dialog.screen-dialog::part(dialog) { margin-block: var(--lux-top-bar-height) auto; max-height: calc(100dvh - var(--lux-top-bar-height) - var(--lux-space-4)); }
-.app-bar.in-dialog { position: static; margin: 0; padding-block: var(--lux-space-2); background: transparent; border: 0; }
-.app-bar.in-dialog h1 { font: var(--lux-type-title); }
+fluent-dialog.screen-dialog::part(dialog) { margin-block: var(--lux-top-bar-height) auto; max-height: calc(100dvh - var(--lux-top-bar-height) - var(--lux-space-16)); }
+.app-bar.in-dialog { position: static; margin: 0; padding-block: var(--lux-space-8); background: transparent; border: 0; }
+.app-bar.in-dialog h1 { font: var(--lux-type-display-sm); }
 /* A confirmation: its title in the title type, its two text buttons side by side at the end, on phones too. */
-.confirm-dialog [slot='title'], .confirm-dialog [slot='title'] > :is(h2, h3) { font: var(--lux-type-title); }
-.confirm-dialog fluent-dialog-body::part(actions) { display: flex; flex-direction: row; justify-content: flex-end; gap: var(--lux-space-2); }
+.confirm-dialog [slot='title'], .confirm-dialog [slot='title'] > :is(h2, h3) { font: var(--lux-type-display-sm); }
+.confirm-dialog fluent-dialog-body::part(actions) { display: flex; flex-direction: row; justify-content: flex-end; gap: var(--lux-space-8); }
 /* Fluent stacks the action buttons in narrow dialogs with !important; a confirmation keeps them on one row. */
 .confirm-dialog fluent-dialog-body[fuib] > div[slot='action'] { flex-direction: row !important; }
 
 @media (max-width: 640px) {
   /* Dialogs fill the screen; short confirmations (`confirm-dialog`) stay centred. */
   fluent-dialog[fuib]:not(.confirm-dialog)::part(dialog) { width: 100%; max-width: none; height: 100dvh; max-height: none; border-radius: 0; }
-  fluent-dialog:not(.confirm-dialog) fluent-dialog-body { min-height: 100dvh; padding-inline: var(--lux-space-4); }
+  fluent-dialog:not(.confirm-dialog) fluent-dialog-body { min-height: 100dvh; padding-inline: var(--lux-space-16); }
   fluent-dialog.screen-dialog::part(dialog) { margin-block: 0; }
-  .screen-dialog fluent-dialog-body { padding-block-end: var(--lux-space-6); }
-  .screen-dialog fluent-dialog-body::part(title) { margin-inline: calc(-1 * var(--lux-space-4)); padding-inline: var(--lux-space-1); background: var(--colorNeutralBackground1); border-bottom: 1px solid var(--colorNeutralStroke2); }
+  .screen-dialog fluent-dialog-body { padding-block-end: var(--lux-space-36); }
+  .screen-dialog fluent-dialog-body::part(title) { margin-inline: calc(-1 * var(--lux-space-16)); padding-inline: var(--lux-space-4); background: var(--colorNeutralBackground1); border-bottom: 1px solid var(--colorNeutralStroke2); }
   .app-bar.in-dialog { min-height: var(--lux-app-bar); padding-block: 0; }
 }
 
@@ -380,7 +323,7 @@ fluent-message-bar { overflow-wrap: anywhere; }
 /* The icon of an action that deletes, in the danger colour while it can be used. */
 fluent-button.delete-action:not([disabled]) { color: var(--colorStatusDangerForeground1); }
 /* The text buttons at the end of a dialog: the action in the brand colour, a destroying one in the danger colour (M3). */
-fluent-button.text-action { color: var(--colorBrandForeground1); font: var(--lux-type-label); }
+fluent-button.text-action { color: var(--colorBrandForeground1); font: var(--lux-type-body-strong); }
 fluent-button.text-action.danger-text { color: var(--colorStatusDangerForeground1); }
 fluent-button.text-action[disabled] { color: var(--colorNeutralForegroundDisabled); }
 
@@ -400,13 +343,13 @@ fluent-button.text-action[disabled] { color: var(--colorNeutralForegroundDisable
     between rows; a group of rows has a caption title.
 */
 .data-rows { display: grid; grid-template-columns: 14rem minmax(0, 1fr); margin: 0; font: var(--lux-type-body); }
-.data-rows > div { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; column-gap: var(--lux-space-4); align-items: baseline; padding-block: var(--lux-space-2); border-top: 1px solid var(--colorNeutralStroke3); }
+.data-rows > div { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; column-gap: var(--lux-space-16); align-items: baseline; padding-block: var(--lux-space-8); border-top: 1px solid var(--colorNeutralStroke3); }
 .data-rows > div:first-child { border-top: 0; }
 .data-rows dt { color: var(--colorNeutralForeground3); }
 .data-rows dd { margin: 0; min-width: 0; overflow-wrap: anywhere; white-space: pre-line; font-variant-numeric: tabular-nums; color: var(--colorNeutralForeground1); }
-.data-rows-title { margin: var(--lux-space-2) 0 0; font: var(--lux-type-caption); font-weight: 600; color: var(--colorNeutralForeground2); }
+.data-rows-title { margin: var(--lux-space-8) 0 0; font: var(--lux-type-caption); font-weight: 600; color: var(--colorNeutralForeground2); }
 .data-state { display: grid; gap: 2px; }
-.data-state > span:first-child { display: inline-flex; align-items: center; gap: var(--lux-space-2); }
+.data-state > span:first-child { display: inline-flex; align-items: center; gap: var(--lux-space-8); }
 .data-reason, .data-list { font: var(--lux-type-caption); color: var(--colorNeutralForeground3); }
 @media (max-width: 640px) {
   .data-rows { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }

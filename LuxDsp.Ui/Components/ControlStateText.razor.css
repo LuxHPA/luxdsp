@@ -1,1 +1,1 @@
-.control-state { display: inline-flex; align-items: center; gap: var(--lux-space-2); min-width: 0; font: var(--lux-type-caption); color: var(--colorNeutralForeground2); }
+.control-state { display: inline-flex; align-items: center; gap: var(--lux-space-8); min-width: 0; font: var(--lux-type-caption); color: var(--colorNeutralForeground2); }

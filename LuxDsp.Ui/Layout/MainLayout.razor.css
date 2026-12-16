@@ -9,20 +9,20 @@
   z-index: 4;
   display: flex;
   align-items: center;
-  gap: var(--lux-space-4);
+  gap: var(--lux-space-16);
   height: var(--lux-top-bar-height);
   padding-inline: var(--lux-page-margin);
   background: var(--colorNeutralBackground1);
   border-bottom: 1px solid var(--colorNeutralStroke2);
 }
-.brand { display: inline-flex; align-items: center; gap: var(--lux-space-2); color: var(--colorNeutralForeground1); font: var(--lux-type-section); text-decoration: none; border-radius: var(--lux-radius-xs); }
+.brand { display: inline-flex; align-items: center; gap: var(--lux-space-8); color: var(--colorNeutralForeground1); font: var(--lux-type-label); text-decoration: none; border-radius: var(--lux-radius-3); }
 .brand:hover, .brand:active { color: var(--colorNeutralForeground1); text-decoration: none; }
 .brand-mark { display: block; width: 2rem; height: 2rem; }
 .topbar svg { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; width: 20px; height: 20px; stroke-width: 1.6; }
 .narrow-only { display: none; flex: none; }
 .sync-status { display: flex; align-items: center; margin-inline-start: auto; white-space: nowrap; }
 
-.page-content { flex: 1; padding-inline: var(--lux-page-margin); padding-block: 0 var(--lux-space-6); }
+.page-content { flex: 1; padding-inline: var(--lux-page-margin); padding-block: 0 var(--lux-space-36); }
 
 /* A desktop narrower than the whole bar: the language, the theme and the sign out go to the menu. */
 @media (max-width: 1359px) {
@@ -36,11 +36,11 @@
 
 /* Phones: the app bar of the page is the bar at the top; the destinations go to the bar at the bottom. */
 @media (max-width: 640px) {
-  .topbar { height: var(--lux-app-bar); gap: var(--lux-space-2); padding-inline: var(--lux-space-4) var(--lux-space-1); }
+  .topbar { height: var(--lux-app-bar); gap: var(--lux-space-8); padding-inline: var(--lux-space-16) var(--lux-space-4); }
   .narrow-only { display: block; margin-inline-start: auto; }
   .shell:has(.app-bar) .topbar { position: static; height: 0; padding: 0; border: 0; gap: 0; }
   .shell:has(.app-bar) :is(.brand, .narrow-only) { display: none; }
   /* The state of the link floats under the app bar. */
-  .sync-status:not(:empty) { position: fixed; top: calc(var(--lux-app-bar) + var(--lux-space-2)); left: 50%; z-index: 5; transform: translateX(-50%); }
-  .topbar ~ .page-content { padding-bottom: calc(var(--lux-tab-bar-height) + env(safe-area-inset-bottom) + var(--lux-space-4)); }
+  .sync-status:not(:empty) { position: fixed; top: calc(var(--lux-app-bar) + var(--lux-space-8)); left: 50%; z-index: 5; transform: translateX(-50%); }
+  .topbar ~ .page-content { padding-bottom: calc(var(--lux-tab-bar-height) + env(safe-area-inset-bottom) + var(--lux-space-16)); }
 }

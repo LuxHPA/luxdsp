@@ -1,16 +1,16 @@
 /* The steps in the header, the current one marked; the card of the step, with the navigation at its end. */
-.steps { display: flex; align-items: center; gap: var(--lux-space-4); margin: 0; padding: 0; list-style: none; font: var(--lux-type-label); color: var(--colorNeutralForeground3); }
-.steps li { display: inline-flex; align-items: center; gap: var(--lux-space-2); white-space: nowrap; }
+.steps { display: flex; align-items: center; gap: var(--lux-space-16); margin: 0; padding: 0; list-style: none; font: var(--lux-type-body-strong); color: var(--colorNeutralForeground3); }
+.steps li { display: inline-flex; align-items: center; gap: var(--lux-space-8); white-space: nowrap; }
 .steps .current { color: var(--colorNeutralForeground1); }
 .steps .done { color: var(--colorNeutralForeground2); }
 .number { display: inline-grid; place-items: center; width: 24px; height: 24px; border: 1px solid currentColor; border-radius: 50%; font: var(--lux-type-caption); }
 .current .number { color: var(--colorNeutralForegroundOnBrand); background: var(--colorBrandBackground); border-color: var(--colorBrandBackground); }
 .done .number { color: var(--colorBrandForeground1); border-color: var(--colorBrandStroke1); }
-.wizard { display: grid; gap: var(--lux-space-3); }
-.waiting { display: inline-flex; align-items: center; gap: var(--lux-space-2); }
-.wizard-actions { display: flex; justify-content: end; gap: var(--lux-space-2); padding-top: var(--lux-space-3); border-top: 1px solid var(--colorNeutralStroke2); }
+.wizard { display: grid; gap: var(--lux-space-12); }
+.waiting { display: inline-flex; align-items: center; gap: var(--lux-space-8); }
+.wizard-actions { display: flex; justify-content: end; gap: var(--lux-space-8); padding-top: var(--lux-space-12); border-top: 1px solid var(--colorNeutralStroke2); }
 /* Phones: the language is in the menu of the bar, the steps fill their row */
 @media (max-width: 640px) {
   .setup-language { display: none; }
-  .steps { justify-content: space-between; min-height: var(--lux-touch); padding-inline: var(--lux-space-3); gap: var(--lux-space-2); }
+  .steps { justify-content: space-between; min-height: var(--lux-touch); padding-inline: var(--lux-space-12); gap: var(--lux-space-8); }
 }
