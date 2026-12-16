@@ -19,13 +19,18 @@
 .output-leg { justify-items: end; text-align: end; }
 .output-leg .leg-value { justify-content: flex-end; }
 
-/* A narrow card: the state goes under the name, the profile takes its own row under the source and the output. */
+/* A card of medium width: the profile takes its own row under the source and the output. */
+@container (max-width: 640px) {
+  .player-legs { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .profile-leg { grid-column: 1 / -1; grid-row: 2; }
+}
+/* A narrow card: the state goes under the name; source, profile and output one under the other. */
 @container (max-width: 480px) {
   .player-header { flex-wrap: wrap; gap: 0 var(--lux-space-8); }
   .player-header h2 { flex: 1 1 0; }
   .player-state { order: 1; flex-basis: 100%; }
-}
-@container (max-width: 640px) {
-  .player-legs { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  .profile-leg { grid-column: 1 / -1; grid-row: 2; }
+  .player-legs { grid-template-columns: minmax(0, 1fr); }
+  .profile-leg { grid-column: auto; grid-row: auto; }
+  .output-leg { justify-items: start; text-align: start; }
+  .output-leg .leg-value { justify-content: flex-start; }
 }
