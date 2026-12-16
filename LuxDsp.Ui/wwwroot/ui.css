@@ -244,15 +244,6 @@ fluent-dialog-body > [slot='title'] { overflow-wrap: anywhere; }
 /* The sticky title stays above the dropdowns, which raise their own control, when the content scrolls under it. */
 fluent-dialog-body::part(title) { z-index: 2; }
 
-/* A screen in a dialog (settings, information): the app bar is its header, it has no footer. */
-.screen-dialog fluent-dialog-body { padding-block-start: 0; }
-.screen-dialog fluent-dialog-body::part(title) { padding-block: 0; margin-block-start: 0; }
-.screen-dialog fluent-dialog-body::part(actions) { display: none; }
-.screen-dialog [slot='title'] { flex: 1 1 auto; min-width: 0; }
-/* Desktop: a screen in a dialog opens at the top, under the navigation, as a page would, and scrolls within the window. */
-fluent-dialog.screen-dialog::part(dialog) { margin-block: var(--lux-top-bar-height) auto; max-height: calc(100dvh - var(--lux-top-bar-height) - var(--lux-space-16)); }
-.app-bar.in-dialog { position: static; margin: 0; padding-block: var(--lux-space-8); background: transparent; border: 0; }
-.app-bar.in-dialog h1 { font: var(--lux-type-display-sm); }
 /* A confirmation: its title in the title type, its two text buttons side by side at the end, on phones too. */
 .confirm-dialog [slot='title'], .confirm-dialog [slot='title'] > :is(h2, h3) { font: var(--lux-type-display-sm); }
 .confirm-dialog fluent-dialog-body::part(actions) { display: flex; flex-direction: row; justify-content: flex-end; gap: var(--lux-space-8); }
@@ -263,16 +254,27 @@ fluent-dialog.screen-dialog::part(dialog) { margin-block: var(--lux-top-bar-heig
   /* Dialogs fill the screen; short confirmations (`confirm-dialog`) stay centred. */
   fluent-dialog[fuib]:not(.confirm-dialog)::part(dialog) { width: 100%; max-width: none; height: 100dvh; max-height: none; border-radius: 0; }
   fluent-dialog:not(.confirm-dialog) fluent-dialog-body { min-height: 100dvh; padding-inline: var(--lux-space-16); }
-  fluent-dialog.screen-dialog::part(dialog) { margin-block: 0; }
-  .screen-dialog fluent-dialog-body { padding-block-end: var(--lux-space-36); }
-  .screen-dialog fluent-dialog-body::part(title) { margin-inline: calc(-1 * var(--lux-space-16)); padding-inline: var(--lux-space-4); background: var(--colorNeutralBackground1); border-bottom: 1px solid var(--colorNeutralStroke2); }
-  .app-bar.in-dialog { min-height: var(--lux-app-bar); padding-block: 0; }
 }
 
 /* The texts around a response graph, in the caption type: its reading, its legend, the labels of its controls and of its paths. */
 .response-graph :is(.graph-reading, .graph-key, .graph-paths legend, .graph-control-group > span, .graph-path-choice .lux-checkbox) { font: var(--lux-type-caption); color: var(--lux-text-2); }
 .graph-reading :is(strong, b) { color: var(--lux-text-1); }
 .graph-key { border-radius: var(--lux-radius-5); background: color-mix(in srgb, var(--lux-surface-1) 85%, transparent); }
+
+/* The signal path: the steps on a rail of nodes, the SoX chain in a band, the details of a step on a panel. */
+.signal-path-dialog :is(.step, .band)::before { background: var(--lux-line); }
+.signal-path-dialog .node { color: var(--lux-text-2); background: var(--lux-surface-1); border: 2px solid var(--lux-line); border-radius: 50%; }
+.signal-path-dialog .node.problem { color: var(--lux-error); border-color: var(--lux-error); }
+.signal-path-dialog .node.engine { border: 0; background: var(--lux-surface-2); }
+.signal-path-dialog .route, .signal-path-dialog .fact { font: var(--lux-type-caption); color: var(--lux-text-2); font-variant-numeric: tabular-nums; }
+.signal-path-dialog .title { font: var(--lux-type-body-strong); }
+.signal-path-dialog .engine-title { font: var(--lux-type-label); letter-spacing: var(--lux-type-label-tracking); text-transform: uppercase; color: var(--lux-text-2); }
+.signal-path-dialog .chips .lux-tag { font-variant-numeric: tabular-nums; }
+.signal-path-dialog .pulse { background: var(--lux-accent); }
+.signal-path-dialog .band { border: 1px solid var(--lux-rule); border-radius: var(--lux-radius-12); background: var(--lux-surface-2); }
+.signal-path-dialog .details { border-radius: var(--lux-radius-12); background: var(--lux-surface-2); }
+.signal-path-dialog .details .data-rows { font: var(--lux-type-caption); }
+.signal-path-dialog .details code { color: var(--lux-text-2); }
 
 /* A panel within a card, as a form that opens in it. */
 .sub-panel { padding: var(--lux-space-12) var(--lux-space-16); background: var(--lux-surface-2); border-radius: var(--lux-radius-12); }
