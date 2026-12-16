@@ -7,11 +7,11 @@
 
 @*
     The shell: the L frame, with the destinations while a session exists outside the first start and the commands of the
-    language, the theme and the session outside LuxDroid, then the current page; the pages show the link as stale beside
-    their title
+    language, the theme and the session outside LuxDroid, then the current page; with the destinations, the pages show the
+    link as stale beside their title
 *@
 <LFrame NavigationLabel="@L["shell.navigation"]" Destinations="@(Auth.Authenticated && !Auth.WizardRequired ? Destinations : null)" Commands="@(Embedding.Embedded ? null : Commands)">
-    <CascadingValue Name="@PageHeader.ReconnectingValue" Value="_shownStale">
+    <CascadingValue Name="@PageHeader.ReconnectingValue" Value="@(_shownStale && Auth.Authenticated && !Auth.WizardRequired)">
         @Body
     </CascadingValue>
 </LFrame>
