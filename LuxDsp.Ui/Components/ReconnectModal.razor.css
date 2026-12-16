@@ -1,5 +1,7 @@
-/* As wide as its message; the dialog itself takes the focus only so that the page under it is inert. */
-#components-reconnect-modal { width: fit-content; }
+/* As wide as its message, except as a sheet; the dialog itself takes the focus only so that the page under it is inert. */
+@media (min-width: 641px) {
+  body:not([data-embedded]) #components-reconnect-modal { width: fit-content; }
+}
 #components-reconnect-modal:focus-visible { outline: none; }
 /* The framework marks the dialog with the state of the connection: reconnecting, or lost until the user retries. */
 .reconnecting, .disconnected { display: none; flex-direction: column; align-items: center; gap: var(--lux-space-20); text-align: center; }
