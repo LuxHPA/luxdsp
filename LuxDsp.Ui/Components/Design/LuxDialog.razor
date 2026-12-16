@@ -110,7 +110,7 @@
     private Task CancelAsync() => this.OnCancel.HasDelegate ? this.OnCancel.InvokeAsync() : this.HideAsync();
 
     /// <summary>
-    /// The browser closed the dialog by itself, as on a repeated Escape: the dialog takes the closed state
+    /// The browser closed the dialog by itself: the dialog takes the closed state
     /// </summary>
     /// <returns>A task that completes when <see cref="Closed"/> has run</returns>
     private async Task ClosedNativelyAsync()

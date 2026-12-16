@@ -258,11 +258,11 @@ document.addEventListener('keydown', (event) => {
   }
 }, true);
 
-/** An open popup follows its anchor when the page scrolls or the window changes size; its own scroll moves nothing. */
+/** An open popup follows its anchor when the page scrolls, the window or a dialog changes size; its own scroll moves nothing. */
 function replaceOpen(event) {
   document.querySelectorAll(`[popover][data-anchor]${OPEN}`).forEach((popup) => {
     const anchor = anchorOf(popup);
-    if (anchor && !popup.matches('[role="tooltip"]') && !(event?.target instanceof Node && popup.contains(event.target))) {
+    if (anchor && !(event?.target instanceof Node && popup.contains(event.target))) {
       place(popup, anchor);
     }
   });
@@ -331,13 +331,36 @@ document.addEventListener('pointerdown', () => {
 // Dialogs: the focus goes back to what opened them
 const openers = new WeakMap();
 
+/** The dialogs opened, oldest first: the last one still open is on top. */
+const shown = [];
+
+/** Watches the open dialogs, whose size changes as their content arrives. */
+const resized = new ResizeObserver(() => replaceOpen());
+
+/**
+ * Escape cancels the dialog on top, and only that one: the browser would close at once, without asking them, the dialogs
+ * opened while the user pressed only Escape, as a confirmation opened by the Escape on the dialog under it.
+ */
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape' || event.defaultPrevented) {
+    return;
+  }
+  const top = shown.findLast((dialog) => dialog.open);
+  if (top) {
+    event.preventDefault();
+    top.dispatchEvent(new Event('cancel', { cancelable: true }));
+  }
+});
+
 /** Opens a dialog as modal, with the focus on its first field or on its first action that destroys nothing. */
 export function showDialog(dialog) {
   if (!dialog || dialog.open) {
     return;
   }
   openers.set(dialog, document.activeElement);
+  shown.splice(0, shown.length, ...shown.filter((other) => other.open && other.isConnected), dialog);
   dialog.showModal();
+  resized.observe(dialog);
   const first = dialog.querySelector('input:not([type="hidden"]):not([type="file"]):not([disabled]), textarea:not([disabled]), [data-chooses-files]:not([disabled])')
     ?? dialog.querySelector('[data-autofocus]')
     ?? dialog.querySelector('.lux-dialog-actions button:not([data-danger]):not([disabled])');
@@ -350,6 +373,7 @@ export function closeDialog(dialog) {
     return;
   }
   dialog.close();
+  resized.unobserve(dialog);
   const opener = openers.get(dialog);
   if (opener instanceof HTMLElement && opener.isConnected) {
     opener.focus();
