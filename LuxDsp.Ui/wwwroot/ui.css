@@ -165,20 +165,6 @@ code { font: var(--lux-type-mono); overflow-wrap: anywhere; }
   .form-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
-/* The signal path: the steps on a rail of nodes, the SoX chain in a band, the details of a step on a panel. */
-.signal-path-dialog :is(.step, .band)::before { background: var(--lux-line); }
-.signal-path-dialog .node { color: var(--lux-text-2); background: var(--lux-surface-1); border: 2px solid var(--lux-line); border-radius: 50%; }
-.signal-path-dialog .node.problem { color: var(--lux-error); border-color: var(--lux-error); }
-.signal-path-dialog .node.engine { border: 0; background: var(--lux-surface-2); }
-.signal-path-dialog .route, .signal-path-dialog .fact { font: var(--lux-type-caption); color: var(--lux-text-2); font-variant-numeric: tabular-nums; }
-.signal-path-dialog .title { font: var(--lux-type-body-strong); }
-.signal-path-dialog .engine-title { font: var(--lux-type-label); letter-spacing: var(--lux-type-label-tracking); text-transform: uppercase; color: var(--lux-text-2); }
-.signal-path-dialog .chips .lux-tag { font-variant-numeric: tabular-nums; }
-.signal-path-dialog .pulse { background: var(--lux-accent); }
-.signal-path-dialog .band { border: 1px solid var(--lux-rule); border-radius: var(--lux-radius-12); background: var(--lux-surface-2); }
-.signal-path-dialog .details { border-radius: var(--lux-radius-12); background: var(--lux-surface-2); }
-.signal-path-dialog .details .data-rows { font: var(--lux-type-caption); }
-.signal-path-dialog .details code { color: var(--lux-text-2); }
 
 /* A panel within a card, as a form that opens in it. */
 .sub-panel { padding: var(--lux-space-12) var(--lux-space-16); background: var(--lux-surface-2); border-radius: var(--lux-radius-12); }

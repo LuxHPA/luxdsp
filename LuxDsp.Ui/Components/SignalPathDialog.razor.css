@@ -1,48 +1,59 @@
 .empty { margin: 0; }
-.icon { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
 
 /* The problems of the whole path, then where it starts and ends. */
 .overall { display: flex; flex-wrap: wrap; align-items: center; gap: var(--lux-space-12); margin-block-end: var(--lux-space-16); }
+.route, .fact { font: var(--lux-type-caption); color: var(--lux-text-2); font-variant-numeric: tabular-nums; }
+.title { font: var(--lux-type-body-strong); color: var(--lux-text-1); }
 
-/* One row per step: an icon on a rail, the step and its fact, the live values, the details on demand. */
+/*
+    One row per step: a node on the rail, the step and its fact, the live values, the details on demand. The rail is
+    silver up to the chain, the accent after it; it starts at the first node and ends at the last.
+*/
 .flow { margin: 0; padding: 0; list-style: none; }
 .step { position: relative; }
-.step::before, .band::before { position: absolute; inset-block: 0; inset-inline-start: 15px; width: 2px; content: ''; }
-.flow > .step:first-child::before { inset-block-start: 20px; }
-.flow > .step:last-child::before { inset-block-end: calc(100% - 20px); }
+.step::before { position: absolute; inset-block: 0; inset-inline-start: calc(var(--lux-space-16) - 1.5px); width: 3px; background: var(--lux-ribbon-2); content: ''; }
+.step.processed::before { background: var(--lux-accent); }
+.flow > .step:first-child::before { inset-block-start: 50%; }
+.flow > .step:last-child::before { inset-block-end: calc(100% - var(--lux-space-20)); }
 .row {
   position: relative; display: grid; grid-template-columns: 32px minmax(0, 1fr) auto var(--lux-touch); grid-template-areas: 'node main chips toggle';
   align-items: center; column-gap: var(--lux-space-16); min-height: 40px; padding-block: 2px;
 }
-.node { grid-area: node; display: grid; place-items: center; box-sizing: border-box; width: 32px; height: 32px; }
+.row ::deep .node { grid-area: node; justify-self: center; }
 .main { grid-area: main; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--lux-space-12); min-width: 0; }
 .fact { overflow-wrap: anywhere; }
 .chips { grid-area: chips; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 6px; }
-.chips .icon { width: 12px; height: 12px; }
-.pulse { width: 6px; height: 6px; border-radius: 50%; animation: pulse 1.2s infinite; }
+.chips ::deep .lux-tag { font-variant-numeric: tabular-nums; }
+.pulse { width: 6px; height: 6px; border-radius: var(--lux-radius-3); background: var(--lux-accent); animation: pulse 1.2s infinite; }
 @keyframes pulse { 50% { opacity: .25; } }
 @media (prefers-reduced-motion: reduce) { .pulse { animation: none; } }
 .row ::deep .toggle { grid-area: toggle; justify-self: center; }
-.row ::deep .toggle svg { transition: transform .15s; }
-.open > .row ::deep .toggle svg { transform: rotate(180deg); }
+.row ::deep .toggle svg { transition: transform var(--lux-motion-press); }
+.open > .row ::deep .toggle svg, .open > ::deep .chip-block > .row .toggle svg { transform: rotate(180deg); }
 
-/* The SoX chain: one band around the steps it runs, its engine and measurements in the heading. */
-.band { position: relative; margin-block: var(--lux-space-8); padding-block-end: var(--lux-space-8); }
-.band::before { inset-inline-start: 14px; }
-.band > .row { padding-block-start: var(--lux-space-8); }
+/*
+    The SoX chain: a block with its engine in the heading and the steps it runs inside, on a thin rail of their own; the
+    block is lit while the chain runs.
+*/
+.band { position: relative; }
+.band ::deep .chip-block { padding: var(--lux-space-8) var(--lux-space-4) var(--lux-space-8) var(--lux-space-8); }
+.band .row { padding-inline-end: 0; }
+.band > ::deep .chip-block > .row { grid-template-columns: minmax(0, 1fr) auto var(--lux-touch); grid-template-areas: 'main chips toggle'; padding-inline-start: var(--lux-space-16); }
+.engine-title { font: var(--lux-type-label); letter-spacing: var(--lux-type-label-tracking); text-transform: uppercase; color: var(--lux-text-2); }
+.band ::deep .chip-block.on .engine-title { color: var(--lux-accent); }
+.band .step::before { width: var(--lux-stroke-hair); inset-inline-start: calc(var(--lux-space-16) - var(--lux-stroke-hair) / 2); background: var(--lux-text-3); }
 .band .flow > .step:first-child::before { inset-block-start: 0; }
-.band .flow > .step:last-child::before { inset-block-end: 0; }
-.band > .row, .band .row { margin-inline-start: -1px; padding-inline-end: var(--lux-space-4); }
-.node.engine { width: 24px; height: 24px; margin-inline-start: 4px; }
 
 /* Details: the parameters and the SoX command, under the row. */
-.details { margin: 0 var(--lux-space-12) var(--lux-space-12) 44px; padding: var(--lux-space-12) var(--lux-space-16); }
+.details { margin: 0 var(--lux-space-12) var(--lux-space-12) calc(32px + var(--lux-space-16)); padding: var(--lux-space-12) var(--lux-space-16); border-radius: var(--lux-radius-12); background: var(--lux-surface-2); }
+.details .data-rows { font: var(--lux-type-caption); }
 .data-rows + code { display: block; margin-block-start: var(--lux-space-12); }
-.details code { display: block; }
+.details code { display: block; color: var(--lux-text-2); }
 
 /* Phones: the live values go under the step, and the toggle gets the width of a touch target. */
 @media (max-width: 640px) {
   .row { grid-template-columns: 32px minmax(0, 1fr) var(--lux-touch); grid-template-areas: 'node main toggle' '. chips chips'; row-gap: var(--lux-space-4); }
+  .band > ::deep .chip-block > .row { grid-template-columns: minmax(0, 1fr) var(--lux-touch); grid-template-areas: 'main toggle' 'chips chips'; }
   .chips { justify-content: flex-start; }
   .chips:empty { display: none; }
   .row ::deep .toggle { width: var(--lux-touch); height: var(--lux-touch); }

@@ -10,72 +10,6 @@ using System.Text.Json.Nodes;
 namespace LuxDsp.Ui.Components;
 
 /// <summary>
-/// The drawing of a step: one of the icons of the signal path
-/// </summary>
-internal enum SignalPathIcon
-{
-    /// <summary>
-    /// The source of the track
-    /// </summary>
-    Source,
-
-    /// <summary>
-    /// The decoding of the track
-    /// </summary>
-    Decode,
-
-    /// <summary>
-    /// A change of sample rate
-    /// </summary>
-    Resample,
-
-    /// <summary>
-    /// The headroom
-    /// </summary>
-    Headroom,
-
-    /// <summary>
-    /// A filter of the profile, or another step that processes the samples
-    /// </summary>
-    Filter,
-
-    /// <summary>
-    /// A reduction of the bit depth, with or without dither
-    /// </summary>
-    Quantize,
-
-    /// <summary>
-    /// The modulation to DSD
-    /// </summary>
-    Modulate,
-
-    /// <summary>
-    /// The transport of the stream to the player
-    /// </summary>
-    Transport,
-
-    /// <summary>
-    /// The volume control
-    /// </summary>
-    Volume,
-
-    /// <summary>
-    /// The output device of the player
-    /// </summary>
-    Device,
-
-    /// <summary>
-    /// The processing on the CPU
-    /// </summary>
-    Cpu,
-
-    /// <summary>
-    /// The processing on the GPU
-    /// </summary>
-    Gpu,
-}
-
-/// <summary>
 /// A live value next to a step
 /// </summary>
 /// <param name="Text">The value</param>
@@ -94,7 +28,6 @@ internal sealed record SignalPathFact(string Label, string Value);
 /// A row of the path: a step, or the heading of the chain of SoX
 /// </summary>
 /// <param name="Key">What keeps the details of the row open across updates</param>
-/// <param name="Icon">The drawing of the row</param>
 /// <param name="Title">The name of the step</param>
 /// <param name="Fact">The one-line fact of the step; empty for a heading</param>
 /// <param name="Chips">The live values</param>
@@ -104,7 +37,6 @@ internal sealed record SignalPathFact(string Label, string Value);
 /// <param name="Steps">The steps of the chain under a heading; empty for a step</param>
 internal sealed record SignalPathRow(
     string Key,
-    SignalPathIcon Icon,
     string Title,
     string Fact,
     IReadOnlyList<SignalPathChip> Chips,
@@ -253,7 +185,6 @@ internal sealed record SignalPathView(bool Clipping, ulong Underruns, string Rou
             string code = step.Kind == StepKind.Decode ? CommandLine.Posix(step.Command) : string.Empty;
             return new SignalPathRow(
                 index.ToString(CultureInfo.InvariantCulture),
-                described.Icon,
                 described.Title,
                 described.Fact,
                 chips,
@@ -380,7 +311,6 @@ internal sealed record SignalPathView(bool Clipping, ulong Underruns, string Rou
 
             return new SignalPathRow(
                 SignalPathRow.ChainKey,
-                vulkan is null ? SignalPathIcon.Cpu : SignalPathIcon.Gpu,
                 string.Join(" · ", title),
                 string.Empty,
                 chips,
@@ -420,32 +350,29 @@ internal sealed record SignalPathView(bool Clipping, ulong Underruns, string Rou
             {
                 case StepKind.Source:
                     return new StepDescription(
-                        SignalPathIcon.Source,
                         this._localizer["signalPath.source"],
                         string.Join(" · ", [Text(parameters["container"]).ToUpperInvariant(), .. this.FormatParts(step.Output, true)]),
                         [new SignalPathFact(this._localizer["signalPath.container"], Text(parameters["container"]))]);
                 case StepKind.Decode:
-                    return new StepDescription(SignalPathIcon.Decode, this._localizer["signalPath.decode"], string.Join(" · ", this.FormatParts(step.Output, false)), []);
+                    return new StepDescription(this._localizer["signalPath.decode"], string.Join(" · ", this.FormatParts(step.Output, false)), []);
                 case StepKind.Resample:
                     return this.DescribeResample(parameters, previous);
                 case StepKind.Headroom:
                     string headroom = this.SignedDb(ParseNumber(parameters["gain_db"]), 1);
                     if (parameters["automatic"]?.GetValueKind() == JsonValueKind.True)
                         headroom = $"{headroom} · {this._localizer["signalPath.auto"]}";
-                    return new StepDescription(SignalPathIcon.Headroom, this._localizer["signalPath.headroom"], headroom, []);
+                    return new StepDescription(this._localizer["signalPath.headroom"], headroom, []);
                 case StepKind.Equalizer:
                     return this.DescribeEqualizer(parameters);
                 case StepKind.Fir:
                     return this.DescribeFir(parameters);
                 case StepKind.Gain:
                     return new StepDescription(
-                        SignalPathIcon.Headroom,
                         Named(parameters, this._localizer["elements.names.gain"]),
                         $"{this.SignedDb(ParseNumber(parameters["gain_db"]), 1)} · {this.Channels(parameters["channels"])}",
                         []);
                 case StepKind.Delay:
                     return new StepDescription(
-                        SignalPathIcon.Filter,
                         Named(parameters, this._localizer["elements.names.delay"]),
                         $"{this.NumberText(parameters["delay_ms"], 3)} ms · {this.Channels(parameters["channels"])}",
                         []);
@@ -453,9 +380,9 @@ internal sealed record SignalPathView(bool Clipping, ulong Underruns, string Rou
                     return this.DescribeCrossfeed(parameters);
                 case StepKind.Align:
                     string delays = parameters["delays"] is JsonArray values ? string.Join(" · ", values.Select(delay => Text(delay))) : "—";
-                    return new StepDescription(SignalPathIcon.Filter, this._localizer["signalPath.align"], delays, []);
+                    return new StepDescription(this._localizer["signalPath.align"], delays, []);
                 case StepKind.Pad:
-                    return new StepDescription(SignalPathIcon.Filter, this._localizer["signalPath.pad"], this._localizer["signalPath.samples", this.NumberText(parameters["tail_samples"], 0)], []);
+                    return new StepDescription(this._localizer["signalPath.pad"], this._localizer["signalPath.samples", this.NumberText(parameters["tail_samples"], 0)], []);
                 case StepKind.Dither:
                     return this.DescribeDither(parameters);
                 case StepKind.Write:
@@ -464,13 +391,11 @@ internal sealed record SignalPathView(bool Clipping, ulong Underruns, string Rou
                     return this.DescribeModulate(parameters, step.Output);
                 case StepKind.Encode:
                     return new StepDescription(
-                        SignalPathIcon.Quantize,
                         this._localizer["signalPath.encode"],
                         string.Join(" · ", ["Opus", .. this.FormatParts(step.Output, false), "VBR"]),
                         [new SignalPathFact(this._localizer["signalPath.complexity"], Text(parameters["complexity"]))]);
                 case StepKind.Transport:
                     return new StepDescription(
-                        SignalPathIcon.Transport,
                         this._localizer["signalPath.transport"],
                         string.Join(" · ", [Carried(step.Output), .. this.FormatParts(step.Output, false)]),
                         []);
@@ -482,7 +407,6 @@ internal sealed record SignalPathView(bool Clipping, ulong Underruns, string Rou
                     // An element without a description of its own: its name in the chain, then its output
                     string kind = SnakeCaseEnumConverter<StepKind>.Name(step.Kind);
                     return new StepDescription(
-                        SignalPathIcon.Filter,
                         Named(parameters, this.Labelled("elements.names.", kind)),
                         string.Join(" · ", this.FormatParts(step.Output, false)),
                         []);
@@ -502,7 +426,6 @@ internal sealed record SignalPathView(bool Clipping, ulong Underruns, string Rou
                 from = this._formats.RateLabel(previous.Output is StepFormat.Dsd dsd ? dsd.BitRateHz : ((StepFormat.Pcm)previous.Output).SampleRateHz);
             string to = this._formats.RateLabel((uint)(ParseNumber(parameters["rate_hz"]) ?? 0));
             return new StepDescription(
-                SignalPathIcon.Resample,
                 this._localizer["signalPath.resample"],
                 $"{from} → {to}",
                 [
@@ -535,7 +458,7 @@ internal sealed record SignalPathView(bool Clipping, ulong Underruns, string Rou
                 details.Add(new SignalPathFact(this._localizer["signalPath.gain"], gain));
             }
             details.Add(new SignalPathFact(this._localizer["signalPath.channels"], this.Channels(parameters["channels"])));
-            return new StepDescription(SignalPathIcon.Filter, Named(parameters, this._localizer["elements.names.eq"]), string.Join(" · ", fact), details);
+            return new StepDescription(Named(parameters, this._localizer["elements.names.eq"]), string.Join(" · ", fact), details);
         }
 
         /// <summary>
@@ -547,7 +470,6 @@ internal sealed record SignalPathView(bool Clipping, ulong Underruns, string Rou
         {
             string taps = this._localizer["signalPath.taps", this.NumberText(parameters["taps"], 0)];
             return new StepDescription(
-                SignalPathIcon.Filter,
                 Named(parameters, this._localizer["elements.names.fir"]),
                 $"{Text(parameters["impulse_name"])} · {taps}",
                 [
@@ -570,7 +492,6 @@ internal sealed record SignalPathView(bool Clipping, ulong Underruns, string Rou
             double? feedDb = ParseNumber(parameters["feed_db"]);
             string feed = feedDb is not null && double.IsFinite(feedDb.Value) ? this._formats.DbLabel(feedDb.Value) : "—";
             return new StepDescription(
-                SignalPathIcon.Filter,
                 Named(parameters, this._localizer["elements.names.crossfeed"]),
                 $"{preset} · {cutoff} · {feed}",
                 [
@@ -604,7 +525,7 @@ internal sealed record SignalPathView(bool Clipping, ulong Underruns, string Rou
                     kind = this._localizer["signalPath.none"];
                     break;
             }
-            return new StepDescription(SignalPathIcon.Quantize, this._localizer["signalPath.dither"], $"{this._localizer["formats.bits", this.NumberText(parameters["bits"], 0)]} · {kind}", []);
+            return new StepDescription(this._localizer["signalPath.dither"], $"{this._localizer["formats.bits", this.NumberText(parameters["bits"], 0)]} · {kind}", []);
         }
 
         /// <summary>
@@ -626,7 +547,7 @@ internal sealed record SignalPathView(bool Clipping, ulong Underruns, string Rou
             {
                 fact.AddRange(this.FormatParts(output, false));
             }
-            return new StepDescription(SignalPathIcon.Quantize, this._localizer["signalPath.write"], string.Join(" · ", fact), []);
+            return new StepDescription(this._localizer["signalPath.write"], string.Join(" · ", fact), []);
         }
 
         /// <summary>
@@ -656,7 +577,7 @@ internal sealed record SignalPathView(bool Clipping, ulong Underruns, string Rou
                 details.Add(new SignalPathFact(this._localizer["signalPath.trellis"], this._localizer["signalPath.trellisValue", Text(trellis["order"]), Text(trellis["paths"]), Text(trellis["latency"])]));
 
             uint rate = output is StepFormat.Dsd dsd ? dsd.BitRateHz : ((StepFormat.Pcm)output).SampleRateHz;
-            return new StepDescription(SignalPathIcon.Modulate, this._localizer["signalPath.modulate"], $"{modulator} · {this._formats.RateLabel(rate)}", details);
+            return new StepDescription(this._localizer["signalPath.modulate"], $"{modulator} · {this._formats.RateLabel(rate)}", details);
         }
 
         /// <summary>
@@ -694,7 +615,7 @@ internal sealed record SignalPathView(bool Clipping, ulong Underruns, string Rou
 
             // The standard output has "-" for a device: only the backend names it
             string name = Text(parameters["device"], string.Empty);
-            return new StepDescription(SignalPathIcon.Device, this._localizer["signalPath.device"], Formats.JoinedParts(name == "-" ? null : name, backend), details);
+            return new StepDescription(this._localizer["signalPath.device"], Formats.JoinedParts(name == "-" ? null : name, backend), details);
         }
 
         /// <summary>
@@ -747,7 +668,7 @@ internal sealed record SignalPathView(bool Clipping, ulong Underruns, string Rou
             {
                 fact.Add(this._localizer["signalPath.muted"]);
             }
-            return new StepDescription(SignalPathIcon.Volume, this._localizer["signalPath.volumeStep"], string.Join(" · ", fact), []);
+            return new StepDescription(this._localizer["signalPath.volumeStep"], string.Join(" · ", fact), []);
         }
 
         /// <summary>
@@ -953,11 +874,10 @@ internal sealed record SignalPathView(bool Clipping, ulong Underruns, string Rou
         /// <summary>
         /// What a step is, before its live values
         /// </summary>
-        /// <param name="Icon">The drawing of the step</param>
         /// <param name="Title">The name of the step</param>
         /// <param name="Fact">The one-line fact of the step</param>
         /// <param name="Details">The parameters and measurements shown on demand</param>
-        private sealed record StepDescription(SignalPathIcon Icon, string Title, string Fact, List<SignalPathFact> Details);
+        private sealed record StepDescription(string Title, string Fact, List<SignalPathFact> Details);
 
         #endregion
     }

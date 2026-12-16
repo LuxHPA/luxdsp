@@ -22,32 +22,36 @@
             <div class="overall">
                 @if (path.Clipping)
                 {
-                    <Tag Tone="LuxTone.Error">@Drawing(null)@L["signalPath.clipping"]</Tag>
+                    <Tag Tone="LuxTone.Error"><LuxIcon Icon="LuxIcons.Warning" />@L["signalPath.clipping"]</Tag>
                 }
                 @if (path.Underruns > 0)
                 {
-                    <Tag Tone="LuxTone.Error">@Drawing(null)@L["signalPath.underruns", Formats.NumberLabel(path.Underruns)]</Tag>
+                    <Tag Tone="LuxTone.Error"><LuxIcon Icon="LuxIcons.Warning" />@L["signalPath.underruns", Formats.NumberLabel(path.Underruns)]</Tag>
                 }
                 <span class="route">@path.Route</span>
             </div>
+            bool processed = false;
             <ol class="flow">
                 @foreach (SignalPathRow item in path.Items)
                 {
                     if (item.IsChainHeading)
                     {
+                        processed = true;
                         <li @key="item.Key" class="band @(_expanded.Contains(item.Key) ? "open" : null)">
-                            @Row(item)
-                            <ol class="flow">
-                                @foreach (SignalPathRow step in item.Steps)
-                                {
-                                    <li @key="step.Key" class="step @(_expanded.Contains(step.Key) ? "open" : null)">@Row(step)</li>
-                                }
-                            </ol>
+                            <ChipBlock State="@(item.Chips.Any(chip => chip.Pulse) ? ChipState.On : ChipState.Idle)">
+                                @Row(item, null)
+                                <ol class="flow">
+                                    @foreach (SignalPathRow step in item.Steps)
+                                    {
+                                        <li @key="step.Key" class="step @(_expanded.Contains(step.Key) ? "open" : null)">@Row(step, LuxTone.Neutral)</li>
+                                    }
+                                </ol>
+                            </ChipBlock>
                         </li>
                     }
                     else
                     {
-                        <li @key="item.Key" class="step @(_expanded.Contains(item.Key) ? "open" : null)">@Row(item)</li>
+                        <li @key="item.Key" class="step @(processed ? "processed" : null) @(_expanded.Contains(item.Key) ? "open" : null)">@Row(item, processed ? LuxTone.Accent : LuxTone.Strong)</li>
                     }
                 }
             </ol>
@@ -174,14 +178,19 @@
     }
 
     /// <summary>
-    /// A step or the heading of the chain: an icon on a rail, the step and its fact, the live values, the details on demand
+    /// A step or the heading of the chain: a node on the rail, the step and its fact, the live values, the details on demand
     /// </summary>
     /// <param name="item">The row</param>
+    /// <param name="rail">The tone of the node: the stretch of the rail the step is on, before the chain, in it or after
+    /// it; <see langword="null"/> for the heading of the chain, which has none</param>
     /// <returns>The markup of the row</returns>
-    private RenderFragment Row(SignalPathRow item) =>
+    private RenderFragment Row(SignalPathRow item, LuxTone? rail) =>
         @<text>
             <div class="row">
-                <span class="node @(item.Problem ? "problem" : null) @(item.IsChainHeading ? "engine" : null)">@Drawing(item.Icon)</span>
+                @if (rail is LuxTone tone)
+                {
+                    <Node Class="node" Large="@(tone != LuxTone.Neutral)" Tone="@(item.Problem ? LuxTone.Error : tone)" />
+                }
                 @if (item.IsChainHeading)
                 {
                     <span class="main"><span class="engine-title">@item.Title</span></span>
@@ -196,7 +205,7 @@
                         <Tag Tone="@(chip.Danger ? LuxTone.Error : LuxTone.Neutral)">
                             @if (chip.Danger)
                             {
-                                @Drawing(null)
+                                <LuxIcon Icon="LuxIcons.Warning" />
                             }
                             @if (chip.Pulse)
                             {
@@ -235,31 +244,6 @@
                 </div>
             }
         </text>;
-
-    /// <summary>
-    /// The drawing of a step, or the alert of a problem for none
-    /// </summary>
-    /// <param name="icon">The icon of the step; <see langword="null"/> for the alert</param>
-    /// <returns>The drawing</returns>
-    private static RenderFragment Drawing(SignalPathIcon? icon) =>
-        @<svg class="icon" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
-            @switch (icon)
-            {
-                case SignalPathIcon.Source: <path d="M6 2.5h5.5L15 6v11.5H6z" /><path d="M11.5 2.5V6H15" /><path d="M8.5 11.5v2M10.5 10v5M12.5 11v3" /> break;
-                case SignalPathIcon.Decode: <path d="M3 10c1.5-4 3-4 4.5 0s3 4 4.5 0 3-4 4.5 0" /> break;
-                case SignalPathIcon.Resample: <path d="M3 13l3-6 3 6 3-6 3 6" /><path d="M14 4h3v3" /><path d="M17 4l-3 3" /> break;
-                case SignalPathIcon.Headroom: <path d="M4 16h12" /><path d="M4 7h12" stroke-dasharray="2 2" /><path d="M10 15V9" /><path d="M8 11l2-2 2 2" /> break;
-                case SignalPathIcon.Filter: <path d="M5 3v14M10 3v14M15 3v14" /><circle cx="5" cy="12" r="1.8" /><circle cx="10" cy="6" r="1.8" /><circle cx="15" cy="10" r="1.8" /> break;
-                case SignalPathIcon.Quantize: <path d="M3 15h3v-3h3V9h3V6h3V4h2" /> break;
-                case SignalPathIcon.Modulate: <path d="M3 14h2V6h2v8h1V6h1v8h2V6h3v8h1V6h2" /> break;
-                case SignalPathIcon.Transport: <path d="M3 10h11" /><path d="M11 6l4 4-4 4" /><path d="M17 5v10" /> break;
-                case SignalPathIcon.Volume: <path d="M4 8h3l4-3v10l-4-3H4z" /><path d="M14 8c1 1 1 3 0 4" /> break;
-                case SignalPathIcon.Device: <rect x="5" y="2.5" width="10" height="15" rx="2" /><circle cx="10" cy="12" r="3" /><circle cx="10" cy="6" r="1" /> break;
-                case SignalPathIcon.Cpu: <rect x="3" y="5" width="14" height="10" rx="2" /><path d="M7 9h6M7 12h3" /> break;
-                case SignalPathIcon.Gpu: <rect x="3" y="6" width="14" height="8" rx="1.5" /><path d="M6 6V4M10 6V4M14 6V4M6 16v-2M10 16v-2M14 16v-2" /> break;
-                default: <path d="M10 3l7.5 13h-15z" /><path d="M10 8v4M10 14.2v.1" /> break;
-            }
-        </svg>;
 
     #endregion
 
