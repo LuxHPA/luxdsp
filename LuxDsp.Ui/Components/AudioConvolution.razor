@@ -49,22 +49,14 @@
         <dl class="data-rows">
             <div><dt>@L["impulses.channelMap"]</dt><dd>@string.Join(" · ", current.ChannelMap.Select((role, index) => $"{index + 1}: {ImpulseImport.RoleLabel(L, role)}"))</dd></div>
         </dl>
-        <h4 class="data-rows-title">@L["impulses.variants"]</h4>
-        <Yard TValue="uint"
-              Class="fir-rates"
-              AriaLabel="@L["impulses.variants"]"
-              Value="@(SelectedVariant?.SampleRateHz ?? 0)"
-              ValueChanged="SelectVariantAsync">
-            @foreach (FirVariant variant in current.Variants)
-            {
-                <YardOption @key="variant.SampleRateHz" TValue="uint" Value="@variant.SampleRateHz">
-                    <span class="fir-rate-label">
-                        <strong>@Formats.RateLabel(variant.SampleRateHz)</strong>
-                        <span class="muted">@(variant.Origin is FirVariantOrigin.Generated ? L["impulses.generated"] : L["impulses.uploadedShort"])</span>
-                    </span>
-                </YardOption>
-            }
-        </Yard>
+        <LuxSelect TOption="FirVariant"
+                   TValue="uint"
+                   Label="@L["impulses.variants"]"
+                   Items="@current.Variants"
+                   OptionValue="@(variant => variant.SampleRateHz)"
+                   OptionText="@(variant => $"{Formats.RateLabel(variant.SampleRateHz)} · {(variant.Origin is FirVariantOrigin.Generated ? L["impulses.generated"] : L["impulses.uploadedShort"])}")"
+                   Value="@(SelectedVariant?.SampleRateHz ?? 0)"
+                   ValueChanged="SelectVariantAsync" />
         <MissingVariants Impulse="current" Generated="VariantsGeneratedAsync" />
     }
 </section>
