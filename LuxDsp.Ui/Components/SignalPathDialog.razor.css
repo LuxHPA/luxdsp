@@ -45,4 +45,5 @@
   .row { grid-template-columns: 32px minmax(0, 1fr) var(--lux-touch); grid-template-areas: 'node main toggle' '. chips chips'; row-gap: var(--lux-space-4); }
   .chips { justify-content: flex-start; }
   .chips:empty { display: none; }
+  .row ::deep .toggle { width: var(--lux-touch); height: var(--lux-touch); }
 }

@@ -10,7 +10,6 @@
 @inject Toasts Toasts
 @inject NavigationManager Navigation
 @inject PageScript Script
-@inject Embedding Embedding
 
 @* Edits a profile: the chain of elements, the headroom and the frequency response, computed by the server *@
 <LuxPageTitle Key="titles.profile" />
@@ -138,7 +137,7 @@
                         <li @key="module.Id" class="list-row selectable @(isSelected ? "selected" : null) @(module.Bypass ? "bypassed" : null)">
                             <LuxSwitch Class="filter-enabled"
                                        AriaLabel="@L["editor.filterActive", index + 1, label]"
-                                       Tooltip="@Embedding.Tooltip(module.Bypass ? L["editor.enableFilter"] : L["editor.bypassFilter"])"
+                                       Tooltip="@(module.Bypass ? L["editor.enableFilter"] : L["editor.bypassFilter"])"
                                        Value="@(!module.Bypass)"
                                        ValueChanged="@(enabled => SetFilterEnabledAsync(module, enabled))" />
                             <button @ref="_selectButtons[module.Id]"

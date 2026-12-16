@@ -205,14 +205,14 @@
                     <div class="graph-path-list">
                         @foreach (GraphSeries path in _series)
                         {
-                            <div @key="path.Key" class="@(path.HasSignal ? "graph-path-choice" : "graph-path-choice graph-no-signal")">
+                            <div @key="path.Key" class="graph-path-choice">
                                 <LuxCheckbox AriaLabel="@(path.HasSignal ? path.Label() : L["graph.noSignalLabel", path.Label()])"
                                              Value="@IsVisible(path)" Disabled="@(!path.HasSignal)"
                                              ValueChanged="@((bool visible) => Toggle(path, visible))">
                                     <i class="path-swatch" style="color: @path.Color" aria-hidden="true"></i>@path.Label()
                                     @if (!path.HasSignal)
                                     {
-                                        <span class="graph-no-signal"> · @L["graph.noSignal"]</span>
+                                        <span> · @L["graph.noSignal"]</span>
                                     }
                                 </LuxCheckbox>
                             </div>
