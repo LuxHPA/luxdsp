@@ -10,9 +10,14 @@ License: GPL-3.0-or-later
 
 Files: opt/luxdsp/luxdsp
 Copyright: .NET Foundation and Contributors
-License: MIT
+ 2026 Lucide Icons and Contributors
+ 2013-present Cole Bemis
+License: MIT and ISC
  The .NET runtime inside the executable; its license and third-party notices
- are in /usr/share/doc/luxdsp/licenses/dotnet.
+ are in /usr/share/doc/luxdsp/licenses/dotnet. The Lucide icons of
+ https://github.com/lucide-icons/lucide inside the executable, under the ISC
+ License, the ones derived from Feather under the MIT License; the license is
+ in /usr/share/doc/luxdsp/licenses/lucide.
 
 Files: opt/luxdsp/sox_ng2
 Copyright: 1991-2012 Lance Norskog, Chris Bagwell and SoX contributors
@@ -22,3 +27,9 @@ License: GPL-2
  copyright file are in /usr/share/doc/luxdsp/licenses/sox_ng2. On Debian
  systems, the full text of the GNU General Public License version 2 is in
  /usr/share/common-licenses/GPL-2.
+
+Files: opt/luxdsp/wwwroot/_content/LuxDsp.Ui/fonts/*
+Copyright: 2026 The Geist Project Authors
+License: OFL-1.1
+ Geist and Geist Mono of https://github.com/vercel/geist-font; the license is in
+ /usr/share/doc/luxdsp/licenses/geist.

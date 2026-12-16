@@ -2,8 +2,8 @@
 # Builds the release files of LuxDSP in <release>:
 #   luxdsp-<platform>.zip   for each runtime identifier given, the server published self-contained with the version,
 #                           sox_ng2 of the same platform next to it, on FreeBSD the SQLite and libunwind libraries,
-#                           and doc/ with the man page, its PDF and the licenses of LuxDSP, .NET, sox_ng2 and,
-#                           on FreeBSD, libunwind;
+#                           and doc/ with the man page, its PDF and the licenses of LuxDSP, .NET, sox_ng2, the
+#                           Geist fonts, the Lucide icons and, on FreeBSD, libunwind;
 #   luxdsp-lms-plugin.zip   the LMS plugin of deploy/lms, with the version in its install.xml;
 #   repo.xml                the LMS repository file, pointing to the plugin zip of the release <version>;
 #   SHA256SUMS              the checksums of every other file in <release>.
@@ -13,7 +13,8 @@
 # SHA256SUMS: a last run without runtime identifiers writes the plugin, repo.xml and SHA256SUMS only.
 #
 # Usage: deploy/package.sh <sources> <work> <release> <version> [rid...]
-#   sources  the folder with the clones of luxdsp, luxprotocol, luxapi, luxslimproto and luxroonbroker side by side
+#   sources  the folder with the clones of luxdsp, luxprotocol, luxapi, luxslimproto, luxroonbroker and luxdesign side
+#            by side
 #   work     the folder of the builds and the downloads
 #   release  the folder of the release files
 #   version  the release version, N.N.N, which is also its tag
@@ -42,7 +43,7 @@ repo="$sources/luxdsp"
 
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "version must be N.N.N: $version" >&2; exit 2; }
 for library in luxdsp/LuxDsp.slnx luxprotocol/LuxProtocol.slnx luxapi/LuxApi.slnx luxslimproto/LuxSlimProto.slnx \
-  luxroonbroker/LuxRoonBroker.slnx; do
+  luxroonbroker/LuxRoonBroker.slnx luxdesign/LuxDesign.slnx; do
   [ -f "$sources/$library" ] || { echo "missing repository in $sources: $(dirname "$library")" >&2; exit 1; }
 done
 # The PDF of the man page is rendered by docs/build.sh and kept in the repository.
@@ -122,12 +123,16 @@ for rid in "$@"; do
       "sox_ng2-$sox_version-$sox/doc/copyright"
   )
   cp "$work/sox/$sox/bin/$exe" "$publish/$exe"
-  # The .NET runtime inside the executable comes with its license and notices.
-  mkdir -p "$publish/doc/licenses/luxdsp" "$publish/doc/licenses/dotnet" "$publish/doc/licenses/sox_ng2"
+  # The .NET runtime inside the executable comes with its license and notices, the fonts and the icons of the
+  # interface with theirs.
+  mkdir -p "$publish/doc/licenses/luxdsp" "$publish/doc/licenses/dotnet" "$publish/doc/licenses/sox_ng2" \
+    "$publish/doc/licenses/geist" "$publish/doc/licenses/lucide"
   cp "$repo/docs/luxdsp.8" "$repo/docs/luxdsp.pdf" "$publish/doc/"
   cp "$repo/LICENSE" "$publish/doc/licenses/luxdsp/"
   cp "$dotnet_license" "$publish/doc/licenses/dotnet/LICENSE.txt"
   cp "$dotnet_notices" "$publish/doc/licenses/dotnet/ThirdPartyNotices.txt"
+  cp "$sources/luxdesign/LuxHPA.Design/Fonts/OFL.txt" "$publish/doc/licenses/geist/"
+  cp "$sources/luxdesign/LuxHPA.Design/Icons/lucide/LICENSE" "$publish/doc/licenses/lucide/"
   cp "$work/sox/$sox/doc/COPYING" "$work/sox/$sox/doc/COPYING.LESSER" "$work/sox/$sox/doc/copyright" \
     "$publish/doc/licenses/sox_ng2/"
 

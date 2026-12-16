@@ -14,6 +14,12 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\luxapi\LuxHPA.Api\LuxHPA.Api.csproj" />
+    <ProjectReference Include="..\..\luxdesign\LuxHPA.Design\LuxHPA.Design.csproj" />
+  </ItemGroup>
+
+  <!-- The web fonts of the design library, cloned next to this repository, served under fonts/. -->
+  <ItemGroup>
+    <Content Include="..\..\luxdesign\LuxHPA.Design\Fonts\*.woff2" Link="wwwroot\fonts\%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>

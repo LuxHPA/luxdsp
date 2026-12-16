@@ -159,6 +159,28 @@ contents:
     file_info:
       mode: 0644
     packager: rpm
+  - src: ${PACKAGE_ROOT}/doc/licenses/geist/OFL.txt
+    dst: /usr/share/doc/luxdsp/licenses/geist/OFL.txt
+    file_info:
+      mode: 0644
+    packager: deb
+  - src: ${PACKAGE_ROOT}/doc/licenses/geist/OFL.txt
+    dst: /usr/share/doc/luxdsp/licenses/geist/OFL.txt
+    type: doc
+    file_info:
+      mode: 0644
+    packager: rpm
+  - src: ${PACKAGE_ROOT}/doc/licenses/lucide/LICENSE
+    dst: /usr/share/doc/luxdsp/licenses/lucide/LICENSE
+    file_info:
+      mode: 0644
+    packager: deb
+  - src: ${PACKAGE_ROOT}/doc/licenses/lucide/LICENSE
+    dst: /usr/share/doc/luxdsp/licenses/lucide/LICENSE
+    type: doc
+    file_info:
+      mode: 0644
+    packager: rpm
   - src: ${PACKAGE_SOURCES}/deploy/linux/copyright
     dst: /usr/share/doc/luxdsp/copyright
     file_info:

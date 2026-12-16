@@ -10,12 +10,12 @@ To download, install and use LuxHPA, see [luxhpa.github.io](https://luxhpa.githu
 ## Build
 
 The projects reference `luxprotocol`, the protocol between LuxDSP and its players, `luxapi`, the
-types of the HTTP API, `luxslimproto`, the SlimProto codec, and `luxroonbroker`, the client of the
-Roon Core, by relative path, so the five repositories are cloned side by side. The build needs the
-.NET 10 SDK.
+types of the HTTP API, `luxslimproto`, the SlimProto codec, `luxroonbroker`, the client of the Roon
+Core, and `luxdesign`, the design system of the interface, by relative path, so the six repositories
+are cloned side by side. The build needs the .NET 10 SDK.
 
 ```sh
-for repo in luxdsp luxprotocol luxapi luxslimproto luxroonbroker; do git clone https://github.com/LuxHPA/$repo.git; done
+for repo in luxdsp luxprotocol luxapi luxslimproto luxroonbroker luxdesign; do git clone https://github.com/LuxHPA/$repo.git; done
 dotnet build luxdsp/LuxDsp.slnx -c Release
 dotnet test luxdsp/LuxDsp.slnx
 ```
@@ -26,5 +26,7 @@ The black-box tests of the running server are in [tests/blackbox](tests/blackbox
 
 ## License
 
-GPL-3.0-or-later, see [LICENSE](LICENSE). `LuxDsp.Ui/wwwroot/lib/imask/imask.min.js` is IMask,
-MIT License, text in `LuxDsp.Ui/wwwroot/lib/imask/LICENSE`.
+GPL-3.0-or-later, see [LICENSE](LICENSE). `LuxDsp.Ui/wwwroot/lib/imask/imask.min.js` is IMask, MIT
+License, text in `LuxDsp.Ui/wwwroot/lib/imask/LICENSE`. The interface carries the Geist fonts, under
+the SIL Open Font License 1.1, and the Lucide icons, under the ISC License, from `luxdesign`; the
+release archives have their licenses in `doc/licenses`.

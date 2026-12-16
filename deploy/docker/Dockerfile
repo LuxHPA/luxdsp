@@ -14,6 +14,7 @@ COPY luxprotocol luxprotocol
 COPY luxapi luxapi
 COPY luxslimproto luxslimproto
 COPY luxroonbroker luxroonbroker
+COPY luxdesign luxdesign
 
 # The symbols go inside the assemblies, so the stack traces keep their line numbers.
 RUN dotnet publish luxdsp/LuxDsp.Server/LuxDsp.Server.csproj -c Release -r linux-x64 --self-contained \
@@ -28,10 +29,12 @@ RUN dotnet publish luxdsp/LuxDsp.Server/LuxDsp.Server.csproj -c Release -r linux
     && cp "sox_ng2-$SOX_NG2_VERSION-linux-x64/bin/sox_ng2" /out/sox_ng2
 
 # The documentation of the release archives: the man page, its PDF and the licenses of LuxDSP, of the .NET runtime
-# inside the executable and of sox_ng2.
-RUN mkdir -p /doc/licenses/luxdsp /doc/licenses/dotnet /doc/licenses/sox_ng2 \
+# inside the executable, of sox_ng2, of the Geist fonts and of the Lucide icons.
+RUN mkdir -p /doc/licenses/luxdsp /doc/licenses/dotnet /doc/licenses/sox_ng2 /doc/licenses/geist /doc/licenses/lucide \
     && cp /src/luxdsp/docs/luxdsp.8 /src/luxdsp/docs/luxdsp.pdf /doc/ \
     && cp /src/luxdsp/LICENSE /doc/licenses/luxdsp/ \
+    && cp /src/luxdesign/LuxHPA.Design/Fonts/OFL.txt /doc/licenses/geist/ \
+    && cp /src/luxdesign/LuxHPA.Design/Icons/lucide/LICENSE /doc/licenses/lucide/ \
     && cp /usr/share/dotnet/LICENSE.txt /usr/share/dotnet/ThirdPartyNotices.txt /doc/licenses/dotnet/ \
     && sox_doc="/sox/sox_ng2-$SOX_NG2_VERSION-linux-x64/doc" \
     && cp "$sox_doc/COPYING" "$sox_doc/COPYING.LESSER" "$sox_doc/copyright" /doc/licenses/sox_ng2/ \
