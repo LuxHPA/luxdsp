@@ -6,158 +6,153 @@
 @inject NavigationManager Navigation
 
 @* A player's identity and platform, device, capabilities, start options, buffers and current output, with the way to its logs *@
-<FluentDialog @ref="_dialog" Modal="false" Class="screen-dialog" Style="--lux-dialog-width: 720px" aria-label="@L["playerInfo.label", _player?.Name ?? string.Empty]" OnStateChange="StateChanged">
-    <FluentDialogBody>
-        <TitleTemplate>
-            <AppBar Class="in-dialog" Title="@L["playerInfo.title", PlayerName]" Back="@(() => _dialog!.HideAsync())" BackLabel="@L["common.close"]">
-                <Actions>
-                    @if (_player is not null)
-                    {
-                        <IconButton Icon="@s_logIcon" Label="@L["playerInfo.openLog"]" OnClick="OpenLogAsync" />
-                    }
-                </Actions>
-            </AppBar>
-        </TitleTemplate>
-        <ChildContent>
-            @if (_player is PlayerStatus player)
-            {
-                bool stale = Live.Stale;
-                string none = L["playerInfo.none"].Value;
-                StartOptions options = player.Info.Options;
-                DeviceInfo device = player.Info.Device;
-                AppliedBuffer? applied = device.Applied;
-                // The output opened for the current track, while one plays and the live stream is up
-                OutputDevice? output = stale ? null : player.Output;
-                uint? delay = player.Output?.DelayUs ?? applied?.DelayUs;
-                <h3 id="info-player" class="data-rows-title">@L["playerInfo.player"]</h3>
-                <dl class="data-rows" aria-labelledby="info-player">
-                    @Fact(L["playerInfo.name"], player.Name)
-                    @Fact(L["playerInfo.id"], player.Id)
-                    @Fact(L["playerInfo.version"], player.Info.Version.Version)
-                    @Fact(L["playerInfo.system"], $"{player.Info.Platform.OsVersion ?? player.Info.Platform.Os} · {player.Info.Platform.Arch}")
-                    @Fact(L["playerInfo.host"], player.Info.Platform.HostName ?? none)
-                    @Fact(L["playerInfo.addresses"], !string.IsNullOrEmpty(player.Addresses.Audio) && player.Addresses.Audio != player.Addresses.Control ? L["playerInfo.addressValue", player.Addresses.Control, player.Addresses.Audio] : player.Addresses.Control)
-                    <div>
-                        <dt>@L["playerInfo.source"]</dt>
-                        <dd>
-                            @if (stale)
-                            {
-                                @none
-                            }
-                            else
-                            {
-                                <span class="data-state">
-                                    <span><StatusDot Tone="@(player.Source.Connected ? LuxTone.Good : LuxTone.Error)" />@(player.Source.Connected ? L["playerInfo.sourceConnected"] : L["playerInfo.sourceDisconnected"])</span>
-                                    @if (player.Source.Error is string sourceError)
-                                    {
-                                        <span class="data-reason">@L["players.sourceErrors." + sourceError]</span>
-                                    }
-                                </span>
-                            }
-                        </dd>
-                    </div>
-                    @Fact(L["playerInfo.clock"], stale ? none : Formats.UptimeLabel(TimeSpan.FromMilliseconds(Live.PlayerClock(player.Id))))
-                </dl>
-
-                <h3 id="info-device" class="data-rows-title">@L["playerInfo.device"]</h3>
-                <dl class="data-rows" aria-labelledby="info-device">
-                    @Fact(L["playerInfo.backend"], Formats.BackendLabel(device.Backend))
-                    @Fact(L["playerInfo.deviceName"], device.Name ?? none)
-                    @* The standard output has "-" for an id *@
-                    @Fact(L["playerInfo.deviceId"], string.IsNullOrEmpty(device.Id) || device.Id == "-" ? none : device.Id)
-                    @if (device.QueryError is string queryError)
-                    {
-                        @Fact(L["playerInfo.readError"], queryError)
-                    }
-                </dl>
-
-                <h3 id="info-device-formats" class="data-rows-title">@L["playerInfo.deviceFormats"]</h3>
-                <dl class="data-rows" aria-labelledby="info-device-formats">
-                    @if (device.Capabilities is null)
-                    {
-                        @Fact(L["playerInfo.pcm"], L["playerInfo.notRead"])
-                    }
-                    @foreach (FormatRow row in _deviceFormats)
-                    {
-                        <div><dt>@row.Label</dt><dd>@if (row.Reason is null) {@row.Value} else {<span class="data-state"><span>@row.Value</span><span class="data-reason">@row.Reason</span></span>}</dd></div>
-                    }
-                </dl>
-
-                <h3 id="info-accepted" class="data-rows-title">@L["playerInfo.accepted"]</h3>
-                <dl class="data-rows" aria-labelledby="info-accepted">
-                    @foreach (FormatRow row in _acceptedFormats)
-                    {
-                        <div><dt>@row.Label</dt><dd>@if (row.Reason is null) {@row.Value} else {<span class="data-state"><span>@row.Value</span><span class="data-reason">@row.Reason</span></span>}</dd></div>
-                    }
-                </dl>
-
-                <h3 id="info-options" class="data-rows-title">@L["playerInfo.options"]</h3>
-                <dl class="data-rows" aria-labelledby="info-options">
-                    @Fact(L["playerInfo.dsdOutput"], DsdOutputText(options.Dsd))
-                    @Fact(L["playerInfo.rates"], options.RatesHz is IReadOnlyList<uint> rates ? Formats.RateListLabel(rates) : L["playerInfo.allRates"])
-                    @Fact(L["playerInfo.pcmSample"], options.PcmSample is DeviceSample pcmSample ? Named("playerInfo.samples.", pcmSample) : L["playerInfo.firstSample"])
-                    @Fact(L["playerInfo.access"], Named("playerInfo.accessMode.", options.Access))
-                    @Fact(L["playerInfo.volume"], options.Mixer is string mixer ? L["playerInfo.volumeOn", Named("playerInfo.volumeControl.", options.Volume), mixer] : Named("playerInfo.volumeControl.", options.Volume))
-                    @* Without a control of the music server no volume of the player goes back to it *@
-                    @Fact(L["playerInfo.followsServer"], FollowsServerText(options))
-                    @if (options.Io is OutputIo io)
-                    {
-                        @Fact(L["playerInfo.io"], Named("playerInfo.ioMode.", io))
-                    }
-                    @if (options.RealtimePriority is uint priority)
-                    {
-                        @Fact(L["playerInfo.priority"], priority.ToString(CultureInfo.InvariantCulture))
-                    }
-                    @Fact(L["playerInfo.rateDelay"], L["playerInfo.milliseconds", Formats.NumberLabel(options.RateChangeDelayMs)])
-                    @if (options.Dsd is not null)
-                    {
-                        @Fact(L["playerInfo.dsdDelay"], L["playerInfo.milliseconds", Formats.NumberLabel(options.DsdSwitchDelayMs)])
-                    }
-                </dl>
-
-                <h3 id="info-buffers" class="data-rows-title">@L["playerInfo.buffers"]</h3>
-                <dl class="data-rows" aria-labelledby="info-buffers">
-                    @Fact(L["playerInfo.playerBuffer"], L["playerInfo.bytes", Formats.NumberLabel(options.OutputBufferBytes)])
-                    @Fact(L["playerInfo.deviceBuffer"], L["playerInfo.bufferValue",
-                        DeviceBufferText(options.DeviceBuffer),
-                        applied?.BufferFrames > 0 ? FramesAt(applied.BufferFrames.Value, applied.SampleRateHz) : L["playerInfo.undeclared"]])
-                    @if (options.DevicePeriod is not null || applied?.PeriodFrames > 0)
-                    {
-                        @Fact(L["playerInfo.period"], L["playerInfo.bufferValue",
-                            DevicePeriodText(options.DevicePeriod),
-                            applied?.PeriodFrames > 0 ? FramesAt(applied.PeriodFrames.Value, applied.SampleRateHz) : L["playerInfo.undeclared"]])
-                    }
-                    @Fact(L["playerInfo.maxBlock"], L["playerInfo.bytes", Formats.NumberLabel(player.Capabilities.MaxAudioPayload)])
-                    @Fact(L["playerInfo.bufferedUnits"], stale || player.Playback is null ? none : Formats.NumberLabel(player.Playback.BufferedUnits.Value))
-                    @Fact(L["playerInfo.deviceDelay"], stale ? none : DeviceDelayText(delay))
-                </dl>
-
-                @if (output is not null)
-                {
-                    <h3 id="info-output" class="data-rows-title">@L["playerInfo.output"]</h3>
-                    <dl class="data-rows" aria-labelledby="info-output">
-                        @Fact(L["playerInfo.format"], output.Format switch
+<LuxDialog @ref="_dialog" Width="560" Title="@L["playerInfo.title", PlayerName]" AriaLabel="@L["playerInfo.label", _player?.Name ?? string.Empty]">
+    <HeaderContent>
+        @if (_player is not null)
+        {
+            <IconButton Icon="@s_logIcon" Label="@L["playerInfo.openLog"]" OnClick="OpenLogAsync" />
+        }
+        <IconButton Icon="LuxIcons.Clear" Label="@L["common.close"]" OnClick="@(() => _dialog!.HideAsync())" />
+    </HeaderContent>
+    <ChildContent>
+        @if (_player is PlayerStatus player)
+        {
+            bool stale = Live.Stale;
+            string none = L["playerInfo.none"].Value;
+            StartOptions options = player.Info.Options;
+            DeviceInfo device = player.Info.Device;
+            AppliedBuffer? applied = device.Applied;
+            // The output opened for the current track, while one plays and the live stream is up
+            OutputDevice? output = stale ? null : player.Output;
+            uint? delay = player.Output?.DelayUs ?? applied?.DelayUs;
+            <h3 id="info-player" class="data-rows-title">@L["playerInfo.player"]</h3>
+            <dl class="data-rows" aria-labelledby="info-player">
+                @Fact(L["playerInfo.name"], player.Name)
+                @Fact(L["playerInfo.id"], player.Id)
+                @Fact(L["playerInfo.version"], player.Info.Version.Version)
+                @Fact(L["playerInfo.system"], $"{player.Info.Platform.OsVersion ?? player.Info.Platform.Os} · {player.Info.Platform.Arch}")
+                @Fact(L["playerInfo.host"], player.Info.Platform.HostName ?? none)
+                @Fact(L["playerInfo.addresses"], !string.IsNullOrEmpty(player.Addresses.Audio) && player.Addresses.Audio != player.Addresses.Control ? L["playerInfo.addressValue", player.Addresses.Control, player.Addresses.Audio] : player.Addresses.Control)
+                <div>
+                    <dt>@L["playerInfo.source"]</dt>
+                    <dd>
+                        @if (stale)
                         {
-                            DeviceFormat.Pcm format => L["playerInfo.pcmOutput", Formats.RateLabel(format.SampleRateHz), Named("playerInfo.samples.", format.Sample)],
-                            DeviceFormat.Dsd format => L["playerInfo.dsdOutputFormat", Formats.RateLabel(format.BitRateHz), Named("playerInfo.dsdTransport.", format.Transport)],
-                            _ => none,
-                        })
-                        @if (output.Format is DeviceFormat.Pcm pcmOutput && pcmOutput.DeviceRateHz is uint deviceRate)
-                        {
-                            @Fact(L["playerInfo.osResampling"], deviceRate == pcmOutput.SampleRateHz ? L["playerInfo.no"] : L["playerInfo.osResamplingValue", Formats.RateLabel(deviceRate)])
+                            @none
                         }
-                        @Fact(L["playerInfo.access"], output.Access is DeviceAccess access ? Named("playerInfo.accessMode.", access) : none)
-                        @Fact(L["playerInfo.volume"], Named("playerInfo.volumeControl.", output.Volume))
-                    </dl>
+                        else
+                        {
+                            <span class="data-state">
+                                <span><StatusDot Tone="@(player.Source.Connected ? LuxTone.Good : LuxTone.Error)" />@(player.Source.Connected ? L["playerInfo.sourceConnected"] : L["playerInfo.sourceDisconnected"])</span>
+                                @if (player.Source.Error is string sourceError)
+                                {
+                                    <span class="data-reason">@L["players.sourceErrors." + sourceError]</span>
+                                }
+                            </span>
+                        }
+                    </dd>
+                </div>
+                @Fact(L["playerInfo.clock"], stale ? none : Formats.UptimeLabel(TimeSpan.FromMilliseconds(Live.PlayerClock(player.Id))))
+            </dl>
+
+            <h3 id="info-device" class="data-rows-title">@L["playerInfo.device"]</h3>
+            <dl class="data-rows" aria-labelledby="info-device">
+                @Fact(L["playerInfo.backend"], Formats.BackendLabel(device.Backend))
+                @Fact(L["playerInfo.deviceName"], device.Name ?? none)
+                @* The standard output has "-" for an id *@
+                @Fact(L["playerInfo.deviceId"], string.IsNullOrEmpty(device.Id) || device.Id == "-" ? none : device.Id)
+                @if (device.QueryError is string queryError)
+                {
+                    @Fact(L["playerInfo.readError"], queryError)
                 }
-            }
-            else
+            </dl>
+
+            <h3 id="info-device-formats" class="data-rows-title">@L["playerInfo.deviceFormats"]</h3>
+            <dl class="data-rows" aria-labelledby="info-device-formats">
+                @if (device.Capabilities is null)
+                {
+                    @Fact(L["playerInfo.pcm"], L["playerInfo.notRead"])
+                }
+                @foreach (FormatRow row in _deviceFormats)
+                {
+                    <div><dt>@row.Label</dt><dd>@if (row.Reason is null) {@row.Value} else {<span class="data-state"><span>@row.Value</span><span class="data-reason">@row.Reason</span></span>}</dd></div>
+                }
+            </dl>
+
+            <h3 id="info-accepted" class="data-rows-title">@L["playerInfo.accepted"]</h3>
+            <dl class="data-rows" aria-labelledby="info-accepted">
+                @foreach (FormatRow row in _acceptedFormats)
+                {
+                    <div><dt>@row.Label</dt><dd>@if (row.Reason is null) {@row.Value} else {<span class="data-state"><span>@row.Value</span><span class="data-reason">@row.Reason</span></span>}</dd></div>
+                }
+            </dl>
+
+            <h3 id="info-options" class="data-rows-title">@L["playerInfo.options"]</h3>
+            <dl class="data-rows" aria-labelledby="info-options">
+                @Fact(L["playerInfo.dsdOutput"], DsdOutputText(options.Dsd))
+                @Fact(L["playerInfo.rates"], options.RatesHz is IReadOnlyList<uint> rates ? Formats.RateListLabel(rates) : L["playerInfo.allRates"])
+                @Fact(L["playerInfo.pcmSample"], options.PcmSample is DeviceSample pcmSample ? Named("playerInfo.samples.", pcmSample) : L["playerInfo.firstSample"])
+                @Fact(L["playerInfo.access"], Named("playerInfo.accessMode.", options.Access))
+                @Fact(L["playerInfo.volume"], options.Mixer is string mixer ? L["playerInfo.volumeOn", Named("playerInfo.volumeControl.", options.Volume), mixer] : Named("playerInfo.volumeControl.", options.Volume))
+                @* Without a control of the music server no volume of the player goes back to it *@
+                @Fact(L["playerInfo.followsServer"], FollowsServerText(options))
+                @if (options.Io is OutputIo io)
+                {
+                    @Fact(L["playerInfo.io"], Named("playerInfo.ioMode.", io))
+                }
+                @if (options.RealtimePriority is uint priority)
+                {
+                    @Fact(L["playerInfo.priority"], priority.ToString(CultureInfo.InvariantCulture))
+                }
+                @Fact(L["playerInfo.rateDelay"], L["playerInfo.milliseconds", Formats.NumberLabel(options.RateChangeDelayMs)])
+                @if (options.Dsd is not null)
+                {
+                    @Fact(L["playerInfo.dsdDelay"], L["playerInfo.milliseconds", Formats.NumberLabel(options.DsdSwitchDelayMs)])
+                }
+            </dl>
+
+            <h3 id="info-buffers" class="data-rows-title">@L["playerInfo.buffers"]</h3>
+            <dl class="data-rows" aria-labelledby="info-buffers">
+                @Fact(L["playerInfo.playerBuffer"], L["playerInfo.bytes", Formats.NumberLabel(options.OutputBufferBytes)])
+                @Fact(L["playerInfo.deviceBuffer"], L["playerInfo.bufferValue",
+                    DeviceBufferText(options.DeviceBuffer),
+                    applied?.BufferFrames > 0 ? FramesAt(applied.BufferFrames.Value, applied.SampleRateHz) : L["playerInfo.undeclared"]])
+                @if (options.DevicePeriod is not null || applied?.PeriodFrames > 0)
+                {
+                    @Fact(L["playerInfo.period"], L["playerInfo.bufferValue",
+                        DevicePeriodText(options.DevicePeriod),
+                        applied?.PeriodFrames > 0 ? FramesAt(applied.PeriodFrames.Value, applied.SampleRateHz) : L["playerInfo.undeclared"]])
+                }
+                @Fact(L["playerInfo.maxBlock"], L["playerInfo.bytes", Formats.NumberLabel(player.Capabilities.MaxAudioPayload)])
+                @Fact(L["playerInfo.bufferedUnits"], stale || player.Playback is null ? none : Formats.NumberLabel(player.Playback.BufferedUnits.Value))
+                @Fact(L["playerInfo.deviceDelay"], stale ? none : DeviceDelayText(delay))
+            </dl>
+
+            @if (output is not null)
             {
-                <FluentMessageBar Intent="MessageBarIntent.Warning" Layout="MessageBarLayout.SingleLine">@L["playerInfo.disconnected"]</FluentMessageBar>
+                <h3 id="info-output" class="data-rows-title">@L["playerInfo.output"]</h3>
+                <dl class="data-rows" aria-labelledby="info-output">
+                    @Fact(L["playerInfo.format"], output.Format switch
+                    {
+                        DeviceFormat.Pcm format => L["playerInfo.pcmOutput", Formats.RateLabel(format.SampleRateHz), Named("playerInfo.samples.", format.Sample)],
+                        DeviceFormat.Dsd format => L["playerInfo.dsdOutputFormat", Formats.RateLabel(format.BitRateHz), Named("playerInfo.dsdTransport.", format.Transport)],
+                        _ => none,
+                    })
+                    @if (output.Format is DeviceFormat.Pcm pcmOutput && pcmOutput.DeviceRateHz is uint deviceRate)
+                    {
+                        @Fact(L["playerInfo.osResampling"], deviceRate == pcmOutput.SampleRateHz ? L["playerInfo.no"] : L["playerInfo.osResamplingValue", Formats.RateLabel(deviceRate)])
+                    }
+                    @Fact(L["playerInfo.access"], output.Access is DeviceAccess access ? Named("playerInfo.accessMode.", access) : none)
+                    @Fact(L["playerInfo.volume"], Named("playerInfo.volumeControl.", output.Volume))
+                </dl>
             }
-        </ChildContent>
-    </FluentDialogBody>
-</FluentDialog>
+        }
+        else
+        {
+            <LuxMessageBar Kind="LuxMessageKind.Warning">@L["playerInfo.disconnected"]</LuxMessageBar>
+        }
+    </ChildContent>
+</LuxDialog>
 
 @code {
     #region Static fields
@@ -174,7 +169,7 @@
     /// <summary>
     /// The dialog being shown
     /// </summary>
-    private FluentDialog? _dialog;
+    private LuxDialog? _dialog;
 
     /// <summary>
     /// The player whose information is shown
@@ -201,11 +196,6 @@
     /// </summary>
     private List<FormatRow> _acceptedFormats = [];
 
-    /// <summary>
-    /// The dialog is open
-    /// </summary>
-    private bool _open;
-
     #endregion
 
     #region Public methods
@@ -225,7 +215,6 @@
     public async Task OpenAsync(string id)
     {
         this._playerId = id;
-        this._open = true;
         this.LoadPlayer();
         this.StateHasChanged();
         await this._dialog!.ShowAsync();
@@ -336,7 +325,7 @@
     /// </summary>
     private void Refresh()
     {
-        if (!this._open)
+        if (!this.Open)
             return;
         _ = this.InvokeAsync(() =>
         {
@@ -350,17 +339,8 @@
     /// </summary>
     private void RefreshClock()
     {
-        if (this._open)
+        if (this.Open)
             _ = this.InvokeAsync(this.StateHasChanged);
-    }
-
-    /// <summary>
-    /// Follows the dialog being opened and closed
-    /// </summary>
-    /// <param name="change">The new state of the dialog</param>
-    private void StateChanged(DialogEventArgs change)
-    {
-        this._open = change.State != DialogState.Closed;
     }
 
     /// <summary>
@@ -509,6 +489,11 @@
     #endregion
 
     #region Properties
+
+    /// <summary>
+    /// The dialog is open
+    /// </summary>
+    private bool Open => this._dialog?.Open == true;
 
     /// <summary>
     /// The name of the player in the title: its name, else its id, else that it is not connected

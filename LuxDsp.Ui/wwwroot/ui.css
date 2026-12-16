@@ -142,12 +142,12 @@ fluent-button[icon-only] svg { width: 24px; height: 24px; }
   gap: var(--lux-space-8);
   min-height: var(--lux-row-2);
   padding-inline: var(--lux-space-16) var(--lux-space-8);
-  border-top: 1px solid var(--colorNeutralStroke3);
+  border-top: 1px solid var(--lux-rule);
 }
 .list-row:first-child { border-top: 0; }
 .list-text { display: grid; flex: 1 1 auto; min-width: 0; text-align: start; }
-.list-headline { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--lux-type-body-strong); color: var(--colorNeutralForeground1); }
-.list-supporting { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--lux-type-caption); color: var(--colorNeutralForeground3); }
+.list-headline { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--lux-type-body); color: var(--lux-text-1); }
+.list-supporting { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--lux-type-secondary); color: var(--lux-text-2); }
 /* A row that opens something: the whole row is the button. */
 .list-row > .row-button { flex: 1 1 auto; align-self: stretch; min-width: 0; height: auto; min-height: var(--lux-row-2); margin-block: -1px; padding: 0; justify-content: flex-start; border: 0; border-radius: 0; font: var(--lux-type-body-strong); }
 .list-row > .row-button::part(content) { display: flex; width: 100%; min-width: 0; }
@@ -161,27 +161,14 @@ fluent-button[icon-only] svg { width: 24px; height: 24px; }
 .list-row .add-row { color: var(--colorBrandForeground1); }
 
 @media (max-width: 640px) {
-  .list-headline { font: var(--lux-type-label); }
   /* The data of a row wraps rather than being cut. */
   .list-supporting { white-space: normal; }
   /* A list is edge to edge on the surface of the screen: no card around it, only the dividers between its rows. */
   .list.card { margin-inline: calc(-1 * var(--lux-page-margin)); background: none; border: 0; border-radius: 0; }
 }
 
-/* ---- Chips and states ---- */
+/* ---- States ---- */
 
-.chip {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--lux-space-4);
-  height: var(--lux-chip);
-  padding-inline: var(--lux-space-8);
-  border-radius: var(--lux-radius-12);
-  color: var(--lux-text-2);
-  font: var(--lux-type-caption);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
 /* StatusDot: a filled node of 9 in the colour of a state. */
 .status-dot { display: inline-block; flex: none; width: 9px; height: 9px; border-radius: 3px; background: var(--lux-line); }
 .status-dot.accent { background: var(--lux-accent); }
@@ -217,11 +204,6 @@ fluent-dropdown > [slot='control'] { min-width: 0; overflow: hidden; white-space
 .switch-row > fluent-field { display: contents; }
 /* Dark: the track of a switch that is on takes a saturated teal, so the state reads at a glance. */
 body[data-theme="dark"] fluent-switch { --colorCompoundBrandBackground: #3fb8b2; --colorCompoundBrandBackgroundHover: #5cc5c0; --colorCompoundBrandBackgroundPressed: #2a9e98; }
-/* An expandable group of fields, flat: a row with a chevron. */
-.disclosure fluent-accordion-item::part(heading) { min-height: var(--lux-touch); padding-inline: 0; }
-.disclosure fluent-accordion-item::part(button) { padding-inline: 0; font: var(--lux-type-body-strong); }
-.disclosure fluent-accordion-item { max-width: none; }
-.disclosure fluent-accordion-item::part(content) { margin-inline: 0; padding-block-end: var(--lux-space-8); }
 
 @media (max-width: 640px) {
   .form-grid { grid-template-columns: minmax(0, 1fr); }
@@ -322,18 +304,17 @@ fluent-message-bar { overflow-wrap: anywhere; }
 fluent-button.delete-action:not([disabled]) { color: var(--colorStatusDangerForeground1); }
 /* The text buttons at the end of a dialog: the action in the brand colour, a destroying one in the danger colour (M3). */
 fluent-button.text-action { color: var(--colorBrandForeground1); font: var(--lux-type-body-strong); }
-fluent-button.text-action.danger-text { color: var(--colorStatusDangerForeground1); }
 fluent-button.text-action[disabled] { color: var(--colorNeutralForegroundDisabled); }
 
 
 /* Facts shown as label and value. */
-.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: var(--spacingVerticalS) var(--spacingHorizontalM); margin: 0; }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: var(--lux-space-8) var(--lux-space-16); margin: 0; }
 .facts > div { min-width: 0; }
 .facts .wide { grid-column: 1 / -1; }
-.facts dt { color: var(--colorNeutralForeground3); font-size: var(--fontSizeBase200); line-height: var(--lineHeightBase200); }
+.facts dt { color: var(--lux-text-2); font: var(--lux-type-caption); }
 .facts dd { margin: 0; overflow-wrap: anywhere; }
 /* Facts in two columns: the labels as wide as the longest, the values lined up beside them. */
-.facts.aligned { grid-template-columns: max-content minmax(0, 1fr); gap: var(--spacingVerticalXXS) var(--spacingHorizontalM); }
+.facts.aligned { grid-template-columns: max-content minmax(0, 1fr); gap: var(--lux-space-4) var(--lux-space-16); }
 .facts.aligned > div { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; }
 
 /*
@@ -346,14 +327,13 @@ fluent-button.text-action[disabled] { color: var(--colorNeutralForegroundDisable
 .data-rows dt { flex: none; max-width: 50%; color: var(--lux-text-2); }
 .data-rows dd { margin: 0; min-width: 0; overflow-wrap: anywhere; white-space: pre-line; text-align: end; color: var(--lux-text-1); }
 .data-rows .mono dd { font: var(--lux-type-mono); }
-.data-rows-title { margin: var(--lux-space-16) 0 var(--lux-space-4); font: var(--lux-type-label); letter-spacing: var(--lux-type-label-tracking); text-transform: uppercase; color: var(--lux-text-2); }
+.data-rows-title, .card-header > .data-rows-title { margin: var(--lux-space-16) 0 var(--lux-space-4); font: var(--lux-type-label); letter-spacing: var(--lux-type-label-tracking); text-transform: uppercase; color: var(--lux-text-2); }
+/* A group title with actions beside it sits in a header row of its own. */
+.card-header > .data-rows-title { margin-block: 0; }
 .data-state { display: grid; gap: 2px; }
 .data-state > span:first-child { display: inline-flex; align-items: center; gap: var(--lux-space-8); }
 .data-reason, .data-list { font: var(--lux-type-caption); color: var(--lux-text-2); }
 .data-state { justify-items: end; }
-@media (max-width: 640px) {
-  .data-rows { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
-}
 
 /* Repeated rows: headings in the label type, rows of 36 separated by the rule; a log table in Geist Mono. */
 .data-table { width: 100%; border-collapse: collapse; table-layout: auto; }
@@ -511,6 +491,9 @@ fluent-tablist { isolation: isolate; }
 .yard-option:has(input:checked) .node { background: var(--lux-accent); box-shadow: none; }
 .yard-option:has(input:focus-visible) { outline: var(--lux-stroke-light) solid var(--lux-accent); outline-offset: 3px; border-radius: var(--lux-radius-12); }
 .yard-option:has(input:disabled) { opacity: .38; cursor: default; }
+.lux-yard-field { display: grid; align-content: end; gap: var(--lux-space-4); min-width: 0; }
+.yard-label, .yard-message { margin: 0; font: var(--lux-type-caption); color: var(--lux-text-2); overflow-wrap: anywhere; }
+.lux-yard-field.invalid .yard-message { color: var(--lux-error); }
 
 /* Tabs, disclosure, tags and states of the design library. */
 /* The tabs scroll sideways; their padding keeps the focus ring of a tab within the scroll. */

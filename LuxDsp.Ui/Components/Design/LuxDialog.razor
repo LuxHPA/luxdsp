@@ -1,10 +1,11 @@
 @inject PageScript Script
 
-@* A modal dialog: title, content and actions at the bottom right; Escape cancels it, the scrim only when asked; the focus goes to its first field, or to its first action that destroys nothing, and back to what opened it *@
+@* A modal dialog: title, content that scrolls under it and actions at the bottom right; Escape cancels it, the scrim only when asked; the focus goes to its first field, or to its first action that destroys nothing, and back to what opened it *@
 <dialog @ref="_dialog"
         class="lux-dialog @Class"
         style="--dialog-width: @(Width)px"
-        aria-labelledby="@_titleId"
+        aria-labelledby="@(AriaLabel is null ? _titleId : null)"
+        aria-label="@AriaLabel"
         data-close-on-scrim="@(CloseOnScrim ? string.Empty : null)"
         @oncancel="CancelAsync"
         @oncancel:preventDefault
@@ -137,6 +138,12 @@
     /// </summary>
     [Parameter]
     public string? Title { get; set; }
+
+    /// <summary>
+    /// The name read for the dialog in place of its title
+    /// </summary>
+    [Parameter]
+    public string? AriaLabel { get; set; }
 
     /// <summary>
     /// Content of the header after the title, such as actions on the whole dialog

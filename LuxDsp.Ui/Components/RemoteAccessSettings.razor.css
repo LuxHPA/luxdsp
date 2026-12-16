@@ -1,8 +1,8 @@
 /* The QR code of the new secret on white, as the cameras read it, with the secret to type below it and the code. */
 .totp-setup { display: grid; gap: var(--lux-space-12); justify-items: center; }
 .totp-qr { width: 12rem; height: 12rem; padding: var(--lux-space-8); background: #fff; border-radius: var(--lux-radius-12); }
-.totp-secret { overflow-wrap: anywhere; font-size: var(--fontSizeBase200); user-select: all; }
-.totp-setup ::deep fluent-text-input { justify-self: stretch; }
+.totp-secret { overflow-wrap: anywhere; user-select: all; }
+.totp-setup ::deep .lux-field { justify-self: stretch; }
 
 /* The new password and its repetition, one below the other. */
 .password-setup { display: grid; gap: var(--lux-space-12); }

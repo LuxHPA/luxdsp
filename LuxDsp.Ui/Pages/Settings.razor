@@ -21,37 +21,34 @@
                 <SaveAction Disabled="@(_saving || !Dirty || Live.Stale || _settings?.Source is null)" Dirty="Dirty" Saving="_saving" OnSave="SaveProcessingAsync" />
             </div>
             <div class="form-grid">
-                <FluentSelect TOption="BackendChoice"
-                              TValue="string"
-                              Label="@L["settings.backend"]"
-                              Name="backend"
-                              Items="_backendChoices"
-                              OptionValue="@(choice => choice.Value)"
-                              OptionText="@(choice => choice.Label)"
-                              OptionDisabled="@(choice => choice.Disabled)"
-                              @bind-Value="_engineBackend"
-                              @bind-Value:after="Edited" />
-                <FluentNumberInput TValue="int?"
-                                   Label="@L["settings.buffer"]"
-                                   Name="buffer"
-                                   Min="BufferMinimum"
-                                   Max="BufferMaximum"
-                                   Step="1"
-                                   Placeholder="@L["settings.bufferDefault"]"
-                                   @bind-Value="_engineBuffer"
-                                   @bind-Value:after="Edited" />
-                <FluentNumberInput TValue="int?"
-                                   Label="@L["settings.maxPipelines"]"
-                                   Name="maxPipelines"
-                                   Min="PipelinesMinimum"
-                                   Max="PipelinesMaximum"
-                                   Step="1"
-                                   @bind-Value="_maxPipelines"
-                                   @bind-Value:after="Edited" />
-                <div class="switch-row">
-                    <label for="multi-threaded">@L["settings.multiThreaded"]</label>
-                    <FluentSwitch Id="multi-threaded" Name="multiThreaded" @bind-Value="_engineMultiThreaded" @bind-Value:after="Edited" />
-                </div>
+                <LuxSelect TOption="BackendChoice"
+                           TValue="string"
+                           Label="@L["settings.backend"]"
+                           Name="backend"
+                           Items="_backendChoices"
+                           OptionValue="@(choice => choice.Value)"
+                           OptionText="@(choice => choice.Label)"
+                           OptionDisabled="@(choice => choice.Disabled)"
+                           @bind-Value="_engineBackend"
+                           @bind-Value:after="Edited" />
+                <LuxNumberInput TValue="int?"
+                                Label="@L["settings.buffer"]"
+                                Name="buffer"
+                                Min="BufferMinimum"
+                                Max="BufferMaximum"
+                                Step="1"
+                                Placeholder="@L["settings.bufferDefault"]"
+                                @bind-Value="_engineBuffer"
+                                @bind-Value:after="Edited" />
+                <LuxNumberInput TValue="int?"
+                                Label="@L["settings.maxPipelines"]"
+                                Name="maxPipelines"
+                                Min="PipelinesMinimum"
+                                Max="PipelinesMaximum"
+                                Step="1"
+                                @bind-Value="_maxPipelines"
+                                @bind-Value:after="Edited" />
+                <LuxSwitch Id="multi-threaded" Name="multiThreaded" Class="wide" Label="@L["settings.multiThreaded"]" @bind-Value="_engineMultiThreaded" @bind-Value:after="Edited" />
             </div>
             @if (!string.IsNullOrEmpty(_error))
             {

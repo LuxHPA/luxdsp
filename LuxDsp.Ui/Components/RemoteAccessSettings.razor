@@ -68,7 +68,7 @@
         <h3 id="remote-devices" class="data-rows-title">@L["remote.devices"]</h3>
         @if (_access.Devices.Count > 0)
         {
-            <FluentButton Type="ButtonType.Button" Appearance="ButtonAppearance.Subtle" Class="text-action danger-text" Disabled="@(_busy || Live.Stale)" OnClick="@(() => AskRevokeAsync(null))">@L["remote.revokeAll"]</FluentButton>
+            <LuxButton Appearance="LuxButtonAppearance.GhostDanger" Disabled="@(_busy || Live.Stale)" OnClick="@(() => AskRevokeAsync(null))">@L["remote.revokeAll"]</LuxButton>
         }
     </div>
     @if (_access.Devices.Count == 0)
@@ -95,7 +95,7 @@
 }
 else if (string.IsNullOrEmpty(_error))
 {
-    <FluentSpinner Size="SpinnerSize.Small" aria-label="@L["remote.reading"]" />
+    <LoadingThread Label="@L["remote.reading"]" />
 }
 
 <ConfirmDialog @ref="_passwordDialog"
@@ -105,27 +105,22 @@ else if (string.IsNullOrEmpty(_error))
                ConfirmDisabled="@(_busy || Live.Stale || string.IsNullOrEmpty(_password) || _password != _passwordConfirmation)"
                Danger="@(_access?.PasswordSet == true)"
                Confirmed="SavePasswordAsync"
-               Closed="@(() => { _password = string.Empty; _passwordConfirmation = string.Empty; _passwordRevision++; })">
+               Closed="@(() => { _password = string.Empty; _passwordConfirmation = string.Empty; })">
     <div class="password-setup">
-        <FluentTextInput @key="@($"password:{_passwordRevision}")"
-                         Label="@L["remote.passwordNew"]"
-                         Name="remotePassword"
-                         TextInputType="TextInputType.Password"
-                         AutoComplete="new-password"
-                         Immediate
-                         @bind-Value="_password" />
-        <FluentTextInput @key="@($"passwordRepeat:{_passwordRevision}")"
-                         Label="@L["remote.passwordRepeat"]"
-                         Name="remotePasswordRepeat"
-                         TextInputType="TextInputType.Password"
-                         AutoComplete="new-password"
-                         MessageState="MessageState.Error"
-                         MessageCondition="@(_ => PasswordsDiffer)"
-                         Immediate
-                         @bind-Value="_passwordConfirmation"
-                         aria-invalid="@(PasswordsDiffer ? "true" : null)">
-            <MessageTemplate><span role="alert">@L["remote.passwordMismatch"]</span></MessageTemplate>
-        </FluentTextInput>
+        <LuxTextInput Label="@L["remote.passwordNew"]"
+                      Name="remotePassword"
+                      Type="password"
+                      AutoComplete="new-password"
+                      Immediate
+                      @bind-Value="_password" />
+        <LuxTextInput Label="@L["remote.passwordRepeat"]"
+                      Name="remotePasswordRepeat"
+                      Type="password"
+                      AutoComplete="new-password"
+                      Message="@(PasswordsDiffer ? L["remote.passwordMismatch"].Value : null)"
+                      Invalid="@PasswordsDiffer"
+                      Immediate
+                      @bind-Value="_passwordConfirmation" />
     </div>
 </ConfirmDialog>
 <ConfirmDialog @ref="_totpDialog"
@@ -140,15 +135,15 @@ else if (string.IsNullOrEmpty(_error))
         <div class="totp-setup">
             <img class="totp-qr" src="@QrSource" alt="@L["remote.totpQr"]" />
             <code class="totp-secret">@_setup.Secret</code>
-            <FluentTextInput @key="_codeRevision"
-                             @ref="_codeInput"
-                             Label="@L["remote.totpCode"]"
-                             Name="totpCode"
-                             AutoComplete="one-time-code"
-                             InputMode="TextInputMode.Numeric"
-                             MaxLength="6"
-                             Immediate
-                             @bind-Value="_code" />
+            <LuxTextInput @ref="_codeInput"
+                          Label="@L["remote.totpCode"]"
+                          Name="totpCode"
+                          AutoComplete="one-time-code"
+                          inputmode="numeric"
+                          MaxLength="6"
+                          Mono
+                          Immediate
+                          @bind-Value="_code" />
         </div>
     }
 </ConfirmDialog>
@@ -231,20 +226,9 @@ else if (string.IsNullOrEmpty(_error))
     private string? _code = string.Empty;
 
     /// <summary>
-    /// Changes when the closed password dialog empties its fields, so they are drawn again empty: once typed into, a
-    /// field no longer takes the value it is given
-    /// </summary>
-    private int _passwordRevision;
-
-    /// <summary>
-    /// Changes when a refused code is emptied, so the field is drawn again empty
-    /// </summary>
-    private int _codeRevision;
-
-    /// <summary>
     /// The field of the code in the setup; null outside the setup
     /// </summary>
-    private FluentTextInput? _codeInput;
+    private LuxTextInput? _codeInput;
 
     /// <summary>
     /// The field of the code takes the focus after the next render
@@ -394,7 +378,6 @@ else if (string.IsNullOrEmpty(_error))
             if (!failure.IsRequestFailure())
                 throw;
             this._code = string.Empty;
-            this._codeRevision++;
             this._focusCode = true;
             await this.Toasts.ErrorAsync(this.L["remote.totpFailed"], this.L.ApiErrorMessage(failure, this.L["remote.totpFailed"]));
         }

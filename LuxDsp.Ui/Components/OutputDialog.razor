@@ -10,162 +10,150 @@
     formats allow and the issues of the draft; a value the player no longer offers stays, marked with the reason, and
     blocks the saving until the user chooses another
 *@
-<FluentDialog @ref="_dialog" Modal="false" Class="screen-dialog" Style="--lux-dialog-width: 720px" aria-label="@L["output.label", _playerName]" OnStateChange="StateChanged">
-    <FluentDialogBody>
-        <TitleTemplate>
-            <AppBar Class="in-dialog" Title="@L["output.title", _playerName]" Back="LeaveAsync" BackLabel="@L["common.close"]">
-                <Actions>
-                    <SaveAction Disabled="@(!Dirty || !Editable || _busy || _issues.Count > 0 || _unsent.Count > 0 || Unoffered)" Dirty="Dirty" Saving="_saving" OnSave="SaveAsync" />
-                </Actions>
-            </AppBar>
-        </TitleTemplate>
-        <ChildContent>
-            @if (_loadError is not null)
-            {
-                <FluentMessageBar Intent="MessageBarIntent.Error" Layout="MessageBarLayout.SingleLine" role="alert">@_loadError</FluentMessageBar>
-            }
-            @if (_draft is not null)
-            {
-                <form class="output-form" @onsubmit:preventDefault>
-                    @if (_view is not null && !_view.Connected)
-                    {
-                        <FluentMessageBar Intent="MessageBarIntent.Warning" Layout="MessageBarLayout.SingleLine">@L["output.disconnected"]</FluentMessageBar>
-                    }
-                    @if (_issues.Count > 0)
-                    {
-                        <FluentMessageBar Intent="MessageBarIntent.Error" Layout="MessageBarLayout.SingleLine" role="alert">@(_saved ? L["output.savedInvalid"] : L["output.toFix"])</FluentMessageBar>
-                        <ul class="output-issues">
-                            @foreach (ConversionIssue issue in _issues)
-                            {
-                                <li>@L.IssueMessage(Formats, issue)</li>
-                            }
-                        </ul>
-                    }
-                    <div class="form-grid">
-                        <div class="switch-row">
-                            <label for="output-bit-perfect">@L["output.bitPerfect"]</label>
-                            <FluentSwitch Id="output-bit-perfect"
-                                          Name="bit-perfect"
-                                          Disabled="@(!Editable)"
-                                          Value="@_draft.BitPerfect"
-                                          ValueChanged="@(bitPerfect => ChangeAsync(_draft! with { BitPerfect = bitPerfect }))" />
-                        </div>
-                        <FluentSelect TOption="Choice<string>"
-                                      TValue="string"
-                                      Name="mode"
-                                      Class="@(ModeUnoffered ? "unoffered" : null)"
-                                      Label="@L["output.conversion"]"
-                                      Placeholder="@L["output.noConversion"]"
-                                      Items="_modes"
-                                      OptionValue="@(choice => choice.Value)"
-                                      OptionText="@(choice => choice.Label)"
-                                      Disabled="@(!Editable || _draft.BitPerfect)"
-                                      Value="@ModeValue"
-                                      ValueChanged="SetModeAsync"
-                                      Message="@(ModeUnoffered ? L["output.notOffered"].Value : null)"
-                                      MessageState="MessageState.Error"
-                                      MessageCondition="@(ModeUnoffered ? FluentFieldCondition.Always : FluentFieldCondition.Never)" />
-                        @if (!_draft.BitPerfect && _draft.Mode is ConversionMode.Opus opus)
+<LuxDialog @ref="_dialog" Width="560" Title="@L["output.title", _playerName]" AriaLabel="@L["output.label", _playerName]" OnCancel="LeaveAsync" Closed="Closed">
+    <HeaderContent>
+        <SaveAction Disabled="@(!Dirty || !Editable || _busy || _issues.Count > 0 || _unsent.Count > 0 || Unoffered)" Dirty="Dirty" Saving="_saving" OnSave="SaveAsync" />
+        <IconButton Icon="LuxIcons.Clear" Label="@L["common.close"]" OnClick="LeaveAsync" />
+    </HeaderContent>
+    <ChildContent>
+        @if (_loadError is not null)
+        {
+            <LuxMessageBar Kind="LuxMessageKind.Error" role="alert">@_loadError</LuxMessageBar>
+        }
+        @if (_draft is not null)
+        {
+            <form class="output-form" @onsubmit:preventDefault>
+                @if (_view is not null && !_view.Connected)
+                {
+                    <LuxMessageBar Kind="LuxMessageKind.Warning">@L["output.disconnected"]</LuxMessageBar>
+                }
+                @if (_issues.Count > 0)
+                {
+                    <LuxMessageBar Kind="LuxMessageKind.Error" role="alert">@(_saved ? L["output.savedInvalid"] : L["output.toFix"])</LuxMessageBar>
+                    <ul class="output-issues field-error">
+                        @foreach (ConversionIssue issue in _issues)
                         {
-                            @Field("opus-bitrate", L["output.bitrate"], _bitrates, opus.BitrateKbps, null, IssueField.Bitrate,
-                                kbps => ChangeAsync(_draft! with { Mode = new ConversionMode.Opus(kbps) }))
+                            <li>@L.IssueMessage(Formats, issue)</li>
                         }
-                    </div>
-                    @if (!_draft.BitPerfect && _draft.Mode is ConversionMode.PerSource perSource)
+                    </ul>
+                }
+                <div class="form-grid">
+                    <LuxSwitch Id="output-bit-perfect"
+                               Name="bit-perfect"
+                               Class="wide"
+                               Label="@L["output.bitPerfect"]"
+                               Disabled="@(!Editable)"
+                               Value="@_draft.BitPerfect"
+                               ValueChanged="@(bitPerfect => ChangeAsync(_draft! with { BitPerfect = bitPerfect }))" />
+                    <LuxSelect TOption="Choice<string>"
+                               TValue="string"
+                               Name="mode"
+                               Label="@L["output.conversion"]"
+                               Placeholder="@L["output.noConversion"]"
+                               Items="_modes"
+                               OptionValue="@(choice => choice.Value)"
+                               OptionText="@(choice => choice.Label)"
+                               Disabled="@(!Editable || _draft.BitPerfect)"
+                               Value="@ModeValue"
+                               ValueChanged="SetModeAsync"
+                               Message="@(ModeUnoffered ? L["output.notOffered"].Value : null)"
+                               Invalid="@ModeUnoffered" />
+                    @if (!_draft.BitPerfect && _draft.Mode is ConversionMode.Opus opus)
                     {
-                        <div class="form-sections">
-                            @foreach (SourceKind kind in s_kinds)
+                        @Field("opus-bitrate", L["output.bitrate"], _bitrates, opus.BitrateKbps, null, IssueField.Bitrate,
+                            kbps => ChangeAsync(_draft! with { Mode = new ConversionMode.Opus(kbps) }))
+                    }
+                </div>
+                @if (!_draft.BitPerfect && _draft.Mode is ConversionMode.PerSource perSource)
+                {
+                    <div class="form-sections">
+                        @foreach (SourceKind kind in s_kinds)
+                        {
+                            if (!_sectionChoices.TryGetValue(kind, out SectionChoices? choice))
                             {
-                                if (!_sectionChoices.TryGetValue(kind, out SectionChoices? choice))
-                                {
-                                    continue;
-                                }
-                                ConversionSection section = kind == SourceKind.Pcm ? perSource.Pcm : perSource.Dsd;
-                                string name = SnakeCaseEnumConverter<SourceKind>.Name(kind);
-                                <section @key="kind" class="form-section" aria-labelledby="@($"output-{name}-title")">
-                                    <h3 id="@($"output-{name}-title")" class="section-title">@L["output.sections." + name]</h3>
-                                    <div class="form-grid">
-                                        @Field($"{name}-format", L["output.outputFormat"], choice.Outputs, section is ConversionSection.Pcm ? "pcm" : "dsd", kind, IssueField.Output,
-                                            output => ReplaceAsync(kind, (output == "pcm" ? Sections(kind).Defaults.Pcm : Sections(kind).Defaults.Dsd)!))
-                                        @if (section is ConversionSection.Pcm pcm)
+                                continue;
+                            }
+                            ConversionSection section = kind == SourceKind.Pcm ? perSource.Pcm : perSource.Dsd;
+                            string name = SnakeCaseEnumConverter<SourceKind>.Name(kind);
+                            <section @key="kind" class="form-section" aria-labelledby="@($"output-{name}-title")">
+                                <h3 id="@($"output-{name}-title")" class="section-title">@L["output.sections." + name]</h3>
+                                <div class="form-grid">
+                                    @Field($"{name}-format", L["output.outputFormat"], choice.Outputs, section is ConversionSection.Pcm ? "pcm" : "dsd", kind, IssueField.Output,
+                                        output => ReplaceAsync(kind, (output == "pcm" ? Sections(kind).Defaults.Pcm : Sections(kind).Defaults.Dsd)!))
+                                    @if (section is ConversionSection.Pcm pcm)
+                                    {
+                                        @Field($"{name}-rate", L["output.rate"], choice.Rates, pcm.Rate, kind, IssueField.Rate,
+                                            rate => ReplaceAsync(kind, pcm with { Rate = rate, RateLimitHz = rate is PcmRate.Fixed ? null : pcm.RateLimitHz }))
+                                        @if (pcm.Rate is not PcmRate.Fixed)
                                         {
-                                            @Field($"{name}-rate", L["output.rate"], choice.Rates, pcm.Rate, kind, IssueField.Rate,
-                                                rate => ReplaceAsync(kind, pcm with { Rate = rate, RateLimitHz = rate is PcmRate.Fixed ? null : pcm.RateLimitHz }))
-                                            @if (pcm.Rate is not PcmRate.Fixed)
-                                            {
-                                                @Field($"{name}-limit", L["output.rateLimit"], choice.Limits, pcm.RateLimitHz, kind, IssueField.RateLimit,
-                                                    limit => ReplaceAsync(kind, pcm with { RateLimitHz = limit }))
-                                            }
-                                            @Field($"{name}-depth", L["output.depth"], choice.Depths, pcm.Depth, kind, IssueField.Depth,
-                                                depth => ReplaceAsync(kind, pcm with { Depth = depth }))
-                                            @if (choice.Dithers.Count > 0)
-                                            {
-                                                @* The choice of dither keeps the "only where needed" flag, which no dither but none takes *@
-                                                @Field($"{name}-dither", L["output.dither"], choice.Dithers, pcm.Dither with { WhenNeeded = false }, kind, IssueField.Dither,
-                                                    dither => ReplaceAsync(kind, pcm with { Dither = dither with { WhenNeeded = dither is not Dither.None && pcm.Dither.WhenNeeded } }))
-                                                <div class="switch-row">
-                                                    <label for="@($"output-{name}-dither-when-needed")">@L["output.ditherWhenNeeded"]</label>
-                                                    <FluentSwitch Id="@($"output-{name}-dither-when-needed")"
-                                                                  Name="@($"{name}-dither-when-needed")"
-                                                                  Disabled="@(!Editable || pcm.Dither is Dither.None)"
-                                                                  Value="@pcm.Dither.WhenNeeded"
-                                                                  ValueChanged="@(whenNeeded => ReplaceAsync(kind, pcm with { Dither = pcm.Dither with { WhenNeeded = whenNeeded } }))" />
-                                                </div>
-                                            }
+                                            @Field($"{name}-limit", L["output.rateLimit"], choice.Limits, pcm.RateLimitHz, kind, IssueField.RateLimit,
+                                                limit => ReplaceAsync(kind, pcm with { RateLimitHz = limit }))
                                         }
-                                        else if (section is ConversionSection.Dsd dsd)
+                                        @Field($"{name}-depth", L["output.depth"], choice.Depths, pcm.Depth, kind, IssueField.Depth,
+                                            depth => ReplaceAsync(kind, pcm with { Depth = depth }))
+                                        @if (choice.Dithers.Count > 0)
                                         {
-                                            @Field($"{name}-dsd-rate", L["output.dsdRate"], choice.DsdRates, dsd.Rate, kind, IssueField.Rate,
-                                                rate => ReplaceAsync(kind, dsd with { Rate = rate }))
-                                            @* A change of kind starts from the defaults: the SDM Vulkan modulator takes neither a filter nor a trellis *@
-                                            @Field($"{name}-modulator", L["output.modulator"], choice.Modulators, dsd.Modulator.Kind, kind, IssueField.Modulator,
-                                                modulator => ReplaceAsync(kind, dsd with { Modulator = new Modulator { Kind = modulator, Filter = SdmFilter.Default } }))
-                                            @if (dsd.Modulator.Kind == ModulatorKind.Sdm)
+                                            @* The choice of dither keeps the "only where needed" flag, which no dither but none takes *@
+                                            @Field($"{name}-dither", L["output.dither"], choice.Dithers, pcm.Dither with { WhenNeeded = false }, kind, IssueField.Dither,
+                                                dither => ReplaceAsync(kind, pcm with { Dither = dither with { WhenNeeded = dither is not Dither.None && pcm.Dither.WhenNeeded } }))
+                                            <LuxSwitch Id="@($"output-{name}-dither-when-needed")"
+                                                       Name="@($"{name}-dither-when-needed")"
+                                                       Class="wide"
+                                                       Label="@L["output.ditherWhenNeeded"]"
+                                                       Disabled="@(!Editable || pcm.Dither is Dither.None)"
+                                                       Value="@pcm.Dither.WhenNeeded"
+                                                       ValueChanged="@(whenNeeded => ReplaceAsync(kind, pcm with { Dither = pcm.Dither with { WhenNeeded = whenNeeded } }))" />
+                                        }
+                                    }
+                                    else if (section is ConversionSection.Dsd dsd)
+                                    {
+                                        @Field($"{name}-dsd-rate", L["output.dsdRate"], choice.DsdRates, dsd.Rate, kind, IssueField.Rate,
+                                            rate => ReplaceAsync(kind, dsd with { Rate = rate }))
+                                        @* A change of kind starts from the defaults: the SDM Vulkan modulator takes neither a filter nor a trellis *@
+                                        @Field($"{name}-modulator", L["output.modulator"], choice.Modulators, dsd.Modulator.Kind, kind, IssueField.Modulator,
+                                            modulator => ReplaceAsync(kind, dsd with { Modulator = new Modulator { Kind = modulator, Filter = SdmFilter.Default } }))
+                                        @if (dsd.Modulator.Kind == ModulatorKind.Sdm)
+                                        {
+                                            @Field($"{name}-filter", L["output.modulatorFilter"], choice.Filters, dsd.Modulator.Filter, kind, IssueField.Modulator,
+                                                filter => ReplaceAsync(kind, dsd with { Modulator = dsd.Modulator with { Filter = filter } }))
+                                        }
+                                    }
+                                </div>
+                                <LuxDisclosure Header="@L["output.advanced"]">
+                                    <div class="form-grid">
+                                        @Field($"{name}-quality", L["output.quality"], choice.Qualities, ResamplerOf(section).Quality, kind, IssueField.Resampler,
+                                            quality => ReplaceAsync(kind, WithResampler(section, ResamplerOf(section) with { Quality = quality })))
+                                        @Field($"{name}-phase", L["output.phase"], choice.Phases, ResamplerOf(section).Phase, kind, IssueField.Resampler,
+                                            phase => ReplaceAsync(kind, WithResampler(section, ResamplerOf(section) with { Phase = phase })))
+                                        @if (section is ConversionSection.Dsd sdm && sdm.Modulator.Kind == ModulatorKind.Sdm)
+                                        {
+                                            <LuxSwitch Id="@($"output-{name}-trellis")"
+                                                       Name="@($"{name}-trellis")"
+                                                       Class="wide"
+                                                       Label="@L["output.trellis"]"
+                                                       Disabled="@(!Editable)"
+                                                       Value="@(sdm.Modulator.Trellis is not null)"
+                                                       ValueChanged="@(enabled => ReplaceAsync(kind, sdm with { Modulator = sdm.Modulator with { Trellis = enabled ? _options!.Trellis.Default : null } }))" />
+                                            @if (sdm.Modulator.Trellis is Trellis trellis && _options?.Trellis is TrellisRanges range)
                                             {
-                                                @Field($"{name}-filter", L["output.modulatorFilter"], choice.Filters, dsd.Modulator.Filter, kind, IssueField.Modulator,
-                                                    filter => ReplaceAsync(kind, dsd with { Modulator = dsd.Modulator with { Filter = filter } }))
+                                                @Trellis(kind, "order", L["output.trellisOrder", range.Order[0], range.Order[1]], trellis.Order, byte.MaxValue,
+                                                    order => ReplaceAsync(kind, sdm with { Modulator = sdm.Modulator with { Trellis = trellis with { Order = (byte)order } } }))
+                                                @Trellis(kind, "paths", L["output.trellisPaths", range.Paths[0], range.Paths[1]], trellis.Paths, byte.MaxValue,
+                                                    paths => ReplaceAsync(kind, sdm with { Modulator = sdm.Modulator with { Trellis = trellis with { Paths = (byte)paths } } }))
+                                                @Trellis(kind, "latency", L["output.trellisLatency", range.Latency[0], range.Latency[1]], trellis.Latency, ushort.MaxValue,
+                                                    latency => ReplaceAsync(kind, sdm with { Modulator = sdm.Modulator with { Trellis = trellis with { Latency = (ushort)latency } } }))
                                             }
                                         }
                                     </div>
-                                    <FluentAccordion Class="disclosure">
-                                        <FluentAccordionItem Header="@L["output.advanced"]">
-                                            <div class="form-grid">
-                                                @Field($"{name}-quality", L["output.quality"], choice.Qualities, ResamplerOf(section).Quality, kind, IssueField.Resampler,
-                                                    quality => ReplaceAsync(kind, WithResampler(section, ResamplerOf(section) with { Quality = quality })))
-                                                @Field($"{name}-phase", L["output.phase"], choice.Phases, ResamplerOf(section).Phase, kind, IssueField.Resampler,
-                                                    phase => ReplaceAsync(kind, WithResampler(section, ResamplerOf(section) with { Phase = phase })))
-                                                @if (section is ConversionSection.Dsd sdm && sdm.Modulator.Kind == ModulatorKind.Sdm)
-                                                {
-                                                    <div class="switch-row">
-                                                        <label for="@($"output-{name}-trellis")">@L["output.trellis"]</label>
-                                                        <FluentSwitch Id="@($"output-{name}-trellis")"
-                                                                      Name="@($"{name}-trellis")"
-                                                                      Disabled="@(!Editable)"
-                                                                      Value="@(sdm.Modulator.Trellis is not null)"
-                                                                      ValueChanged="@(enabled => ReplaceAsync(kind, sdm with { Modulator = sdm.Modulator with { Trellis = enabled ? _options!.Trellis.Default : null } }))" />
-                                                    </div>
-                                                    @if (sdm.Modulator.Trellis is Trellis trellis && _options?.Trellis is TrellisRanges range)
-                                                    {
-                                                        @Trellis(kind, "order", L["output.trellisOrder", range.Order[0], range.Order[1]], trellis.Order, byte.MaxValue,
-                                                            order => ReplaceAsync(kind, sdm with { Modulator = sdm.Modulator with { Trellis = trellis with { Order = (byte)order } } }))
-                                                        @Trellis(kind, "paths", L["output.trellisPaths", range.Paths[0], range.Paths[1]], trellis.Paths, byte.MaxValue,
-                                                            paths => ReplaceAsync(kind, sdm with { Modulator = sdm.Modulator with { Trellis = trellis with { Paths = (byte)paths } } }))
-                                                        @Trellis(kind, "latency", L["output.trellisLatency", range.Latency[0], range.Latency[1]], trellis.Latency, ushort.MaxValue,
-                                                            latency => ReplaceAsync(kind, sdm with { Modulator = sdm.Modulator with { Trellis = trellis with { Latency = (ushort)latency } } }))
-                                                    }
-                                                }
-                                            </div>
-                                        </FluentAccordionItem>
-                                    </FluentAccordion>
-                                </section>
-                            }
-                        </div>
-                    }
-                </form>
-            }
-        </ChildContent>
-    </FluentDialogBody>
-</FluentDialog>
+                                </LuxDisclosure>
+                            </section>
+                        }
+                    </div>
+                }
+            </form>
+        }
+    </ChildContent>
+</LuxDialog>
 
 <ConfirmDialog @ref="_confirmDialog"
                Title="@L["common.unsavedChangesTitle"]"
@@ -181,6 +169,16 @@
     /// The bit rate an Opus output starts from, when the player offers it
     /// </summary>
     private const uint DefaultOpusBitrateKbps = 192;
+
+    /// <summary>
+    /// The most options of a choice shown as a yard; a choice with more is a select
+    /// </summary>
+    private const int YardOptions = 3;
+
+    /// <summary>
+    /// The longest text of an option of a choice shown as a yard; a choice with a longer one is a select
+    /// </summary>
+    private const int YardLabelLength = 14;
 
     #endregion
 
@@ -198,7 +196,7 @@
     /// <summary>
     /// The dialog being shown
     /// </summary>
-    private FluentDialog? _dialog;
+    private LuxDialog? _dialog;
 
     /// <summary>
     /// The question asked before leaving changes unsaved
@@ -266,11 +264,6 @@
     private bool _busy;
 
     /// <summary>
-    /// The dialog is open
-    /// </summary>
-    private bool _open;
-
-    /// <summary>
     /// A save is in flight: the draft cannot change until it ends
     /// </summary>
     private bool _saving;
@@ -284,11 +277,6 @@
     /// The request whose answer the dialog takes: an answer to an older one is dropped
     /// </summary>
     private int _request;
-
-    /// <summary>
-    /// Changes when an emptied trellis field shows its value again
-    /// </summary>
-    private readonly Dictionary<TrellisField, int> _trellisRevisions = [];
 
     /// <summary>
     /// The trellis fields holding a value the configuration cannot hold, with that value: it is not sent, and the saving waits for another
@@ -319,7 +307,6 @@
         this._saved = true;
         this._busy = false;
         this._saving = false;
-        this._open = true;
         this.StateHasChanged();
         await this._dialog!.ShowAsync();
         int current = ++this._request;
@@ -349,12 +336,9 @@
     /// <summary>
     /// However the dialog closes, an answer still on its way is dropped
     /// </summary>
-    /// <param name="change">The new state of the dialog</param>
-    private void StateChanged(DialogEventArgs change)
+    private void Closed()
     {
-        this._open = change.State != DialogState.Closed;
-        if (!this._open)
-            this._request++;
+        this._request++;
     }
 
     /// <summary>
@@ -423,20 +407,34 @@
             problem = this.L["output.notOffered"].Value;
         }
         int selected = items.FindIndex(item => EqualityComparer<T>.Default.Equals(item.Value, current));
-        return @<FluentSelect TOption="Choice<T>"
-                              TValue="int"
-                              Name="@name"
-                              Class="@(problem is null ? null : "unoffered")"
-                              Label="@label"
-                              Items="items"
-                              OptionValue="@(choice => choice.Index)"
-                              OptionText="@(choice => choice.Label)"
-                              Disabled="@(!Editable)"
-                              Value="selected"
-                              ValueChanged="@(index => changed(items[index].Value))"
-                              Message="@problem"
-                              MessageState="MessageState.Error"
-                              MessageCondition="@(problem is null ? FluentFieldCondition.Never : FluentFieldCondition.Always)" />;
+        if (items.Count is >= 2 and <= YardOptions && items.TrueForAll(item => item.Label.Length <= YardLabelLength))
+        {
+            return @<Yard TValue="int"
+                          Name="@name"
+                          Label="@label"
+                          Disabled="@(!Editable)"
+                          Value="selected"
+                          ValueChanged="@(index => changed(items[index].Value))"
+                          Message="@problem"
+                          Invalid="@(problem is not null)">
+                @foreach (Choice<T> item in items)
+                {
+                    <YardOption @key="item.Index" TValue="int" Value="item.Index" Label="@item.Label" />
+                }
+            </Yard>;
+        }
+        return @<LuxSelect TOption="Choice<T>"
+                           TValue="int"
+                           Name="@name"
+                           Label="@label"
+                           Items="items"
+                           OptionValue="@(choice => choice.Index)"
+                           OptionText="@(choice => choice.Label)"
+                           Disabled="@(!Editable)"
+                           Value="selected"
+                           ValueChanged="@(index => changed(items[index].Value))"
+                           Message="@problem"
+                           Invalid="@(problem is not null)" />;
     }
 
     /// <summary>
@@ -457,14 +455,13 @@
         string? problem = null;
         if (unsentValue is not null)
             problem = this.L.IssueMessage(this.Formats, new ConversionIssue(IssueCode.TrellisOutOfRange, kind, null, [], null, null, null, [], null, null, null));
-        return @<FluentNumberInput @key="@(new TrellisRevision(field, this._trellisRevisions.GetValueOrDefault(field)))"
-                                   TValue="int?"
-                                   Label="@label"
-                                   Disabled="@(!Editable)"
-                                   Value="@(unsentValue ?? current)"
-                                   Message="@problem"
-                                   MessageState="@(problem is null ? null : MessageState.Error)"
-                                   ValueChanged="@(value => this.TrellisChangedAsync(field, value, maximum, changed))" />;
+        return @<LuxNumberInput TValue="int?"
+                                Label="@label"
+                                Disabled="@(!Editable)"
+                                Value="@(unsentValue ?? current)"
+                                Message="@problem"
+                                Invalid="@(problem is not null)"
+                                ValueChanged="@(value => this.TrellisChangedAsync(field, value, maximum, changed))" />;
     }
 
     /// <summary>
@@ -479,7 +476,6 @@
         if (value is null)
         {
             this._unsent.Remove(field);
-            this._trellisRevisions[field] = this._trellisRevisions.GetValueOrDefault(field) + 1;
             return Task.CompletedTask;
         }
         if (value < 0 || value > maximum)
@@ -788,7 +784,7 @@
     #region Properties
 
     /// <inheritdoc />
-    protected override bool DrawsOnStaleChange => this._open;
+    protected override bool DrawsOnStaleChange => this._dialog?.Open == true;
 
     /// <summary>
     /// The value of the field of the conversion mode: none with bit-perfect output
@@ -848,13 +844,6 @@
     /// <param name="Kind">The section</param>
     /// <param name="Parameter">The name of the parameter</param>
     private sealed record TrellisField(SourceKind Kind, string Parameter);
-
-    /// <summary>
-    /// What keeps a trellis field in place: a new revision draws it again with the value of the draft
-    /// </summary>
-    /// <param name="Field">The field</param>
-    /// <param name="Revision">How many times an emptied field showed its value again</param>
-    private sealed record TrellisRevision(TrellisField Field, int Revision);
 
     /// <summary>
     /// The options of the fields of a section

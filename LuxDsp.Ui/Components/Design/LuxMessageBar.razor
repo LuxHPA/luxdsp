@@ -1,4 +1,4 @@
-@* A message that stays on the page: on surface.1 with a stroke of 2 on the left and an icon in the colour of its kind *@
+@* A message that stays on the page: on surface.1 with a stroke of 2 on the left and an icon in the colour of its kind; its actions at the end *@
 <div class="lux-message-bar @Kind.ToString().ToLowerInvariant() @Class" role="status" @attributes="AdditionalAttributes">
     <LuxIcon Icon="@(Kind switch { LuxMessageKind.Error => LuxIcons.Error, LuxMessageKind.Warning => LuxIcons.Warning, LuxMessageKind.Success => LuxIcons.Confirm, _ => LuxIcons.Info })" Class="message-icon" />
     <div class="message-text">
@@ -8,6 +8,10 @@
         }
         @ChildContent
     </div>
+    @if (Actions is not null)
+    {
+        <div class="message-actions">@Actions</div>
+    }
 </div>
 
 @code {
@@ -30,6 +34,12 @@
     /// </summary>
     [Parameter]
     public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>
+    /// Actions on the message, at its end, as retrying
+    /// </summary>
+    [Parameter]
+    public RenderFragment? Actions { get; set; }
 
     /// <summary>
     /// Classes added to the message

@@ -1,11 +1,24 @@
 @typeparam TValue
 
-@* A choice among two or three short options, each a radio of a native group: the arrows move the choice within the group *@
-<div class="lux-yard @Class" role="radiogroup" aria-label="@AriaLabel" aria-labelledby="@AriaLabelledBy">
-    <CascadingValue Value="this">
-        @ChildContent
-    </CascadingValue>
-</div>
+@* A choice among two or three short options, each a radio of a native group: the arrows move the choice within the group; with a label above it and a message under it, in the error colour when the value is refused *@
+@if (Label is null && Message is null)
+{
+    @Group
+}
+else
+{
+    <div class="lux-yard-field @(Invalid ? "invalid" : null) @Class">
+        @if (Label is not null)
+        {
+            <span class="yard-label" id="@_labelId">@Label</span>
+        }
+        @Group
+        @if (!string.IsNullOrEmpty(Message))
+        {
+            <p class="yard-message" id="@_messageId" role="@(Invalid ? "alert" : null)">@Message</p>
+        }
+    </div>
+}
 
 @code {
     #region Fields
@@ -14,6 +27,16 @@
     /// The name of the radios of the group, when none is given
     /// </summary>
     private readonly string _name = LuxId.New();
+
+    /// <summary>
+    /// The id of the label, which names the group
+    /// </summary>
+    private readonly string _labelId = LuxId.New();
+
+    /// <summary>
+    /// The id of the message, which describes the group
+    /// </summary>
+    private readonly string _messageId = LuxId.New();
 
     /// <summary>
     /// The choice the user made, drawn while its owner takes it
@@ -43,6 +66,20 @@
     #endregion
 
     #region Properties
+
+    /// <summary>
+    /// The group of the radios
+    /// </summary>
+    private RenderFragment Group => @<div class="lux-yard @(Label is null && Message is null ? Class : null)"
+                                          role="radiogroup"
+                                          aria-label="@AriaLabel"
+                                          aria-labelledby="@(AriaLabelledBy ?? (Label is null ? null : _labelId))"
+                                          aria-describedby="@(string.IsNullOrEmpty(Message) ? null : _messageId)"
+                                          aria-invalid="@(Invalid ? "true" : null)">
+        <CascadingValue Value="this">
+            @ChildContent
+        </CascadingValue>
+    </div>;
 
     /// <summary>
     /// The name of the radios of the group
@@ -83,6 +120,24 @@
     /// </summary>
     [Parameter]
     public string? AriaLabelledBy { get; set; }
+
+    /// <summary>
+    /// The label above the group
+    /// </summary>
+    [Parameter]
+    public string? Label { get; set; }
+
+    /// <summary>
+    /// A message under the group: a help, or the reason the value is refused
+    /// </summary>
+    [Parameter]
+    public string? Message { get; set; }
+
+    /// <summary>
+    /// The value is refused
+    /// </summary>
+    [Parameter]
+    public bool Invalid { get; set; }
 
     /// <summary>
     /// The name of the radios in their form

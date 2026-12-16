@@ -4,7 +4,7 @@
 @* A single choice among many: a field with its value and a chevron, which opens a list anchored under it; the focus stays on the field, which names the marked option *@
 <LuxField Label="@Label" LabelId="@_labelId" Message="@Message" MessageId="@_messageId" Invalid="@Invalid" Disabled="@Disabled" Class="@($"lux-select {Class}")">
     <button type="button"
-            id="@_id"
+            id="@ButtonId"
             class="field-value"
             name="@Name"
             disabled="@Disabled"
@@ -12,17 +12,17 @@
             aria-expanded="false"
             aria-controls="@_listId"
             aria-label="@AriaLabel"
-            aria-labelledby="@(AriaLabel is null && !string.IsNullOrEmpty(Label) ? $"{_labelId} {_id}" : null)"
+            aria-labelledby="@(AriaLabel is null && !string.IsNullOrEmpty(Label) ? $"{_labelId} {ButtonId}" : null)"
             aria-invalid="@(Invalid ? "true" : null)"
             aria-describedby="@(string.IsNullOrEmpty(Message) ? null : _messageId)">
         <span class="text @(_selected is null ? "placeholder" : null)">@(_selected is null ? Placeholder : OptionText(_selected.Value.Option))</span>
         <LuxIcon Icon="LuxIcons.Choice" Class="chevron" />
     </button>
-    <div class="lux-popup" id="@_listId" popover="manual" role="listbox" data-anchor="@_id" data-widen="12" aria-labelledby="@(string.IsNullOrEmpty(Label) ? _id : _labelId)">
+    <div class="lux-popup" id="@_listId" popover="manual" role="listbox" data-anchor="@ButtonId" data-widen="12" aria-labelledby="@(string.IsNullOrEmpty(Label) ? ButtonId : _labelId)">
         @foreach ((TOption option, int index) in Items.Select((option, index) => (option, index)))
         {
             bool selected = _selected?.Index == index;
-            <div @key="index" id="@($"{_listId}-{index}")" class="lux-option" role="option" aria-selected="@(selected ? "true" : "false")" @onclick="@(() => ChooseAsync(option))">
+            <div @key="index" id="@($"{_listId}-{index}")" class="lux-option" role="option" aria-selected="@(selected ? "true" : "false")" aria-disabled="@(OptionDisabled?.Invoke(option) == true ? "true" : null)" @onclick="@(() => ChooseAsync(option))">
                 <span class="node" aria-hidden="true"></span>
                 <span class="option-text">@OptionText(option)</span>
             </div>
@@ -34,7 +34,7 @@
     #region Fields
 
     /// <summary>
-    /// The id of the field
+    /// The id of the field, when none is given
     /// </summary>
     private readonly string _id = LuxId.New();
 
@@ -97,6 +97,9 @@
     /// <returns>A task that completes when the value is given</returns>
     private async Task ChooseAsync(TOption option)
     {
+        if (this.OptionDisabled?.Invoke(option) == true)
+            return;
+
         TValue? value = this.ValueOf(option);
         if (!EqualityComparer<TValue?>.Default.Equals(value, this.Value))
             await this.ValueChanged.InvokeAsync(value);
@@ -105,6 +108,17 @@
     #endregion
 
     #region Properties
+
+    /// <summary>
+    /// The id of the button of the field: the one given, or its own
+    /// </summary>
+    private string ButtonId => this.Id ?? this._id;
+
+    /// <summary>
+    /// The id of the button of the field, which a label elsewhere names
+    /// </summary>
+    [Parameter]
+    public string? Id { get; set; }
 
     /// <summary>
     /// The options
@@ -123,6 +137,12 @@
     /// </summary>
     [Parameter]
     public Func<TOption, TValue>? OptionValue { get; set; }
+
+    /// <summary>
+    /// An option that cannot be chosen, shown dimmed
+    /// </summary>
+    [Parameter]
+    public Func<TOption, bool>? OptionDisabled { get; set; }
 
     /// <summary>
     /// The value of the chosen option
