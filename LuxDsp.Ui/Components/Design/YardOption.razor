@@ -13,7 +13,7 @@
     /// <summary>
     /// The option is the chosen one
     /// </summary>
-    private bool Chosen => EqualityComparer<TValue?>.Default.Equals(this.Value, this.Yard.Value);
+    private bool Chosen => EqualityComparer<TValue?>.Default.Equals(this.Value, this.Yard.Drawn);
 
     /// <summary>
     /// The group of the option

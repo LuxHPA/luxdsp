@@ -4,9 +4,10 @@ namespace LuxDsp.Ui.Services;
 /// The outcomes of the actions, shown one at a time as a snackbar at the bottom of the page: a new outcome takes the
 /// place of the one shown. An outcome stays two seconds, an error three and a half, as the short and the long snackbar
 /// of Android; its action closes it at once. The body carries data, such as the error of the server, and is left out
-/// when it is empty or repeats the title
+/// when it is empty or repeats the title. The snackbar shows in the last host attached: the page, or the modal dialog
+/// open over it, outside which nothing can be reached
 /// </summary>
-public sealed class Toasts
+public sealed class Toasts : IDisposable
 {
     #region Static fields
 
@@ -19,6 +20,20 @@ public sealed class Toasts
     /// Time an error stays shown
     /// </summary>
     private static readonly TimeSpan s_long = TimeSpan.FromSeconds(3.5);
+
+    #endregion
+
+    #region Fields
+
+    /// <summary>
+    /// The hosts of the snackbar, the last one on top
+    /// </summary>
+    private readonly List<object> _hosts = [];
+
+    /// <summary>
+    /// Ends the wait of the toast shown
+    /// </summary>
+    private CancellationTokenSource? _wait;
 
     #endregion
 
@@ -37,7 +52,7 @@ public sealed class Toasts
     /// Shows a success
     /// </summary>
     /// <param name="title">What succeeded</param>
-    /// <returns>A completed task</returns>
+    /// <returns>A task that completes when the toast is shown</returns>
     public Task SuccessAsync(string title) => this.Show(new Toast(ToastKind.Success, title, null, null, s_short));
 
     /// <summary>
@@ -46,7 +61,7 @@ public sealed class Toasts
     /// <param name="title">What failed</param>
     /// <param name="body">The error</param>
     /// <param name="action">A button that does something more than closing the toast</param>
-    /// <returns>A completed task</returns>
+    /// <returns>A task that completes when the toast is shown</returns>
     public Task ErrorAsync(string title, string? body = null, ToastAction? action = null) => this.Show(new Toast(ToastKind.Error, title, Body(title, body), action, s_long));
 
     /// <summary>
@@ -54,14 +69,14 @@ public sealed class Toasts
     /// </summary>
     /// <param name="title">The warning</param>
     /// <param name="body">Details</param>
-    /// <returns>A completed task</returns>
+    /// <returns>A task that completes when the toast is shown</returns>
     public Task WarningAsync(string title, string? body = null) => this.Show(new Toast(ToastKind.Warning, title, Body(title, body), null, s_long));
 
     /// <summary>
     /// Shows a piece of information
     /// </summary>
     /// <param name="title">The information</param>
-    /// <returns>A completed task</returns>
+    /// <returns>A task that completes when the toast is shown</returns>
     public Task InfoAsync(string title) => this.Show(new Toast(ToastKind.Info, title, null, null, s_short));
 
     /// <summary>
@@ -75,6 +90,40 @@ public sealed class Toasts
 
         this.Current = null;
         this.Changed?.Invoke();
+    }
+
+    /// <summary>
+    /// Adds a host of the snackbar on top of the others
+    /// </summary>
+    /// <param name="host">The host</param>
+    public void Attach(object host)
+    {
+        this._hosts.Add(host);
+        this.Changed?.Invoke();
+    }
+
+    /// <summary>
+    /// Removes a host of the snackbar
+    /// </summary>
+    /// <param name="host">The host</param>
+    public void Detach(object host)
+    {
+        this._hosts.Remove(host);
+        this.Changed?.Invoke();
+    }
+
+    /// <summary>
+    /// Whether a host is the one that shows the snackbar
+    /// </summary>
+    /// <param name="host">The host</param>
+    /// <returns><see langword="true"/> for the last host attached</returns>
+    public bool Shows(object host) => this._hosts.Count > 0 && this._hosts[^1] == host;
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        this._wait?.Cancel();
+        this._wait?.Dispose();
     }
 
     #endregion
@@ -93,12 +142,36 @@ public sealed class Toasts
     /// Shows a toast in place of the one shown
     /// </summary>
     /// <param name="toast">The toast</param>
-    /// <returns>A completed task</returns>
+    /// <returns>A task that completes when the toast is shown</returns>
     private Task Show(Toast toast)
     {
+        this._wait?.Cancel();
+        this._wait?.Dispose();
+        this._wait = new CancellationTokenSource();
         this.Current = toast;
         this.Changed?.Invoke();
+        _ = this.CloseLaterAsync(toast, this._wait.Token);
         return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Closes a toast when its time is over
+    /// </summary>
+    /// <param name="toast">The toast</param>
+    /// <param name="cancellation">Cancelled when another toast takes its place</param>
+    /// <returns>A task that completes when the toast is closed or replaced</returns>
+    private async Task CloseLaterAsync(Toast toast, CancellationToken cancellation)
+    {
+        try
+        {
+            await Task.Delay(toast.Lifetime, cancellation);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        this.Close(toast);
     }
 
     #endregion

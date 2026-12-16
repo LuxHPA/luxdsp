@@ -108,7 +108,7 @@
         if (string.IsNullOrWhiteSpace(text))
             return type != typeof(TValue);
 
-        if (!double.TryParse(text.Trim(), NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.CurrentCulture, out double number) || !double.IsFinite(number))
+        if (!double.TryParse(text.Trim(), NumberStyles.Float, CultureInfo.CurrentCulture, out double number) || !double.IsFinite(number))
             return false;
 
         return TryConvert(number, out value);

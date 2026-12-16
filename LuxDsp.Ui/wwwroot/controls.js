@@ -252,11 +252,11 @@ document.addEventListener('keydown', (event) => {
   }
 }, true);
 
-/** An open popup follows its anchor when the page scrolls or the window changes size. */
-function replaceOpen() {
+/** An open popup follows its anchor when the page scrolls or the window changes size; its own scroll moves nothing. */
+function replaceOpen(event) {
   document.querySelectorAll(`[popover][data-anchor]${OPEN}`).forEach((popup) => {
     const anchor = anchorOf(popup);
-    if (anchor && !popup.matches('[role="tooltip"]')) {
+    if (anchor && !popup.matches('[role="tooltip"]') && !(event?.target instanceof Node && popup.contains(event.target))) {
       place(popup, anchor);
     }
   });
@@ -269,9 +269,13 @@ const hover = matchMedia('(hover: hover) and (pointer: fine)');
 
 /** The tooltip of an element, if any. */
 function tipOf(element) {
-  const anchor = element instanceof Element ? element.closest('[id]') : null;
-  const tip = anchor ? document.querySelector(`[role="tooltip"][data-anchor="${CSS.escape(anchor.id)}"]`) : null;
-  return tip ? { tip, anchor } : null;
+  for (let anchor = element instanceof Element ? element.closest('[id]') : null; anchor; anchor = anchor.parentElement?.closest('[id]')) {
+    const tip = document.querySelector(`[role="tooltip"][data-anchor="${CSS.escape(anchor.id)}"]`);
+    if (tip) {
+      return { tip, anchor };
+    }
+  }
+  return null;
 }
 
 /** Shows a tooltip under its anchor. */

@@ -1,43 +1,28 @@
 @implements IDisposable
 @inject Toasts Toasts
 
-@* The snackbar of the page: the toast shown, on the ribbon gradient at the bottom; errors interrupt the screen reader *@
+@* A host of the snackbar: the toast shown, on the ribbon gradient at the bottom, when this host is the last attached; errors interrupt the screen reader *@
 <div class="lux-snackbar-region" role="status" aria-live="polite">
-    @if (_shown is { Kind: not ToastKind.Error } outcome)
+    @if (Toasts.Shows(this) && Toasts.Current is { Kind: not ToastKind.Error } outcome)
     {
         @Bar(outcome)
     }
 </div>
 <div class="lux-snackbar-region" role="alert" aria-live="assertive">
-    @if (_shown is { Kind: ToastKind.Error } error)
+    @if (Toasts.Shows(this) && Toasts.Current is { Kind: ToastKind.Error } error)
     {
         @Bar(error)
     }
 </div>
 
 @code {
-    #region Fields
-
-    /// <summary>
-    /// The toast shown
-    /// </summary>
-    private Toast? _shown;
-
-    /// <summary>
-    /// Ends the wait of the toast shown
-    /// </summary>
-    private CancellationTokenSource? _wait;
-
-    #endregion
-
     #region Public methods
 
     /// <inheritdoc />
     public void Dispose()
     {
         this.Toasts.Changed -= this.Changed;
-        this._wait?.Cancel();
-        this._wait?.Dispose();
+        this.Toasts.Detach(this);
     }
 
     #endregion
@@ -48,6 +33,7 @@
     protected override void OnInitialized()
     {
         this.Toasts.Changed += this.Changed;
+        this.Toasts.Attach(this);
     }
 
     #endregion
@@ -55,41 +41,9 @@
     #region Private methods
 
     /// <summary>
-    /// Shows the toast of the service and closes it when its time is over
+    /// Renders the toast of the service, which may change outside the renderer
     /// </summary>
-    private void Changed()
-    {
-        this._wait?.Cancel();
-        this._wait?.Dispose();
-        this._wait = null;
-        this._shown = this.Toasts.Current;
-        _ = this.InvokeAsync(this.StateHasChanged);
-        if (this._shown is not { } toast)
-            return;
-
-        this._wait = new CancellationTokenSource();
-        _ = this.CloseLaterAsync(toast, this._wait.Token);
-    }
-
-    /// <summary>
-    /// Closes a toast when its time is over
-    /// </summary>
-    /// <param name="toast">The toast</param>
-    /// <param name="cancellation">Cancelled when another toast takes its place</param>
-    /// <returns>A task that completes when the toast is closed or replaced</returns>
-    private async Task CloseLaterAsync(Toast toast, CancellationToken cancellation)
-    {
-        try
-        {
-            await Task.Delay(toast.Lifetime, cancellation);
-        }
-        catch (OperationCanceledException)
-        {
-            return;
-        }
-
-        await this.InvokeAsync(() => this.Toasts.Close(toast));
-    }
+    private void Changed() => _ = this.InvokeAsync(this.StateHasChanged);
 
     /// <summary>
     /// Runs the action of a toast, closing it at once

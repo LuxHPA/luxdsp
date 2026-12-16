@@ -19,6 +19,11 @@ else
     #region Fields
 
     /// <summary>
+    /// The state the user gave, drawn while its owner takes it
+    /// </summary>
+    private bool? _drawn;
+
+    /// <summary>
     /// The id of the switch
     /// </summary>
     private string _id = LuxId.New();
@@ -39,14 +44,18 @@ else
     #region Private methods
 
     /// <summary>
-    /// Takes the state of the switch
+    /// Takes the state of the switch, which stays as its owner keeps it
     /// </summary>
     /// <param name="args">The change</param>
     /// <returns>A task that completes when the value is given</returns>
-    private Task ChangedAsync(ChangeEventArgs args)
+    private async Task ChangedAsync(ChangeEventArgs args)
     {
-        this.Value = args.Value is true;
-        return this.ValueChanged.InvokeAsync(this.Value);
+        // The new state is drawn first, so that a state the owner refuses is drawn back
+        this._drawn = args.Value is true;
+        this.StateHasChanged();
+        await Task.Yield();
+        await this.ValueChanged.InvokeAsync(this._drawn.Value);
+        this._drawn = null;
     }
 
     #endregion
@@ -56,7 +65,7 @@ else
     /// <summary>
     /// The input of the switch
     /// </summary>
-    private RenderFragment Control => @<input type="checkbox" role="switch" id="@_id" name="@Name" class="lux-switch @(Label is null ? Class : null)" checked="@Value" disabled="@Disabled" aria-label="@AriaLabel" @onchange="ChangedAsync" />;
+    private RenderFragment Control => @<input type="checkbox" role="switch" id="@_id" name="@Name" class="lux-switch @(Label is null ? Class : null)" checked="@(_drawn ?? Value)" disabled="@Disabled" aria-label="@AriaLabel" @onchange="ChangedAsync" />;
 
     /// <summary>
     /// The switch is on

@@ -8,6 +8,7 @@
         data-close-on-scrim="@(CloseOnScrim ? string.Empty : null)"
         @oncancel="CancelAsync"
         @oncancel:preventDefault
+        @onclose="ClosedNativelyAsync"
         @attributes="AdditionalAttributes">
     @if (_open)
     {
@@ -20,6 +21,7 @@
         {
             <footer class="lux-dialog-actions">@Actions</footer>
         }
+        <LuxSnackbar />
     }
 </dialog>
 
@@ -42,9 +44,9 @@
     private bool _open;
 
     /// <summary>
-    /// The dialog has to be opened once its content is rendered
+    /// Completed when the dialog, asked to open, is open with its content
     /// </summary>
-    private bool _showPending;
+    private TaskCompletionSource? _showing;
 
     #endregion
 
@@ -53,16 +55,16 @@
     /// <summary>
     /// Opens the dialog
     /// </summary>
-    /// <returns>A task that completes when the dialog is asked to open</returns>
+    /// <returns>A task that completes when the dialog is open with its content</returns>
     public Task ShowAsync()
     {
         if (this._open)
-            return Task.CompletedTask;
+            return this._showing?.Task ?? Task.CompletedTask;
 
         this._open = true;
-        this._showPending = true;
+        this._showing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         this.StateHasChanged();
-        return Task.CompletedTask;
+        return this._showing.Task;
     }
 
     /// <summary>
@@ -75,7 +77,8 @@
             return;
 
         this._open = false;
-        this._showPending = false;
+        this._showing?.TrySetResult();
+        this._showing = null;
         await this.Script.CloseDialogAsync(this._dialog);
         this.StateHasChanged();
         await this.Closed.InvokeAsync();
@@ -88,11 +91,11 @@
     /// <inheritdoc />
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!this._showPending)
+        if (this._showing is not { Task.IsCompleted: false } showing)
             return;
 
-        this._showPending = false;
         await this.Script.ShowDialogAsync(this._dialog);
+        showing.TrySetResult();
     }
 
     #endregion
@@ -104,6 +107,21 @@
     /// </summary>
     /// <returns>A task that completes when the cancel has run</returns>
     private Task CancelAsync() => this.OnCancel.HasDelegate ? this.OnCancel.InvokeAsync() : this.HideAsync();
+
+    /// <summary>
+    /// The browser closed the dialog by itself, as on a repeated Escape: the dialog takes the closed state
+    /// </summary>
+    /// <returns>A task that completes when <see cref="Closed"/> has run</returns>
+    private async Task ClosedNativelyAsync()
+    {
+        if (!this._open)
+            return;
+
+        this._open = false;
+        this._showing?.TrySetResult();
+        this._showing = null;
+        await this.Closed.InvokeAsync();
+    }
 
     #endregion
 

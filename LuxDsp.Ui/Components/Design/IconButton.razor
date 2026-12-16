@@ -2,7 +2,8 @@
 <button type="button" id="@_id" class="icon-button @(Danger ? "danger" : null) @(Selected ? "selected" : null) @(Small ? "small" : null) @Class" aria-label="@(AccessibleName ?? Label)" disabled="@Disabled" aria-disabled="@(Loading ? "true" : null)" aria-busy="@(Loading ? "true" : null)" @onclick="ClickAsync" @attributes="AdditionalAttributes">
     @if (Loading)
     {
-        <LoadingThread Width="24" Label="@Label" />
+        <LoadingThread Width="24" />
+        <span class="visually-hidden" role="status">@(LoadingLabel ?? Label)</span>
     }
     else
     {
@@ -98,6 +99,12 @@
     /// </summary>
     [Parameter]
     public bool Loading { get; set; }
+
+    /// <summary>
+    /// What is running, read as a status while <see cref="Loading"/>, as «Saving»; without it the label is read
+    /// </summary>
+    [Parameter]
+    public string? LoadingLabel { get; set; }
 
     /// <summary>
     /// Classes added to the button

@@ -2,7 +2,7 @@
 
 @* A choice among two or three short options, each a radio of a native group: the arrows move the choice within the group *@
 <div class="lux-yard @Class" role="radiogroup" aria-label="@AriaLabel" aria-labelledby="@AriaLabelledBy">
-    <CascadingValue Value="this" IsFixed="true">
+    <CascadingValue Value="this">
         @ChildContent
     </CascadingValue>
 </div>
@@ -15,19 +15,29 @@
     /// </summary>
     private readonly string _name = LuxId.New();
 
+    /// <summary>
+    /// The choice the user made, drawn while its owner takes it
+    /// </summary>
+    private (TValue? Value, bool Choosing) _drawn;
+
     #endregion
 
     #region Internal methods
 
     /// <summary>
-    /// Chooses an option
+    /// Chooses an option, which stays chosen as its owner keeps it
     /// </summary>
     /// <param name="value">The value of the option</param>
     /// <returns>A task that completes when the value is given</returns>
-    internal Task ChooseAsync(TValue value)
+    internal async Task ChooseAsync(TValue value)
     {
-        this.Value = value;
-        return this.ValueChanged.InvokeAsync(value);
+        // The choice is drawn first, so that a choice the owner refuses is drawn back
+        this._drawn = (value, true);
+        this.StateHasChanged();
+        await Task.Yield();
+        await this.ValueChanged.InvokeAsync(value);
+        this._drawn = default;
+        this.StateHasChanged();
     }
 
     #endregion
@@ -38,6 +48,11 @@
     /// The name of the radios of the group
     /// </summary>
     internal string GroupName => this.Name ?? this._name;
+
+    /// <summary>
+    /// The value drawn as chosen
+    /// </summary>
+    internal TValue? Drawn => this._drawn.Choosing ? this._drawn.Value : this.Value;
 
     /// <summary>
     /// The value of the chosen option
