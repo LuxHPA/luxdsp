@@ -163,7 +163,7 @@ document.addEventListener('pointerdown', (event) => {
   });
 }, true);
 
-/** The keys of a trigger, a listbox, a menu, tabs and a number field. */
+/** The keys of a trigger, a listbox, a menu, tabs, a number field and an element with keys of its own. */
 document.addEventListener('keydown', (event) => {
   const target = event.target instanceof Element ? event.target : null;
   if (!target || event.defaultPrevented) {
@@ -248,6 +248,12 @@ document.addEventListener('keydown', (event) => {
     if ((key === 'Home' || key === 'End') && !target.hasAttribute(key === 'Home' ? 'aria-valuemin' : 'aria-valuemax')) {
       return;
     }
+    event.preventDefault();
+    return;
+  }
+
+  // An element that takes keys of its own, listed in data-own-keys, as the cursor of a graph: they change nothing else on the page
+  if (target.dataset.ownKeys?.split(' ').includes(key)) {
     event.preventDefault();
   }
 }, true);

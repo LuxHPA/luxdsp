@@ -1,38 +1,33 @@
 /* The plot with its toolbar on the band above it and its legend in its lower corner, then the reading and the paths;
    when the plot is narrow the zoom is a menu. */
-.response-graph { display: grid; gap: var(--spacingVerticalXS); min-width: 0; }
-.graph-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacingVerticalXS) var(--spacingHorizontalM); min-width: 0; }
+.response-graph { display: grid; gap: var(--lux-space-8); min-width: 0; }
+.graph-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--lux-space-8) var(--lux-space-16); min-width: 0; }
 .zoom-menu { display: none; margin-inline-start: auto; }
 .graph-plot { position: relative; min-width: 0; container: graph-plot / inline-size; }
 /* The toolbar spans the band above the plot and leaves under it the room of the magnitude unit */
-.graph-plot > .graph-toolbar { position: absolute; z-index: 1; inset-block-start: 0; inset-inline: 0; block-size: calc(var(--plot-top) - 20px); flex-wrap: nowrap; gap: var(--spacingHorizontalS); }
+.graph-plot > .graph-toolbar { position: absolute; z-index: 1; inset-block-start: 0; inset-inline: 0; block-size: calc(var(--plot-top) - 20px); flex-wrap: nowrap; gap: var(--lux-space-12); }
 .graph-plot > .graph-toolbar .graph-heading, .graph-plot > .graph-toolbar ::deep .graph-views { flex: none; width: auto; }
 .graph-plot > .graph-toolbar .graph-heading, .graph-plot > .graph-toolbar .graph-controls, .graph-plot > .graph-toolbar .graph-control-group { flex-wrap: nowrap; }
-.graph-plot > .graph-toolbar .graph-controls { gap: var(--spacingHorizontalS); }
-/* Desktop density in the toolbar: the controls of the plot take the height of a field, not of a touch target */
-.graph-plot > .graph-toolbar ::deep fluent-button[icon-only] { min-width: 32px; min-height: 32px; }
-.graph-plot > .graph-toolbar ::deep fluent-button[icon-only] svg { width: 20px; height: 20px; }
+.graph-plot > .graph-toolbar .graph-controls { gap: var(--lux-space-12); }
 /* A field in the heading keeps its label beside it, as the other controls of the graph. */
 .graph-heading ::deep .lux-field { grid-template-rows: none; grid-template-columns: auto minmax(8rem, auto); align-items: center; column-gap: var(--lux-space-8); }
-.graph-heading { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacingVerticalXS) var(--spacingHorizontalM); min-width: 0; }
-.graph-controls, .graph-control-group { display: flex; align-items: center; flex-wrap: wrap; gap: var(--spacingHorizontalXXS); }
-.graph-controls { gap: var(--spacingVerticalXS) var(--spacingHorizontalM); margin-inline-start: auto; }
-.graph-control-group > span { margin-inline-end: var(--spacingHorizontalXXS); color: var(--colorNeutralForeground3); font-size: var(--fontSizeBase200); }
-::deep .graph-views fluent-tab { min-height: 32px; padding-block: 0; }
-/* The tabs only choose the view: the plot below is the same for both, so their panels stay empty. */
-::deep .graph-views .fluent-tab-panel { display: none; }
+.graph-heading { display: flex; flex-wrap: wrap; align-items: center; gap: var(--lux-space-8) var(--lux-space-16); min-width: 0; }
+.graph-controls, .graph-control-group { display: flex; align-items: center; flex-wrap: wrap; gap: 0; }
+.graph-controls { gap: var(--lux-space-8) var(--lux-space-16); margin-inline-start: auto; }
+.graph-control-group > span { margin-inline-end: var(--lux-space-4); }
 /* One finger on the plot scrolls the page vertically, on a point it drags it; two fingers go to the graph script */
 .audio-graph { display: block; width: 100%; height: var(--lux-graph-height, 300px); min-height: 0; touch-action: pan-y; }
 .audio-graph * { pointer-events: none; }
 .audio-graph.graph-probing { cursor: crosshair; }
-.graph-reading { min-height: var(--lineHeightBase200); display: flex; flex-wrap: wrap; gap: var(--spacingVerticalXXS) var(--spacingHorizontalM); align-items: baseline; font-size: var(--fontSizeBase200); line-height: var(--lineHeightBase200); color: var(--colorNeutralForeground3); font-variant-numeric: tabular-nums; }
-.graph-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--spacingVerticalXS) var(--spacingHorizontalL); }
+.graph-reading { min-height: 1lh; display: flex; flex-wrap: wrap; gap: var(--lux-space-4) var(--lux-space-16); align-items: baseline; font-variant-numeric: tabular-nums; }
+.graph-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--lux-space-8) var(--lux-space-20); }
 .graph-paths { min-width: 0; margin: 0; padding: 0; border: 0; }
-.graph-paths legend { float: left; margin-inline-end: var(--spacingHorizontalS); padding: 0; color: var(--colorNeutralForeground3); font-size: var(--fontSizeBase200); line-height: 32px; }
-.graph-path-list { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--spacingHorizontalM); }
-.graph-path-choice { display: inline-flex; align-items: center; gap: var(--spacingHorizontalXS); min-height: 32px; cursor: pointer; font-size: var(--fontSizeBase200); }
-.graph-key { position: absolute; inset-block-end: calc(var(--axis-room) + 6px); inset-inline-end: calc(var(--plot-right) + 6px); display: flex; flex-wrap: wrap; gap: var(--spacingVerticalXXS) var(--spacingHorizontalM); padding: 2px var(--spacingHorizontalS); border-radius: var(--borderRadiusMedium); background: color-mix(in srgb, var(--colorNeutralBackground1) 85%, transparent); font-size: var(--fontSizeBase200); color: var(--colorNeutralForeground3); pointer-events: none; }
-.graph-key span { display: inline-flex; align-items: center; gap: var(--spacingHorizontalXS); }
+.graph-paths legend { float: left; display: flex; align-items: center; min-height: 32px; margin-inline-end: var(--lux-space-12); padding: 0; }
+.graph-path-list { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--lux-space-16); }
+.graph-path-choice { display: inline-flex; align-items: center; min-height: 32px; }
+.graph-path-choice ::deep .lux-checkbox { min-height: 32px; }
+.graph-key { position: absolute; inset-block-end: calc(var(--axis-room) + 6px); inset-inline-end: calc(var(--plot-right) + 6px); display: flex; flex-wrap: wrap; gap: var(--lux-space-4) var(--lux-space-16); padding: 2px var(--lux-space-8); pointer-events: none; }
+.graph-key span { display: inline-flex; align-items: center; gap: var(--lux-space-4); }
 .graph-key i { width: 1.2rem; border-top: 2px solid currentColor; }
 .graph-key .phase-key { border-top-style: dashed; }
 @container graph-plot (max-width: 860px) {
@@ -44,27 +39,20 @@
     it; a graph by path keeps its heading, so its toolbar wraps above the plot.
 */
 @media (max-width: 640px) {
-  .response-graph:not(.by-path) .graph-plot > .graph-toolbar { inset-inline: auto 0; block-size: var(--lux-touch); gap: var(--spacingHorizontalXS); }
+  .response-graph:not(.by-path) .graph-plot > .graph-toolbar { inset-inline: auto 0; block-size: var(--lux-touch); gap: var(--lux-space-4); }
   .response-graph:not(.by-path) .graph-plot > .graph-toolbar .graph-heading { order: 1; gap: 0; }
-  .by-path .graph-plot > .graph-toolbar { position: relative; inset: auto; block-size: auto; flex-wrap: wrap; gap: 0 var(--spacingHorizontalM); }
+  .by-path .graph-plot > .graph-toolbar { position: relative; inset: auto; block-size: auto; flex-wrap: wrap; gap: 0 var(--lux-space-16); }
   .by-path .graph-plot > .graph-toolbar .graph-heading { flex: 1 1 100%; flex-wrap: wrap; }
   .by-path .graph-plot > .audio-graph { margin-block-start: calc(20px - var(--plot-top)); }
-  .graph-plot > .graph-toolbar ::deep fluent-button[icon-only] { min-width: var(--lux-touch); min-height: var(--lux-touch); }
-  .graph-plot > .graph-toolbar ::deep fluent-button[icon-only] svg { width: 24px; height: 24px; }
-  .graph-key { position: static; flex-wrap: nowrap; gap: var(--spacingHorizontalS); padding: 0; background: none; white-space: nowrap; overflow: hidden; }
-  .zoom-menu ::deep fluent-menu-item { min-height: 44px; }
-  .graph-path-choice { min-height: 44px; }
-  ::deep .graph-views fluent-tab { min-height: 44px; }
+  .graph-key { position: static; flex-wrap: nowrap; gap: var(--lux-space-12); padding: 0; background: none; white-space: nowrap; overflow: hidden; }
+  .graph-paths legend, .graph-path-choice, .graph-path-choice ::deep .lux-checkbox { min-height: var(--lux-touch); }
 }
 .graph-probe-target { fill: transparent; outline: none; }
 .graph-probe-target:focus-visible { stroke: var(--colorStrokeFocus2); stroke-width: 2; }
 .graph-probe-line { stroke: var(--colorNeutralForeground3); stroke-dasharray: 3 3; }
 .graph-probe-phase { fill: var(--colorNeutralBackground1); stroke-width: 1.5; }
-.graph-reading strong, .graph-reading b { color: var(--colorNeutralForeground1); }
 .graph-reading > span { white-space: nowrap; }
-.graph-path-choice.graph-no-signal { cursor: default; color: var(--colorNeutralForeground3); }
 .path-swatch { display: inline-block; width: .9rem; border-top: 2px solid currentColor; vertical-align: middle; margin-inline-end: .3rem; }
-.graph-no-signal { font-size: var(--fontSizeBase200); }
 .graph-announcement { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .audio-graph text { font: var(--fontSizeBase200) var(--fontFamilyBase); fill: var(--colorNeutralForeground2); }
 .graph-grid { fill: none; stroke: var(--colorNeutralStroke2); stroke-width: 1; }

@@ -1,11 +1,9 @@
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
-using Microsoft.FluentUI.AspNetCore.Components;
 using Microsoft.JSInterop;
 using LuxHPA.Api;
 using System.Globalization;
 using System.Text;
-using Icons = Microsoft.FluentUI.AspNetCore.Components.Icons;
 
 namespace LuxDsp.Ui.Components;
 
@@ -77,52 +75,27 @@ public sealed partial class ResponseGraph : IAsyncDisposable
     /// <summary>
     /// The keys the reading cursor takes
     /// </summary>
-    private static readonly KeyCode[] s_probeKeys = [KeyCode.Left, KeyCode.Right, KeyCode.Down, KeyCode.Up, KeyCode.Home, KeyCode.End, KeyCode.Escape];
+    private static readonly string[] s_probeKeys = ["ArrowLeft", "ArrowRight", "ArrowDown", "ArrowUp", "Home", "End", "Escape"];
 
     /// <summary>
-    /// The keys of the reading cursor that move it
+    /// The keys of the reading cursor that move it, which change nothing else on the page
     /// </summary>
-    private static readonly KeyCode[] s_probeMoveKeys = [KeyCode.Left, KeyCode.Right, KeyCode.Down, KeyCode.Up, KeyCode.Home, KeyCode.End];
+    private static readonly string[] s_probeMoveKeys = ["ArrowLeft", "ArrowRight", "ArrowDown", "ArrowUp", "Home", "End"];
 
     /// <summary>
-    /// The keys a point with a gain takes
+    /// The keys a point with a gain takes, which change nothing else on the page
     /// </summary>
-    private static readonly KeyCode[] s_gainPointKeys = [KeyCode.Left, KeyCode.Right, KeyCode.Up, KeyCode.Down];
+    private static readonly string[] s_gainPointKeys = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"];
 
     /// <summary>
-    /// The keys a point without a gain takes
+    /// The keys a point without a gain takes, which change nothing else on the page
     /// </summary>
-    private static readonly KeyCode[] s_frequencyPointKeys = [KeyCode.Left, KeyCode.Right];
+    private static readonly string[] s_frequencyPointKeys = ["ArrowLeft", "ArrowRight"];
 
     /// <summary>
     /// The steps a magnitude scale picks from, in units of a power of ten
     /// </summary>
     private static readonly double[] s_niceMagnitudeSteps = [1, 2, 2.5, 5, 10];
-
-    /// <summary>
-    /// The icon of the menu of the scale on phones
-    /// </summary>
-    private static readonly Icon s_zoomIcon = new Icons.Regular.Size20.ZoomIn();
-
-    /// <summary>
-    /// The icon of the buttons that zoom out
-    /// </summary>
-    private static readonly Icon s_zoomOutIcon = new Icons.Regular.Size16.Subtract();
-
-    /// <summary>
-    /// The icon of the buttons that zoom in
-    /// </summary>
-    private static readonly Icon s_zoomInIcon = new Icons.Regular.Size16.Add();
-
-    /// <summary>
-    /// The icon of the button that pans to lower frequencies
-    /// </summary>
-    private static readonly Icon s_panLowerIcon = new Icons.Regular.Size16.ArrowLeft();
-
-    /// <summary>
-    /// The icon of the button that pans to higher frequencies
-    /// </summary>
-    private static readonly Icon s_panHigherIcon = new Icons.Regular.Size16.ArrowRight();
 
     /// <summary>
     /// The number of graphs created, which makes their element ids unique
@@ -649,10 +622,6 @@ public sealed partial class ResponseGraph : IAsyncDisposable
     /// <param name="tabId">The id of the tab</param>
     private void ViewChanged(string? tabId)
     {
-        // The tabs report changes also while they are removed with the response; only the tabs shown are the user's choice
-        if (this.Response is null || this.ByPath)
-            return;
-
         ResponseView next = this._view;
         if (tabId == this._plotClipId + "-overall")
         {
@@ -1252,9 +1221,12 @@ public sealed partial class ResponseGraph : IAsyncDisposable
     /// Moves the reading cursor with the keys
     /// </summary>
     /// <param name="args">The key event</param>
-    private void KeyProbe(FluentKeyCodeEventArgs args)
+    private void KeyProbe(KeyboardEventArgs args)
     {
-        if (args.Key == KeyCode.Escape)
+        if (!s_probeKeys.Contains(args.Key))
+            return;
+
+        if (args.Key == "Escape")
         {
             this._probePinned = false;
             this._probeFrequency = null;
@@ -1266,13 +1238,13 @@ public sealed partial class ResponseGraph : IAsyncDisposable
         if (frequencies is null || bounds is null)
             return;
 
-        if (args.Key == KeyCode.Home || args.Key == KeyCode.End)
+        if (args.Key == "Home" || args.Key == "End")
         {
-            this._probeFrequency = frequencies[args.Key == KeyCode.Home ? bounds.First : bounds.Last];
+            this._probeFrequency = frequencies[args.Key == "Home" ? bounds.First : bounds.Last];
             return;
         }
 
-        int direction = args.Key == KeyCode.Left || args.Key == KeyCode.Down ? -1 : 1;
+        int direction = args.Key == "ArrowLeft" || args.Key == "ArrowDown" ? -1 : 1;
         int current = NearestBin(frequencies, bounds, this._probeFrequency ?? this.ProbeMinimum());
         double target = this.FrequencyAt(this.X(frequencies[current]) + direction * this.PlotWidth / 30);
         int index = NearestBin(frequencies, bounds, target);
@@ -1589,28 +1561,28 @@ public sealed partial class ResponseGraph : IAsyncDisposable
     /// </summary>
     /// <param name="args">The key event</param>
     /// <param name="point">The point</param>
-    private async Task KeyPointAsync(FluentKeyCodeEventArgs args, GraphPoint point)
+    private async Task KeyPointAsync(KeyboardEventArgs args, GraphPoint point)
     {
         double? gain = point.GainDb;
-        if (gain is null && (args.Key == KeyCode.Up || args.Key == KeyCode.Down))
+        if (!(gain is null ? s_frequencyPointKeys : s_gainPointKeys).Contains(args.Key))
             return;
 
         double frequency = point.FrequencyHz;
-        if (args.Key == KeyCode.Left)
+        if (args.Key == "ArrowLeft")
         {
             frequency = Math.Floor(point.FrequencyHz / 1.02 + .5);
         }
-        else if (args.Key == KeyCode.Right)
+        else if (args.Key == "ArrowRight")
         {
             frequency = Math.Floor(point.FrequencyHz * 1.02 + .5);
         }
 
         double step = 0;
-        if (args.Key == KeyCode.Up)
+        if (args.Key == "ArrowUp")
         {
             step = 0.1;
         }
-        else if (args.Key == KeyCode.Down)
+        else if (args.Key == "ArrowDown")
         {
             step = -0.1;
         }

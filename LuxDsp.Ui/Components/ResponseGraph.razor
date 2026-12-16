@@ -1,5 +1,4 @@
 @using System.Globalization
-@inject Embedding Embedding
 @* The plot with its toolbar on its upper edge and its legend in its lower corner, then the reading and the paths *@
 <div class="@RootClass" @attributes="OtherAttributes">
     @if (Response is null)
@@ -22,64 +21,44 @@
                     @ChildContent
                     @* Phones: the scale in a menu at the end of the heading, so the plot stays on the first screen *@
                     <div class="zoom-menu">
-                        <FluentButton Id="@(_plotClipId + "-zoom")"
-                                      Type="ButtonType.Button"
-                                      Appearance="ButtonAppearance.Subtle"
-                                      IconOnly
-                                      IconStart="@s_zoomIcon"
-                                      Tooltip="@Embedding.Tooltip(L["graph.scale"])"
-                                      aria-label="@L["graph.scale"]" />
-                        <FluentMenu Trigger="@(_plotClipId + "-zoom")" PersistOnItemClick="true">
-                            <FluentMenuList>
-                                <FluentMenuItem Disabled="@(_magnitudeZoom == MaxZoom)" OnClick="@(() => ZoomMagnitude(1))">@L["graph.magnitudeIn"]</FluentMenuItem>
-                                <FluentMenuItem Disabled="@(_magnitudeZoom == 0)" OnClick="@(() => ZoomMagnitude(-1))">@L["graph.magnitudeOut"]</FluentMenuItem>
-                                <FluentDivider role="separator" />
-                                <FluentMenuItem Disabled="@(_frequencyZoom == MaxZoom)" OnClick="@(() => ZoomFrequency(1))">@L["graph.frequencyIn"]</FluentMenuItem>
-                                <FluentMenuItem Disabled="@(_frequencyZoom == 0)" OnClick="@(() => ZoomFrequency(-1))">@L["graph.frequencyOut"]</FluentMenuItem>
-                                <FluentMenuItem Disabled="@(!CanPanFrequency(-1))" OnClick="@(() => PanFrequency(-1))">@L["graph.panLower"]</FluentMenuItem>
-                                <FluentMenuItem Disabled="@(!CanPanFrequency(1))" OnClick="@(() => PanFrequency(1))">@L["graph.panHigher"]</FluentMenuItem>
-                                <FluentDivider role="separator" />
-                                <FluentMenuItem Disabled="@(_frequencyZoom == 0 && _magnitudeZoom == 0)" OnClick="ResetZoom">@L["graph.resetLabel"]</FluentMenuItem>
-                            </FluentMenuList>
-                        </FluentMenu>
+                        <IconButton Id="@(_plotClipId + "-zoom")" Icon="LuxIcons.Zoom" Label="@L["graph.scale"]" aria-haspopup="menu" aria-expanded="false" />
+                        <LuxMenu Anchor="@(_plotClipId + "-zoom")" data-keep-open>
+                            <LuxMenuItem Disabled="@(_magnitudeZoom == MaxZoom)" OnClick="@(() => ZoomMagnitude(1))">@L["graph.magnitudeIn"]</LuxMenuItem>
+                            <LuxMenuItem Disabled="@(_magnitudeZoom == 0)" OnClick="@(() => ZoomMagnitude(-1))">@L["graph.magnitudeOut"]</LuxMenuItem>
+                            <LuxDivider />
+                            <LuxMenuItem Disabled="@(_frequencyZoom == MaxZoom)" OnClick="@(() => ZoomFrequency(1))">@L["graph.frequencyIn"]</LuxMenuItem>
+                            <LuxMenuItem Disabled="@(_frequencyZoom == 0)" OnClick="@(() => ZoomFrequency(-1))">@L["graph.frequencyOut"]</LuxMenuItem>
+                            <LuxMenuItem Disabled="@(!CanPanFrequency(-1))" OnClick="@(() => PanFrequency(-1))">@L["graph.panLower"]</LuxMenuItem>
+                            <LuxMenuItem Disabled="@(!CanPanFrequency(1))" OnClick="@(() => PanFrequency(1))">@L["graph.panHigher"]</LuxMenuItem>
+                            <LuxDivider />
+                            <LuxMenuItem Disabled="@(_frequencyZoom == 0 && _magnitudeZoom == 0)" OnClick="ResetZoom">@L["graph.resetLabel"]</LuxMenuItem>
+                        </LuxMenu>
                     </div>
                 </div>
                 @if (!ByPath)
                 {
-                    <FluentTabs Class="graph-views" aria-label="@L["graph.views"]"
-                                ActiveTabId="@(_plotClipId + (_view == ResponseView.Overall ? "-overall" : "-outputs"))"
-                                ActiveTabIdChanged="ViewChanged">
-                        <FluentTab Id="@(_plotClipId + "-outputs")" Header="@L["graph.outputs"]" />
-                        <FluentTab Id="@(_plotClipId + "-overall")" Header="@L["graph.overall"]" />
-                    </FluentTabs>
+                    <LuxTabs Class="graph-views" AriaLabel="@L["graph.views"]"
+                             ActiveId="@(_plotClipId + (_view == ResponseView.Overall ? "-overall" : "-outputs"))"
+                             ActiveIdChanged="ViewChanged">
+                        <LuxTab Id="@(_plotClipId + "-outputs")" Header="@L["graph.outputs"]" />
+                        <LuxTab Id="@(_plotClipId + "-overall")" Header="@L["graph.overall"]" />
+                    </LuxTabs>
                 }
                 <div class="graph-controls" role="group" aria-label="@L["graph.scale"]">
                     <div class="graph-control-group" role="group" aria-label="@L["graph.magnitudeZoom"]">
                         <span>@L["graph.magnitude"]</span>
-                        <FluentButton Type="ButtonType.Button" Size="ButtonSize.Small" IconOnly IconStart="@s_zoomOutIcon"
-                                      Tooltip="@Embedding.Tooltip(L["graph.magnitudeOut"])" aria-label="@L["graph.magnitudeOut"]"
-                                      Disabled="@(_magnitudeZoom == 0)" OnClick="@(() => ZoomMagnitude(-1))" />
-                        <FluentButton Type="ButtonType.Button" Size="ButtonSize.Small" IconOnly IconStart="@s_zoomInIcon"
-                                      Tooltip="@Embedding.Tooltip(L["graph.magnitudeIn"])" aria-label="@L["graph.magnitudeIn"]"
-                                      Disabled="@(_magnitudeZoom == MaxZoom)" OnClick="@(() => ZoomMagnitude(1))" />
+                        <IconButton Small Icon="LuxIcons.Decrease" Label="@L["graph.magnitudeOut"]" Disabled="@(_magnitudeZoom == 0)" OnClick="@(() => ZoomMagnitude(-1))" />
+                        <IconButton Small Icon="LuxIcons.Increase" Label="@L["graph.magnitudeIn"]" Disabled="@(_magnitudeZoom == MaxZoom)" OnClick="@(() => ZoomMagnitude(1))" />
                     </div>
                     <div class="graph-control-group" role="group" aria-label="@L["graph.frequencyZoom"]">
                         <span>@L["graph.frequency"]</span>
-                        <FluentButton Type="ButtonType.Button" Size="ButtonSize.Small" IconOnly IconStart="@s_zoomOutIcon"
-                                      Tooltip="@Embedding.Tooltip(L["graph.frequencyOut"])" aria-label="@L["graph.frequencyOut"]"
-                                      Disabled="@(_frequencyZoom == 0)" OnClick="@(() => ZoomFrequency(-1))" />
-                        <FluentButton Type="ButtonType.Button" Size="ButtonSize.Small" IconOnly IconStart="@s_zoomInIcon"
-                                      Tooltip="@Embedding.Tooltip(L["graph.frequencyIn"])" aria-label="@L["graph.frequencyIn"]"
-                                      Disabled="@(_frequencyZoom == MaxZoom)" OnClick="@(() => ZoomFrequency(1))" />
-                        <FluentButton Type="ButtonType.Button" Size="ButtonSize.Small" IconOnly IconStart="@s_panLowerIcon"
-                                      Tooltip="@Embedding.Tooltip(L["graph.panLower"])" aria-label="@L["graph.panLower"]"
-                                      Disabled="@(!CanPanFrequency(-1))" OnClick="@(() => PanFrequency(-1))" />
-                        <FluentButton Type="ButtonType.Button" Size="ButtonSize.Small" IconOnly IconStart="@s_panHigherIcon"
-                                      Tooltip="@Embedding.Tooltip(L["graph.panHigher"])" aria-label="@L["graph.panHigher"]"
-                                      Disabled="@(!CanPanFrequency(1))" OnClick="@(() => PanFrequency(1))" />
+                        <IconButton Small Icon="LuxIcons.Decrease" Label="@L["graph.frequencyOut"]" Disabled="@(_frequencyZoom == 0)" OnClick="@(() => ZoomFrequency(-1))" />
+                        <IconButton Small Icon="LuxIcons.Increase" Label="@L["graph.frequencyIn"]" Disabled="@(_frequencyZoom == MaxZoom)" OnClick="@(() => ZoomFrequency(1))" />
+                        <IconButton Small Icon="LuxIcons.PanLower" Label="@L["graph.panLower"]" Disabled="@(!CanPanFrequency(-1))" OnClick="@(() => PanFrequency(-1))" />
+                        <IconButton Small Icon="LuxIcons.PanHigher" Label="@L["graph.panHigher"]" Disabled="@(!CanPanFrequency(1))" OnClick="@(() => PanFrequency(1))" />
                     </div>
-                    <FluentButton Type="ButtonType.Button" Size="ButtonSize.Small" aria-label="@L["graph.resetLabel"]"
-                                  Disabled="@(_frequencyZoom == 0 && _magnitudeZoom == 0)" OnClick="ResetZoom">@L["graph.reset"]</FluentButton>
+                    <LuxButton Appearance="LuxButtonAppearance.GhostSmall" aria-label="@L["graph.resetLabel"]"
+                               Disabled="@(_frequencyZoom == 0 && _magnitudeZoom == 0)" OnClick="ResetZoom">@L["graph.reset"]</LuxButton>
                 </div>
             </div>
             <svg @ref="_graph" aria-busy="@(Pending ? "true" : "false")" class="@(_pointerInPlot ? "audio-graph graph-probing" : "audio-graph")"
@@ -112,7 +91,8 @@
                       aria-label="@L["graph.probe"]" aria-describedby="@(_plotClipId + "-keys")"
                       aria-valuemin="@Svg(ProbeMinimum())" aria-valuemax="@Svg(ProbeMaximum())"
                       aria-valuenow="@Svg(reading?.Frequency ?? ProbeMinimum())" aria-valuetext="@ProbeValueText(reading)"
-                      @onfocus="FocusProbe" @onblur="BlurProbe" />
+                      data-own-keys="@string.Join(' ', s_probeMoveKeys)"
+                      @onfocus="FocusProbe" @onblur="BlurProbe" @onkeydown="KeyProbe" />
                 <g clip-path="@clipUrl" opacity="@(Pending ? "0.35" : "1")">
                     @foreach (CurveGroup group in CurveGroups())
                     {
@@ -171,7 +151,9 @@
                                     aria-label="@(point.Band is EqElement band ? L["graph.bandFrequency", band.Name] : L["graph.knotFrequency", point.Knot + 1])"
                                     aria-valuetext="@valueText"
                                     aria-valuenow="@Svg(point.FrequencyHz)" aria-valuemin="@Svg(MinimumFrequency())" aria-valuemax="@Svg(MaximumFrequency())"
+                                    data-own-keys="@string.Join(' ', point.GainDb is null ? s_frequencyPointKeys : s_gainPointKeys)"
                                     @onfocus="@(() => SelectPointAsync(point))"
+                                    @onkeydown="@(args => KeyPointAsync(args, point))"
                                     @onclick="@(() => TapPointAsync(point))" @onclick:stopPropagation />
                         </g>
                     }
@@ -188,16 +170,6 @@
                 <span><i aria-hidden="true"></i>@L["graph.magnitudeDb"]</span>
                 <span><i class="phase-key" aria-hidden="true"></i>@L["graph.phaseDegrees"]</span>
             </div>
-        </div>
-        <div hidden>
-            <FluentKeyCode Anchor="@(_plotClipId + "-probe")" Only="s_probeKeys" PreventDefaultOnly="s_probeMoveKeys" OnKeyDown="KeyProbe" />
-            @foreach (GraphPoint point in points)
-            {
-                <FluentKeyCode @key="@(point.Key + (point.GainDb is null ? ":frequency" : ":gain"))" Anchor="@(_plotClipId + "-" + point.Key)"
-                               Only="@(point.GainDb is null ? s_frequencyPointKeys : s_gainPointKeys)"
-                               PreventDefaultOnly="@(point.GainDb is null ? s_frequencyPointKeys : s_gainPointKeys)"
-                               OnKeyDown="@(args => KeyPointAsync(args, point))" />
-            }
         </div>
         <div class="graph-reading" aria-label="@L["graph.readings"]">
             @if (reading is not null)
@@ -234,20 +206,15 @@
                         @foreach (GraphSeries path in _series)
                         {
                             <div @key="path.Key" class="@(path.HasSignal ? "graph-path-choice" : "graph-path-choice graph-no-signal")">
-                                <FluentCheckbox AriaLabel="@(path.HasSignal ? path.Label() : L["graph.noSignalLabel", path.Label()])"
-                                                LabelPosition="LabelPosition.After"
-                                                Value="@IsVisible(path)" Disabled="@(!path.HasSignal)"
-                                                ValueChanged="@((bool visible) => Toggle(path, visible))">
-                                    <LabelTemplate>
-                                        <span>
-                                            <i class="path-swatch" style="color: @path.Color" aria-hidden="true"></i>@path.Label()
-                                            @if (!path.HasSignal)
-                                            {
-                                                <span class="graph-no-signal"> · @L["graph.noSignal"]</span>
-                                            }
-                                        </span>
-                                    </LabelTemplate>
-                                </FluentCheckbox>
+                                <LuxCheckbox AriaLabel="@(path.HasSignal ? path.Label() : L["graph.noSignalLabel", path.Label()])"
+                                             Value="@IsVisible(path)" Disabled="@(!path.HasSignal)"
+                                             ValueChanged="@((bool visible) => Toggle(path, visible))">
+                                    <i class="path-swatch" style="color: @path.Color" aria-hidden="true"></i>@path.Label()
+                                    @if (!path.HasSignal)
+                                    {
+                                        <span class="graph-no-signal"> · @L["graph.noSignal"]</span>
+                                    }
+                                </LuxCheckbox>
                             </div>
                         }
                     </div>

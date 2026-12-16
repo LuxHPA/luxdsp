@@ -269,6 +269,11 @@ fluent-dialog.screen-dialog::part(dialog) { margin-block: var(--lux-top-bar-heig
   .app-bar.in-dialog { min-height: var(--lux-app-bar); padding-block: 0; }
 }
 
+/* The texts around a response graph, in the caption type: its reading, its legend, the labels of its controls and of its paths. */
+.response-graph :is(.graph-reading, .graph-key, .graph-paths legend, .graph-control-group > span, .graph-path-choice .lux-checkbox) { font: var(--lux-type-caption); color: var(--lux-text-2); }
+.graph-reading :is(strong, b) { color: var(--lux-text-1); }
+.graph-key { border-radius: var(--lux-radius-5); background: color-mix(in srgb, var(--lux-surface-1) 85%, transparent); }
+
 /* A panel within a card, as a form that opens in it. */
 .sub-panel { padding: var(--lux-space-12) var(--lux-space-16); background: var(--lux-surface-2); border-radius: var(--lux-radius-12); }
 
