@@ -498,9 +498,6 @@
   <data name="players.sourceDisconnected" xml:space="preserve">
     <value>source not connected</value>
   </data>
-  <data name="players.playback" xml:space="preserve">
-    <value>Playback</value>
-  </data>
   <data name="players.source" xml:space="preserve">
     <value>Source</value>
   </data>

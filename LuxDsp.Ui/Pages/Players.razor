@@ -25,57 +25,56 @@ else
         <div class="card-grid">
             @foreach (PlayerStatus player in snapshot.Players)
             {
-                PlayerCard card = this.Describe(player, stale);
-                <article @key="player.Id" class="card player-card" aria-labelledby="@("player-" + player.Id)">
-                    <header class="card-header">
+                PlayerView card = this.Describe(player, stale);
+                <PlayerCard @key="player.Id"
+                            TitleId="@("player-" + player.Id)"
+                            Name="@card.Name"
+                            Processing="@(stale ? ChipState.Idle : card.Errors.Count > 0 ? ChipState.Dead : card.State == PlaybackState.Playing ? ChipState.On : ChipState.Idle)"
+                            Lit="@(!stale && card.State == PlaybackState.Playing && card.Errors.Count == 0)"
+                            SourceLabel="@L["players.source"]"
+                            OutputLabel="@L["players.output"]">
+                    <Mark>
                         <Node Tone="@card.Health" Label="@(player.Source.Connected ? L["players.sourceConnected"] : L["players.sourceDisconnected"])" />
-                        <h2 id="@("player-" + player.Id)">@card.Name</h2>
-                        <div class="card-actions">
-                            <IconButton Icon="@s_pathIcon" Label="@L["players.signalPath"]" AccessibleName="@L["players.signalPathOf", card.Name]" OnClick="@(() => _signalPath!.OpenAsync(player.Id))" />
-                            <IconButton Icon="@s_outputIcon" Label="@L["players.output"]" AccessibleName="@L["players.outputOf", card.Name]" OnClick="@(() => _outputDialog!.OpenAsync(player))" />
-                            <IconButton Icon="@s_infoIcon" Label="@L["players.info"]" AccessibleName="@L["players.infoOf", card.Name]" OnClick="@(() => _info!.OpenAsync(player.Id))" />
-                        </div>
-                    </header>
-
-                    @for (int index = 0; index < card.Errors.Count; index++)
-                    {
-                        string error = card.Errors[index];
-                        bool withAction = index == 0 && player.Conversion.Issues.Count > 0;
-                        <LuxMessageBar Kind="LuxMessageKind.Error" role="alert">
-                            <ChildContent>@error</ChildContent>
-                            <Actions>
-                                @if (withAction)
-                                {
-                                    <LuxButton Appearance="LuxButtonAppearance.GhostSmall" OnClick="@(() => _outputDialog!.OpenAsync(player))">@L["players.openOutput"]</LuxButton>
-                                }
-                            </Actions>
-                        </LuxMessageBar>
-                    }
-
-                    <dl class="facts aligned">
-                        <div>
-                            <dt>@L["players.playback"]</dt>
-                            <dd>@(stale ? "—" : L["players.states." + SnakeCaseEnumConverter<PlaybackState>.Name(card.State)])@if (!stale && player.CapacityWait) {<span class="muted">@L["players.capacityWait"]</span>}</dd>
-                        </div>
-                        <div>
-                            <dt>@L["players.source"]</dt>
-                            <dd class="numeric">@(card.Steps is not null && card.Steps.Count > 0 ? Formats.StreamLabel(card.Steps[0].Output) : "—")</dd>
-                        </div>
-                        <div>
-                            <dt>@L["players.output"]</dt>
-                            <dd class="numeric">
-                                @(card.Output is not null ? Formats.StreamLabel(card.Output.Output) : "—")
-                                @if (!stale && player.Conversion.BitPerfect)
-                                {
-                                    <Tag>@L["players.bitPerfect"]</Tag>
-                                }
-                            </dd>
-                        </div>
-                    </dl>
-
-                    <div class="profile-field">
+                    </Mark>
+                    <State>
+                        @(stale ? "—" : L["players.states." + SnakeCaseEnumConverter<PlaybackState>.Name(card.State)])
+                        @if (!stale && player.CapacityWait)
+                        {
+                            <span class="muted"> · @L["players.capacityWait"]</span>
+                        }
+                    </State>
+                    <Actions>
+                        <IconButton Icon="@s_pathIcon" Label="@L["players.signalPath"]" AccessibleName="@L["players.signalPathOf", card.Name]" OnClick="@(() => _signalPath!.OpenAsync(player.Id))" />
+                        <IconButton Icon="@s_outputIcon" Label="@L["players.output"]" AccessibleName="@L["players.outputOf", card.Name]" OnClick="@(() => _outputDialog!.OpenAsync(player))" />
+                        <IconButton Icon="@s_infoIcon" Label="@L["players.info"]" AccessibleName="@L["players.infoOf", card.Name]" OnClick="@(() => _info!.OpenAsync(player.Id))" />
+                    </Actions>
+                    <Messages>
+                        @for (int index = 0; index < card.Errors.Count; index++)
+                        {
+                            string error = card.Errors[index];
+                            bool withAction = index == 0 && player.Conversion.Issues.Count > 0;
+                            <LuxMessageBar Kind="LuxMessageKind.Error" role="alert">
+                                <ChildContent>@error</ChildContent>
+                                <Actions>
+                                    @if (withAction)
+                                    {
+                                        <LuxButton Appearance="LuxButtonAppearance.GhostSmall" OnClick="@(() => _outputDialog!.OpenAsync(player))">@L["players.openOutput"]</LuxButton>
+                                    }
+                                </Actions>
+                            </LuxMessageBar>
+                        }
+                    </Messages>
+                    <SourceStream>@(card.Steps is not null && card.Steps.Count > 0 ? Formats.StreamLabel(card.Steps[0].Output) : "—")</SourceStream>
+                    <OutputStream>
+                        @(card.Output is not null ? Formats.StreamLabel(card.Output.Output) : "—")
+                        @if (!stale && player.Conversion.BitPerfect)
+                        {
+                            <Tag>@L["players.bitPerfect"]</Tag>
+                        }
+                    </OutputStream>
+                    <Profile>
                         <div class="profile-label">
-                            <label class="muted" for="@("profile-" + player.Id)">@L["players.profile"]</label>
+                            <label class="leg-label" for="@("profile-" + player.Id)">@L["players.profile"]</label>
                             @if (!stale && card.ProfileState is not null)
                             {
                                 <Tag Dot Tone="@(card.ProfileState == "applied" ? LuxTone.Good : LuxTone.Warning)">@L["players.profileState." + card.ProfileState]</Tag>
@@ -100,8 +99,8 @@ else
                                 }
                             </LuxMessageBar>
                         }
-                    </div>
-                </article>
+                    </Profile>
+                </PlayerCard>
             }
         </div>
     }
@@ -298,7 +297,7 @@ else
     /// <param name="player">The player</param>
     /// <param name="stale">The live state is stale: the state of the player is unknown</param>
     /// <returns>The content of the card</returns>
-    private PlayerCard Describe(PlayerStatus player, bool stale)
+    private PlayerView Describe(PlayerStatus player, bool stale)
     {
         PlaybackPresence? playback = player.Playback;
         PlaybackState state = playback?.State ?? PlaybackState.Idle;
@@ -365,7 +364,7 @@ else
         {
             health = LuxTone.Good;
         }
-        return new PlayerCard(NameOf(player.Name, player.Id), state, steps, output, profileState, errors, health);
+        return new PlayerView(NameOf(player.Name, player.Id), state, steps, output, profileState, errors, health);
     }
 
     /// <summary>
@@ -556,8 +555,8 @@ else
     /// <param name="Output">The step that hands the audio to the player; null without steps</param>
     /// <param name="ProfileState">Whether its profile is applied, being applied or waiting for the next track; null for none</param>
     /// <param name="Errors">What keeps it from playing, most important first</param>
-    /// <param name="Health">The colour of its status dot: neutral while its state is unknown</param>
-    private sealed record PlayerCard(string Name, PlaybackState State, IReadOnlyList<SignalStep>? Steps, SignalStep? Output, string? ProfileState, List<string> Errors, LuxTone Health);
+    /// <param name="Health">The colour of its node: neutral while its state is unknown</param>
+    private sealed record PlayerView(string Name, PlaybackState State, IReadOnlyList<SignalStep>? Steps, SignalStep? Output, string? ProfileState, List<string> Errors, LuxTone Health);
 
     #endregion
 }

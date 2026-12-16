@@ -1,0 +1,31 @@
+.player-card { container-type: inline-size; display: grid; align-content: start; gap: var(--lux-space-16); }
+.player-header { display: flex; align-items: center; gap: var(--lux-space-12); min-width: 0; min-height: var(--lux-touch); }
+.player-header h2 { flex: 0 1 auto; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--lux-type-title); letter-spacing: 0; text-transform: none; color: var(--lux-text-1); }
+.player-state { flex: 0 100 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--lux-type-secondary); color: var(--lux-text-2); }
+.player-header .card-actions { margin-inline-start: auto; }
+
+/* The thread of the stream runs into the chip; after it, the output leaves in the accent while the player plays. */
+.player-strip { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 2fr); align-items: center; }
+.thread { height: var(--lux-stroke-light); background: var(--lux-ribbon-2); }
+.output-thread { height: var(--lux-stroke-light); }
+.lit .output-thread { background: linear-gradient(to right, var(--lux-accent), transparent); }
+.player-strip ::deep .lux-icon { width: var(--lux-icon-small); height: var(--lux-icon-small); }
+
+/* Source, profile and output side by side; the output at the end. */
+.player-legs { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr); align-items: start; gap: var(--lux-space-16) var(--lux-space-24); }
+.leg { display: grid; gap: var(--lux-space-4); min-width: 0; }
+.player-legs ::deep .leg-label { font: var(--lux-type-label); letter-spacing: var(--lux-type-label-tracking); text-transform: uppercase; color: var(--lux-text-2); }
+.leg-value { display: flex; flex-wrap: wrap; align-items: center; gap: var(--lux-space-8); overflow-wrap: anywhere; }
+.output-leg { justify-items: end; text-align: end; }
+.output-leg .leg-value { justify-content: flex-end; }
+
+/* A narrow card: the state goes under the name, the profile takes its own row under the source and the output. */
+@container (max-width: 480px) {
+  .player-header { flex-wrap: wrap; gap: 0 var(--lux-space-8); }
+  .player-header h2 { flex: 1 1 0; }
+  .player-state { order: 1; flex-basis: 100%; }
+}
+@container (max-width: 640px) {
+  .player-legs { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .profile-leg { grid-column: 1 / -1; grid-row: 2; }
+}
