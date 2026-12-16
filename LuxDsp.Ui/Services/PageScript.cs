@@ -145,6 +145,17 @@ public sealed class PageScript : IAsyncDisposable
         return new HttpResponseMessage((HttpStatusCode)answer.Status) { Content = new StringContent(answer.Body) };
     }
 
+    /// <summary>
+    /// Has the browser close the session at <paramref name="uri"/> and then load <paramref name="next"/>, on its own:
+    /// the server ends the connection of the pages as it closes the session
+    /// </summary>
+    /// <param name="uri">The address of the logout, relative to the pages</param>
+    /// <param name="csrfToken">The <c>X-CSRF-Token</c> of the session, or <see langword="null"/> for none</param>
+    /// <param name="next">The address loaded afterwards</param>
+    /// <returns>A task that completes when the browser has started</returns>
+    internal async Task SignOutAsync(string uri, string? csrfToken, string next) =>
+        await (await this.ModuleAsync()).InvokeVoidAsync("signOut", uri, csrfToken, next);
+
     #endregion
 
     #region Private methods

@@ -41,6 +41,17 @@ export async function send(method, url, json, csrfToken) {
   }
 }
 
+/**
+ * Closes the session and then loads the login, whatever the answer: the server ends the connection of the pages as it
+ * closes the session, so the browser goes on alone.
+ */
+export function signOut(url, csrfToken, next) {
+  const headers = csrfToken !== null ? { 'X-CSRF-Token': csrfToken } : {};
+  fetch(url, { method: 'POST', headers, credentials: 'same-origin' })
+    .catch(() => {})
+    .finally(() => location.replace(next));
+}
+
 /** Whether the viewport matches a media query now. */
 export function matchesMedia(query) {
   return matchMedia(query).matches;

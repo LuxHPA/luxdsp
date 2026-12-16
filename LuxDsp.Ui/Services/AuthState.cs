@@ -117,16 +117,7 @@ public sealed class AuthState
         if (!await drafts.LeaveEditorAsync())
             return;
 
-        try
-        {
-            using HttpResponseMessage response = await this._page.SendAsync(HttpMethod.Post, "api/auth/logout", null, this.CsrfToken);
-            await ApiException.EnsureSuccessAsync(response, CancellationToken.None);
-        }
-        catch (ApiException)
-        {
-            // The session the server kept is the one the pages start again with
-        }
-        this._navigation.NavigateTo("login", forceLoad: true, replace: true);
+        await this._page.SignOutAsync("api/auth/logout", this.CsrfToken, this._navigation.ToAbsoluteUri("login").AbsoluteUri);
     }
 
     /// <summary>
