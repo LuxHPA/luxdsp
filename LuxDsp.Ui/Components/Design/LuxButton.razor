@@ -16,10 +16,6 @@
         }
     }
 </button>
-@if (Tooltip is not null && Id is not null)
-{
-    <HoverTip Anchor="@Id" Text="@Tooltip" />
-}
 
 @code {
     #region Private methods
@@ -87,12 +83,6 @@
     /// </summary>
     [Parameter]
     public bool Autofocus { get; set; }
-
-    /// <summary>
-    /// A hint shown on hover, with a pointer only; it needs <see cref="Id"/>
-    /// </summary>
-    [Parameter]
-    public string? Tooltip { get; set; }
 
     /// <summary>
     /// Classes added to the button

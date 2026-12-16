@@ -137,7 +137,6 @@
                         <li @key="module.Id" class="list-row selectable @(isSelected ? "selected" : null) @(module.Bypass ? "bypassed" : null)">
                             <LuxSwitch Class="filter-enabled"
                                        AriaLabel="@L["editor.filterActive", index + 1, label]"
-                                       Tooltip="@(module.Bypass ? L["editor.enableFilter"] : L["editor.bypassFilter"])"
                                        Value="@(!module.Bypass)"
                                        ValueChanged="@(enabled => SetFilterEnabledAsync(module, enabled))" />
                             <button @ref="_selectButtons[module.Id]"
@@ -147,8 +146,7 @@
                                     aria-pressed="@(isSelected ? "true" : "false")"
                                     @onclick="@(() => SelectModuleAsync(module.Id))">
                                 <span class="list-text">
-                                    <span id="@("module-label-" + module.Id)" class="list-headline">@label</span>
-                                    <HoverTip Anchor="@("module-label-" + module.Id)" Text="@label" />
+                                    <span class="list-headline">@label</span>
                                     <span class="list-supporting numeric">@ElementSummary(module)</span>
                                 </span>
                             </button>

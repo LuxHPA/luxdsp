@@ -83,8 +83,7 @@
                 string name = DeviceName(device);
                 <li @key="device.Id" class="list-row">
                     <div class="list-text">
-                        <span id="@("device-" + device.Id)" class="list-headline">@name</span>
-                        <HoverTip Anchor="@("device-" + device.Id)" Text="@name" />
+                        <span class="list-headline">@name</span>
                         <span class="list-supporting">@L["remote.lastUsed", device.LastUsedAt.ToLocalTime().ToString("g", CultureInfo.CurrentCulture), device.LastIp ?? "—"]</span>
                     </div>
                     <IconButton Icon="@s_revokeIcon" Danger Label="@L["remote.revoke"]" AccessibleName="@L["remote.revokeOf", name]" Disabled="@(_busy || Live.Stale)" OnClick="@(() => AskRevokeAsync(device))" />

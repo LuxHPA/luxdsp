@@ -31,7 +31,6 @@ else
                     <header class="card-header">
                         <StatusDot Tone="@card.Health" Label="@(player.Source.Connected ? L["players.sourceConnected"] : L["players.sourceDisconnected"])" />
                         <h2 id="@("player-" + player.Id)">@card.Name</h2>
-                        <HoverTip Anchor="@("player-" + player.Id)" Text="@player.Id" />
                         <div class="card-actions">
                             <IconButton Icon="@s_pathIcon" Label="@L["players.signalPath"]" AccessibleName="@L["players.signalPathOf", card.Name]" OnClick="@(() => _signalPath!.OpenAsync(player.Id))" />
                             <IconButton Icon="@s_outputIcon" Label="@L["players.output"]" AccessibleName="@L["players.outputOf", card.Name]" OnClick="@(() => _outputDialog!.OpenAsync(player))" />
@@ -116,8 +115,7 @@ else
                 {
                     <li @key="player.Id" class="list-row">
                         <div class="list-text">
-                            <span id="@("player-name-" + player.Id)" class="list-headline">@NameOf(player.Name, player.Id)</span>
-                            <HoverTip Anchor="@("player-name-" + player.Id)" Text="@player.Id" />
+                            <span class="list-headline">@NameOf(player.Name, player.Id)</span>
                             <span class="list-supporting">@L["players.rejectedVersions", player.Version ?? "—", player.PlayerProtocolVersion?.ToString(CultureInfo.InvariantCulture) ?? L["players.rejectedNoVersion"].Value, player.ServerProtocolVersion]</span>
                         </div>
                         <Tag Dot Tone="LuxTone.Error">@L["players.update." + SnakeCaseEnumConverter<ProtocolUpdate>.Name(player.Update)]</Tag>

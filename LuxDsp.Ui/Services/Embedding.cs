@@ -3,7 +3,7 @@ namespace LuxDsp.Ui.Services;
 /// <summary>
 /// The pages inside LuxDroid, which opens them in its WebView with <c>?embedded=light</c> or <c>?embedded=dark</c>,
 /// the theme of the app, and with the language of the phone. Embedded, the pages take the theme of the app and the
-/// session the app opened: they have no choice of the language or of the theme, no sign out and no tooltips. The host reads the
+/// session the app opened: they have no choice of the language or of the theme, and no sign out. The host reads the
 /// parameter, marks the body with it (<c>data-embedded</c>), so that the theme of the app holds from the first paint
 /// and over the theme the browser keeps, and hands its value to <see cref="Routes"/>, which starts the pages with it
 /// </summary>
@@ -19,14 +19,6 @@ public sealed class Embedding
     #endregion
 
     #region Public methods
-
-    /// <summary>
-    /// The tooltip of a control: in a browser the given text, inside LuxDroid none, since the app shows no tooltips and
-    /// its controls carry what they mean in their icon and accessible name
-    /// </summary>
-    /// <param name="text">The text of the tooltip in a browser</param>
-    /// <returns><paramref name="text"/> in a browser; <see langword="null"/> inside LuxDroid</returns>
-    public string? Tooltip(string text) => this.Embedded ? null : text;
 
     /// <summary>
     /// Whether <paramref name="value"/> is a theme of the app, <c>light</c> or <c>dark</c>

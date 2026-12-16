@@ -1941,12 +1941,6 @@
   <data name="editor.filterActive" xml:space="preserve">
     <value>Filtro {0}: {1}, attivo</value>
   </data>
-  <data name="editor.enableFilter" xml:space="preserve">
-    <value>Attiva il filtro</value>
-  </data>
-  <data name="editor.bypassFilter" xml:space="preserve">
-    <value>Metti il filtro in bypass</value>
-  </data>
   <data name="editor.moveUp" xml:space="preserve">
     <value>Sposta su</value>
   </data>

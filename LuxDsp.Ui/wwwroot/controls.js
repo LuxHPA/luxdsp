@@ -85,7 +85,7 @@ function anchorOf(popup) {
 
 /** The popup an element opens, if any. */
 function popupOf(trigger) {
-  return trigger.id ? document.querySelector(`[data-anchor="${CSS.escape(trigger.id)}"][popover]:not([role="tooltip"])`) : null;
+  return trigger.id ? document.querySelector(`[data-anchor="${CSS.escape(trigger.id)}"][popover]`) : null;
 }
 
 /** Opens a popup at its anchor, marking the chosen option, or the first or last choice. */
@@ -94,7 +94,7 @@ function open(popup, from) {
   if (!anchor || popup.matches(OPEN)) {
     return;
   }
-  document.querySelectorAll(`[popover="manual"][data-anchor]${OPEN}:not([role="tooltip"])`).forEach((other) => close(other, false));
+  document.querySelectorAll(`[popover="manual"][data-anchor]${OPEN}`).forEach((other) => close(other, false));
   popup.showPopover();
   anchor.setAttribute('aria-expanded', 'true');
   place(popup, anchor);
@@ -155,7 +155,7 @@ document.addEventListener('click', (event) => {
 
 /** A press outside an open popup and its anchor closes the popup, as a press on the anchor itself does through its click. */
 document.addEventListener('pointerdown', (event) => {
-  document.querySelectorAll(`[popover="manual"][data-anchor]${OPEN}:not([role="tooltip"])`).forEach((popup) => {
+  document.querySelectorAll(`[popover="manual"][data-anchor]${OPEN}`).forEach((popup) => {
     const anchor = anchorOf(popup);
     if (!popup.contains(event.target) && !anchor?.contains(event.target)) {
       close(popup, false);
@@ -269,64 +269,6 @@ function replaceOpen(event) {
 }
 addEventListener('resize', replaceOpen);
 addEventListener('scroll', replaceOpen, true);
-
-// Tooltips: shown while a fine pointer rests on their anchor or the keyboard focus is on it, never on touch
-const hover = matchMedia('(hover: hover) and (pointer: fine)');
-
-/** The tooltip of an element, if any. */
-function tipOf(element) {
-  for (let anchor = element instanceof Element ? element.closest('[id]') : null; anchor; anchor = anchor.parentElement?.closest('[id]')) {
-    const tip = document.querySelector(`[role="tooltip"][data-anchor="${CSS.escape(anchor.id)}"]`);
-    if (tip) {
-      return { tip, anchor };
-    }
-  }
-  return null;
-}
-
-/** Shows a tooltip under its anchor. */
-function showTip(found) {
-  if (!hover.matches || found.tip.matches(OPEN)) {
-    return;
-  }
-  found.tip.showPopover();
-  place(found.tip, found.anchor);
-}
-
-/** Hides a tooltip. */
-function hideTip(found) {
-  if (found.tip.matches(OPEN)) {
-    found.tip.hidePopover();
-  }
-}
-
-document.addEventListener('pointerover', (event) => {
-  const found = tipOf(event.target);
-  if (found && event.pointerType === 'mouse') {
-    showTip(found);
-  }
-});
-document.addEventListener('pointerout', (event) => {
-  const found = tipOf(event.target);
-  if (found && !found.anchor.contains(event.relatedTarget)) {
-    hideTip(found);
-  }
-});
-document.addEventListener('focusin', (event) => {
-  const found = tipOf(event.target);
-  if (found && event.target.matches(':focus-visible')) {
-    showTip(found);
-  }
-});
-document.addEventListener('focusout', (event) => {
-  const found = tipOf(event.target);
-  if (found) {
-    hideTip(found);
-  }
-});
-document.addEventListener('pointerdown', () => {
-  document.querySelectorAll(`[role="tooltip"][popover]${OPEN}`).forEach((tip) => tip.hidePopover());
-}, true);
 
 // Dialogs: the focus goes back to what opened them
 const openers = new WeakMap();

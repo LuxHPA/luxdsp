@@ -1,6 +1,6 @@
 @inject PageScript Script
 
-@* An action that chooses files: a ghost button with its label, or an icon button with its label as tooltip, which opens the file input beside it; the input is emptied after each choice, so that the same files can be chosen again *@
+@* An action that chooses files: a ghost button with its label, or an icon button with its label as accessible name, which opens the file input beside it; the input is emptied after each choice, so that the same files can be chosen again *@
 <InputFile id="@_inputId"
            class="visually-hidden"
            tabindex="-1"
@@ -46,7 +46,7 @@ else
     #region Properties
 
     /// <summary>
-    /// The label of the button, or its tooltip and accessible name when it is an icon
+    /// The label of the button, or its accessible name when it is an icon
     /// </summary>
     [Parameter, EditorRequired]
     public string Label { get; set; } = string.Empty;

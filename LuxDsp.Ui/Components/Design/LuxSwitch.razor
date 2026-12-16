@@ -10,10 +10,6 @@ else
         @Control
     </label>
 }
-@if (Tooltip is not null)
-{
-    <HoverTip Anchor="@_id" Text="@Tooltip" />
-}
 
 @code {
     #region Fields
@@ -90,12 +86,6 @@ else
     /// </summary>
     [Parameter]
     public string? AriaLabel { get; set; }
-
-    /// <summary>
-    /// A hint shown on hover, with a pointer only
-    /// </summary>
-    [Parameter]
-    public string? Tooltip { get; set; }
 
     /// <summary>
     /// The id of the switch

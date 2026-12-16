@@ -1,4 +1,4 @@
-@* An action shown as an icon, with its label as tooltip (in a browser) and accessible name: drawn 40, sensitive on 48 on phones; a selected action is in the accent, a deleting one in the error colour *@
+@* An action shown as an icon, with its label as accessible name: drawn 40, sensitive on 48 on phones; a selected action is in the accent, a deleting one in the error colour *@
 <button type="button" id="@_id" class="icon-button @(Danger ? "danger" : null) @(Selected ? "selected" : null) @(Small ? "small" : null) @Class" aria-label="@(AccessibleName ?? Label)" disabled="@Disabled" aria-disabled="@(Loading ? "true" : null)" aria-busy="@(Loading ? "true" : null)" @onclick="ClickAsync" @attributes="AdditionalAttributes">
     @if (Loading)
     {
@@ -10,13 +10,12 @@
         <LuxIcon Icon="Icon" />
     }
 </button>
-<HoverTip Anchor="@_id" Text="@Label" />
 
 @code {
     #region Fields
 
     /// <summary>
-    /// The id of the button, which anchors its tooltip and its menu
+    /// The id of the button, which anchors its menu
     /// </summary>
     private string _id = LuxId.New();
 
@@ -53,7 +52,7 @@
     public LuxHPA.Design.Icons.LuxIcon Icon { get; set; } = default!;
 
     /// <summary>
-    /// What the action does, shown as tooltip in a browser and read as the name of the button
+    /// What the action does, read as the name of the button
     /// </summary>
     [Parameter, EditorRequired]
     public string Label { get; set; } = string.Empty;
