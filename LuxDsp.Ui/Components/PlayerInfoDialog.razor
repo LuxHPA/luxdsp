@@ -325,7 +325,7 @@
     /// </summary>
     private void Refresh()
     {
-        if (!this.Open)
+        if (this._dialog?.Open != true)
             return;
         _ = this.InvokeAsync(() =>
         {
@@ -339,7 +339,7 @@
     /// </summary>
     private void RefreshClock()
     {
-        if (this.Open)
+        if (this._dialog?.Open == true)
             _ = this.InvokeAsync(this.StateHasChanged);
     }
 
@@ -489,11 +489,6 @@
     #endregion
 
     #region Properties
-
-    /// <summary>
-    /// The dialog is open
-    /// </summary>
-    private bool Open => this._dialog?.Open == true;
 
     /// <summary>
     /// The name of the player in the title: its name, else its id, else that it is not connected

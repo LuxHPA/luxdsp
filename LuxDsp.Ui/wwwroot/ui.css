@@ -146,8 +146,8 @@ fluent-button[icon-only] svg { width: 24px; height: 24px; }
 }
 .list-row:first-child { border-top: 0; }
 .list-text { display: grid; flex: 1 1 auto; min-width: 0; text-align: start; }
-.list-headline { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--lux-type-body); color: var(--lux-text-1); }
-.list-supporting { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--lux-type-secondary); color: var(--lux-text-2); }
+.list-headline { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--lux-type-body-strong); color: var(--lux-text-1); }
+.list-supporting { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--lux-type-caption); color: var(--lux-text-2); }
 /* A row that opens something: the whole row is the button. */
 .list-row > .row-button { flex: 1 1 auto; align-self: stretch; min-width: 0; height: auto; min-height: var(--lux-row-2); margin-block: -1px; padding: 0; justify-content: flex-start; border: 0; border-radius: 0; font: var(--lux-type-body-strong); }
 .list-row > .row-button::part(content) { display: flex; width: 100%; min-width: 0; }
