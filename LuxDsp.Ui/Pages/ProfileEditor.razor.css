@@ -3,7 +3,6 @@
 /* The element's own bar exists only on a phone, when the element has its own screen. */
 .workspace ::deep .detail-bar { display: none; }
 .workspace-notices { display: grid; gap: var(--lux-space-8); margin-block-end: var(--lux-space-8); }
-.workspace-notices ::deep fluent-message-bar { min-height: 0; padding-block: var(--lux-space-4); font: var(--lux-type-caption); }
 
 /*
     The chain beside the element open in it, both as tall as the window under the header: the list scrolls within its
@@ -24,7 +23,7 @@
   scrollbar-width: thin;
 }
 .effect-list { margin: 0; padding: 0; list-style: none; }
-.effect-list > .list-row { padding-inline-start: var(--lux-space-8); border-top: 1px solid var(--colorNeutralStroke3); }
+.effect-list > .list-row { border-top: 1px solid var(--lux-rule); }
 .chain-panel ::deep .filter-enabled { flex: none; }
 .chain-panel ::deep .row-button .list-text { padding-block: var(--lux-space-8); }
 
@@ -42,14 +41,11 @@
   display: grid;
   gap: var(--lux-space-4);
   padding-block-start: var(--lux-space-8);
-  border-block-start: 1px solid var(--colorNeutralStroke2);
+  border-block-start: 1px solid var(--lux-rule);
 }
 .workspace ::deep .rate-field { width: 13rem; }
-/* The dropdown keeps its own least width, so the field wraps instead of overflowing. */
-.workspace ::deep .rate-field fluent-dropdown { min-width: 160px; }
-/* In the toolbar of a graph the rate keeps its label beside it, on the row of the other controls. */
+/* In the toolbar of a graph the rate takes the width of its value. */
 .response-panel ::deep .rate-field, .response-page ::deep .rate-field { width: auto; flex: none; }
-.response-panel ::deep .rate-field, .response-page ::deep .rate-field { grid-template-columns: auto auto; }
 /* On a phone the rate in the corner of a graph is an icon with its menu */
 .rate-menu { display: none; }
 .response-page { --lux-graph-height: max(260px, calc(100dvh - 16rem)); display: grid; gap: var(--lux-space-4); padding-block: var(--lux-space-12); }

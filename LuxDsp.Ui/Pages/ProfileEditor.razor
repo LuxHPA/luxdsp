@@ -22,23 +22,22 @@
     }
     <AppBar Class="list-bar" Back="@(() => Navigation.NavigateTo("profiles"))" BackLabel="@L["editor.back"]">
         <TitleContent>
-            <FluentTextInput Class="title-input"
-                             aria-label="@L["editor.name"]"
-                             MaxLength="@_catalog?.Limits.MaximumNameCharacters"
-                             Placeholder="@L["editor.namePlaceholder"]"
-                             AutoComplete="off"
-                             Immediate
-                             Value="@_document.Name"
-                             ValueChanged="@(name => EditAsync(_document with { Name = name ?? string.Empty }, false))" />
+            <LuxTextInput Class="title-input"
+                          AriaLabel="@L["editor.name"]"
+                          MaxLength="@_catalog?.Limits.MaximumNameCharacters"
+                          Placeholder="@L["editor.namePlaceholder"]"
+                          AutoComplete="off"
+                          Immediate
+                          Value="@_document.Name"
+                          ValueChanged="@(name => EditAsync(_document with { Name = name ?? string.Empty }, false))" />
         </TitleContent>
         <Tabs>
-            <FluentTabs Class="editor-tabs"
-                        aria-label="@L["editor.sections"]"
-                        ActiveTabId="@(EditorOpen ? CHAIN_TAB : RESPONSE_TAB)"
-                        ActiveTabIdChanged="TabChangedAsync">
-                <FluentTab Id="@CHAIN_TAB" Header="@L["editor.chain"]" aria-controls="profile-dsp" @onclick="@(() => SetSectionAsync(EditorSection.Chain))" />
-                <FluentTab Id="@RESPONSE_TAB" Header="@L["editor.response"]" aria-controls="profile-response" />
-            </FluentTabs>
+            <LuxTabs AriaLabel="@L["editor.sections"]"
+                     ActiveId="@(EditorOpen ? CHAIN_TAB : RESPONSE_TAB)"
+                     ActiveIdChanged="TabChangedAsync">
+                <LuxTab Id="@CHAIN_TAB" Header="@L["editor.chain"]" aria-controls="profile-dsp" OnClick="@(() => SetSectionAsync(EditorSection.Chain))" />
+                <LuxTab Id="@RESPONSE_TAB" Header="@L["editor.response"]" aria-controls="profile-response" />
+            </LuxTabs>
         </Tabs>
         <Actions>
             <SaveAction Disabled="@(_loading || _stale || (!_dirty && _profile is not null))" Dirty="_dirty" Saving="_saving" OnSave="SaveAsync" />
@@ -52,11 +51,11 @@
         <Actions>
             @if (selectedElement is EqElement)
             {
-                <IconButton Icon="@s_addIcon" Label="@L["editor.addBand"]" Disabled="@(!CanAddElement)" OnClick="AddEqBandAsync" />
+                <IconButton Icon="LuxIcons.Add" Label="@L["editor.addBand"]" Disabled="@(!CanAddElement)" OnClick="AddEqBandAsync" />
             }
             @if (selectedElement is not null)
             {
-                <IconButton Icon="@s_deleteIcon" Danger Label="@L["editor.removeFilter"]" OnClick="@(() => RemoveModuleAsync(selectedIndex))" />
+                <IconButton Icon="LuxIcons.Delete" Danger Label="@L["editor.removeFilter"]" OnClick="@(() => RemoveModuleAsync(selectedIndex))" />
             }
             <SaveAction Disabled="@(_loading || _stale || (!_dirty && _profile is not null))" Dirty="_dirty" Saving="_saving" OnSave="SaveAsync" />
         </Actions>
@@ -67,43 +66,43 @@
         <div class="workspace-notices">
             @if (!string.IsNullOrEmpty(_pageError))
             {
-                <FluentMessageBar Intent="MessageBarIntent.Error" role="alert">
+                <LuxMessageBar Kind="LuxMessageKind.Error" role="alert">
                     <ChildContent>@_pageError</ChildContent>
-                    <ActionsTemplate>
+                    <Actions>
                         @if (_pageRetry)
                         {
-                            <FluentButton Type="ButtonType.Button" Size="ButtonSize.Small" OnClick="@(() => LoadAsync(true))">@L["common.retry"]</FluentButton>
+                            <LuxButton Appearance="LuxButtonAppearance.GhostSmall" OnClick="@(() => LoadAsync(true))">@L["common.retry"]</LuxButton>
                         }
-                    </ActionsTemplate>
-                </FluentMessageBar>
+                    </Actions>
+                </LuxMessageBar>
             }
             @if (!string.IsNullOrEmpty(_saveError))
             {
-                <FluentMessageBar Intent="MessageBarIntent.Error" role="alert">@_saveError</FluentMessageBar>
+                <LuxMessageBar Kind="LuxMessageKind.Error" role="alert">@_saveError</LuxMessageBar>
             }
             @if (!string.IsNullOrEmpty(_graphError))
             {
-                <FluentMessageBar Intent="MessageBarIntent.Error" role="alert">
+                <LuxMessageBar Kind="LuxMessageKind.Error" role="alert">
                     <ChildContent>@_graphError</ChildContent>
-                    <ActionsTemplate>
+                    <Actions>
                         @if (_graphRetry)
                         {
-                            <FluentButton Type="ButtonType.Button" Size="ButtonSize.Small" OnClick="@(() => ScheduleGraph())">@L["common.retry"]</FluentButton>
+                            <LuxButton Appearance="LuxButtonAppearance.GhostSmall" OnClick="@(() => ScheduleGraph())">@L["common.retry"]</LuxButton>
                         }
-                    </ActionsTemplate>
-                </FluentMessageBar>
+                    </Actions>
+                </LuxMessageBar>
             }
             @if (_document.AutoHeadroom && !string.IsNullOrEmpty(_headroomError) && _headroomError != _graphError)
             {
-                <FluentMessageBar Intent="MessageBarIntent.Error" role="alert">
+                <LuxMessageBar Kind="LuxMessageKind.Error" role="alert">
                     <ChildContent>@_headroomError</ChildContent>
-                    <ActionsTemplate>
+                    <Actions>
                         @if (_headroomRetry)
                         {
-                            <FluentButton Type="ButtonType.Button" Size="ButtonSize.Small" OnClick="RefreshHeadroom">@L["common.retry"]</FluentButton>
+                            <LuxButton Appearance="LuxButtonAppearance.GhostSmall" OnClick="RefreshHeadroom">@L["common.retry"]</LuxButton>
                         }
-                    </ActionsTemplate>
-                </FluentMessageBar>
+                    </Actions>
+                </LuxMessageBar>
             }
         </div>
     }
@@ -113,21 +112,20 @@
             <div class="chain-panel card list" role="group" aria-label="@L["editor.chainElements"]">
                 @{ bool headroomSelected = _section == EditorSection.Headroom; }
                 <div class="list-row selectable @(headroomSelected ? "selected" : null)">
-                    <FluentButton @ref="_headroomButton"
-                                  Id="headroom-button"
-                                  Class="row-button"
-                                  Type="ButtonType.Button"
-                                  Appearance="ButtonAppearance.Transparent"
-                                  aria-pressed="@(headroomSelected ? "true" : "false")"
-                                  aria-controls="headroom-settings"
-                                  OnClick="@(() => SetSectionAsync(EditorSection.Headroom))">
+                    <button @ref="_headroomButton"
+                            type="button"
+                            id="headroom-button"
+                            class="row-button"
+                            aria-pressed="@(headroomSelected ? "true" : "false")"
+                            aria-controls="headroom-settings"
+                            @onclick="@(() => SetSectionAsync(EditorSection.Headroom))">
                         <span class="list-text">
                             <span class="list-headline">@L["editor.headroom"]</span>
                             <span class="list-supporting numeric">
                                 @HeadroomSummary
                             </span>
                         </span>
-                    </FluentButton>
+                    </button>
                 </div>
                 <ol @ref="_effectList" class="effect-list" aria-label="@(_document.Elements.Count == 1 ? L["editor.filterCountOne"] : L["editor.filtersCount", _document.Elements.Count])">
                     @for (int position = 0; position < _document.Elements.Count; position++)
@@ -138,49 +136,41 @@
                         string label = FilterName(module);
                         string menuId = $"filter-menu-{module.Id}";
                         <li @key="module.Id" class="list-row selectable @(isSelected ? "selected" : null) @(module.Bypass ? "bypassed" : null)">
-                            <FluentSwitch Class="filter-enabled"
-                                          AriaLabel="@L["editor.filterActive", index + 1, label]"
-                                          Tooltip="@Embedding.Tooltip(module.Bypass ? L["editor.enableFilter"] : L["editor.bypassFilter"])"
-                                          Value="@(!module.Bypass)"
-                                          ValueChanged="@(enabled => SetFilterEnabledAsync(module, enabled))" />
-                            <FluentButton @ref="_selectButtons[module.Id]"
-                                          Id="@($"filter-select-{module.Id}")"
-                                          Class="row-button"
-                                          Type="ButtonType.Button"
-                                          Appearance="ButtonAppearance.Transparent"
-                                          aria-pressed="@(isSelected ? "true" : "false")"
-                                          OnClick="@(() => SelectModuleAsync(module.Id))">
+                            <LuxSwitch Class="filter-enabled"
+                                       AriaLabel="@L["editor.filterActive", index + 1, label]"
+                                       Tooltip="@Embedding.Tooltip(module.Bypass ? L["editor.enableFilter"] : L["editor.bypassFilter"])"
+                                       Value="@(!module.Bypass)"
+                                       ValueChanged="@(enabled => SetFilterEnabledAsync(module, enabled))" />
+                            <button @ref="_selectButtons[module.Id]"
+                                    type="button"
+                                    id="@($"filter-select-{module.Id}")"
+                                    class="row-button"
+                                    aria-pressed="@(isSelected ? "true" : "false")"
+                                    @onclick="@(() => SelectModuleAsync(module.Id))">
                                 <span class="list-text">
                                     <span id="@("module-label-" + module.Id)" class="list-headline">@label</span>
                                     <HoverTip Anchor="@("module-label-" + module.Id)" Text="@label" />
                                     <span class="list-supporting numeric">@ElementSummary(module)</span>
                                 </span>
-                            </FluentButton>
-                            <FluentButton Id="@menuId"
-                                          Appearance="ButtonAppearance.Subtle"
-                                          Type="ButtonType.Button"
-                                          IconOnly
-                                          IconStart="@s_moreIcon"
-                                          aria-label="@L["editor.filterActionsOf", index + 1, label]" />
-                            <FluentMenu Trigger="@menuId">
-                                <FluentMenuList>
-                                    <FluentMenuItem Disabled="@(index == 0)" OnClick="@(() => MoveModuleAsync(index, -1))">@L["editor.moveUp"]</FluentMenuItem>
-                                    <FluentMenuItem Disabled="@(index == _document.Elements.Count - 1)" OnClick="@(() => MoveModuleAsync(index, 1))">@L["editor.moveDown"]</FluentMenuItem>
-                                    <FluentDivider role="separator" />
-                                    <FluentMenuItem Class="danger-item" OnClick="@(() => RemoveModuleAsync(index))">@L["editor.removeFilter"]</FluentMenuItem>
-                                </FluentMenuList>
-                            </FluentMenu>
+                            </button>
+                            <IconButton Id="@menuId" Icon="LuxIcons.More" Label="@L["editor.filterActionsOf", index + 1, label]" aria-haspopup="menu" aria-expanded="false" />
+                            <LuxMenu Anchor="@menuId">
+                                <LuxMenuItem Disabled="@(index == 0)" OnClick="@(() => MoveModuleAsync(index, -1))">@L["editor.moveUp"]</LuxMenuItem>
+                                <LuxMenuItem Disabled="@(index == _document.Elements.Count - 1)" OnClick="@(() => MoveModuleAsync(index, 1))">@L["editor.moveDown"]</LuxMenuItem>
+                                <LuxDivider />
+                                <LuxMenuItem Danger OnClick="@(() => RemoveModuleAsync(index))">@L["editor.removeFilter"]</LuxMenuItem>
+                            </LuxMenu>
                         </li>
                     }
                 </ol>
                 <div class="list-row">
-                    <FluentButton Class="row-button add-row"
-                                  Type="ButtonType.Button"
-                                  Appearance="ButtonAppearance.Transparent"
-                                  IconStart="@s_addRowIcon"
-                                  aria-haspopup="dialog"
-                                  Disabled="@(!CanAddElement)"
-                                  OnClick="@(() => _pickerDialog!.ShowAsync())">@L["editor.addFilter"]</FluentButton>
+                    <button type="button"
+                            class="row-button add-row"
+                            aria-haspopup="dialog"
+                            disabled="@(!CanAddElement)"
+                            @onclick="@(() => _pickerDialog!.ShowAsync())">
+                        <LuxIcon Icon="LuxIcons.Add" />@L["editor.addFilter"]
+                    </button>
                 </div>
             </div>
             @if (_section == EditorSection.Headroom)
@@ -190,9 +180,9 @@
                         <h2 @ref="_inspectorTitle" id="headroom-title" tabindex="-1">@L["editor.headroom"]</h2>
                         <div class="switch-row">
                             <label for="auto-headroom">@L["editor.autoHeadroom"]</label>
-                            <FluentSwitch Id="auto-headroom"
-                                          Value="@_document.AutoHeadroom"
-                                          ValueChanged="@(automatic => EditAsync(_document with { AutoHeadroom = automatic }, true))" />
+                            <LuxSwitch Id="auto-headroom"
+                                       Value="@_document.AutoHeadroom"
+                                       ValueChanged="@(automatic => EditAsync(_document with { AutoHeadroom = automatic }, true))" />
                         </div>
                     </div>
                     <div class="inspector-row fields">
@@ -204,19 +194,20 @@
                                     <dd class="numeric">@ComputedHeadroomLabel</dd>
                                 </div>
                             </dl>
-                            @RateField(true, false)
+                            @RateField(true)
                         }
                         else
                         {
-                            <FluentNumberInput TValue="double"
-                                               Class="value-field"
-                                               Label="@L["editor.preGain"]"
-                                               Step="0.1"
-                                               Min="@(_catalog?.HeadroomDb.Minimum ?? double.MinValue)"
-                                               Max="@(_catalog?.HeadroomDb.Maximum ?? double.MaxValue)"
-                                               @attributes="AudioModule.InvalidState(AudioModule.OutOfRange(_document.HeadroomDb, _catalog?.HeadroomDb))"
-                                               Value="@_document.HeadroomDb"
-                                               ValueChanged="@(value => EditAsync(_document with { HeadroomDb = value }, true))" />
+                            <LuxNumberInput TValue="double"
+                                            Class="value-field"
+                                            Label="@L["editor.preGain"]"
+                                            Step="0.1"
+                                            Min="@_catalog?.HeadroomDb.Minimum"
+                                            Max="@_catalog?.HeadroomDb.Maximum"
+                                            Unit="dB"
+                                            Invalid="@AudioModule.OutOfRange(_document.HeadroomDb, _catalog?.HeadroomDb)"
+                                            Value="@_document.HeadroomDb"
+                                            ValueChanged="@(value => EditAsync(_document with { HeadroomDb = value }, true))" />
                         }
                     </div>
                 </section>
@@ -226,25 +217,25 @@
                 <section class="inspector card" aria-label="@L["editor.filterSettings"]">
                     <div class="inspector-row">
                         <h2 @ref="_inspectorTitle" tabindex="-1">@L["elements.names." + TypeName(selected)]</h2>
-                        <FluentTextInput Class="inspector-name"
-                                         aria-label="@L["editor.filterName"]"
-                                         Placeholder="@L["editor.filterName"]"
-                                         MaxLength="@_catalog?.Limits.MaximumNameCharacters"
-                                         Immediate
-                                         Value="@selected.Name"
-                                         ValueChanged="@(name => ReplaceElementAsync(selected with { Name = name ?? string.Empty }, false))" />
+                        <LuxTextInput Class="inspector-name"
+                                      AriaLabel="@L["editor.filterName"]"
+                                      Placeholder="@L["editor.filterName"]"
+                                      MaxLength="@_catalog?.Limits.MaximumNameCharacters"
+                                      Immediate
+                                      Value="@selected.Name"
+                                      ValueChanged="@(name => ReplaceElementAsync(selected with { Name = name ?? string.Empty }, false))" />
                         <div class="switch-row">
                             <label for="filter-active">@L["editor.active"]</label>
-                            <FluentSwitch Id="filter-active"
-                                          Value="@(!selected.Bypass)"
-                                          ValueChanged="@(enabled => SetFilterEnabledAsync(selected, enabled))" />
+                            <LuxSwitch Id="filter-active"
+                                       Value="@(!selected.Bypass)"
+                                       ValueChanged="@(enabled => SetFilterEnabledAsync(selected, enabled))" />
                         </div>
                         <div class="card-actions">
                             @if (selected is EqElement)
                             {
-                                <IconButton Icon="@s_addIcon" Label="@L["editor.addBand"]" Disabled="@(!CanAddElement)" OnClick="AddEqBandAsync" />
+                                <IconButton Icon="LuxIcons.Add" Label="@L["editor.addBand"]" Disabled="@(!CanAddElement)" OnClick="AddEqBandAsync" />
                             }
-                            <IconButton Icon="@s_deleteIcon" Danger Label="@L["editor.removeFilter"]" OnClick="@(() => RemoveModuleAsync(selectedIndex))" />
+                            <IconButton Icon="LuxIcons.Delete" Danger Label="@L["editor.removeFilter"]" OnClick="@(() => RemoveModuleAsync(selectedIndex))" />
                         </div>
                     </div>
                     @if (_catalog is not null)
@@ -275,13 +266,13 @@
                                 }
                                 else
                                 {
-                                    @RateField(false, true)
+                                    @RateField(false)
                                     @RateMenu(false)
                                 }
                             </ResponseGraph>
                             @if (selected is FirElement fir && SelectedFirVariant(fir) is null)
                             {
-                                <FluentMessageBar Layout="MessageBarLayout.MultiLine" Intent="MessageBarIntent.Info">@L["editor.pickImpulse"]</FluentMessageBar>
+                                <LuxMessageBar>@L["editor.pickImpulse"]</LuxMessageBar>
                             }
                             else
                             {
@@ -299,7 +290,7 @@
         {
             <ResponseGraph Response="_graphResponse" Pending="_graphStale">
                 <h2 id="profile-response-title" class="visually-hidden">@L["editor.response"]</h2>
-                @RateField(true, true)
+                @RateField(true)
                 @RateMenu(true)
             </ResponseGraph>
             @GraphState
@@ -307,23 +298,21 @@
     </section>
 </section>
 
-<FluentDialog @ref="_pickerDialog" Modal="false" Class="screen-dialog picker-dialog" Style="--lux-dialog-width: 360px" aria-labelledby="filter-picker-title">
-    <FluentDialogBody>
-        <TitleTemplate>
-            <AppBar Class="in-dialog" Title="@L["editor.addFilter"]" TitleId="filter-picker-title" Back="@(() => _pickerDialog!.HideAsync())" BackLabel="@L["common.close"]" />
-        </TitleTemplate>
-        <ChildContent>
-            <div class="list">
-                @foreach (string type in s_elementTypes)
-                {
-                    <div @key="type" class="list-row selectable">
-                        <FluentButton Class="row-button" Appearance="ButtonAppearance.Transparent" Type="ButtonType.Button" Autofocus="@(type == s_elementTypes[0])" OnClick="@(() => PickAsync(type))"><span class="list-text"><span class="list-headline">@L["elements.names." + type]</span></span></FluentButton>
-                    </div>
-                }
-            </div>
-        </ChildContent>
-    </FluentDialogBody>
-</FluentDialog>
+<LuxDialog @ref="_pickerDialog" Width="360" Class="picker-dialog" Title="@L["editor.addFilter"]">
+    <HeaderContent>
+        <IconButton Icon="LuxIcons.Clear" Label="@L["common.close"]" OnClick="@(() => _pickerDialog!.HideAsync())" />
+    </HeaderContent>
+    <ChildContent>
+        <div class="list">
+            @foreach (string type in s_elementTypes)
+            {
+                <div @key="type" class="list-row selectable">
+                    <button type="button" class="row-button" data-autofocus="@(type == s_elementTypes[0] ? string.Empty : null)" @onclick="@(() => PickAsync(type))"><span class="list-text"><span class="list-headline">@L["elements.names." + type]</span></span></button>
+                </div>
+            }
+        </div>
+    </ChildContent>
+</LuxDialog>
 
 <ConfirmDialog @ref="_confirmDialog"
                Title="@L["common.unsavedChangesTitle"]"
@@ -390,31 +379,6 @@
     /// </summary>
     private static readonly uint[] s_referenceRates = [44100, 48000, 88200, 96000, 176400, 192000, 352800, 384000, 705600, 768000];
 
-    /// <summary>
-    /// The icon of an addition
-    /// </summary>
-    private static readonly LuxHPA.Design.Icons.LuxIcon s_addIcon = LuxIcons.Add;
-
-    /// <summary>
-    /// The icon of the row that adds a filter
-    /// </summary>
-    private static readonly Icon s_addRowIcon = new Icons.Regular.Size24.Add();
-
-    /// <summary>
-    /// The icon of the menu of a filter
-    /// </summary>
-    private static readonly Icon s_moreIcon = new Icons.Regular.Size24.MoreVertical();
-
-    /// <summary>
-    /// The icon of a removal
-    /// </summary>
-    private static readonly LuxHPA.Design.Icons.LuxIcon s_deleteIcon = LuxIcons.Delete;
-
-    /// <summary>
-    /// The icon of the analysis rate
-    /// </summary>
-    private static readonly Icon s_rateIcon = new Icons.Regular.Size24.Gauge();
-
     #endregion
 
     #region Fields
@@ -422,12 +386,12 @@
     /// <summary>
     /// The select buttons of the rows of the chain, by the id of their filter
     /// </summary>
-    private readonly Dictionary<string, FluentButton> _selectButtons = [];
+    private readonly Dictionary<string, ElementReference> _selectButtons = [];
 
     /// <summary>
     /// The button of the headroom row
     /// </summary>
-    private FluentButton? _headroomButton;
+    private ElementReference _headroomButton;
 
     /// <summary>
     /// The title of the inspector, focused when the element's screen opens
@@ -442,7 +406,7 @@
     /// <summary>
     /// The dialog that picks the filter to add
     /// </summary>
-    private FluentDialog? _pickerDialog;
+    private LuxDialog? _pickerDialog;
 
     /// <summary>
     /// The dialog that confirms discarding the unsaved changes
@@ -719,7 +683,7 @@
         // The rows of removed filters leave their buttons behind
         if (this._selectButtons.Count > this._document.Elements.Count)
         {
-            foreach (KeyValuePair<string, FluentButton> row in this._selectButtons)
+            foreach (KeyValuePair<string, ElementReference> row in this._selectButtons)
             {
                 if (this.IndexOf(row.Key) < 0)
                     this._selectButtons.Remove(row.Key);
@@ -732,7 +696,7 @@
             int row = this.IndexOf(reveal.Id);
             if (row >= 0)
                 await this.Script.RevealChildAsync(this._effectList, row);
-            if (reveal.Focus is not null && reveal.Focus.TryGetValue(reveal.Id, out FluentButton? button))
+            if (reveal.Focus is not null && reveal.Focus.TryGetValue(reveal.Id, out ElementReference button))
                 await button.FocusAsync();
         }
         if (this._focusAfterRender is Func<Task> focus)
@@ -907,18 +871,16 @@
     /// The selector of the analysis rate
     /// </summary>
     /// <param name="profileScope">True for the rate of the whole chain, false for the rate of the element's graph</param>
-    /// <param name="inToolbar">True in the toolbar of a graph, with the label beside the field</param>
     /// <returns>The selector</returns>
-    private RenderFragment RateField(bool profileScope, bool inToolbar) =>
-        @<FluentSelect TOption="uint"
-                       TValue="uint"
-                       Class="rate-field"
-                       Label="@L["editor.analysisRate"]"
-                       LabelPosition="@(inToolbar ? LabelPosition.Before : LabelPosition.Above)"
-                       Items="@s_referenceRates"
-                       OptionText="@(rate => Formats.RateLabel(rate))"
-                       Value="@(profileScope ? _profileAnalysisRate : _graphAnalysisRate)"
-                       ValueChanged="@(profileScope ? ProfileRateChanged : GraphRateChanged)" />;
+    private RenderFragment RateField(bool profileScope) =>
+        @<LuxSelect TOption="uint"
+                    TValue="uint"
+                    Class="rate-field"
+                    Label="@L["editor.analysisRate"]"
+                    Items="@s_referenceRates"
+                    OptionText="@(rate => Formats.RateLabel(rate))"
+                    Value="@(profileScope ? _profileAnalysisRate : _graphAnalysisRate)"
+                    ValueChanged="@(profileScope ? ProfileRateChanged : GraphRateChanged)" />;
 
     /// <summary>
     /// The analysis rate as an icon with its menu, in place of the selector in the corner of a graph on a phone
@@ -927,23 +889,24 @@
     /// <returns>The button and its menu</returns>
     private RenderFragment RateMenu(bool profileScope) =>
         @<div class="rate-menu">
-            <FluentButton Id="@(profileScope ? "profile-rate-menu" : "element-rate-menu")"
-                          Type="ButtonType.Button"
-                          Appearance="ButtonAppearance.Subtle"
-                          IconOnly
-                          IconStart="@s_rateIcon"
-                          aria-label="@(L["editor.analysisRate"] + " " + Formats.RateLabel(profileScope ? _profileAnalysisRate : _graphAnalysisRate))" />
-            <FluentMenu Trigger="@(profileScope ? "profile-rate-menu" : "element-rate-menu")">
-                <FluentMenuList>
-                    @foreach (uint rate in s_referenceRates)
-                    {
-                        <FluentMenuItem @key="rate"
-                                        Role="MenuItemRole.Radio"
-                                        Checked="@(rate == (profileScope ? _profileAnalysisRate : _graphAnalysisRate))"
-                                        CheckedChanged="@((bool? isChecked) => { if (isChecked != true) return; if (profileScope) ProfileRateChanged(rate); else GraphRateChanged(rate); })">@Formats.RateLabel(rate)</FluentMenuItem>
-                    }
-                </FluentMenuList>
-            </FluentMenu>
+            @{
+                string menuId = profileScope ? "profile-rate-menu" : "element-rate-menu";
+                uint current = profileScope ? _profileAnalysisRate : _graphAnalysisRate;
+            }
+            <IconButton Id="@menuId"
+                        Icon="LuxIcons.Rate"
+                        Label="@L["editor.analysisRate"]"
+                        AccessibleName="@(L["editor.analysisRate"] + " " + Formats.RateLabel(current))"
+                        aria-haspopup="menu"
+                        aria-expanded="false" />
+            <LuxMenu Anchor="@menuId">
+                @foreach (uint rate in s_referenceRates)
+                {
+                    <LuxMenuItem @key="rate"
+                                 Checked="@(rate == current)"
+                                 OnClick="@(() => { if (rate == current) return; if (profileScope) ProfileRateChanged(rate); else GraphRateChanged(rate); })">@Formats.RateLabel(rate)</LuxMenuItem>
+                }
+            </LuxMenu>
         </div>;
 
     /// <summary>
@@ -1261,7 +1224,7 @@
             this._chainBehind = false;
             if (this._section == EditorSection.Headroom)
             {
-                this._focusAfterRender = async () => await this._headroomButton!.FocusAsync();
+                this._focusAfterRender = async () => await this._headroomButton.FocusAsync();
             }
             else
             {
@@ -1903,7 +1866,7 @@
         @<text>
             @if (_graphBusy && _graphResponse is null)
             {
-                <FluentMessageBar Layout="MessageBarLayout.MultiLine" Intent="MessageBarIntent.Info" role="status">@L["editor.computing"]</FluentMessageBar>
+                <LuxMessageBar>@L["editor.computing"]</LuxMessageBar>
             }
         </text>;
 
@@ -1916,7 +1879,7 @@
     /// </summary>
     /// <param name="Id">The id of the filter</param>
     /// <param name="Focus">The buttons of the rows, to focus the filter's; null to leave the focus</param>
-    private sealed record Reveal(string Id, Dictionary<string, FluentButton>? Focus);
+    private sealed record Reveal(string Id, Dictionary<string, ElementReference>? Focus);
 
     /// <summary>
     /// The sections of the editor

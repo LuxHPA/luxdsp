@@ -7,48 +7,40 @@
 @* The FIR element: the impulse it uses, its variants, and an import into the library *@
 <section class="fir" aria-label="@L["impulses.convolution"]">
     <div class="fir-heading">
-        <FluentSelect TOption="FirImpulse"
-                      TValue="string"
-                      Class="fir-impulse-field"
-                      Label="@L["impulses.impulse"]"
-                      Items="@Impulses"
-                      OptionValue="@(item => item.Id)"
-                      OptionText="@(item => item.Name)"
-                      Placeholder="@(!string.IsNullOrEmpty(Element.ImpulseId) && _impulse is null ? L["impulses.impulseUnavailable"] : L["impulses.chooseImpulse"])"
-                      Value="@(_impulse?.Id)"
-                      ValueChanged="SelectImpulseAsync" />
-        <FluentButton Type="ButtonType.Button"
-                      Appearance="ButtonAppearance.Subtle"
-                      Class="text-action"
-                      aria-expanded="@(_importOpen ? "true" : "false")"
-                      aria-controls="fir-import"
-                      OnClick="@(() => _importOpen = !_importOpen)">@L["impulses.importIntoLibrary"]</FluentButton>
-        <FluentButton Type="ButtonType.Button"
-                      Appearance="ButtonAppearance.Subtle"
-                      Class="text-action"
-                      OnClick="@(() => Navigation.NavigateTo("impulses"))">@L["impulses.openLibrary"]</FluentButton>
+        <LuxSelect TOption="FirImpulse"
+                   TValue="string"
+                   Class="fir-impulse-field"
+                   Label="@L["impulses.impulse"]"
+                   Items="@Impulses"
+                   OptionValue="@(item => item.Id)"
+                   OptionText="@(item => item.Name)"
+                   Placeholder="@(!string.IsNullOrEmpty(Element.ImpulseId) && _impulse is null ? L["impulses.impulseUnavailable"] : L["impulses.chooseImpulse"])"
+                   Value="@(_impulse?.Id)"
+                   ValueChanged="SelectImpulseAsync" />
+        <LuxButton aria-expanded="@(_importOpen ? "true" : "false")"
+                   aria-controls="fir-import"
+                   OnClick="@(() => _importOpen = !_importOpen)">@L["impulses.importIntoLibrary"]</LuxButton>
+        <LuxButton OnClick="@(() => Navigation.NavigateTo("impulses"))">@L["impulses.openLibrary"]</LuxButton>
     </div>
 
     @if (_importOpen)
     {
-        <form id="fir-import" class="fir-import" @onsubmit="ImportAsync" novalidate>
+        <form id="fir-import" class="fir-import sub-panel" @onsubmit="ImportAsync" novalidate>
             <FileField Label="@L["impulses.file"]"
                        Accept="@ImpulseFile.Accept"
                        Files="@_import.Files"
                        FilesChanged="ChooseFiles" />
-            <FluentTextInput Label="@L["impulses.name"]" Name="importName" MaxLength="128" @bind-Value="_importName" />
+            <LuxTextInput Label="@L["impulses.name"]" Name="importName" MaxLength="128" @bind-Value="_importName" />
             @if (_import.Format == ImpulseFileFormat.Text)
             {
-                <FluentNumberInput TValue="uint?" Label="@L["impulses.coefficientRate"]" Name="textRate" Min="8000" Max="768000" @bind-Value="_textRate" />
+                <LuxNumberInput TValue="uint?" Label="@L["impulses.coefficientRate"]" Name="textRate" Min="8000" Max="768000" Unit="Hz" @bind-Value="_textRate" />
             }
             @if (!string.IsNullOrEmpty(_importError))
             {
                 <p class="field-error" role="alert">@_importError</p>
             }
             <div class="actions">
-                <FluentButton Type="ButtonType.Submit" Appearance="ButtonAppearance.Primary" Size="ButtonSize.Small" Disabled="@(_importing || Live.Stale)">
-                    @(_importing ? L["impulses.importing"] : L["impulses.importAndUse"])
-                </FluentButton>
+                <LuxButton Appearance="LuxButtonAppearance.Primary" Type="submit" Disabled="@Live.Stale" Loading="@_importing" LoadingLabel="@L["impulses.importing"]">@L["impulses.importAndUse"]</LuxButton>
             </div>
         </form>
     }
@@ -58,25 +50,21 @@
             <div><dt>@L["impulses.channelMap"]</dt><dd>@string.Join(" · ", current.ChannelMap.Select((role, index) => $"{index + 1}: {ImpulseImport.RoleLabel(L, role)}"))</dd></div>
         </dl>
         <h4 class="data-rows-title">@L["impulses.variants"]</h4>
-        <FluentRadioGroup TValue="uint"
-                          Class="fir-rates"
-                          Orientation="Orientation.Horizontal"
-                          Wrap
-                          AriaLabel="@L["impulses.variants"]"
-                          Value="@(SelectedVariant?.SampleRateHz ?? 0)"
-                          ValueChanged="SelectVariantAsync">
+        <Yard TValue="uint"
+              Class="fir-rates"
+              AriaLabel="@L["impulses.variants"]"
+              Value="@(SelectedVariant?.SampleRateHz ?? 0)"
+              ValueChanged="SelectVariantAsync">
             @foreach (FirVariant variant in current.Variants)
             {
-                <FluentRadio @key="variant.SampleRateHz" TValue="uint" Value="@variant.SampleRateHz">
-                    <LabelTemplate>
-                        <span class="fir-rate-label">
-                            <strong>@Formats.RateLabel(variant.SampleRateHz)</strong>
-                            <small>@(variant.Origin is FirVariantOrigin.Generated ? L["impulses.generated"] : L["impulses.uploadedShort"])</small>
-                        </span>
-                    </LabelTemplate>
-                </FluentRadio>
+                <YardOption @key="variant.SampleRateHz" TValue="uint" Value="@variant.SampleRateHz">
+                    <span class="fir-rate-label">
+                        <strong>@Formats.RateLabel(variant.SampleRateHz)</strong>
+                        <span class="muted">@(variant.Origin is FirVariantOrigin.Generated ? L["impulses.generated"] : L["impulses.uploadedShort"])</span>
+                    </span>
+                </YardOption>
             }
-        </FluentRadioGroup>
+        </Yard>
         <MissingVariants Impulse="current" Generated="VariantsGeneratedAsync" />
     }
 </section>

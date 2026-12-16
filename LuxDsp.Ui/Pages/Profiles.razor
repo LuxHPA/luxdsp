@@ -109,8 +109,10 @@ else
                Title="@L["profiles.deleteTitle", _deleteTarget?.Document.Name ?? string.Empty]"
                Text="@DeleteText"
                CancelLabel="@L["common.cancel"]"
-               ConfirmLabel="@(_deleting ? L["profiles.deleting"] : L["common.delete"])"
-               ConfirmDisabled="@(_deleting || Live.Stale)"
+               ConfirmLabel="@L["common.delete"]"
+               ConfirmDisabled="@Live.Stale"
+               Loading="@_deleting"
+               LoadingLabel="@L["profiles.deleting"]"
                Danger
                Confirmed="ConfirmDeleteAsync"
                Closed="@(() => _deleteTarget = null)" />

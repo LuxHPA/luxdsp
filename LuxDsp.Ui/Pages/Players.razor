@@ -153,8 +153,10 @@ else
                Title="@L["players.forgetTitle", _forgetTarget is null ? string.Empty : NameOf(_forgetTarget.Name, _forgetTarget.Id)]"
                Text="@L["players.forgetHelp"]"
                CancelLabel="@L["common.cancel"]"
-               ConfirmLabel="@(_forgetting ? L["players.forgetting"] : L["common.delete"])"
-               ConfirmDisabled="@(_forgetting || Live.Stale)"
+               ConfirmLabel="@L["common.delete"]"
+               ConfirmDisabled="@Live.Stale"
+               Loading="@_forgetting"
+               LoadingLabel="@L["players.forgetting"]"
                Danger
                Confirmed="ConfirmForgetAsync"
                Closed="@(() => _forgetTarget = null)" />

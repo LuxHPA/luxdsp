@@ -10,8 +10,6 @@
 .add-variant { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--lux-space-8) var(--lux-space-12); }
 .add-variant ::deep .text-rate { width: 14rem; }
 ::deep .impulse-graph { --lux-graph-height: 320px; }
-/* The variant beside its label, as the other controls of the graph. */
-::deep .impulse-graph .rate-field { grid-template-rows: none; grid-template-columns: auto minmax(8rem, auto); align-items: center; column-gap: var(--lux-space-8); }
 @media (max-width: 1024px) and (min-width: 641px) {
   .library { grid-template-columns: minmax(16rem, 20rem) minmax(0, 1fr); }
 }

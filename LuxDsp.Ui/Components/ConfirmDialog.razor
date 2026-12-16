@@ -9,7 +9,7 @@
     </ChildContent>
     <Actions>
         <LuxButton Appearance="LuxButtonAppearance.Ghost" OnClick="HideAsync">@CancelLabel</LuxButton>
-        <LuxButton Appearance="@(Danger ? LuxButtonAppearance.Danger : LuxButtonAppearance.Primary)" Disabled="@ConfirmDisabled" OnClick="@(() => Confirmed.InvokeAsync())">@ConfirmLabel</LuxButton>
+        <LuxButton Appearance="@(Danger ? LuxButtonAppearance.Danger : LuxButtonAppearance.Primary)" Disabled="@ConfirmDisabled" Loading="@Loading" LoadingLabel="@LoadingLabel" OnClick="@(() => Confirmed.InvokeAsync())">@ConfirmLabel</LuxButton>
     </Actions>
 </LuxDialog>
 
@@ -78,10 +78,22 @@
     public string ConfirmLabel { get; set; } = string.Empty;
 
     /// <summary>
-    /// The button that goes on cannot be used, as while its action runs
+    /// The button that goes on cannot be used
     /// </summary>
     [Parameter]
     public bool ConfirmDisabled { get; set; }
+
+    /// <summary>
+    /// The action of the button that goes on runs: a loading thread takes the place of its label
+    /// </summary>
+    [Parameter]
+    public bool Loading { get; set; }
+
+    /// <summary>
+    /// What is running, read as a status while <see cref="Loading"/>, as «Deleting…»
+    /// </summary>
+    [Parameter]
+    public string? LoadingLabel { get; set; }
 
     /// <summary>
     /// Going on destroys something: the button is red

@@ -211,8 +211,10 @@
                Title="@DeleteTitle"
                Text="@(_deleteTarget?.Variant?.Origin is FirVariantOrigin.Generated ? L["impulses.generatedCanReturn"] : L["impulses.deleteIsFinal"])"
                CancelLabel="@L["common.cancel"]"
-               ConfirmLabel="@(_busy ? L["impulses.deleting"] : L["common.delete"])"
-               ConfirmDisabled="@(_busy || Live.Stale)"
+               ConfirmLabel="@L["common.delete"]"
+               ConfirmDisabled="@Live.Stale"
+               Loading="@_busy"
+               LoadingLabel="@L["impulses.deleting"]"
                Danger
                Confirmed="ConfirmDeleteAsync"
                Closed="@(() => _deleteTarget = null)" />

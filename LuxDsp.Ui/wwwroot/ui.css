@@ -57,25 +57,14 @@ code { font: var(--lux-type-mono); overflow-wrap: anywhere; }
 /* The sections of the screen follow the title; the title then takes only the room it needs. */
 .app-bar-tabs { flex: none; min-width: 0; margin-inline-start: var(--lux-space-16); }
 .app-bar:has(.app-bar-tabs) .app-bar-title { flex: 0 1 28rem; }
-.app-bar-tabs .fluent-tabs { width: auto; }
-/* The sections are the screen itself: the panels of the tabs stay empty, and the selected tab is marked on the bar's lower edge. */
-.app-bar-tabs .fluent-tab-panel { display: none; }
 /* The tabs share the line of the title field: both are of the touch height, centred in the bar. */
 .app-bar-tabs { display: flex; align-items: center; }
-.app-bar-tabs fluent-tab { min-height: var(--lux-touch); }
 .app-bar .shell-menu { display: none; }
 /* A title that edits a name: the field reads as the title until it is used. */
 .app-bar .title-input { width: min(100%, 32rem); }
-.app-bar .title-input fluent-text-input::part(root) { height: var(--lux-touch); background: transparent; border-color: transparent; border-bottom-color: var(--colorNeutralStroke1); border-radius: 0; padding-inline: 0; }
-.app-bar .title-input fluent-text-input::part(control) { font: var(--lux-type-display-sm); text-overflow: ellipsis; }
-.app-bar .title-input fluent-text-input:hover::part(root) { border-bottom-color: var(--colorNeutralStroke1Hover); }
 /* A title written in a field: in the bar of a screen, and in the header of a card. */
 .app-bar .title-input .field-control input { font: var(--lux-type-display-sm); text-overflow: ellipsis; }
 .card-header .title-input .field-control input { font: var(--lux-type-body-strong); text-overflow: ellipsis; }
-
-/* Filter chips: checkboxes drawn as M3 filter chips, the chosen ones tinted with their check. */
-.filter-chips fluent-field { min-height: var(--lux-field); align-content: center; padding-inline: var(--lux-space-8) var(--lux-space-12); border: 1px solid var(--colorNeutralStroke1); border-radius: var(--lux-radius-12); white-space: nowrap; }
-.filter-chips fluent-field:has(fluent-checkbox:state(checked)) { background: var(--colorBrandBackground2); border-color: var(--colorBrandStroke2); }
 
 /* Icon buttons: square targets of the touch size. */
 fluent-button[icon-only] { min-width: var(--lux-touch); min-height: var(--lux-touch); }
@@ -102,8 +91,6 @@ fluent-button[icon-only] svg { width: 24px; height: 24px; }
   .app-bar > :not(.app-bar-tabs) { min-height: var(--lux-app-bar); }
   /* The sections take a row of their own under the title, edge to edge. */
   .app-bar-tabs { order: 1; flex: 1 0 100%; margin: 0 calc(-1 * var(--lux-space-4)); }
-  .app-bar-tabs .fluent-tabs { width: 100%; }
-  .app-bar-tabs fluent-tab { flex: 1; justify-content: center; min-height: var(--lux-touch); }
   .app-bar-tabs .lux-tabs { box-sizing: border-box; width: 100%; margin: -6px 0; padding-inline: var(--lux-space-16); }
 }
 
@@ -146,7 +133,6 @@ fluent-button[icon-only] svg { width: 24px; height: 24px; }
 .list-supporting { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--lux-type-caption); color: var(--lux-text-2); }
 /* A row that opens something: the whole row is the button. */
 .list-row > .row-button { display: flex; flex: 1 1 auto; align-self: stretch; align-items: center; min-width: 0; height: auto; min-height: var(--lux-row-2); margin-block: -1px; padding: 0; justify-content: flex-start; border: 0; border-radius: 0; background: none; color: inherit; font: var(--lux-type-body-strong); text-align: start; cursor: pointer; }
-.list-row > .row-button::part(content) { display: flex; width: 100%; min-width: 0; }
 /* A row that opens a page: the whole row is the link. */
 .list-row > .row-link { display: flex; flex: 1 1 auto; align-self: stretch; align-items: center; min-width: 0; min-height: var(--lux-row-2); color: inherit; text-decoration: none; }
 /* The ring of the whole row stays inside the list, which cuts what overflows it. */
@@ -162,7 +148,10 @@ fluent-button[icon-only] svg { width: 24px; height: 24px; }
   .list-row.selected .list-headline { font-weight: var(--lux-type-body-strong-active-weight); }
 }
 .list-row.bypassed .list-text { opacity: .6; }
-.list-row .add-row { color: var(--colorBrandForeground1); }
+/* The row that adds an entry to the list: its icon and its text in the accent. */
+.list-row > .add-row { gap: var(--lux-space-12); color: var(--lux-accent); }
+.list-row > .add-row .lux-icon { width: var(--lux-icon-field); height: var(--lux-icon-field); }
+.list-row > .row-button:disabled { opacity: .38; cursor: default; }
 
 @media (max-width: 640px) {
   /* The data of a row wraps rather than being cut. */
@@ -280,6 +269,9 @@ fluent-dialog.screen-dialog::part(dialog) { margin-block: var(--lux-top-bar-heig
   .app-bar.in-dialog { min-height: var(--lux-app-bar); padding-block: 0; }
 }
 
+/* A panel within a card, as a form that opens in it. */
+.sub-panel { padding: var(--lux-space-12) var(--lux-space-16); background: var(--lux-surface-2); border-radius: var(--lux-radius-12); }
+
 .stack { display: grid; gap: var(--lux-space-16); min-width: 0; }
 
 .field-help, .muted { margin: 0; color: var(--lux-text-2); font: var(--lux-type-caption); }
@@ -290,9 +282,6 @@ fluent-message-bar { overflow-wrap: anywhere; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* The icon of an action that deletes, in the danger colour while it can be used. */
 fluent-button.delete-action:not([disabled]) { color: var(--colorStatusDangerForeground1); }
-/* The text buttons at the end of a dialog: the action in the brand colour, a destroying one in the danger colour (M3). */
-fluent-button.text-action { color: var(--colorBrandForeground1); font: var(--lux-type-body-strong); }
-fluent-button.text-action[disabled] { color: var(--colorNeutralForegroundDisabled); }
 
 
 /* Facts shown as label and value. */

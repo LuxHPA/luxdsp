@@ -12,6 +12,8 @@
 /* Desktop density in the toolbar: the controls of the plot take the height of a field, not of a touch target */
 .graph-plot > .graph-toolbar ::deep fluent-button[icon-only] { min-width: 32px; min-height: 32px; }
 .graph-plot > .graph-toolbar ::deep fluent-button[icon-only] svg { width: 20px; height: 20px; }
+/* A field in the heading keeps its label beside it, as the other controls of the graph. */
+.graph-heading ::deep .lux-field { grid-template-rows: none; grid-template-columns: auto minmax(8rem, auto); align-items: center; column-gap: var(--lux-space-8); }
 .graph-heading { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacingVerticalXS) var(--spacingHorizontalM); min-width: 0; }
 .graph-controls, .graph-control-group { display: flex; align-items: center; flex-wrap: wrap; gap: var(--spacingHorizontalXXS); }
 .graph-controls { gap: var(--spacingVerticalXS) var(--spacingHorizontalM); margin-inline-start: auto; }

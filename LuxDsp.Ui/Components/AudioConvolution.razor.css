@@ -1,8 +1,5 @@
-.fir { display: grid; gap: var(--spacingVerticalS); min-width: 0; }
-.fir-heading { display: flex; flex-wrap: wrap; align-items: end; gap: var(--spacingVerticalS) var(--spacingHorizontalM); }
+.fir { display: grid; gap: var(--lux-space-12); min-width: 0; }
+.fir-heading { display: flex; flex-wrap: wrap; align-items: end; gap: var(--lux-space-8) var(--lux-space-16); }
 .fir-heading ::deep .fir-impulse-field { flex: 1 1 14rem; }
-/* The buttons stand beside the control of the field, above the gap Fluent leaves under it. */
-.fir-heading ::deep fluent-button { margin-block-end: var(--spacingVerticalXXS); }
-.fir-import { display: grid; gap: var(--spacingVerticalS); padding: var(--spacingVerticalM) var(--spacingHorizontalM); background: var(--colorNeutralBackground2); border: 1px solid var(--colorNeutralStroke2); border-radius: var(--borderRadiusMedium); }
-.fir-rate-label { display: grid; padding-block: var(--spacingVerticalXXS); }
-.fir-rate-label small { color: var(--colorNeutralForeground2); font-size: var(--fontSizeBase100); line-height: var(--lineHeightBase100); }
+.fir-import { display: grid; gap: var(--lux-space-12); }
+.fir-rate-label { display: grid; }
