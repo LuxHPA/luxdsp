@@ -1,0 +1,116 @@
+@* An on/off choice that applies at once: a rail of 40 by 20 whose thumb lights up on the right; with a label, the whole row is sensitive *@
+@if (Label is null)
+{
+    @Control
+}
+else
+{
+    <label class="lux-switch-row @Class">
+        <span class="switch-label">@Label</span>
+        @Control
+    </label>
+}
+@if (Tooltip is not null)
+{
+    <HoverTip Anchor="@_id" Text="@Tooltip" />
+}
+
+@code {
+    #region Fields
+
+    /// <summary>
+    /// The id of the switch
+    /// </summary>
+    private string _id = LuxId.New();
+
+    #endregion
+
+    #region Protected methods
+
+    /// <inheritdoc />
+    protected override void OnParametersSet()
+    {
+        if (this.Id is not null)
+            this._id = this.Id;
+    }
+
+    #endregion
+
+    #region Private methods
+
+    /// <summary>
+    /// Takes the state of the switch
+    /// </summary>
+    /// <param name="args">The change</param>
+    /// <returns>A task that completes when the value is given</returns>
+    private Task ChangedAsync(ChangeEventArgs args)
+    {
+        this.Value = args.Value is true;
+        return this.ValueChanged.InvokeAsync(this.Value);
+    }
+
+    #endregion
+
+    #region Properties
+
+    /// <summary>
+    /// The input of the switch
+    /// </summary>
+    private RenderFragment Control => @<input type="checkbox" role="switch" id="@_id" name="@Name" class="lux-switch @(Label is null ? Class : null)" checked="@Value" disabled="@Disabled" aria-label="@AriaLabel" @onchange="ChangedAsync" />;
+
+    /// <summary>
+    /// The switch is on
+    /// </summary>
+    [Parameter]
+    public bool Value { get; set; }
+
+    /// <summary>
+    /// Raised with the new state
+    /// </summary>
+    [Parameter]
+    public EventCallback<bool> ValueChanged { get; set; }
+
+    /// <summary>
+    /// The label on the left, which makes the whole row sensitive; without it a label elsewhere names the switch by its <see cref="Id"/>
+    /// </summary>
+    [Parameter]
+    public string? Label { get; set; }
+
+    /// <summary>
+    /// The name read for a switch without a label
+    /// </summary>
+    [Parameter]
+    public string? AriaLabel { get; set; }
+
+    /// <summary>
+    /// A hint shown on hover, with a pointer only
+    /// </summary>
+    [Parameter]
+    public string? Tooltip { get; set; }
+
+    /// <summary>
+    /// The id of the switch
+    /// </summary>
+    [Parameter]
+    public string? Id { get; set; }
+
+    /// <summary>
+    /// The name of the switch in its form
+    /// </summary>
+    [Parameter]
+    public string? Name { get; set; }
+
+    /// <summary>
+    /// The switch cannot be used
+    /// </summary>
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    /// <summary>
+    /// Classes added to the switch, or to its row
+    /// </summary>
+    [Parameter]
+    public string? Class { get; set; }
+
+    #endregion
+}

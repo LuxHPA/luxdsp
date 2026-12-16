@@ -1,0 +1,106 @@
+@* A button of the design system: primary or danger filled, ghost text over a hairline; while its action runs a loading thread takes the place of the label and the button does not react *@
+<button type="@Type" id="@Id" class="lux-button @Appearance.ToString().ToLowerInvariant() @(Loading ? "loading" : null) @Class" disabled="@Disabled" aria-busy="@(Loading ? "true" : null)" aria-disabled="@(Loading ? "true" : null)" data-danger="@(Appearance is LuxButtonAppearance.Danger or LuxButtonAppearance.GhostDanger ? string.Empty : null)" data-autofocus="@(Autofocus ? string.Empty : null)" @onclick="Click" @attributes="AdditionalAttributes">
+    <span class="label">
+        @if (IconStart is not null)
+        {
+            <LuxIcon Icon="IconStart" />
+        }
+        @ChildContent
+    </span>
+    @if (Loading)
+    {
+        <LoadingThread Width="32" Class="wait" />
+    }
+</button>
+@if (Tooltip is not null && Id is not null)
+{
+    <HoverTip Anchor="@Id" Text="@Tooltip" />
+}
+
+@code {
+    #region Private methods
+
+    /// <summary>
+    /// Runs the action, unless it is already running
+    /// </summary>
+    /// <param name="args">The click</param>
+    private Task Click(MouseEventArgs args) => this.Loading ? Task.CompletedTask : this.OnClick.InvokeAsync(args);
+
+    #endregion
+
+    #region Properties
+
+    /// <summary>
+    /// The label
+    /// </summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>
+    /// The kind of button
+    /// </summary>
+    [Parameter]
+    public LuxButtonAppearance Appearance { get; set; } = LuxButtonAppearance.Ghost;
+
+    /// <summary>
+    /// An icon before the label
+    /// </summary>
+    [Parameter]
+    public LuxHPA.Design.Icons.LuxIcon? IconStart { get; set; }
+
+    /// <summary>
+    /// The type of the button: <c>button</c>, or <c>submit</c> in a form
+    /// </summary>
+    [Parameter]
+    public string Type { get; set; } = "button";
+
+    /// <summary>
+    /// The id of the button
+    /// </summary>
+    [Parameter]
+    public string? Id { get; set; }
+
+    /// <summary>
+    /// The button cannot be used
+    /// </summary>
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    /// <summary>
+    /// The action of the button runs: a loading thread takes the place of the label
+    /// </summary>
+    [Parameter]
+    public bool Loading { get; set; }
+
+    /// <summary>
+    /// The button takes the focus when the dialog it is in opens
+    /// </summary>
+    [Parameter]
+    public bool Autofocus { get; set; }
+
+    /// <summary>
+    /// A hint shown on hover, with a pointer only; it needs <see cref="Id"/>
+    /// </summary>
+    [Parameter]
+    public string? Tooltip { get; set; }
+
+    /// <summary>
+    /// Classes added to the button
+    /// </summary>
+    [Parameter]
+    public string? Class { get; set; }
+
+    /// <summary>
+    /// What the button does
+    /// </summary>
+    [Parameter]
+    public EventCallback<MouseEventArgs> OnClick { get; set; }
+
+    /// <summary>
+    /// Other attributes of the button, such as <c>aria-*</c>
+    /// </summary>
+    [Parameter(CaptureUnmatchedValues = true)]
+    public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    #endregion
+}

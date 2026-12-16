@@ -1,0 +1,331 @@
+@typeparam TValue
+@using System.Globalization
+@inject IStringLocalizer<Strings> L
+
+@* A number field: the value in Geist Mono, read and written in the language of the page; the arrows step it, Page Up and Page Down by ten steps, Home and End to the bounds; the wheel never changes it *@
+<LuxField Label="@Label" For="@_id" Message="@Message" MessageId="@_messageId" Invalid="@(Invalid || _unreadable)" Disabled="@Disabled" Mono Class="@Class">
+    <input id="@_id"
+           type="text"
+           inputmode="decimal"
+           role="spinbutton"
+           name="@Name"
+           value="@_text"
+           disabled="@Disabled"
+           placeholder="@Placeholder"
+           aria-label="@AriaLabel"
+           aria-valuenow="@Number(Value)"
+           aria-valuemin="@Min?.ToString(CultureInfo.InvariantCulture)"
+           aria-valuemax="@Max?.ToString(CultureInfo.InvariantCulture)"
+           aria-valuetext="@(Unit is null || Number(Value) is null ? null : $"{_text} {Unit}")"
+           aria-invalid="@(Invalid || _unreadable ? "true" : null)"
+           aria-describedby="@(string.IsNullOrEmpty(Message) ? null : _messageId)"
+           autocomplete="off"
+           @oninput="Typed"
+           @onchange="Left"
+           @onkeydown="KeyAsync"
+           @attributes="AdditionalAttributes" />
+    @if (!Disabled)
+    {
+        <span class="steps">
+            <button type="button" tabindex="-1" aria-label="@L["controls.increase"]" @onclick="@(() => StepAsync(1))"><LuxIcon Icon="LuxIcons.StepUp" /></button>
+            <button type="button" tabindex="-1" aria-label="@L["controls.decrease"]" @onclick="@(() => StepAsync(-1))"><LuxIcon Icon="LuxIcons.StepDown" /></button>
+        </span>
+    }
+</LuxField>
+
+@code {
+    #region Fields
+
+    /// <summary>
+    /// The id of the input, which its label names
+    /// </summary>
+    private readonly string _id = LuxId.New();
+
+    /// <summary>
+    /// The id of the message under the input
+    /// </summary>
+    private readonly string _messageId = LuxId.New();
+
+    /// <summary>
+    /// The text of the input
+    /// </summary>
+    private string _text = string.Empty;
+
+    /// <summary>
+    /// The value the text was last written from or read as
+    /// </summary>
+    private TValue? _shown;
+
+    /// <summary>
+    /// The text is not a number
+    /// </summary>
+    private bool _unreadable;
+
+    #endregion
+
+    #region Protected methods
+
+    /// <inheritdoc />
+    protected override void OnParametersSet()
+    {
+        // A value set from outside rewrites the text; the value read from the text leaves it as typed
+        if (!EqualityComparer<TValue?>.Default.Equals(this.Value, this._shown) || this._text.Length == 0 && this.Value is not null)
+        {
+            this._shown = this.Value;
+            this._text = Format(this.Value);
+            this._unreadable = false;
+        }
+    }
+
+    #endregion
+
+    #region Private methods
+
+    /// <summary>
+    /// The value as a number, for the state read by assistive technologies
+    /// </summary>
+    /// <param name="value">The value</param>
+    /// <returns>The number in the invariant culture, or <see langword="null"/> without a value</returns>
+    private static string? Number(TValue? value) => value is null ? null : Convert.ToDouble(value, CultureInfo.InvariantCulture).ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// The text of a value in the language of the page
+    /// </summary>
+    /// <param name="value">The value</param>
+    /// <returns>The text, empty without a value</returns>
+    private static string Format(TValue? value) => value is null ? string.Empty : Convert.ToDouble(value, CultureInfo.InvariantCulture).ToString("0.##########", CultureInfo.CurrentCulture);
+
+    /// <summary>
+    /// Reads a text as a value
+    /// </summary>
+    /// <param name="text">The text</param>
+    /// <param name="value">The value read</param>
+    /// <returns>Whether the text is a value of the field</returns>
+    private static bool TryRead(string text, out TValue? value)
+    {
+        value = default;
+        Type type = Nullable.GetUnderlyingType(typeof(TValue)) ?? typeof(TValue);
+        if (string.IsNullOrWhiteSpace(text))
+            return type != typeof(TValue);
+
+        if (!double.TryParse(text.Trim(), NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.CurrentCulture, out double number) || !double.IsFinite(number))
+            return false;
+
+        return TryConvert(number, out value);
+    }
+
+    /// <summary>
+    /// A number as a value of the field
+    /// </summary>
+    /// <param name="number">The number</param>
+    /// <param name="value">The value</param>
+    /// <returns>Whether the number fits the type of the field: whole for a whole type, within its range</returns>
+    private static bool TryConvert(double number, out TValue? value)
+    {
+        value = default;
+        Type type = Nullable.GetUnderlyingType(typeof(TValue)) ?? typeof(TValue);
+        try
+        {
+            if (type != typeof(double) && type != typeof(float) && type != typeof(decimal) && number != Math.Round(number))
+                return false;
+
+            value = (TValue)Convert.ChangeType(number, type, CultureInfo.InvariantCulture);
+            return true;
+        }
+        catch (OverflowException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Takes the text at each key, for an immediate field
+    /// </summary>
+    /// <param name="args">The input</param>
+    private Task Typed(ChangeEventArgs args)
+    {
+        this._text = args.Value as string ?? string.Empty;
+        return this.Immediate ? this.ReadAsync(revert: false) : Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Takes the text when the field is left: a text that is not a number gives way to the value
+    /// </summary>
+    /// <param name="args">The change</param>
+    private Task Left(ChangeEventArgs args)
+    {
+        this._text = args.Value as string ?? string.Empty;
+        return this.ReadAsync(revert: true);
+    }
+
+    /// <summary>
+    /// Reads the text as the value
+    /// </summary>
+    /// <param name="revert">A text that is not a number is replaced by the value</param>
+    /// <returns>A task that completes when the value is given</returns>
+    private async Task ReadAsync(bool revert)
+    {
+        if (!TryRead(this._text, out TValue? value))
+        {
+            this._unreadable = !revert;
+            if (revert)
+                this._text = Format(this.Value);
+            return;
+        }
+
+        this._unreadable = false;
+        this._shown = value;
+        if (!EqualityComparer<TValue?>.Default.Equals(value, this.Value))
+            await this.ValueChanged.InvokeAsync(value);
+    }
+
+    /// <summary>
+    /// Steps the value from the keyboard
+    /// </summary>
+    /// <param name="args">The key</param>
+    /// <returns>A task that completes when the value is given</returns>
+    private Task KeyAsync(KeyboardEventArgs args) => args.Key switch
+    {
+        "ArrowUp" => this.StepAsync(1),
+        "ArrowDown" => this.StepAsync(-1),
+        "PageUp" => this.StepAsync(10),
+        "PageDown" => this.StepAsync(-10),
+        "Home" when this.Min.HasValue => this.SetAsync(this.Min.Value),
+        "End" when this.Max.HasValue => this.SetAsync(this.Max.Value),
+        _ => Task.CompletedTask,
+    };
+
+    /// <summary>
+    /// Moves the value by a number of steps, within the bounds
+    /// </summary>
+    /// <param name="steps">The steps, negative downwards</param>
+    /// <returns>A task that completes when the value is given</returns>
+    private Task StepAsync(int steps)
+    {
+        double from = TryRead(this._text, out TValue? typed) && typed is not null ? Convert.ToDouble(typed, CultureInfo.InvariantCulture) : this.Min ?? 0;
+        int decimals = Math.Max(0, -(int)Math.Floor(Math.Log10(this.Step)) + (this.Step * Math.Pow(10, -(int)Math.Floor(Math.Log10(this.Step))) % 1 == 0 ? 0 : 1));
+        return this.SetAsync(Math.Round(from + steps * this.Step, Math.Min(decimals, 15)));
+    }
+
+    /// <summary>
+    /// Sets the value, within the bounds
+    /// </summary>
+    /// <param name="number">The new value</param>
+    /// <returns>A task that completes when the value is given</returns>
+    private async Task SetAsync(double number)
+    {
+        if (this.Disabled)
+            return;
+
+        number = Math.Clamp(number, this.Min ?? double.MinValue, this.Max ?? double.MaxValue);
+        if (!TryConvert(number, out TValue? value))
+            return;
+
+        this._text = Format(value);
+        this._unreadable = false;
+        this._shown = value;
+        await this.ValueChanged.InvokeAsync(value);
+    }
+
+    #endregion
+
+    #region Properties
+
+    /// <summary>
+    /// The label above the field
+    /// </summary>
+    [Parameter]
+    public string? Label { get; set; }
+
+    /// <summary>
+    /// The name read for a field without a visible label
+    /// </summary>
+    [Parameter]
+    public string? AriaLabel { get; set; }
+
+    /// <summary>
+    /// The value; a nullable type takes an empty field as no value
+    /// </summary>
+    [Parameter]
+    public TValue? Value { get; set; }
+
+    /// <summary>
+    /// Raised with the new value
+    /// </summary>
+    [Parameter]
+    public EventCallback<TValue?> ValueChanged { get; set; }
+
+    /// <summary>
+    /// The value is taken at each key rather than when the field is left
+    /// </summary>
+    [Parameter]
+    public bool Immediate { get; set; }
+
+    /// <summary>
+    /// The step of the arrows
+    /// </summary>
+    [Parameter]
+    public double Step { get; set; } = 1;
+
+    /// <summary>
+    /// The smallest value, if any
+    /// </summary>
+    [Parameter]
+    public double? Min { get; set; }
+
+    /// <summary>
+    /// The largest value, if any
+    /// </summary>
+    [Parameter]
+    public double? Max { get; set; }
+
+    /// <summary>
+    /// The unit of the value, read with it by assistive technologies
+    /// </summary>
+    [Parameter]
+    public string? Unit { get; set; }
+
+    /// <summary>
+    /// The name of the field in its form
+    /// </summary>
+    [Parameter]
+    public string? Name { get; set; }
+
+    /// <summary>
+    /// A value shown while the field is empty, as the value that an empty field means
+    /// </summary>
+    [Parameter]
+    public string? Placeholder { get; set; }
+
+    /// <summary>
+    /// A message under the field: a help, or the reason the value is refused
+    /// </summary>
+    [Parameter]
+    public string? Message { get; set; }
+
+    /// <summary>
+    /// The value is refused
+    /// </summary>
+    [Parameter]
+    public bool Invalid { get; set; }
+
+    /// <summary>
+    /// The field cannot be used
+    /// </summary>
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    /// <summary>
+    /// Classes added to the field
+    /// </summary>
+    [Parameter]
+    public string? Class { get; set; }
+
+    /// <summary>
+    /// Other attributes of the input
+    /// </summary>
+    [Parameter(CaptureUnmatchedValues = true)]
+    public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    #endregion
+}

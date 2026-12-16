@@ -2772,4 +2772,10 @@
   <data name="remote.reopenFailed" xml:space="preserve">
     <value>Non è stato possibile riaprire l'accesso remoto</value>
   </data>
+  <data name="controls.increase" xml:space="preserve">
+    <value>Aumenta</value>
+  </data>
+  <data name="controls.decrease" xml:space="preserve">
+    <value>Diminuisci</value>
+  </data>
 </root>

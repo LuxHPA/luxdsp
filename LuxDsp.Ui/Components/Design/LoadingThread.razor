@@ -1,0 +1,26 @@
+@* The wait of the design system: a hairline along which a stroke of light runs from left to right; a still stroke that pulses with reduced motion *@
+<span class="loading-thread @Class" role="progressbar" aria-label="@Label" aria-hidden="@(Label is null ? "true" : null)" style="--thread-width: @(Width)px"><span class="light"></span></span>
+
+@code {
+    #region Properties
+
+    /// <summary>
+    /// The width: 120 for a page or a list, 32 in a button, 24 in an icon button
+    /// </summary>
+    [Parameter]
+    public int Width { get; set; } = 120;
+
+    /// <summary>
+    /// What is awaited, read by assistive technologies; without it the thread is hidden from them, as when the control around it says it
+    /// </summary>
+    [Parameter]
+    public string? Label { get; set; }
+
+    /// <summary>
+    /// Classes added to the thread
+    /// </summary>
+    [Parameter]
+    public string? Class { get; set; }
+
+    #endregion
+}

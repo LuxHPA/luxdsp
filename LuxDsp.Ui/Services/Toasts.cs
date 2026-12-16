@@ -1,43 +1,33 @@
-using Microsoft.FluentUI.AspNetCore.Components;
-
 namespace LuxDsp.Ui.Services;
 
 /// <summary>
-/// The outcomes of the actions, shown as Fluent toasts at the top end of the page. Every toast closes after two
-/// seconds, the one with an action too, whose action closes it at once; the time runs on while the pointer is over the
-/// toast and while the page is in the background, and stops only while the focus is within the toast. The body carries
-/// data, such as the error of the server, and is left out when it is empty or repeats the title
+/// The outcomes of the actions, shown one at a time as a snackbar at the bottom of the page: a new outcome takes the
+/// place of the one shown. An outcome stays two seconds, an error three and a half, as the short and the long snackbar
+/// of Android; its action closes it at once. The body carries data, such as the error of the server, and is left out
+/// when it is empty or repeats the title
 /// </summary>
 public sealed class Toasts
 {
     #region Static fields
 
     /// <summary>
-    /// Time a toast stays open
+    /// Time an outcome stays shown
     /// </summary>
-    private static readonly TimeSpan s_lifetime = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan s_short = TimeSpan.FromSeconds(2);
+
+    /// <summary>
+    /// Time an error stays shown
+    /// </summary>
+    private static readonly TimeSpan s_long = TimeSpan.FromSeconds(3.5);
 
     #endregion
 
-    #region Fields
+    #region Events
 
     /// <summary>
-    /// The Fluent notification service
+    /// Raised when a toast is shown or closed
     /// </summary>
-    private readonly INotificationService _notifications;
-
-    #endregion
-
-    #region Constructor
-
-    /// <summary>
-    /// Creates the toasts of a circuit
-    /// </summary>
-    /// <param name="notifications">The Fluent notification service</param>
-    public Toasts(INotificationService notifications)
-    {
-        this._notifications = notifications;
-    }
+    public event Action? Changed;
 
     #endregion
 
@@ -47,8 +37,8 @@ public sealed class Toasts
     /// Shows a success
     /// </summary>
     /// <param name="title">What succeeded</param>
-    /// <returns>A task that completes when the toast is queued</returns>
-    public Task SuccessAsync(string title) => this.ShowAsync(ToastIntent.Success, title, null, null);
+    /// <returns>A completed task</returns>
+    public Task SuccessAsync(string title) => this.Show(new Toast(ToastKind.Success, title, null, null, s_short));
 
     /// <summary>
     /// Shows a failure; errors interrupt the screen reader
@@ -56,61 +46,108 @@ public sealed class Toasts
     /// <param name="title">What failed</param>
     /// <param name="body">The error</param>
     /// <param name="action">A button that does something more than closing the toast</param>
-    /// <returns>A task that completes when the toast is queued</returns>
-    public Task ErrorAsync(string title, string? body = null, ToastAction? action = null) => this.ShowAsync(ToastIntent.Error, title, body, action);
+    /// <returns>A completed task</returns>
+    public Task ErrorAsync(string title, string? body = null, ToastAction? action = null) => this.Show(new Toast(ToastKind.Error, title, Body(title, body), action, s_long));
 
     /// <summary>
     /// Shows a warning
     /// </summary>
     /// <param name="title">The warning</param>
     /// <param name="body">Details</param>
-    /// <returns>A task that completes when the toast is queued</returns>
-    public Task WarningAsync(string title, string? body = null) => this.ShowAsync(ToastIntent.Warning, title, body, null);
+    /// <returns>A completed task</returns>
+    public Task WarningAsync(string title, string? body = null) => this.Show(new Toast(ToastKind.Warning, title, Body(title, body), null, s_long));
 
     /// <summary>
     /// Shows a piece of information
     /// </summary>
     /// <param name="title">The information</param>
-    /// <returns>A task that completes when the toast is queued</returns>
-    public Task InfoAsync(string title) => this.ShowAsync(ToastIntent.Info, title, null, null);
+    /// <returns>A completed task</returns>
+    public Task InfoAsync(string title) => this.Show(new Toast(ToastKind.Info, title, null, null, s_short));
+
+    /// <summary>
+    /// Closes a toast, if it is still the one shown
+    /// </summary>
+    /// <param name="toast">The toast</param>
+    public void Close(Toast toast)
+    {
+        if (this.Current != toast)
+            return;
+
+        this.Current = null;
+        this.Changed?.Invoke();
+    }
 
     #endregion
 
     #region Private methods
 
     /// <summary>
-    /// Queues a toast
+    /// The body of a toast: left out when empty or equal to the title
     /// </summary>
-    /// <param name="intent">The kind of outcome</param>
     /// <param name="title">The title</param>
-    /// <param name="body">The details, left out when empty or equal to the title</param>
-    /// <param name="action">A button that does something more than closing the toast, or <see langword="null"/></param>
-    /// <returns>A task that completes when the toast is queued</returns>
-    private async Task ShowAsync(ToastIntent intent, string title, string? body, ToastAction? action)
+    /// <param name="body">The body</param>
+    /// <returns>The body, or <see langword="null"/></returns>
+    private static string? Body(string title, string? body) => string.IsNullOrEmpty(body) || body == title ? null : body;
+
+    /// <summary>
+    /// Shows a toast in place of the one shown
+    /// </summary>
+    /// <param name="toast">The toast</param>
+    /// <returns>A completed task</returns>
+    private Task Show(Toast toast)
     {
-        await this._notifications.ShowToastAsync(options =>
-        {
-            options.Intent = intent;
-            options.Title = title;
-            options.Message = string.IsNullOrEmpty(body) || body == title ? null : body;
-            options.Politeness = intent == ToastIntent.Error ? ToastPoliteness.Assertive : ToastPoliteness.Polite;
-            options.Lifetime = s_lifetime;
-            options.ResultTiming = ToastResultTiming.Queued;
-            if (action is not null)
-            {
-                options.QuickAction1.Label = action.Label;
-                options.QuickAction1.OnClickAsync = async click =>
-                {
-                    Task running = action.RunAsync();
-                    await click.Instance.CloseAsync(ToastCloseReason.QuickAction, null);
-                    await running;
-                };
-            }
-        });
+        this.Current = toast;
+        this.Changed?.Invoke();
+        return Task.CompletedTask;
     }
 
     #endregion
+
+    #region Properties
+
+    /// <summary>
+    /// The toast shown, if any
+    /// </summary>
+    public Toast? Current { get; private set; }
+
+    #endregion
 }
+
+/// <summary>
+/// The kinds of toast
+/// </summary>
+public enum ToastKind
+{
+    /// <summary>
+    /// An action succeeded
+    /// </summary>
+    Success,
+
+    /// <summary>
+    /// A piece of information
+    /// </summary>
+    Info,
+
+    /// <summary>
+    /// A warning
+    /// </summary>
+    Warning,
+
+    /// <summary>
+    /// An action failed
+    /// </summary>
+    Error,
+}
+
+/// <summary>
+/// An outcome shown as a snackbar
+/// </summary>
+/// <param name="Kind">The kind of outcome</param>
+/// <param name="Title">The outcome</param>
+/// <param name="Body">The details, if any</param>
+/// <param name="Action">A button that does something more than closing the toast, if any</param>
+/// <param name="Lifetime">The time the toast stays shown</param>
+public sealed record Toast(ToastKind Kind, string Title, string? Body, ToastAction? Action, TimeSpan Lifetime);
 
 /// <summary>
 /// A button of a toast that does something more than closing it

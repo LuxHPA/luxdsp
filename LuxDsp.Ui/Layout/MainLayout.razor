@@ -19,7 +19,7 @@
             <span class="sync-status" aria-live="polite">
                 @if (_shownStale)
                 {
-                    <FluentBadge Appearance="BadgeAppearance.Tint" Color="BadgeColor.Warning">@L["shell.reconnecting"]</FluentBadge>
+                    <Tag Tone="LuxTone.Warning" Dot>@L["shell.reconnecting"]</Tag>
                 }
             </span>
             @* Inside LuxDroid the language is the one of the phone, the theme and the session the ones of the app *@
@@ -34,10 +34,7 @@
                 @if (Auth.LoginRequired)
                 {
                     <div class="wide-only">
-                        <FluentButton Class="sign-out" Appearance="ButtonAppearance.Subtle" Type="ButtonType.Button" OnClick="@(() => Auth.SignOutAsync(Drafts))">
-                            <svg slot="start" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="@SIGN_OUT_ICON" /></svg>
-                            @L["shell.signOut"]
-                        </FluentButton>
+                        <LuxButton Class="sign-out" IconStart="LuxIcons.SignOut" OnClick="@(() => Auth.SignOutAsync(Drafts))">@L["shell.signOut"]</LuxButton>
                     </div>
                 }
                 @* Narrower desktops: the language, the theme and the sign out in one menu *@
@@ -53,15 +50,6 @@
 </div>
 
 @code {
-    #region Constants
-
-    /// <summary>
-    /// The outline of the sign out icon
-    /// </summary>
-    private const string SIGN_OUT_ICON = "M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4M15 8l4 4-4 4M19 12H9";
-
-    #endregion
-
     #region Fields
 
     /// <summary>

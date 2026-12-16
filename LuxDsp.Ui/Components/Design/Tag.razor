@@ -1,0 +1,44 @@
+@* A short fact of 12 without background, optionally after a status dot; tags in a row are separated by a middle dot *@
+<span class="lux-tag @Tone.ToString().ToLowerInvariant() @Class" @attributes="AdditionalAttributes">
+    @if (Dot)
+    {
+        <StatusDot Tone="Tone" />
+    }
+    @ChildContent
+</span>
+
+@code {
+    #region Properties
+
+    /// <summary>
+    /// The colour of the tag
+    /// </summary>
+    [Parameter]
+    public LuxTone Tone { get; set; } = LuxTone.Neutral;
+
+    /// <summary>
+    /// A status dot before the text
+    /// </summary>
+    [Parameter]
+    public bool Dot { get; set; }
+
+    /// <summary>
+    /// The text
+    /// </summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>
+    /// Classes added to the tag
+    /// </summary>
+    [Parameter]
+    public string? Class { get; set; }
+
+    /// <summary>
+    /// Other attributes of the tag
+    /// </summary>
+    [Parameter(CaptureUnmatchedValues = true)]
+    public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    #endregion
+}

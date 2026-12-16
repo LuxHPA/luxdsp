@@ -1,19 +1,17 @@
-using Microsoft.FluentUI.AspNetCore.Components;
-
 namespace LuxDsp.Ui.Services;
 
 /// <summary>
-/// The choice of the theme in a browser: the system, light or dark. Fluent keeps the choice in the local storage of the
-/// browser and applies it when the pages start; inside LuxDroid the theme of the app applies and there is no choice
+/// The choice of the theme in a browser: the system, light or dark. The browser keeps the choice in its local storage and
+/// the pages apply it when they start; inside LuxDroid the theme of the app applies and there is no choice
 /// </summary>
 public sealed class ThemeChoice
 {
     #region Fields
 
     /// <summary>
-    /// The theme of the pages
+    /// The scripts of the page, which keep and apply the theme
     /// </summary>
-    private readonly IThemeService _themes;
+    private readonly PageScript _script;
 
     #endregion
 
@@ -22,10 +20,10 @@ public sealed class ThemeChoice
     /// <summary>
     /// Creates the choice of a circuit
     /// </summary>
-    /// <param name="themes">The theme of the pages</param>
-    public ThemeChoice(IThemeService themes)
+    /// <param name="script">The scripts of the page</param>
+    public ThemeChoice(PageScript script)
     {
-        this._themes = themes;
+        this._script = script;
     }
 
     #endregion
@@ -38,8 +36,7 @@ public sealed class ThemeChoice
     /// <returns>A task that completes when <see cref="Mode"/> holds the kept theme</returns>
     public async Task LoadAsync()
     {
-        ThemeSettings? settings = await this._themes.GetThemeSettingsAsync();
-        this.Mode = settings?.Mode ?? ThemeMode.System;
+        this.Mode = Enum.Parse<ThemeMode>(await this._script.ThemeModeAsync(), ignoreCase: true);
         this.Changed?.Invoke();
     }
 
@@ -50,7 +47,7 @@ public sealed class ThemeChoice
     /// <returns>A task that completes when the theme is applied</returns>
     public async Task ChooseAsync(ThemeMode mode)
     {
-        await this._themes.SetThemeAsync(mode);
+        await this._script.ChooseThemeAsync(mode.ToString().ToLowerInvariant());
         this.Mode = mode;
         this.Changed?.Invoke();
     }

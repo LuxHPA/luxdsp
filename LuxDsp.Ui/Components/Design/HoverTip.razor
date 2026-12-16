@@ -1,9 +1,9 @@
 @inject Embedding Embedding
 
-@* The tooltip of the element whose id is Anchor, for the elements that are not Fluent buttons: shown on hover only, as every tooltip (ui.css), and in a browser only, as Embedding.Tooltip decides *@
+@* The tooltip of the element whose id is Anchor: shown while a fine pointer rests on it or the keyboard focus is on it, never on touch, and in a browser only, as Embedding.Tooltip decides *@
 @if (Embedding.Tooltip(Text) is string text)
 {
-    <FluentTooltip Anchor="@Anchor">@text</FluentTooltip>
+    <div class="hover-tip" popover="manual" role="tooltip" data-anchor="@Anchor">@text</div>
 }
 
 @code {

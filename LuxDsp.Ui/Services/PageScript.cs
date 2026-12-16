@@ -46,6 +46,33 @@ public sealed class PageScript : IAsyncDisposable
     public async Task GuardUnloadAsync(bool guard) => await (await this.ModuleAsync()).InvokeVoidAsync("guardUnload", guard);
 
     /// <summary>
+    /// The theme the browser keeps
+    /// </summary>
+    /// <returns><c>system</c>, <c>light</c> or <c>dark</c></returns>
+    public async Task<string> ThemeModeAsync() => await (await this.ModuleAsync()).InvokeAsync<string>("themeMode");
+
+    /// <summary>
+    /// Keeps a theme in the browser and applies it
+    /// </summary>
+    /// <param name="mode"><c>system</c>, <c>light</c> or <c>dark</c></param>
+    /// <returns>A task that completes when the theme is applied</returns>
+    public async Task ChooseThemeAsync(string mode) => await (await this.ModuleAsync()).InvokeVoidAsync("chooseTheme", mode);
+
+    /// <summary>
+    /// Opens a dialog as modal
+    /// </summary>
+    /// <param name="dialog">The dialog element</param>
+    /// <returns>A task that completes when the dialog is open</returns>
+    public async Task ShowDialogAsync(ElementReference dialog) => await (await this.ModuleAsync()).InvokeVoidAsync("showDialog", dialog);
+
+    /// <summary>
+    /// Closes a dialog, giving the focus back to what opened it
+    /// </summary>
+    /// <param name="dialog">The dialog element</param>
+    /// <returns>A task that completes when the dialog is closed</returns>
+    public async Task CloseDialogAsync(ElementReference dialog) => await (await this.ModuleAsync()).InvokeVoidAsync("closeDialog", dialog);
+
+    /// <summary>
     /// Goes back one entry in the history of the browser
     /// </summary>
     /// <returns>A task that completes when the browser was asked to go back</returns>

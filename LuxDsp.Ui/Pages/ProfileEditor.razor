@@ -177,7 +177,7 @@
                     <FluentButton Class="row-button add-row"
                                   Type="ButtonType.Button"
                                   Appearance="ButtonAppearance.Transparent"
-                                  IconStart="@s_addIcon"
+                                  IconStart="@s_addRowIcon"
                                   aria-haspopup="dialog"
                                   Disabled="@(!CanAddElement)"
                                   OnClick="@(() => _pickerDialog!.ShowAsync())">@L["editor.addFilter"]</FluentButton>
@@ -393,7 +393,12 @@
     /// <summary>
     /// The icon of an addition
     /// </summary>
-    private static readonly Icon s_addIcon = new Icons.Regular.Size24.Add();
+    private static readonly LuxHPA.Design.Icons.LuxIcon s_addIcon = LuxIcons.Add;
+
+    /// <summary>
+    /// The icon of the row that adds a filter
+    /// </summary>
+    private static readonly Icon s_addRowIcon = new Icons.Regular.Size24.Add();
 
     /// <summary>
     /// The icon of the menu of a filter
@@ -403,7 +408,7 @@
     /// <summary>
     /// The icon of a removal
     /// </summary>
-    private static readonly Icon s_deleteIcon = new Icons.Regular.Size24.Delete();
+    private static readonly LuxHPA.Design.Icons.LuxIcon s_deleteIcon = LuxIcons.Delete;
 
     /// <summary>
     /// The icon of the analysis rate

@@ -1,0 +1,35 @@
+@* A part of a form that opens on request, as the advanced options *@
+<details class="lux-disclosure @Class" open="@Open">
+    <summary><span>@Header</span><LuxIcon Icon="LuxIcons.Expand" Class="chevron" /></summary>
+    <div class="disclosure-body">@ChildContent</div>
+</details>
+
+@code {
+    #region Properties
+
+    /// <summary>
+    /// The text that opens the part
+    /// </summary>
+    [Parameter, EditorRequired]
+    public string Header { get; set; } = string.Empty;
+
+    /// <summary>
+    /// The part
+    /// </summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>
+    /// The part is open when it appears
+    /// </summary>
+    [Parameter]
+    public bool Open { get; set; }
+
+    /// <summary>
+    /// Classes added to the part
+    /// </summary>
+    [Parameter]
+    public string? Class { get; set; }
+
+    #endregion
+}

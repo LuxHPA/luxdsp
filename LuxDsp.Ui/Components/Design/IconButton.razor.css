@@ -1,0 +1,24 @@
+.icon-button {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--lux-touch);
+  height: var(--lux-touch);
+  padding: 0;
+  border: 0;
+  border-radius: var(--lux-radius-12);
+  background: none;
+  color: var(--lux-text-2);
+  cursor: pointer;
+}
+.icon-button::before { content: ''; position: absolute; inset: 0; margin: auto; width: 40px; height: 40px; border-radius: var(--lux-radius-12); background: var(--lux-text-1); opacity: 0; transition: opacity var(--lux-motion-press); }
+.icon-button:active:not(:disabled)::before { opacity: .09; }
+@media (hover: hover) { .icon-button:hover:not(:disabled)::before { opacity: .05; } }
+.icon-button > ::deep * { position: relative; }
+.selected, .icon-button[aria-pressed="true"], .icon-button[aria-expanded="true"] { color: var(--lux-accent); }
+.danger:not(:disabled) { color: var(--lux-error); }
+.small { width: 30px; height: 32px; }
+.small::before { width: 30px; height: 32px; }
+.small ::deep .lux-icon { width: var(--lux-icon-small); height: var(--lux-icon-small); }
+.icon-button:disabled { opacity: .38; cursor: default; }

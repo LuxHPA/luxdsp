@@ -72,7 +72,6 @@ code { font: var(--lux-type-mono); overflow-wrap: anywhere; }
 
 /* The save of an editing screen. */
 .save-action.saving { display: inline-grid; place-items: center; width: var(--lux-touch); height: var(--lux-touch); }
-.save-action.dirty:not([disabled]) { color: var(--colorBrandForeground1); }
 
 /* An action of the bar that picks a file: a label around the hidden file input, drawn as an icon button. */
 .icon-action { display: inline-grid; place-items: center; flex: none; width: var(--lux-touch); height: var(--lux-touch); border-radius: var(--lux-radius-12); color: var(--colorNeutralForeground2); cursor: pointer; }
@@ -413,3 +412,135 @@ fluent-button.text-action[disabled] { color: var(--colorNeutralForegroundDisable
 
 /* The line under the selected tab stacks within its tab list, under the bar at the top of the page. */
 fluent-tablist { isolation: isolate; }
+
+/* Popups of the design library: the list of a select and the menus, anchored by controls.js. */
+.lux-popup {
+  position: fixed;
+  inset: auto;
+  box-sizing: border-box;
+  max-width: calc(100vw - 16px);
+  margin: 0;
+  padding: var(--lux-space-4) 0;
+  overflow-y: auto;
+  border: 0;
+  border-radius: var(--lux-radius-14);
+  background: var(--lux-surface-1);
+  color: var(--lux-text-1);
+  box-shadow: 0 0 0 1px var(--lux-rule), var(--lux-shadow-menu);
+}
+.lux-popup:popover-open { animation: lux-popup-in var(--lux-motion-confluence); }
+.lux-popup[role="listbox"] { max-height: calc(6.5 * var(--lux-row-menu) + 8px); }
+.lux-menu { min-width: 200px; }
+@keyframes lux-popup-in { from { opacity: 0; transform: scale(.96); } }
+.lux-option {
+  display: flex;
+  align-items: center;
+  gap: var(--lux-space-12);
+  min-height: var(--lux-row-menu);
+  padding: 0 var(--lux-space-16);
+  font: var(--lux-type-body);
+  cursor: pointer;
+  outline: none;
+  user-select: none;
+}
+.lux-option .option-text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.lux-option .item-icon { width: var(--lux-icon-small); height: var(--lux-icon-small); color: var(--lux-text-2); }
+.lux-option .node { flex: none; width: 9px; height: 9px; border-radius: 3px; box-shadow: inset 0 0 0 1.5px var(--lux-line); }
+.lux-option:is([aria-selected="true"], [aria-checked="true"]) { font-weight: 600; }
+.lux-option:is([aria-selected="true"], [aria-checked="true"]) .node { background: var(--lux-accent); box-shadow: none; }
+.lux-option[data-marked], .lux-option:focus-visible { outline: none; background: var(--lux-surface-2); }
+@media (hover: hover) { .lux-option:hover { background: var(--lux-surface-2); } }
+.lux-option.danger { color: var(--lux-error); }
+.lux-option.danger .item-icon { color: inherit; }
+.lux-option[aria-disabled="true"] { opacity: .38; cursor: default; }
+.lux-divider { height: 1px; margin: var(--lux-space-4) 0; background: var(--lux-rule); }
+
+/* Switch and checkbox of the design library: native inputs drawn over. */
+.lux-switch {
+  appearance: none;
+  position: relative;
+  flex: none;
+  width: 40px;
+  height: 20px;
+  margin: 0;
+  border-radius: 0;
+  background: linear-gradient(var(--lux-line), var(--lux-line)) center / 100% 1px no-repeat;
+  cursor: pointer;
+  transition: background var(--lux-motion-yard);
+}
+.lux-switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 0;
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid var(--lux-line);
+  border-radius: var(--lux-radius-5);
+  background: var(--lux-surface-bg);
+  transition: left var(--lux-motion-yard), background var(--lux-motion-yard), border-color var(--lux-motion-yard);
+}
+.lux-switch:checked { background-image: linear-gradient(var(--lux-accent), var(--lux-accent)); background-size: 100% var(--lux-stroke-light); }
+.lux-switch:checked::after { left: 24px; border-color: var(--lux-accent); background: var(--lux-accent); filter: var(--lux-glow); }
+.lux-switch:disabled { opacity: .38; cursor: default; }
+.lux-switch-row { display: flex; align-items: center; justify-content: space-between; gap: var(--lux-space-16); min-height: var(--lux-row-1); cursor: pointer; }
+.lux-switch-row .switch-label { min-width: 0; font: var(--lux-type-body); color: var(--lux-text-1); }
+.lux-switch-row:has(:disabled) { cursor: default; }
+.lux-switch-row:has(:disabled) .switch-label { opacity: .38; }
+
+.lux-checkbox { position: relative; display: inline-flex; align-items: center; gap: var(--lux-space-12); min-height: var(--lux-touch); font: var(--lux-type-body); color: var(--lux-text-1); cursor: pointer; }
+.lux-checkbox input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
+.lux-checkbox .box { display: grid; place-items: center; flex: none; box-sizing: border-box; width: 18px; height: 18px; border: 1.5px solid var(--lux-line); border-radius: var(--lux-radius-5); color: var(--lux-on-accent); }
+.lux-checkbox .box .lux-icon { width: 13px; height: 13px; stroke-width: 2.4; opacity: 0; }
+.lux-checkbox input:checked + .box { border-color: var(--lux-accent); background: var(--lux-accent); }
+.lux-checkbox input:checked + .box .lux-icon { opacity: 1; }
+.lux-checkbox input:focus-visible + .box { outline: var(--lux-stroke-light) solid var(--lux-accent); outline-offset: 3px; }
+.lux-checkbox:has(input:disabled) { opacity: .38; cursor: default; }
+
+/* Yard: the options of a short exclusive choice. */
+.lux-yard { display: flex; flex-wrap: wrap; column-gap: var(--lux-space-24); }
+.yard-option { position: relative; display: inline-flex; align-items: center; gap: var(--lux-space-8); min-height: var(--lux-field); font: var(--lux-type-body); color: var(--lux-text-2); cursor: pointer; }
+.yard-option input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
+.yard-option .node { flex: none; width: 9px; height: 9px; border-radius: 3px; box-shadow: inset 0 0 0 1.5px var(--lux-line); transition: background var(--lux-motion-yard); }
+.yard-option:has(input:checked) { color: var(--lux-text-1); font-weight: 600; }
+.yard-option:has(input:checked) .node { background: var(--lux-accent); box-shadow: none; }
+.yard-option:has(input:focus-visible) { outline: var(--lux-stroke-light) solid var(--lux-accent); outline-offset: 3px; border-radius: var(--lux-radius-12); }
+.yard-option:has(input:disabled) { opacity: .38; cursor: default; }
+
+/* Tabs, disclosure, cards, data rows, tags and states of the design library. */
+.lux-tabs { display: flex; gap: 22px; overflow-x: auto; scrollbar-width: none; }
+.lux-tab { position: relative; flex: none; min-height: var(--lux-touch); padding: 0; border: 0; background: none; color: var(--lux-text-2); font: var(--lux-type-body); cursor: pointer; white-space: nowrap; }
+.lux-tab[aria-selected="true"] { color: var(--lux-text-1); font-weight: 550; }
+.lux-tab[aria-selected="true"]::after { content: ''; position: absolute; inset: auto 0 0; height: var(--lux-stroke-light); background: var(--lux-accent); }
+.lux-disclosure > summary { display: flex; align-items: center; gap: var(--lux-space-8); min-height: var(--lux-touch); list-style: none; font: var(--lux-type-body-strong); color: var(--lux-text-1); cursor: pointer; }
+.lux-disclosure > summary::-webkit-details-marker { display: none; }
+.lux-disclosure > summary .chevron { width: var(--lux-icon-field); height: var(--lux-icon-field); color: var(--lux-text-2); transition: transform var(--lux-motion-yard); }
+.lux-disclosure[open] > summary .chevron { transform: rotate(180deg); }
+.lux-disclosure .disclosure-body { display: flex; flex-direction: column; gap: var(--lux-space-16); padding-top: var(--lux-space-8); }
+.lux-card { display: flex; flex-direction: column; gap: var(--lux-space-16); min-width: 0; padding: var(--lux-space-20) 22px; border-radius: var(--lux-radius-14); background: var(--lux-surface-1); }
+.lux-card .card-header { display: flex; align-items: center; gap: var(--lux-space-8); min-height: var(--lux-touch); margin-block: calc(-1 * var(--lux-space-4)); }
+.lux-card .card-header h2 { flex: 1 1 auto; min-width: 0; margin: 0; font: var(--lux-type-body-strong); color: var(--lux-text-1); text-transform: none; letter-spacing: 0; }
+.lux-card .card-actions { display: flex; align-items: center; margin-inline-end: -8px; }
+.lux-key-value { display: flex; align-items: baseline; justify-content: space-between; gap: var(--lux-space-16); min-height: var(--lux-row-1); padding-block: var(--lux-space-12); box-sizing: border-box; }
+.lux-key-value dt { flex: none; max-width: 50%; color: var(--lux-text-2); }
+.lux-key-value dd { min-width: 0; margin: 0; text-align: end; overflow-wrap: anywhere; }
+.lux-key-value.mono dd { font: var(--lux-type-mono); }
+.lux-tag { display: inline-flex; align-items: center; gap: 6px; min-height: var(--lux-chip); font: var(--lux-type-caption); color: var(--lux-text-2); white-space: nowrap; }
+.lux-tag + .lux-tag::before { content: '·'; margin-inline-end: 2px; color: var(--lux-text-2); }
+.lux-tag.accent { color: var(--lux-accent); }
+.lux-tag.good { color: var(--lux-good); }
+.lux-tag.warning { color: var(--lux-warning); }
+.lux-tag.error { color: var(--lux-error); }
+.lux-status-dot { display: inline-block; flex: none; width: 9px; height: 9px; border-radius: 3px; background: var(--lux-line); }
+.lux-status-dot.accent { background: var(--lux-accent); }
+.lux-status-dot.good { background: var(--lux-good); }
+.lux-status-dot.warning { background: var(--lux-warning); }
+.lux-status-dot.error { background: var(--lux-error); }
+.lux-empty-state { display: flex; flex-direction: column; align-items: flex-start; gap: var(--lux-space-12); padding-block: var(--lux-space-24); }
+.lux-empty-state .empty-mark { display: flex; align-items: center; }
+.lux-empty-state .thread { width: 48px; height: 1.5px; background: var(--lux-line); }
+.lux-empty-state .chip { width: 40px; height: 40px; box-sizing: border-box; border: 1.5px solid var(--lux-text-1); border-radius: 12px; background: var(--lux-surface-bg); }
+.lux-empty-state.error .chip { border: 1.5px dashed var(--lux-error); }
+.lux-empty-state .empty-title { margin: 0; font: var(--lux-type-display-sm); color: var(--lux-text-1); }
+.lux-empty-state .empty-text { color: var(--lux-text-2); font: var(--lux-type-secondary); }

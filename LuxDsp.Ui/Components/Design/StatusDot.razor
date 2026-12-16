@@ -1,0 +1,20 @@
+@* A filled node of 9 in the colour of a state *@
+<span class="lux-status-dot @Tone.ToString().ToLowerInvariant() @Class" aria-hidden="true"></span>
+
+@code {
+    #region Properties
+
+    /// <summary>
+    /// The colour of the state
+    /// </summary>
+    [Parameter]
+    public LuxTone Tone { get; set; } = LuxTone.Neutral;
+
+    /// <summary>
+    /// Classes added to the dot
+    /// </summary>
+    [Parameter]
+    public string? Class { get; set; }
+
+    #endregion
+}

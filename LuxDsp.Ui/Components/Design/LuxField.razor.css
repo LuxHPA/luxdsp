@@ -1,0 +1,34 @@
+.lux-field { display: grid; grid-template-rows: auto auto; align-content: end; gap: var(--lux-space-4); min-width: 0; }
+.field-label { font: var(--lux-type-caption); color: var(--lux-text-2); }
+
+/* The underline: a hairline from text.2 to the rule; the light, 2 px, with the focus; the error colour, 2 px, on a refused value. */
+.field-control {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--lux-space-4);
+  min-width: 0;
+  min-height: var(--lux-field);
+}
+.field-control::after { content: ''; position: absolute; inset: auto 0 0; height: 1px; background: linear-gradient(90deg, var(--lux-text-2), var(--lux-rule)); pointer-events: none; }
+.field-control:focus-within::after { height: var(--lux-stroke-light); background: var(--lux-accent); }
+.invalid .field-control::after { height: var(--lux-stroke-light); background: var(--lux-error); }
+.field-control ::deep :is(input, .field-value) {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: var(--lux-field);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--lux-text-1);
+  font: var(--lux-type-body);
+  caret-color: var(--lux-accent);
+  text-align: start;
+}
+.field-control ::deep input::placeholder { color: var(--lux-text-3); opacity: 1; }
+.mono .field-control ::deep :is(input, .field-value) { font: var(--lux-type-mono-lg); }
+.field-message { margin: 0; font: var(--lux-type-caption); color: var(--lux-text-2); overflow-wrap: anywhere; }
+.invalid .field-message { color: var(--lux-error); }
+.disabled { opacity: .38; }

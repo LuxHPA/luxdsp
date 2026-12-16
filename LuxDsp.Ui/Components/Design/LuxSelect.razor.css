@@ -1,0 +1,6 @@
+.field-value { display: flex; align-items: center; gap: var(--lux-space-8); width: 100%; cursor: pointer; }
+.field-value:disabled { cursor: default; }
+.text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.placeholder { color: var(--lux-text-3); }
+.field-value ::deep .chevron { width: var(--lux-icon-field); height: var(--lux-icon-field); color: var(--lux-text-2); transition: transform var(--lux-motion-yard); }
+.field-value[aria-expanded="true"] ::deep .chevron { transform: rotate(180deg); }

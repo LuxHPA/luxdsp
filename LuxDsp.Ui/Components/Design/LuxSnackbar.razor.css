@@ -1,0 +1,20 @@
+.lux-snackbar-region { position: fixed; z-index: 30; left: var(--lux-page-margin); right: var(--lux-page-margin); bottom: calc(12px + env(safe-area-inset-bottom)); display: flex; pointer-events: none; }
+.lux-snackbar {
+  display: flex;
+  align-items: center;
+  gap: var(--lux-space-16);
+  min-height: 48px;
+  max-width: 480px;
+  padding: var(--lux-space-8) var(--lux-space-16);
+  border-radius: var(--lux-radius-12);
+  background: linear-gradient(var(--lux-ribbon-1), var(--lux-ribbon-2));
+  color: var(--lux-on-ribbon);
+  box-shadow: var(--lux-shadow-snackbar);
+  pointer-events: auto;
+  animation: rise var(--lux-motion-confluence);
+}
+.text { display: grid; gap: 2px; min-width: 0; font: var(--lux-type-body); }
+.body { font: var(--lux-type-caption); opacity: .8; overflow-wrap: anywhere; }
+.action { flex: none; min-height: 40px; margin-inline-start: auto; padding: 0 var(--lux-space-8); border: 0; border-radius: var(--lux-radius-12); background: none; color: inherit; font: var(--lux-type-body); font-weight: 650; cursor: pointer; }
+.action:active { background: color-mix(in srgb, currentColor 12%, transparent); }
+@keyframes rise { from { opacity: 0; transform: translateY(12px); } }

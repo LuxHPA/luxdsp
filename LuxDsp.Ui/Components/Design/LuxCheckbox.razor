@@ -1,0 +1,84 @@
+@* One of several choices that can be taken together: a squircle of 18 filled with the accent and a check when taken *@
+<label class="lux-checkbox @Class" @attributes="AdditionalAttributes">
+    <input type="checkbox" name="@Name" checked="@Value" disabled="@Disabled" aria-label="@AriaLabel" @onchange="ChangedAsync" />
+    <span class="box" aria-hidden="true"><LuxIcon Icon="LuxIcons.Confirm" /></span>
+    @if (Label is not null || ChildContent is not null)
+    {
+        <span class="checkbox-label">@Label@ChildContent</span>
+    }
+</label>
+
+@code {
+    #region Private methods
+
+    /// <summary>
+    /// Takes the state of the checkbox
+    /// </summary>
+    /// <param name="args">The change</param>
+    /// <returns>A task that completes when the value is given</returns>
+    private Task ChangedAsync(ChangeEventArgs args)
+    {
+        this.Value = args.Value is true;
+        return this.ValueChanged.InvokeAsync(this.Value);
+    }
+
+    #endregion
+
+    #region Properties
+
+    /// <summary>
+    /// The choice is taken
+    /// </summary>
+    [Parameter]
+    public bool Value { get; set; }
+
+    /// <summary>
+    /// Raised with the new state
+    /// </summary>
+    [Parameter]
+    public EventCallback<bool> ValueChanged { get; set; }
+
+    /// <summary>
+    /// The label after the box
+    /// </summary>
+    [Parameter]
+    public string? Label { get; set; }
+
+    /// <summary>
+    /// Content of the label after the box, in place of <see cref="Label"/>
+    /// </summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>
+    /// The name read for the checkbox, in place of its label
+    /// </summary>
+    [Parameter]
+    public string? AriaLabel { get; set; }
+
+    /// <summary>
+    /// The name of the checkbox in its form
+    /// </summary>
+    [Parameter]
+    public string? Name { get; set; }
+
+    /// <summary>
+    /// The checkbox cannot be used
+    /// </summary>
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    /// <summary>
+    /// Classes added to the checkbox
+    /// </summary>
+    [Parameter]
+    public string? Class { get; set; }
+
+    /// <summary>
+    /// Other attributes of the label
+    /// </summary>
+    [Parameter(CaptureUnmatchedValues = true)]
+    public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    #endregion
+}

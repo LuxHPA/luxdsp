@@ -1,0 +1,91 @@
+@typeparam TValue
+
+@* A choice among two or three short options, each a radio of a native group: the arrows move the choice within the group *@
+<div class="lux-yard @Class" role="radiogroup" aria-label="@AriaLabel" aria-labelledby="@AriaLabelledBy">
+    <CascadingValue Value="this" IsFixed="true">
+        @ChildContent
+    </CascadingValue>
+</div>
+
+@code {
+    #region Fields
+
+    /// <summary>
+    /// The name of the radios of the group, when none is given
+    /// </summary>
+    private readonly string _name = LuxId.New();
+
+    #endregion
+
+    #region Internal methods
+
+    /// <summary>
+    /// Chooses an option
+    /// </summary>
+    /// <param name="value">The value of the option</param>
+    /// <returns>A task that completes when the value is given</returns>
+    internal Task ChooseAsync(TValue value)
+    {
+        this.Value = value;
+        return this.ValueChanged.InvokeAsync(value);
+    }
+
+    #endregion
+
+    #region Properties
+
+    /// <summary>
+    /// The name of the radios of the group
+    /// </summary>
+    internal string GroupName => this.Name ?? this._name;
+
+    /// <summary>
+    /// The value of the chosen option
+    /// </summary>
+    [Parameter]
+    public TValue? Value { get; set; }
+
+    /// <summary>
+    /// Raised with the value of the option chosen
+    /// </summary>
+    [Parameter]
+    public EventCallback<TValue> ValueChanged { get; set; }
+
+    /// <summary>
+    /// The options, <see cref="YardOption{TValue}"/>
+    /// </summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>
+    /// The name read for the group
+    /// </summary>
+    [Parameter]
+    public string? AriaLabel { get; set; }
+
+    /// <summary>
+    /// The id of the element whose text names the group
+    /// </summary>
+    [Parameter]
+    public string? AriaLabelledBy { get; set; }
+
+    /// <summary>
+    /// The name of the radios in their form
+    /// </summary>
+    [Parameter]
+    public string? Name { get; set; }
+
+    /// <summary>
+    /// The options cannot be used
+    /// </summary>
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    /// <summary>
+    /// Classes added to the group
+    /// </summary>
+    [Parameter]
+    public string? Class { get; set; }
+
+    #endregion
+}

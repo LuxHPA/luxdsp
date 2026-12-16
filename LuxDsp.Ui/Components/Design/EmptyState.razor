@@ -1,0 +1,52 @@
+@* An empty list or a failed one: a thread that reaches an idle chip, with no light coming out of it, or a dead chip for an error; under it the text, the cause and the action *@
+<div class="lux-empty-state @(Error ? "error" : null) @Class" role="@(Error ? "alert" : null)">
+    <span class="empty-mark" aria-hidden="true"><span class="thread"></span><span class="chip"></span></span>
+    @if (!string.IsNullOrEmpty(Title))
+    {
+        <p class="empty-title">@Title</p>
+    }
+    @if (ChildContent is not null)
+    {
+        <div class="empty-text">@ChildContent</div>
+    }
+    @if (Actions is not null)
+    {
+        <div class="empty-actions">@Actions</div>
+    }
+</div>
+
+@code {
+    #region Properties
+
+    /// <summary>
+    /// The text, as «No impulses»
+    /// </summary>
+    [Parameter]
+    public string? Title { get; set; }
+
+    /// <summary>
+    /// A line under the text, as the cause of an error
+    /// </summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>
+    /// The action, as retrying
+    /// </summary>
+    [Parameter]
+    public RenderFragment? Actions { get; set; }
+
+    /// <summary>
+    /// The list could not be read: the chip is dead
+    /// </summary>
+    [Parameter]
+    public bool Error { get; set; }
+
+    /// <summary>
+    /// Classes added to the state
+    /// </summary>
+    [Parameter]
+    public string? Class { get; set; }
+
+    #endregion
+}

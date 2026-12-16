@@ -1,0 +1,60 @@
+@* Sections of a screen: the arrows, Home and End move to a tab and select it; the selected tab has a stroke of light under it *@
+<div class="lux-tabs @Class" role="tablist" aria-label="@AriaLabel">
+    <CascadingValue Value="this" IsFixed="true">
+        @ChildContent
+    </CascadingValue>
+</div>
+
+@code {
+    #region Internal methods
+
+    /// <summary>
+    /// Selects a tab
+    /// </summary>
+    /// <param name="id">The id of the tab</param>
+    /// <returns>A task that completes when the selection is given</returns>
+    internal async Task SelectAsync(string id)
+    {
+        if (id == this.ActiveId)
+            return;
+
+        this.ActiveId = id;
+        await this.ActiveIdChanged.InvokeAsync(id);
+    }
+
+    #endregion
+
+    #region Properties
+
+    /// <summary>
+    /// The id of the selected tab
+    /// </summary>
+    [Parameter]
+    public string? ActiveId { get; set; }
+
+    /// <summary>
+    /// Raised with the id of the tab selected
+    /// </summary>
+    [Parameter]
+    public EventCallback<string> ActiveIdChanged { get; set; }
+
+    /// <summary>
+    /// The name read for the tabs
+    /// </summary>
+    [Parameter]
+    public string? AriaLabel { get; set; }
+
+    /// <summary>
+    /// The tabs, <see cref="LuxTab"/>
+    /// </summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>
+    /// Classes added to the tabs
+    /// </summary>
+    [Parameter]
+    public string? Class { get; set; }
+
+    #endregion
+}

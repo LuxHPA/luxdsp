@@ -1,0 +1,47 @@
+@* A message that stays on the page: on surface.1 with a stroke of 2 on the left and an icon in the colour of its kind *@
+<div class="lux-message-bar @Kind.ToString().ToLowerInvariant() @Class" role="status" @attributes="AdditionalAttributes">
+    <LuxIcon Icon="@(Kind switch { LuxMessageKind.Error => LuxIcons.Error, LuxMessageKind.Warning => LuxIcons.Warning, LuxMessageKind.Success => LuxIcons.Confirm, _ => LuxIcons.Info })" Class="message-icon" />
+    <div class="message-text">
+        @if (!string.IsNullOrEmpty(Title))
+        {
+            <strong class="message-title">@Title</strong>
+        }
+        @ChildContent
+    </div>
+</div>
+
+@code {
+    #region Properties
+
+    /// <summary>
+    /// The kind of message
+    /// </summary>
+    [Parameter]
+    public LuxMessageKind Kind { get; set; } = LuxMessageKind.Info;
+
+    /// <summary>
+    /// A title before the text
+    /// </summary>
+    [Parameter]
+    public string? Title { get; set; }
+
+    /// <summary>
+    /// The text
+    /// </summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>
+    /// Classes added to the message
+    /// </summary>
+    [Parameter]
+    public string? Class { get; set; }
+
+    /// <summary>
+    /// Other attributes, such as <c>role="alert"</c> for an error that interrupts the screen reader, or an <c>id</c>
+    /// </summary>
+    [Parameter(CaptureUnmatchedValues = true)]
+    public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    #endregion
+}

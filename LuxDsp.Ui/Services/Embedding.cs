@@ -1,5 +1,3 @@
-using Microsoft.FluentUI.AspNetCore.Components;
-
 namespace LuxDsp.Ui.Services;
 
 /// <summary>
@@ -53,17 +51,6 @@ public sealed class Embedding
             "dark" => ThemeMode.Dark,
             _ => null,
         };
-    }
-
-    /// <summary>
-    /// Gives the pages the theme of the app; in a browser they keep the theme of the <see cref="ThemeChoice"/>
-    /// </summary>
-    /// <param name="themes">The theme of the pages</param>
-    /// <returns>A task that completes when the theme is applied</returns>
-    internal async Task ApplyThemeAsync(IThemeService themes)
-    {
-        if (this.Theme.HasValue)
-            await themes.SetThemeAsync(this.Theme.Value);
     }
 
     #endregion

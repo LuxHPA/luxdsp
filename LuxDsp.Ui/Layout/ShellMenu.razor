@@ -10,40 +10,27 @@
 @if (!Embedding.Embedded)
 {
     <div class="shell-menu">
-        <FluentButton Id="@_triggerId" Appearance="ButtonAppearance.Subtle" Type="ButtonType.Button" IconOnly IconStart="@s_moreIcon" aria-label="@L["shell.menu"]" />
-        <FluentMenu Trigger="@_triggerId">
-            <FluentMenuList>
-                @foreach (UiLanguage language in UiLanguages.All)
-                {
-                    <FluentMenuItem @key="@($"{language.Code}:{Choice.Count}")" Role="MenuItemRole.Radio" Checked="@(language.Code == Language.Current)" lang="@language.Code"
-                                    CheckedChanged="@(isChecked => isChecked == true ? Choice.ChooseAsync(language.Code) : Task.CompletedTask)">@language.Name</FluentMenuItem>
-                }
-                <FluentDivider role="separator" />
-                @foreach (ThemeMode mode in ThemeChoice.All)
-                {
-                    <FluentMenuItem @key="mode" Role="MenuItemRole.Radio" Checked="@(mode == ThemeChoice.Mode)"
-                                    CheckedChanged="@(isChecked => isChecked == true ? ThemeChoice.ChooseAsync(mode) : Task.CompletedTask)">@L["shell.themes." + mode.ToString().ToLowerInvariant()]</FluentMenuItem>
-                }
-                @if (Auth.LoginRequired)
-                {
-                    <FluentDivider role="separator" />
-                    <FluentMenuItem OnClick="@(() => Auth.SignOutAsync(Drafts))">@L["shell.signOut"]</FluentMenuItem>
-                }
-            </FluentMenuList>
-        </FluentMenu>
+        <IconButton Id="@_triggerId" Icon="LuxIcons.More" Label="@L["shell.menu"]" aria-haspopup="menu" aria-expanded="false" />
+        <LuxMenu Anchor="@_triggerId">
+            @foreach (UiLanguage language in UiLanguages.All)
+            {
+                <LuxMenuItem @key="language.Code" Checked="@(language.Code == Language.Current)" lang="@language.Code" OnClick="@(() => Choice.ChooseAsync(language.Code))">@language.Name</LuxMenuItem>
+            }
+            <LuxDivider />
+            @foreach (ThemeMode mode in ThemeChoice.All)
+            {
+                <LuxMenuItem @key="mode" Checked="@(mode == ThemeChoice.Mode)" OnClick="@(() => ThemeChoice.ChooseAsync(mode))">@L["shell.themes." + mode.ToString().ToLowerInvariant()]</LuxMenuItem>
+            }
+            @if (Auth.LoginRequired)
+            {
+                <LuxDivider />
+                <LuxMenuItem OnClick="@(() => Auth.SignOutAsync(Drafts))">@L["shell.signOut"]</LuxMenuItem>
+            }
+        </LuxMenu>
     </div>
 }
 
 @code {
-    #region Static fields
-
-    /// <summary>
-    /// The icon of the trigger
-    /// </summary>
-    private static readonly Icon s_moreIcon = new Icons.Regular.Size24.MoreVertical();
-
-    #endregion
-
     #region Fields
 
     /// <summary>

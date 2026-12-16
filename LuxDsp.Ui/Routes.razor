@@ -1,5 +1,4 @@
 @inject Embedding Embedding
-@inject IThemeService Themes
 @inject ThemeChoice ThemeChoice
 
 @* The pages of the interface, each behind the access its PageAccessAttribute declares; an address without a page leads to the players *@
@@ -9,6 +8,7 @@
     </Found>
 </Router>
 <FluentProviders />
+<LuxSnackbar />
 
 @code {
     #region Protected methods
@@ -25,7 +25,6 @@
         if (!firstRender)
             return;
 
-        await this.Embedding.ApplyThemeAsync(this.Themes);
         if (!this.Embedding.Embedded)
             await this.ThemeChoice.LoadAsync();
     }

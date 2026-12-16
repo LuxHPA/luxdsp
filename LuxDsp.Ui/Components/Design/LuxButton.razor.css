@@ -1,0 +1,53 @@
+.lux-button {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  min-width: 96px;
+  height: var(--lux-button);
+  padding: 0 22px;
+  border: 0;
+  border-radius: var(--lux-radius-12);
+  background: var(--lux-accent);
+  color: var(--lux-on-accent);
+  font: var(--lux-type-body-strong);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: filter var(--lux-motion-press), transform var(--lux-motion-press);
+}
+.label { display: inline-flex; align-items: center; gap: 10px; }
+.label ::deep .lux-icon { width: var(--lux-icon-small); height: var(--lux-icon-small); }
+.danger { background: var(--lux-error); color: var(--lux-on-error); }
+.primary:active:not(:disabled, .loading), .danger:active:not(:disabled, .loading) { filter: brightness(.84); transform: scale(.98); }
+body[data-theme="dark"] .primary:active:not(:disabled, .loading), body[data-theme="dark"] .danger:active:not(:disabled, .loading) { filter: brightness(1.16); }
+@media (hover: hover) {
+  .primary:hover:not(:disabled, .loading), .danger:hover:not(:disabled, .loading) { filter: brightness(.92); }
+  body[data-theme="dark"] .primary:hover:not(:disabled, .loading), body[data-theme="dark"] .danger:hover:not(:disabled, .loading) { filter: brightness(1.08); }
+}
+
+/* Ghost: text over a hairline; the pressed veil of an element without background. */
+.ghost, .ghostsmall, .ghostdanger {
+  min-width: 0;
+  height: var(--lux-button-ghost);
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--lux-text-1);
+  box-shadow: inset 0 -1px 0 var(--lux-line);
+}
+.ghostsmall { height: var(--lux-button-ghost-small); font: var(--lux-type-secondary); font-weight: 550; }
+.ghostdanger { color: var(--lux-error); }
+.ghost::before, .ghostsmall::before, .ghostdanger::before { content: ''; position: absolute; inset: -4px -8px; border-radius: var(--lux-radius-12); background: var(--lux-text-1); opacity: 0; transition: opacity var(--lux-motion-press); }
+.ghost:active:not(:disabled, .loading)::before, .ghostsmall:active:not(:disabled, .loading)::before, .ghostdanger:active:not(:disabled, .loading)::before { opacity: .09; }
+@media (hover: hover) {
+  .ghost:hover:not(:disabled, .loading)::before, .ghostsmall:hover:not(:disabled, .loading)::before, .ghostdanger:hover:not(:disabled, .loading)::before { opacity: .05; }
+}
+
+.lux-button:disabled { opacity: .38; cursor: default; }
+.loading { cursor: progress; }
+.loading .label { visibility: hidden; }
+.loading ::deep .wait { position: absolute; inset: 0; margin: auto; background: color-mix(in srgb, currentColor 30%, transparent); }
+.loading ::deep .wait .light { background: currentColor; }
+@media (max-width: 640px) {
+  .ghostsmall::after { content: ''; position: absolute; inset: -11px 0; }
+}

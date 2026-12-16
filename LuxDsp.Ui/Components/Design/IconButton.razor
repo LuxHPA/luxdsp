@@ -1,0 +1,121 @@
+@* An action shown as an icon, with its label as tooltip (in a browser) and accessible name: drawn 40, sensitive on 48 on phones; a selected action is in the accent, a deleting one in the error colour *@
+<button type="button" id="@_id" class="icon-button @(Danger ? "danger" : null) @(Selected ? "selected" : null) @(Small ? "small" : null) @Class" aria-label="@(AccessibleName ?? Label)" disabled="@Disabled" aria-disabled="@(Loading ? "true" : null)" aria-busy="@(Loading ? "true" : null)" @onclick="ClickAsync" @attributes="AdditionalAttributes">
+    @if (Loading)
+    {
+        <LoadingThread Width="24" Label="@Label" />
+    }
+    else
+    {
+        <LuxIcon Icon="Icon" />
+    }
+</button>
+<HoverTip Anchor="@_id" Text="@Label" />
+
+@code {
+    #region Fields
+
+    /// <summary>
+    /// The id of the button, which anchors its tooltip and its menu
+    /// </summary>
+    private string _id = LuxId.New();
+
+    #endregion
+
+    #region Protected methods
+
+    /// <inheritdoc />
+    protected override void OnParametersSet()
+    {
+        if (this.Id is not null)
+            this._id = this.Id;
+    }
+
+    #endregion
+
+    #region Private methods
+
+    /// <summary>
+    /// Runs the action, unless it is already running
+    /// </summary>
+    /// <param name="args">The click</param>
+    /// <returns>A task that completes when the action has run</returns>
+    private Task ClickAsync(MouseEventArgs args) => this.Loading ? Task.CompletedTask : this.OnClick.InvokeAsync(args);
+
+    #endregion
+
+    #region Properties
+
+    /// <summary>
+    /// The icon, from <see cref="LuxHPA.Design.Icons.LuxIcons"/>
+    /// </summary>
+    [Parameter, EditorRequired]
+    public LuxHPA.Design.Icons.LuxIcon Icon { get; set; } = default!;
+
+    /// <summary>
+    /// What the action does, shown as tooltip in a browser and read as the name of the button
+    /// </summary>
+    [Parameter, EditorRequired]
+    public string Label { get; set; } = string.Empty;
+
+    /// <summary>
+    /// The name read for the button instead of <see cref="Label"/>, naming what the action applies to, as in a row of a list
+    /// </summary>
+    [Parameter]
+    public string? AccessibleName { get; set; }
+
+    /// <summary>
+    /// The id of the button, as the anchor of a <see cref="LuxMenu"/>
+    /// </summary>
+    [Parameter]
+    public string? Id { get; set; }
+
+    /// <summary>
+    /// The action cannot be used
+    /// </summary>
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    /// <summary>
+    /// The action deletes something: the icon is in the error colour while it can be used
+    /// </summary>
+    [Parameter]
+    public bool Danger { get; set; }
+
+    /// <summary>
+    /// The action is on, such as a toggle that is pressed: the icon is in the accent
+    /// </summary>
+    [Parameter]
+    public bool Selected { get; set; }
+
+    /// <summary>
+    /// The small variant of the desktop, 30 by 32 with an icon of 18
+    /// </summary>
+    [Parameter]
+    public bool Small { get; set; }
+
+    /// <summary>
+    /// The action runs: a loading thread takes the place of the icon
+    /// </summary>
+    [Parameter]
+    public bool Loading { get; set; }
+
+    /// <summary>
+    /// Classes added to the button
+    /// </summary>
+    [Parameter]
+    public string? Class { get; set; }
+
+    /// <summary>
+    /// What the action does
+    /// </summary>
+    [Parameter]
+    public EventCallback<MouseEventArgs> OnClick { get; set; }
+
+    /// <summary>
+    /// Other attributes of the button, such as <c>aria-pressed</c>
+    /// </summary>
+    [Parameter(CaptureUnmatchedValues = true)]
+    public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    #endregion
+}

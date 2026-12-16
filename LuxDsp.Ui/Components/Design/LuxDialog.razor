@@ -1,0 +1,178 @@
+@inject PageScript Script
+
+@* A modal dialog: title, content and actions at the bottom right; Escape cancels it, the scrim only when asked; the focus goes to its first field, or to its first action that destroys nothing, and back to what opened it *@
+<dialog @ref="_dialog"
+        class="lux-dialog @Class"
+        style="--dialog-width: @(Width)px"
+        aria-labelledby="@_titleId"
+        data-close-on-scrim="@(CloseOnScrim ? string.Empty : null)"
+        @oncancel="CancelAsync"
+        @oncancel:preventDefault
+        @attributes="AdditionalAttributes">
+    @if (_open)
+    {
+        <header class="lux-dialog-header">
+            <h2 id="@_titleId">@Title</h2>
+            @HeaderContent
+        </header>
+        <div class="lux-dialog-body">@ChildContent</div>
+        @if (Actions is not null)
+        {
+            <footer class="lux-dialog-actions">@Actions</footer>
+        }
+    }
+</dialog>
+
+@code {
+    #region Fields
+
+    /// <summary>
+    /// The dialog element
+    /// </summary>
+    private ElementReference _dialog;
+
+    /// <summary>
+    /// The id of the title, which names the dialog
+    /// </summary>
+    private readonly string _titleId = LuxId.New();
+
+    /// <summary>
+    /// The dialog is open: its content is rendered
+    /// </summary>
+    private bool _open;
+
+    /// <summary>
+    /// The dialog has to be opened once its content is rendered
+    /// </summary>
+    private bool _showPending;
+
+    #endregion
+
+    #region Public methods
+
+    /// <summary>
+    /// Opens the dialog
+    /// </summary>
+    /// <returns>A task that completes when the dialog is asked to open</returns>
+    public Task ShowAsync()
+    {
+        if (this._open)
+            return Task.CompletedTask;
+
+        this._open = true;
+        this._showPending = true;
+        this.StateHasChanged();
+        return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Closes the dialog
+    /// </summary>
+    /// <returns>A task that completes when the dialog is closed</returns>
+    public async Task HideAsync()
+    {
+        if (!this._open)
+            return;
+
+        this._open = false;
+        this._showPending = false;
+        await this.Script.CloseDialogAsync(this._dialog);
+        this.StateHasChanged();
+        await this.Closed.InvokeAsync();
+    }
+
+    #endregion
+
+    #region Protected methods
+
+    /// <inheritdoc />
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!this._showPending)
+            return;
+
+        this._showPending = false;
+        await this.Script.ShowDialogAsync(this._dialog);
+    }
+
+    #endregion
+
+    #region Private methods
+
+    /// <summary>
+    /// Escape or a tap on the scrim: the cancel of the dialog, or closing it
+    /// </summary>
+    /// <returns>A task that completes when the cancel has run</returns>
+    private Task CancelAsync() => this.OnCancel.HasDelegate ? this.OnCancel.InvokeAsync() : this.HideAsync();
+
+    #endregion
+
+    #region Properties
+
+    /// <summary>
+    /// The dialog is open
+    /// </summary>
+    public bool Open => this._open;
+
+    /// <summary>
+    /// The title
+    /// </summary>
+    [Parameter]
+    public string? Title { get; set; }
+
+    /// <summary>
+    /// Content of the header after the title, such as actions on the whole dialog
+    /// </summary>
+    [Parameter]
+    public RenderFragment? HeaderContent { get; set; }
+
+    /// <summary>
+    /// The content
+    /// </summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>
+    /// The actions at the bottom right: secondary first, the main one last
+    /// </summary>
+    [Parameter]
+    public RenderFragment? Actions { get; set; }
+
+    /// <summary>
+    /// The width, within the page
+    /// </summary>
+    [Parameter]
+    public int Width { get; set; } = 440;
+
+    /// <summary>
+    /// A tap on the scrim cancels the dialog
+    /// </summary>
+    [Parameter]
+    public bool CloseOnScrim { get; set; }
+
+    /// <summary>
+    /// What Escape does; without it the dialog closes
+    /// </summary>
+    [Parameter]
+    public EventCallback OnCancel { get; set; }
+
+    /// <summary>
+    /// Raised when the dialog has closed
+    /// </summary>
+    [Parameter]
+    public EventCallback Closed { get; set; }
+
+    /// <summary>
+    /// Classes added to the dialog
+    /// </summary>
+    [Parameter]
+    public string? Class { get; set; }
+
+    /// <summary>
+    /// Other attributes of the dialog, such as <c>aria-describedby</c>
+    /// </summary>
+    [Parameter(CaptureUnmatchedValues = true)]
+    public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    #endregion
+}

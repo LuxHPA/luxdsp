@@ -68,3 +68,6 @@ export function clearFileInput(id) {
     input.value = '';
   }
 }
+
+export { themeMode, chooseTheme } from './theme.js';
+export { showDialog, closeDialog } from './controls.js';

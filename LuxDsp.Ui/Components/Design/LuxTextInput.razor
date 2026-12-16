@@ -1,0 +1,172 @@
+@* A text field of the design system: label, value on an underline, a message for help or for the reason the value is refused; no box, no placeholder that explains *@
+<LuxField Label="@Label" For="@_id" Message="@Message" MessageId="@_messageId" Invalid="@Invalid" Disabled="@Disabled" Mono="@Mono" Class="@Class">
+    <input @ref="Element"
+           id="@_id"
+           type="@Type"
+           name="@Name"
+           value="@Value"
+           disabled="@Disabled"
+           maxlength="@MaxLength"
+           autocomplete="@AutoComplete"
+           placeholder="@Placeholder"
+           autofocus="@Autofocus"
+           aria-label="@AriaLabel"
+           aria-invalid="@(Invalid ? "true" : null)"
+           aria-describedby="@(string.IsNullOrEmpty(Message) ? null : _messageId)"
+           @oninput="Typed"
+           @onchange="Left"
+           @attributes="AdditionalAttributes" />
+</LuxField>
+
+@code {
+    #region Fields
+
+    /// <summary>
+    /// The id of the input, which its label names
+    /// </summary>
+    private readonly string _id = LuxId.New();
+
+    /// <summary>
+    /// The id of the message under the input
+    /// </summary>
+    private readonly string _messageId = LuxId.New();
+
+    #endregion
+
+    #region Private methods
+
+    /// <summary>
+    /// Takes the text at each key, for an immediate input
+    /// </summary>
+    /// <param name="args">The input</param>
+    private Task Typed(ChangeEventArgs args) => this.Immediate ? this.Take(args) : Task.CompletedTask;
+
+    /// <summary>
+    /// Takes the text when the input is left, for an input that is not immediate
+    /// </summary>
+    /// <param name="args">The change</param>
+    private Task Left(ChangeEventArgs args) => this.Immediate ? Task.CompletedTask : this.Take(args);
+
+    /// <summary>
+    /// Takes the text of the input
+    /// </summary>
+    /// <param name="args">The input or the change</param>
+    private Task Take(ChangeEventArgs args)
+    {
+        this.Value = args.Value as string ?? string.Empty;
+        return this.ValueChanged.InvokeAsync(this.Value);
+    }
+
+    #endregion
+
+    #region Properties
+
+    /// <summary>
+    /// The input, to give it the focus
+    /// </summary>
+    public ElementReference Element { get; private set; }
+
+    /// <summary>
+    /// The label above the input
+    /// </summary>
+    [Parameter]
+    public string? Label { get; set; }
+
+    /// <summary>
+    /// The name read for an input without a visible label
+    /// </summary>
+    [Parameter]
+    public string? AriaLabel { get; set; }
+
+    /// <summary>
+    /// The text
+    /// </summary>
+    [Parameter]
+    public string? Value { get; set; }
+
+    /// <summary>
+    /// Raised with the new text
+    /// </summary>
+    [Parameter]
+    public EventCallback<string> ValueChanged { get; set; }
+
+    /// <summary>
+    /// The text is taken at each key rather than when the input is left
+    /// </summary>
+    [Parameter]
+    public bool Immediate { get; set; }
+
+    /// <summary>
+    /// The type of the input: <c>text</c>, <c>password</c>, <c>url</c>…
+    /// </summary>
+    [Parameter]
+    public string Type { get; set; } = "text";
+
+    /// <summary>
+    /// The name of the input in its form
+    /// </summary>
+    [Parameter]
+    public string? Name { get; set; }
+
+    /// <summary>
+    /// The longest text
+    /// </summary>
+    [Parameter]
+    public int? MaxLength { get; set; }
+
+    /// <summary>
+    /// What the browser may fill in, as <c>current-password</c>
+    /// </summary>
+    [Parameter]
+    public string? AutoComplete { get; set; }
+
+    /// <summary>
+    /// A value shown while the input is empty, as the value that an empty input means
+    /// </summary>
+    [Parameter]
+    public string? Placeholder { get; set; }
+
+    /// <summary>
+    /// The input takes the focus when it appears
+    /// </summary>
+    [Parameter]
+    public bool Autofocus { get; set; }
+
+    /// <summary>
+    /// A message under the input: a help, or the reason the value is refused
+    /// </summary>
+    [Parameter]
+    public string? Message { get; set; }
+
+    /// <summary>
+    /// The value is refused
+    /// </summary>
+    [Parameter]
+    public bool Invalid { get; set; }
+
+    /// <summary>
+    /// The input cannot be used
+    /// </summary>
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    /// <summary>
+    /// The value is an address or a code, in Geist Mono
+    /// </summary>
+    [Parameter]
+    public bool Mono { get; set; }
+
+    /// <summary>
+    /// Classes added to the field
+    /// </summary>
+    [Parameter]
+    public string? Class { get; set; }
+
+    /// <summary>
+    /// Other attributes of the input, such as <c>inputmode</c> or <c>spellcheck</c>
+    /// </summary>
+    [Parameter(CaptureUnmatchedValues = true)]
+    public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    #endregion
+}

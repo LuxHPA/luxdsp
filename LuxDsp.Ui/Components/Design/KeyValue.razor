@@ -1,0 +1,35 @@
+@* A row of data: the key on the left in text.2, the value on the right, in Geist Mono when it is a technical datum *@
+<div class="lux-key-value @(Mono ? "mono" : null) @Class">
+    <dt>@Key</dt>
+    <dd>@ChildContent</dd>
+</div>
+
+@code {
+    #region Properties
+
+    /// <summary>
+    /// The key
+    /// </summary>
+    [Parameter, EditorRequired]
+    public string Key { get; set; } = string.Empty;
+
+    /// <summary>
+    /// The value
+    /// </summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>
+    /// The value is a technical datum, in Geist Mono
+    /// </summary>
+    [Parameter]
+    public bool Mono { get; set; }
+
+    /// <summary>
+    /// Classes added to the row
+    /// </summary>
+    [Parameter]
+    public string? Class { get; set; }
+
+    #endregion
+}

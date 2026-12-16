@@ -1,37 +1,25 @@
-@* A confirmation that the user answers before going on, with the fields it asks for, if any: Escape and the cancel button close it, the backdrop does not *@
-<FluentDialog @ref="_dialog" Class="confirm-dialog" aria-labelledby="@_titleId" OnStateChange="StateChanged">
-    <FluentDialogBody>
-        <TitleTemplate><h2 id="@_titleId">@Title</h2></TitleTemplate>
-        <ChildContent>
-            @if (!string.IsNullOrEmpty(Text))
-            {
-                <p>@Text</p>
-            }
-            @ChildContent
-        </ChildContent>
-        <ActionTemplate>
-            <FluentButton Type="ButtonType.Button" Appearance="ButtonAppearance.Subtle" Autofocus="@(ChildContent is null)" OnClick="HideAsync">@CancelLabel</FluentButton>
-            <FluentButton Type="ButtonType.Button"
-                          Appearance="ButtonAppearance.Subtle"
-                          Class="@(Danger ? "text-action danger-text" : "text-action")"
-                          Disabled="@ConfirmDisabled"
-                          OnClick="@(() => Confirmed.InvokeAsync())">@ConfirmLabel</FluentButton>
-        </ActionTemplate>
-    </FluentDialogBody>
-</FluentDialog>
+@* A confirmation that the user answers before going on, with the fields it asks for, if any: Escape and the cancel button close it, the scrim does not *@
+<LuxDialog @ref="_dialog" Class="confirm-dialog" Title="@Title" Closed="Closed">
+    <ChildContent>
+        @if (!string.IsNullOrEmpty(Text))
+        {
+            <p>@Text</p>
+        }
+        @ChildContent
+    </ChildContent>
+    <Actions>
+        <LuxButton Appearance="LuxButtonAppearance.Ghost" OnClick="HideAsync">@CancelLabel</LuxButton>
+        <LuxButton Appearance="@(Danger ? LuxButtonAppearance.Danger : LuxButtonAppearance.Primary)" Disabled="@ConfirmDisabled" OnClick="@(() => Confirmed.InvokeAsync())">@ConfirmLabel</LuxButton>
+    </Actions>
+</LuxDialog>
 
 @code {
     #region Fields
 
     /// <summary>
-    /// The id of the title, which names the dialog
+    /// The dialog
     /// </summary>
-    private readonly string _titleId = Identifier.NewId();
-
-    /// <summary>
-    /// The dialog being shown
-    /// </summary>
-    private FluentDialog? _dialog;
+    private LuxDialog? _dialog;
 
     #endregion
 
@@ -53,19 +41,6 @@
     public Task HideAsync()
     {
         return this._dialog!.HideAsync();
-    }
-
-    #endregion
-
-    #region Private methods
-
-    /// <summary>
-    /// Raises <see cref="Closed"/> when the dialog closes
-    /// </summary>
-    /// <param name="change">The new state of the dialog</param>
-    private Task StateChanged(DialogEventArgs change)
-    {
-        return change.State == DialogState.Closed ? this.Closed.InvokeAsync() : Task.CompletedTask;
     }
 
     #endregion
