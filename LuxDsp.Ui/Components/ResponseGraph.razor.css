@@ -38,6 +38,7 @@
 @media (min-width: 641px) {
   @container graph-plot (max-width: 26rem) {
     .graph-plot > .graph-toolbar { position: relative; inset: auto; block-size: auto; flex-wrap: wrap; gap: 0 var(--lux-space-12); }
+    .graph-plot > .graph-toolbar .graph-heading { flex: 1 1 100%; flex-wrap: wrap; }
     .graph-plot > .audio-graph { margin-block-start: calc(20px - var(--plot-top)); }
   }
 }

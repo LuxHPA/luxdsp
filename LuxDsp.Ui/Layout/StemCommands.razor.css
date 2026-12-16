@@ -19,7 +19,7 @@
 .stem-command::before { content: ''; position: absolute; inset: 0; opacity: 0; transition: opacity var(--lux-motion-press); }
 .stem-command:active::before, .stem-command[aria-expanded="true"]::before { opacity: .09; }
 @media (hover: hover) { .stem-command:hover::before { opacity: .05; } }
-.stem-command:focus-visible { outline-offset: calc(-1 * var(--lux-stroke-light)); }
+.stem-command:focus-visible, .stem-narrow ::deep .icon-button:focus-visible { outline-offset: calc(-1 * var(--lux-stroke-light)); }
 /* The icon of the theme in force. */
 body[data-theme="dark"] .stem-command ::deep .light-icon, body:not([data-theme="dark"]) .stem-command ::deep .dark-icon { display: none; }
 

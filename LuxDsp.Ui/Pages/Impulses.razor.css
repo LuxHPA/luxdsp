@@ -10,8 +10,9 @@
 .add-variant { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--lux-space-8) var(--lux-space-12); }
 .add-variant ::deep .text-rate { width: 14rem; }
 ::deep .impulse-graph { --lux-graph-height: 320px; }
+/* A narrow desktop: the list leaves at least three fifths of the row to the element. */
 @media (max-width: 1024px) and (min-width: 641px) {
-  .library { grid-template-columns: minmax(16rem, 20rem) minmax(0, 1fr); }
+  .library { grid-template-columns: minmax(min(16rem, 40%), min(20rem, 40%)) minmax(0, 1fr); }
 }
 /* Phones: the library and the open impulse are two screens, each with its own bar. */
 @media (max-width: 640px) {

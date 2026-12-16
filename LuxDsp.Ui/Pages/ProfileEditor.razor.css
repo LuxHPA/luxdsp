@@ -50,8 +50,9 @@
 .rate-menu { display: none; }
 .response-page { --lux-graph-height: max(260px, calc(100dvh - 16rem)); display: grid; gap: var(--lux-space-4); padding-block: var(--lux-space-12); }
 
+/* A narrow desktop: the list leaves at least three fifths of the row to the element. */
 @media (max-width: 1024px) and (min-width: 641px) {
-  .chain-grid { grid-template-columns: minmax(16rem, 20rem) minmax(0, 1fr); }
+  .chain-grid { grid-template-columns: minmax(min(16rem, 40%), min(20rem, 40%)) minmax(0, 1fr); }
 }
 
 /* Phones: the chain and the element are two screens, each with its own bar. */
