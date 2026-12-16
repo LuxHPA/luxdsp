@@ -122,15 +122,6 @@ code { font: var(--lux-type-mono); overflow-wrap: anywhere; }
 .effect-list > .list-row { border-top: 1px solid var(--lux-rule); }
 .inspector .response-panel { border-block-start: 1px solid var(--lux-rule); }
 
-/* ---- States ---- */
-
-/* StatusDot: a filled node of 9 in the colour of a state. */
-.status-dot { display: inline-block; flex: none; width: 9px; height: 9px; border-radius: 3px; background: var(--lux-line); }
-.status-dot.accent { background: var(--lux-accent); }
-.status-dot.good { background: var(--lux-good); }
-.status-dot.warning { background: var(--lux-warning); }
-.status-dot.error { background: var(--lux-error); }
-
 /* ---- Steps ---- */
 
 /* The steps of a procedure: the number of each in a node, the current one filled with the accent, those done outlined in it. */
@@ -331,9 +322,7 @@ code { font: var(--lux-type-mono); overflow-wrap: anywhere; }
 }
 .lux-option .option-text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .lux-option .item-icon { width: var(--lux-icon-small); height: var(--lux-icon-small); color: var(--lux-text-2); }
-.lux-option .node { flex: none; width: 9px; height: 9px; border-radius: 3px; box-shadow: inset 0 0 0 1.5px var(--lux-line); }
 .lux-option:is([aria-selected="true"], [aria-checked="true"]) { font-weight: 600; }
-.lux-option:is([aria-selected="true"], [aria-checked="true"]) .node { background: var(--lux-accent); box-shadow: none; }
 .lux-option[data-marked], .lux-option:focus-visible { outline: none; background: var(--lux-surface-2); }
 @media (hover: hover) { .lux-option:hover { background: var(--lux-surface-2); } }
 .lux-option.danger { color: var(--lux-error); }
@@ -415,10 +404,3 @@ code { font: var(--lux-type-mono); overflow-wrap: anywhere; }
 .lux-tag.good { color: var(--lux-good); }
 .lux-tag.warning { color: var(--lux-warning); }
 .lux-tag.error { color: var(--lux-error); }
-.lux-empty-state { display: flex; flex-direction: column; align-items: flex-start; gap: var(--lux-space-12); padding-block: var(--lux-space-24); }
-.lux-empty-state .empty-mark { display: flex; align-items: center; }
-.lux-empty-state .thread { width: 48px; height: 1.5px; background: var(--lux-line); }
-.lux-empty-state .chip { width: 40px; height: 40px; box-sizing: border-box; border: 1.5px solid var(--lux-text-1); border-radius: 12px; background: var(--lux-surface-bg); }
-.lux-empty-state.error .chip { border: 1.5px dashed var(--lux-error); }
-.lux-empty-state .empty-title { margin: 0; font: var(--lux-type-display-sm); color: var(--lux-text-1); }
-.lux-empty-state .empty-text { color: var(--lux-text-2); font: var(--lux-type-secondary); }

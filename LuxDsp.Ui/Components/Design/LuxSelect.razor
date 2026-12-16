@@ -23,7 +23,7 @@
         {
             bool selected = _selected?.Index == index;
             <div @key="index" id="@($"{_listId}-{index}")" class="lux-option" role="option" aria-selected="@(selected ? "true" : "false")" aria-disabled="@(OptionDisabled?.Invoke(option) == true ? "true" : null)" @onclick="@(() => ChooseAsync(option))">
-                <span class="node" aria-hidden="true"></span>
+                <Node Tone="@(selected ? LuxTone.Accent : LuxTone.Neutral)" Filled="selected" />
                 <span class="option-text">@OptionText(option)</span>
             </div>
         }

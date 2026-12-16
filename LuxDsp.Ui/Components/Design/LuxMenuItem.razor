@@ -9,7 +9,7 @@
      @attributes="AdditionalAttributes">
     @if (Checked.HasValue)
     {
-        <span class="node" aria-hidden="true"></span>
+        <Node Tone="@(Checked.Value ? LuxTone.Accent : LuxTone.Neutral)" Filled="Checked.Value" />
     }
     else if (Icon is not null)
     {

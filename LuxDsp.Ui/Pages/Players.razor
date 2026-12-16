@@ -28,7 +28,7 @@ else
                 PlayerCard card = this.Describe(player, stale);
                 <article @key="player.Id" class="card player-card" aria-labelledby="@("player-" + player.Id)">
                     <header class="card-header">
-                        <StatusDot Tone="@card.Health" Label="@(player.Source.Connected ? L["players.sourceConnected"] : L["players.sourceDisconnected"])" />
+                        <Node Tone="@card.Health" Label="@(player.Source.Connected ? L["players.sourceConnected"] : L["players.sourceDisconnected"])" />
                         <h2 id="@("player-" + player.Id)">@card.Name</h2>
                         <div class="card-actions">
                             <IconButton Icon="@s_pathIcon" Label="@L["players.signalPath"]" AccessibleName="@L["players.signalPathOf", card.Name]" OnClick="@(() => _signalPath!.OpenAsync(player.Id))" />

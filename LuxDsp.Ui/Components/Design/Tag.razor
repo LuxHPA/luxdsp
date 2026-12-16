@@ -1,8 +1,8 @@
-@* A short fact of 12 without background, optionally after a status dot; tags in a row are separated by a middle dot *@
+@* A short fact of 12 without background, optionally after a node in its colour; tags in a row are separated by a middle dot *@
 <span class="lux-tag @Tone.ToString().ToLowerInvariant() @Class" @attributes="AdditionalAttributes">
     @if (Dot)
     {
-        <StatusDot Tone="Tone" />
+        <Node Tone="Tone" />
     }
     @ChildContent
 </span>

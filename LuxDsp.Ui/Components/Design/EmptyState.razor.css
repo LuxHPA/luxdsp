@@ -1,0 +1,6 @@
+/* A thread of line that reaches the chip, the title under it, then the cause and the action, all on the left. */
+.lux-empty-state { display: flex; flex-direction: column; align-items: flex-start; gap: var(--lux-space-12); padding-block: var(--lux-space-24); }
+.empty-mark { display: flex; align-items: center; }
+.thread { width: var(--lux-space-36); height: var(--lux-stroke-control); background: var(--lux-line); }
+.lux-empty-state ::deep .empty-title { align-self: stretch; }
+.empty-text { color: var(--lux-text-2); font: var(--lux-type-secondary); }

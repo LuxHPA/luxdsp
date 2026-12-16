@@ -1,11 +1,12 @@
 @using LuxHPA.Design.Geometry
+@using System.Globalization
 @using System.Text
 @*
     A chip: the squircle body with three pins above and three below, drawn from the geometry of the design library for
-    its side, with its content, an icon, centred on the body. The colours of the body and the pins come from where the
-    chip is used; scaled, as by a frame that changes size, it keeps its proportions
+    its side, in its state, with its content, an icon, centred on the body. A frame that changes its size, as the stem
+    does, sets its width; the chip keeps its proportions
 *@
-<span class="lux-chip @Class">
+<span class="lux-chip @State.ToString().ToLowerInvariant() @Class" style="@_style">
     @_drawing
     @ChildContent
 </span>
@@ -17,6 +18,11 @@
     /// The drawing of the body and the pins for the side
     /// </summary>
     private MarkupString _drawing;
+
+    /// <summary>
+    /// The width of the chip, the side of its body
+    /// </summary>
+    private string _style = string.Empty;
 
     #endregion
 
@@ -30,15 +36,16 @@
         double height = shape.Side + 2 * reach;
         double centre = (shape.Side - shape.PinWidth) / 2;
         StringBuilder svg = new StringBuilder();
-        svg.Append(FormattableString.Invariant($"<svg class=\"chip-shape\" viewBox=\"0 0 {shape.Side} {height}\" aria-hidden=\"true\" focusable=\"false\">"));
-        svg.Append(FormattableString.Invariant($"<rect class=\"chip-body\" x=\"0\" y=\"{reach}\" width=\"{shape.Side}\" height=\"{shape.Side}\" rx=\"{shape.CornerRadius}\"/>"));
+        svg.Append(CultureInfo.InvariantCulture, $"<svg class=\"chip-shape\" viewBox=\"0 0 {shape.Side} {height}\" aria-hidden=\"true\" focusable=\"false\">");
+        svg.Append(CultureInfo.InvariantCulture, $"<rect class=\"chip-body\" x=\"0\" y=\"{reach}\" width=\"{shape.Side}\" height=\"{shape.Side}\" rx=\"{shape.CornerRadius}\"/>");
         foreach (double x in (double[])[centre - shape.PinPitch, centre, centre + shape.PinPitch])
         {
             foreach (double y in (double[])[0, height - shape.PinLength])
-                svg.Append(FormattableString.Invariant($"<rect class=\"chip-pin\" x=\"{x}\" y=\"{y}\" width=\"{shape.PinWidth}\" height=\"{shape.PinLength}\" rx=\"{shape.PinCornerRadius}\"/>"));
+                svg.Append(CultureInfo.InvariantCulture, $"<rect class=\"chip-pin\" x=\"{x}\" y=\"{y}\" width=\"{shape.PinWidth}\" height=\"{shape.PinLength}\" rx=\"{shape.PinCornerRadius}\"/>");
         }
         svg.Append("</svg>");
         this._drawing = new MarkupString(svg.ToString());
+        this._style = string.Create(CultureInfo.InvariantCulture, $"--chip-side:{shape.Side}px");
     }
 
     #endregion
@@ -46,10 +53,16 @@
     #region Properties
 
     /// <summary>
-    /// The side of the body, as the variants of the design library give it
+    /// The side of the body, from <see cref="LuxChips"/> or the frame
     /// </summary>
     [Parameter, EditorRequired]
     public double Side { get; set; }
+
+    /// <summary>
+    /// How the chip is drawn
+    /// </summary>
+    [Parameter]
+    public ChipState State { get; set; } = ChipState.On;
 
     /// <summary>
     /// The content centred on the body, an icon

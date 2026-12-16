@@ -1,0 +1,74 @@
+@using System.Globalization
+@*
+    A node: a squircle of 9, or 11 for the steps that feed something, filled in the colour of its tone or outlined in it,
+    dashed where it stands for something still to add. With a label it is read as an image of what it says, otherwise
+    the text beside it says it
+*@
+<span class="lux-node @Tone.ToString().ToLowerInvariant() @(Filled ? "filled" : null) @(Dashed ? "dashed" : null) @Class"
+      style="@_style"
+      role="@(Label is null ? null : "img")"
+      aria-label="@Label"
+      aria-hidden="@(Label is null ? "true" : null)"></span>
+
+@code {
+    #region Fields
+
+    /// <summary>
+    /// The side and the radius of the node
+    /// </summary>
+    private string _style = string.Empty;
+
+    #endregion
+
+    #region Protected methods
+
+    /// <inheritdoc />
+    protected override void OnParametersSet()
+    {
+        double side = this.Large ? LuxSizes.NodeLarge : LuxSizes.Node;
+        double radius = side <= LuxShape.NodeSmallSide ? LuxShape.RadiusNodeSmall : LuxShape.RadiusNode;
+        this._style = string.Create(CultureInfo.InvariantCulture, $"--node-side:{side}px;--node-radius:{radius}px");
+    }
+
+    #endregion
+
+    #region Properties
+
+    /// <summary>
+    /// The colour of the node: line when neutral
+    /// </summary>
+    [Parameter]
+    public LuxTone Tone { get; set; } = LuxTone.Neutral;
+
+    /// <summary>
+    /// The node is filled; otherwise it is outlined
+    /// </summary>
+    [Parameter]
+    public bool Filled { get; set; } = true;
+
+    /// <summary>
+    /// The outline is dashed, as for something still to add
+    /// </summary>
+    [Parameter]
+    public bool Dashed { get; set; }
+
+    /// <summary>
+    /// The node of 11 that feeds a step, rather than the one of 9
+    /// </summary>
+    [Parameter]
+    public bool Large { get; set; }
+
+    /// <summary>
+    /// What the node says, read by assistive technologies; without it the node is hidden from them
+    /// </summary>
+    [Parameter]
+    public string? Label { get; set; }
+
+    /// <summary>
+    /// Classes added to the node
+    /// </summary>
+    [Parameter]
+    public string? Class { get; set; }
+
+    #endregion
+}

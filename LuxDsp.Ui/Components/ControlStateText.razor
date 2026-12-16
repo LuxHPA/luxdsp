@@ -1,8 +1,8 @@
-@* The state of the control of the music server, a status dot and its label; nothing without a control *@
+@* The state of the control of the music server, a node and its label; nothing without a control *@
 @if (State != ControlState.None)
 {
     <span class="control-state" role="status">
-        <StatusDot Tone="Tone" />
+        <Node Tone="Tone" />
         <span>@L["control.state." + LuxHPA.Api.Json.SnakeCaseEnumConverter<ControlState>.Name(State)]</span>
     </span>
 }

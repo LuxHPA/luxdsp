@@ -4,16 +4,24 @@
 @using System.Text.Encodings.Web
 @*
     The tapered title: one line where every letter has its own weight, from the first to the last, spaces included. It
-    starts at the size of the window class and steps down while it does not fit (controls.js); past the last step it ends
-    with an ellipsis in the last weight. As a heading it is read by its text; otherwise it only draws a title a field holds
+    starts at its size, or at the size of the window class, and steps down while it does not fit (controls.js); past the
+    last step it ends with an ellipsis in the last weight. A heading of its level, or a line of text, is read by its
+    text; a drawing only draws a title a field holds
 *@
-@if (Heading)
+@switch (Level)
 {
-    <h1 id="@Id" class="taper-title @Class" tabindex="-1" aria-label="@Text" data-taper-steps="@s_steps">@_letters</h1>
-}
-else
-{
-    <span class="taper-title @Class" aria-hidden="true" data-taper-steps="@s_steps">@_letters</span>
+    case null when Drawing:
+        <span class="taper-title @Class" style="@_style" aria-hidden="true" data-taper-steps="@s_steps">@_letters</span>
+        break;
+    case null:
+        <p class="taper-title @Class" style="@_style" data-taper-steps="@s_steps">@_letters<span class="visually-hidden">@Text</span></p>
+        break;
+    case 1:
+        <h1 id="@Id" class="taper-title @Class" style="@_style" tabindex="-1" data-taper-steps="@s_steps">@_letters<span class="visually-hidden">@Text</span></h1>
+        break;
+    default:
+        <h2 id="@Id" class="taper-title @Class" style="@_style" tabindex="-1" data-taper-steps="@s_steps">@_letters<span class="visually-hidden">@Text</span></h2>
+        break;
 }
 
 @code {
@@ -29,9 +37,14 @@ else
     #region Fields
 
     /// <summary>
-    /// The letters of the title, each with its weight, hidden from assistive technologies
+    /// One span per letter, each in its weight
     /// </summary>
     private MarkupString _letters;
+
+    /// <summary>
+    /// The first size of the title, when it has its own
+    /// </summary>
+    private string? _style;
 
     #endregion
 
@@ -53,6 +66,8 @@ else
         }
         markup.Append("</span>");
         this._letters = new MarkupString(markup.ToString());
+        this._style = this.Size is not LuxTypeStyle size ? null : string.Create(CultureInfo.InvariantCulture,
+            $"--lux-taper-first:{TaperWeights.Steps.ToList().IndexOf(size)};--taper-font:var(--lux-{size.Name.Replace('.', '-')});--taper-tracking:var(--lux-{size.Name.Replace('.', '-')}-tracking)");
     }
 
     #endregion
@@ -66,13 +81,26 @@ else
     public string Text { get; set; } = string.Empty;
 
     /// <summary>
-    /// The title is the heading of the page, which the page can focus, rather than the drawing of a title a field holds
+    /// The level of the heading the title is, 1 for the page or 2 for a dialog, which can be focused; without it the
+    /// title is a line of text
     /// </summary>
     [Parameter]
-    public bool Heading { get; set; }
+    public int? Level { get; set; }
 
     /// <summary>
-    /// The id of the heading, for the landmarks it names
+    /// The title only draws a title a field holds, hidden from assistive technologies, which read the field
+    /// </summary>
+    [Parameter]
+    public bool Drawing { get; set; }
+
+    /// <summary>
+    /// The first size of the title, one of <see cref="TaperWeights.Steps"/>; without it the size of the window class
+    /// </summary>
+    [Parameter]
+    public LuxTypeStyle? Size { get; set; }
+
+    /// <summary>
+    /// The id of the title, for what it names
     /// </summary>
     [Parameter]
     public string? Id { get; set; }

@@ -23,12 +23,12 @@
     {
         <div class="page-title title-field @(string.IsNullOrEmpty(Title) ? null : "filled")" data-taper-scope>
             @TitleField
-            <TaperTitle Text="@Title" />
+            <TaperTitle Text="@Title" Drawing />
         </div>
     }
     else
     {
-        <TaperTitle Class="page-title" Text="@Title" Id="@TitleId" Heading />
+        <TaperTitle Class="page-title" Text="@Title" Id="@TitleId" Level="1" />
     }
     <span class="page-status" aria-live="polite">
         @if (Reconnecting)

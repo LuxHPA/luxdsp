@@ -1,9 +1,9 @@
 @* An empty list or a failed one: a thread that reaches an idle chip, with no light coming out of it, or a dead chip for an error; under it the text, the cause and the action *@
 <div class="lux-empty-state @(Error ? "error" : null) @Class" role="@(Error ? "alert" : null)">
-    <span class="empty-mark" aria-hidden="true"><span class="thread"></span><span class="chip"></span></span>
+    <span class="empty-mark" aria-hidden="true"><span class="thread"></span><Chip Side="LuxChips.State" State="@(Error ? ChipState.Dead : ChipState.Idle)" /></span>
     @if (!string.IsNullOrEmpty(Title))
     {
-        <p class="empty-title">@Title</p>
+        <TaperTitle Text="@Title" Size="LuxType.DisplaySm" Class="empty-title" />
     }
     @if (ChildContent is not null)
     {

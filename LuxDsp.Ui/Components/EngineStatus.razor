@@ -117,7 +117,7 @@
     /// <param name="reason">Why the state is not good, when the server says</param>
     /// <returns>The markup of the state</returns>
     private static RenderFragment State(bool good, string label, string? reason = null) =>
-        @<span class="data-state"><span><StatusDot Tone="@(good ? LuxTone.Good : LuxTone.Neutral)" />@label</span>@if (reason is not null) {<span class="data-reason">@reason</span>}</span>;
+        @<span class="data-state"><span><Node Tone="@(good ? LuxTone.Good : LuxTone.Neutral)" />@label</span>@if (reason is not null) {<span class="data-reason">@reason</span>}</span>;
 
     /// <summary>
     /// The name of a Vulkan profile, or its name on the wire when it has no label

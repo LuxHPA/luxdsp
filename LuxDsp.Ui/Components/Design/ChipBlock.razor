@@ -1,0 +1,51 @@
+@using System.Globalization
+@*
+    The chip as a block as wide as its column and as tall as its content, as the SoX engine in the signal path: a box with
+    the outline of its state and pins spread evenly along its top and its bottom
+*@
+<div class="chip-block @State.ToString().ToLowerInvariant() @Class" style="@s_style" @attributes="AdditionalAttributes">
+    <span class="block-outline" aria-hidden="true"></span>
+    <span class="block-pins top" aria-hidden="true"></span>
+    <span class="block-pins bottom" aria-hidden="true"></span>
+    @ChildContent
+</div>
+
+@code {
+    #region Static fields
+
+    /// <summary>
+    /// The radius of the box and the size, distance and spread of its pins
+    /// </summary>
+    private static readonly string s_style = string.Create(CultureInfo.InvariantCulture,
+        $"--block-radius:{LuxShape.ChipBlock.Radius}px;--pin-width:{LuxShape.ChipBlock.PinWidth}px;--pin-length:{LuxShape.ChipBlock.PinLength}px;--pin-offset:{LuxShape.ChipBlock.PinOffset}px;--pin-inset:{LuxShape.ChipBlock.PinInset}px;--pin-pitch:{LuxShape.ChipBlock.PinPitch}px");
+
+    #endregion
+
+    #region Properties
+
+    /// <summary>
+    /// How the block is drawn: on, idle or dead
+    /// </summary>
+    [Parameter]
+    public ChipState State { get; set; } = ChipState.On;
+
+    /// <summary>
+    /// The content of the block
+    /// </summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>
+    /// Classes added to the block
+    /// </summary>
+    [Parameter]
+    public string? Class { get; set; }
+
+    /// <summary>
+    /// Attributes added to the block
+    /// </summary>
+    [Parameter(CaptureUnmatchedValues = true)]
+    public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    #endregion
+}

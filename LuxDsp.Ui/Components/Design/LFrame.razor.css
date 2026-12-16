@@ -48,8 +48,6 @@
 }
 .stem-nav ::deep .nav-item > :is(.nav-chip, .nav-icon) { grid-area: 1 / 1; }
 .stem-nav ::deep .nav-chip { width: var(--lux-nav-chip); visibility: hidden; }
-.stem-nav ::deep .nav-chip .chip-body { fill: var(--lux-surface-bg); }
-.stem-nav ::deep .nav-chip .chip-pin { fill: var(--lux-on-ribbon); }
 .stem-nav ::deep .nav-icon { position: relative; align-self: center; width: var(--lux-nav-icon); height: var(--lux-nav-icon); }
 .stem-nav ::deep .nav-label { display: var(--lux-nav-label); max-width: 100%; overflow: hidden; font: var(--lux-type-label); text-overflow: ellipsis; white-space: nowrap; }
 .stem-nav ::deep .nav-item.active .nav-chip { visibility: visible; }
