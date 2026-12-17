@@ -97,7 +97,7 @@
                       data-own-keys="@string.Join(' ', s_probeMoveKeys)"
                       @onfocus="FocusProbe" @onblur="BlurProbe" @onkeydown="KeyProbe" />
                 <g clip-path="@clipUrl" opacity="@(Pending ? "0.35" : "1")">
-                    @foreach (CurveGroup group in CurveGroups().Where(group => !group.Phase && group.Indices.Any(index => _series[index].First)))
+                    @foreach (CurveGroup group in CurveGroups().Where(group => Veiled && !group.Phase && group.Indices.Any(index => _series[index].First)))
                     {
                         <path @key="@("fill:" + group.Key)" class="graph-fill" d="@group.Fill" fill="@("url(#" + _plotClipId + "-fill)")" />
                     }

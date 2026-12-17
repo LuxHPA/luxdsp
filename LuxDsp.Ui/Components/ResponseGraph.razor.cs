@@ -1650,6 +1650,12 @@ public sealed partial class ResponseGraph : IAsyncDisposable
     public ResponseGraphData? Response { get; set; }
 
     /// <summary>
+    /// The first curve has a veil down to 0 dB, as the response of a filter
+    /// </summary>
+    [Parameter]
+    public bool Veiled { get; set; }
+
+    /// <summary>
     /// EQ bands drawn as points; dragging one or moving it with the arrow keys raises <see cref="BandChange"/>
     /// </summary>
     [Parameter]

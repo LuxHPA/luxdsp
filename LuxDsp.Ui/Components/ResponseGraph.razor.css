@@ -67,8 +67,8 @@
 .graph-paths { border: 0; }
 .path-swatch { display: inline-block; flex: none; width: 18px; height: 4px; margin-inline-end: var(--lux-space-4); vertical-align: middle; overflow: visible; fill: none; stroke-width: var(--lux-stroke-light); }
 /*
-    The drawing: the grid and the axes in the rules, the first curve in the accent with its glow over a veil of text.1
-    down to 0 dB, the phases dotted, the bands as nodes, empty while their filter is off, the chosen one a chip in the
+    The drawing: the grid and the axes in the rules, the first curve in the accent with its glow, over a veil of text.1
+    down to 0 dB for a filter, the phases dotted, the bands as nodes, empty while their filter is off, the chosen one a chip in the
     accent with its glow; the reading cursor dashed.
 */
 .audio-graph text { font: var(--lux-type-caption); fill: var(--lux-text-2); }
