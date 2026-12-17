@@ -1,11 +1,9 @@
-/* The steps in the header; the card of the step, with the navigation at its end. */
-.steps { display: flex; align-items: center; gap: var(--lux-space-16); margin: 0; padding: 0; list-style: none; }
-.steps li { display: inline-flex; align-items: center; gap: var(--lux-space-8); white-space: nowrap; }
-.number { display: inline-grid; place-items: center; width: 24px; height: 24px; }
-.wizard { display: grid; gap: var(--lux-space-12); }
+/* The steps, one card each, one under the other; a step done or still to come shows only its title. */
+.setup-steps { display: grid; gap: var(--lux-space-24); margin: 0; padding: 0; list-style: none; }
+.setup-step.current { display: grid; gap: var(--lux-space-12); }
+.setup-step.pending h2 { color: var(--lux-text-3); }
 .waiting { display: inline-flex; align-items: center; gap: var(--lux-space-8); }
 .wizard-actions { display: flex; justify-content: end; align-items: center; gap: var(--lux-space-24); padding-top: var(--lux-space-16); }
-/* Phones: the steps wrap on their rows */
 @media (max-width: 640px) {
-  .steps { flex-wrap: wrap; min-height: var(--lux-touch); gap: var(--lux-space-4) var(--lux-space-12); }
+  .setup-steps { gap: var(--lux-space-16); }
 }

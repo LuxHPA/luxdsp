@@ -132,15 +132,6 @@ body[data-embedded] .lux-dialog::before { content: ''; position: absolute; top: 
 /* The response under the element of a profile, on the rule. */
 .inspector .response-panel { border-block-start: 1px solid var(--lux-rule); }
 
-/* ---- Steps ---- */
-
-/* The steps of a procedure: the number of each in a node, the current one filled with the accent, those done outlined in it. */
-.steps { font: var(--lux-type-body-strong); color: var(--lux-text-3); }
-.steps .current { color: var(--lux-text-1); }
-.steps .done { color: var(--lux-text-2); }
-.steps .number { border: var(--lux-stroke-control) solid var(--lux-line); border-radius: var(--lux-radius-5); font: var(--lux-type-caption); }
-.steps .current .number { color: var(--lux-on-accent); background: var(--lux-accent); border-color: var(--lux-accent); }
-.steps .done .number { color: var(--lux-accent); border-color: var(--lux-accent); }
 .wizard-actions { border-top: var(--lux-stroke-hair) solid var(--lux-rule); }
 
 /* ---- Frame and page header ---- */
