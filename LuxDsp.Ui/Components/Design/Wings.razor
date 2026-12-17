@@ -1,0 +1,99 @@
+@using LuxHPA.Design.Geometry
+@using System.Globalization
+@using System.Text
+@*
+    The wings of a player, drawn from the geometry of the design library for their size: two mirrored veils carried by
+    ribbons that thin into the chip, with the thread of the stream inside while it plays, then the light that leaves the
+    chip while it is lit. Without a stream the ribbons fade; out of reach they fade less and the chip is dead
+*@
+<span class="lux-wings @State.ToString().ToLowerInvariant() @(Lit ? "lit" : null) @Class" style="@_style" aria-hidden="true">
+    @_drawing
+    <Chip Side="Geometry.Chip" State="State">@ChildContent</Chip>
+    <span class="wings-light"></span>
+</span>
+
+@code {
+    #region Fields
+
+    /// <summary>
+    /// The drawing of the ribbons, the veils and the thread, up to the mouth
+    /// </summary>
+    private MarkupString _drawing;
+
+    /// <summary>
+    /// The height of the wings, the fading of their ribbons and the measures of the light
+    /// </summary>
+    private string _style = string.Empty;
+
+    #endregion
+
+    #region Protected methods
+
+    /// <inheritdoc />
+    protected override void OnParametersSet()
+    {
+        WingsGeometry wings = this.Geometry;
+        double axis = wings.Axis;
+        double mouth = wings.Mouth;
+        double funnel = wings.FunnelStart;
+        double side = wings.SideEnd;
+        const double run = WingsGeometry.Edge + WingsGeometry.RunThickness;
+        string ribbonId = LuxId.New();
+        string veilId = LuxId.New();
+        string ribbon = string.Create(CultureInfo.InvariantCulture, $"M0 {side}C0 {WingsGeometry.Edge + WingsGeometry.OuterCornerDrop} {WingsGeometry.OuterCornerPull} {WingsGeometry.Edge} {WingsGeometry.OuterCornerEnd} {WingsGeometry.Edge}H{funnel}C{funnel + WingsGeometry.OuterFunnelPull} {WingsGeometry.Edge} {mouth - WingsGeometry.OuterMouthPull} {axis - WingsGeometry.MouthOuter} {mouth} {axis - WingsGeometry.MouthOuter}V{axis - WingsGeometry.MouthInner}C{mouth - WingsGeometry.InnerMouthPull} {axis - WingsGeometry.MouthInner} {funnel + WingsGeometry.InnerFunnelPull} {run} {funnel - WingsGeometry.InnerFunnelStart} {run}H{WingsGeometry.InnerCornerEnd}C{WingsGeometry.InnerCornerPull} {run} {WingsGeometry.SideThickness} {run + WingsGeometry.RunThickness} {WingsGeometry.SideThickness} {side}Z");
+        string veil = string.Create(CultureInfo.InvariantCulture, $"M{WingsGeometry.SideThickness} {side}C{WingsGeometry.SideThickness} {run + WingsGeometry.RunThickness} {WingsGeometry.InnerCornerPull} {run} {WingsGeometry.InnerCornerEnd} {run}H{funnel - WingsGeometry.InnerFunnelStart}C{funnel + WingsGeometry.InnerFunnelPull} {run} {mouth - WingsGeometry.InnerMouthPull} {axis - WingsGeometry.MouthInner} {mouth} {axis - WingsGeometry.MouthInner}V{axis - WingsGeometry.VeilGap}H{WingsGeometry.SideThickness}Z");
+        string half = $"<path class=\"wings-veil\" d=\"{veil}\" fill=\"url(#{veilId})\"/><path class=\"wings-ribbon\" d=\"{ribbon}\" fill=\"url(#{ribbonId})\"/>";
+        StringBuilder svg = new StringBuilder();
+
+        svg.Append(CultureInfo.InvariantCulture, $"<svg class=\"wings-shape\" width=\"{mouth}\" height=\"{wings.Height}\" viewBox=\"0 0 {mouth} {wings.Height}\" focusable=\"false\"><defs>");
+        svg.Append(CultureInfo.InvariantCulture, $"<linearGradient id=\"{ribbonId}\" gradientUnits=\"userSpaceOnUse\" x1=\"0\" y1=\"0\" x2=\"{mouth}\" y2=\"0\">");
+        svg.Append(CultureInfo.InvariantCulture, $"<stop offset=\"0\" class=\"ribbon-start\"/><stop offset=\"{WingsGeometry.RibbonMiddle}\" class=\"ribbon-middle\"/><stop offset=\"1\" class=\"ribbon-end\"/></linearGradient>");
+        svg.Append(CultureInfo.InvariantCulture, $"<linearGradient id=\"{veilId}\" gradientUnits=\"userSpaceOnUse\" x1=\"{WingsGeometry.SideThickness}\" y1=\"0\" x2=\"{mouth}\" y2=\"0\">");
+        svg.Append(CultureInfo.InvariantCulture, $"<stop offset=\"0\" class=\"veil\" stop-opacity=\"{WingsGeometry.VeilStart}\"/><stop offset=\"1\" class=\"veil\" stop-opacity=\"{WingsGeometry.VeilEnd}\"/></linearGradient></defs>");
+        svg.Append(CultureInfo.InvariantCulture, $"{half}<g transform=\"translate(0 {wings.Height}) scale(1 -1)\">{half}</g>");
+        if (this.State == ChipState.On)
+        {
+            double end = mouth - WingsGeometry.TrackEnd;
+            svg.Append(CultureInfo.InvariantCulture, $"<path class=\"wings-played\" d=\"M{WingsGeometry.TrackStart} {axis}H{end}\"/><path class=\"wings-ahead\" d=\"M{end} {axis}H{mouth}\"/>");
+        }
+        svg.Append("</svg>");
+        this._drawing = new MarkupString(svg.ToString());
+        this._style = string.Create(CultureInfo.InvariantCulture, $"--wings-height:{wings.Height}px;--wings-idle-ribbon:{WingsGeometry.IdleRibbon};--wings-dead-ribbon:{WingsGeometry.DeadRibbon};--wings-light-gap:{WingsGeometry.LightGap}px;--wings-light-solid:{WingsGeometry.LightSolid * 100}%;--wings-light-solid-opacity:{WingsGeometry.LightSolidOpacity * 100}%");
+    }
+
+    #endregion
+
+    #region Properties
+
+    /// <summary>
+    /// The size of the wings
+    /// </summary>
+    [Parameter, EditorRequired]
+    public WingsGeometry Geometry { get; set; } = WingsGeometry.Card;
+
+    /// <summary>
+    /// The state of the chip: on while the stream plays, idle without it, dead out of reach
+    /// </summary>
+    [Parameter]
+    public ChipState State { get; set; } = ChipState.Idle;
+
+    /// <summary>
+    /// The stream leaves the chip: the light after it is on
+    /// </summary>
+    [Parameter]
+    public bool Lit { get; set; }
+
+    /// <summary>
+    /// The icon on the chip
+    /// </summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>
+    /// Classes added to the wings
+    /// </summary>
+    [Parameter]
+    public string? Class { get; set; }
+
+    #endregion
+}

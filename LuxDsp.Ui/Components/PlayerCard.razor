@@ -1,6 +1,7 @@
+@using LuxHPA.Design.Geometry
 @*
-    A player: its node, its name and its state with its actions; its messages; the thread of its stream into its chip,
-    lit while it plays; then its source, its profile and its output side by side
+    A player: its node, its name and its state with its actions; its messages; its wings, which carry its stream into its
+    chip, taller and lit while it plays, narrower in a narrow card; then its source, its profile and its output side by side
 *@
 <article class="card player-card" aria-labelledby="@TitleId">
     <header class="player-header">
@@ -10,10 +11,9 @@
         <div class="card-actions">@Actions</div>
     </header>
     @Messages
-    <div class="player-strip @(Lit ? "lit" : null)" aria-hidden="true">
-        <span class="thread"></span>
-        <Chip Side="LuxChips.Action" State="Processing"><LuxIcon Icon="LuxIcons.Dsp" /></Chip>
-        <span class="output-thread"></span>
+    <div class="player-strip">
+        <Wings Class="wide-wings" Geometry="@(Processing == ChipState.On ? WingsGeometry.Card : WingsGeometry.CardIdle)" State="Processing" Lit="Lit"><LuxIcon Icon="LuxIcons.Dsp" /></Wings>
+        <Wings Class="narrow-wings" Geometry="WingsGeometry.CardNarrow" State="Processing" Lit="Lit"><LuxIcon Icon="LuxIcons.Dsp" /></Wings>
     </div>
     <div class="player-legs">
         <div class="leg">
