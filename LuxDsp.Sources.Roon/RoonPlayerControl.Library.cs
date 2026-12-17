@@ -466,7 +466,7 @@ public sealed partial class RoonPlayerControl
     /// <param name="sort">The order; <see langword="null"/> for the first one, by title</param>
     /// <returns>The ordering</returns>
     /// <exception cref="ControlException">Roon does not sort the albums by <paramref name="sort"/></exception>
-    internal static AlbumQueryOrdering AlbumsBy(LibrarySort? sort) => sort switch
+    private static AlbumQueryOrdering AlbumsBy(LibrarySort? sort) => sort switch
     {
         null or LibrarySort.Name => new AlbumQueryOrdering { Ordering = AlbumOrdering.Title },
         LibrarySort.Artist => new AlbumQueryOrdering { Ordering = AlbumOrdering.MainPerformerName },
@@ -489,7 +489,7 @@ public sealed partial class RoonPlayerControl
     /// <param name="sort">The order; <see langword="null"/> for the first one, by name</param>
     /// <returns>The ordering</returns>
     /// <exception cref="ControlException">Roon does not sort the artists by <paramref name="sort"/></exception>
-    internal static PerformerQueryOrdering ArtistsBy(LibrarySort? sort) => sort switch
+    private static PerformerQueryOrdering ArtistsBy(LibrarySort? sort) => sort switch
     {
         null or LibrarySort.Name => new PerformerQueryOrdering { Ordering = PerformerOrdering.Name },
         LibrarySort.MostPlayed => new PerformerQueryOrdering { Ordering = PerformerOrdering.MostPlayed, Direction = OrderingDirection.Descending },
@@ -513,7 +513,7 @@ public sealed partial class RoonPlayerControl
     /// <param name="sort">The order; <see langword="null"/> for the first one, by title</param>
     /// <returns>The ordering</returns>
     /// <exception cref="ControlException">Roon does not sort the tracks by <paramref name="sort"/></exception>
-    internal static TrackQueryOrdering TracksBy(LibrarySort? sort) => sort switch
+    private static TrackQueryOrdering TracksBy(LibrarySort? sort) => sort switch
     {
         null or LibrarySort.Name => new TrackQueryOrdering { Ordering = TrackOrdering.TrackTitle },
         LibrarySort.Album => new TrackQueryOrdering { Ordering = TrackOrdering.AlbumTitle },
@@ -871,7 +871,7 @@ public sealed partial class RoonPlayerControl
     /// </summary>
     /// <param name="action">The action</param>
     /// <returns>The parameters</returns>
-    internal static PlayParameters ParametersOf(ItemAction action) => new PlayParameters
+    private static PlayParameters ParametersOf(ItemAction action) => new PlayParameters
     {
         Priority = action switch
         {
