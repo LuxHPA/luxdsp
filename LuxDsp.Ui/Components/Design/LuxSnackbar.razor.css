@@ -17,4 +17,4 @@
 .body { font: var(--lux-type-caption); opacity: .8; overflow-wrap: anywhere; }
 .action { flex: none; min-height: 40px; margin-inline-start: auto; padding: 0 var(--lux-space-8); border: 0; border-radius: var(--lux-radius-12); background: none; color: inherit; font: var(--lux-type-body); font-weight: 650; cursor: pointer; }
 .action:active { background: color-mix(in srgb, currentColor 12%, transparent); }
-@keyframes rise { from { opacity: 0; transform: translateY(12px); } }
+@keyframes rise { from { opacity: 0; transform: translateY(var(--lux-motion-snackbar-offset)); } }

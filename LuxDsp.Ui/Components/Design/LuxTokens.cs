@@ -112,6 +112,7 @@ public sealed class LuxTokens : ComponentBase
         foreach (LuxTransition motion in Motions())
             Variable(css, Name(motion.Name), Transition(motion));
         Variable(css, "motion-ignite-glow-delay", Ms(LuxMotion.Ignite.GlowDelay));
+        Variable(css, "motion-snackbar-offset", Px(LuxMotion.SnackbarOffset));
         css.Append('}');
 
         css.Append($"@media (max-width:{Px(WindowClasses.WebPhoneMaxWidth)}){{:root{{");
