@@ -7,7 +7,7 @@ namespace LuxDsp.Server.Live;
 /// The track the control of the music server shows on a player
 /// </summary>
 /// <param name="Identity">What tells the track from another one</param>
-/// <param name="Duration">The duration in seconds</param>
+/// <param name="Duration">The duration in seconds, above zero: a track without a duration has no <see cref="ControlTrack"/></param>
 /// <param name="Position">The position in seconds the control shows</param>
 public sealed record ControlTrack(string Identity, double Duration, double Position);
 
@@ -260,21 +260,31 @@ public sealed class PlayerWaveform
     #region Nested classes
 
     /// <summary>
-    /// The peaks of a track: those known for sure, and those of the current part of the stream over them
+    /// The levels of a track: those known for sure, and those of the current part of the stream over them
     /// </summary>
     private sealed class Envelope
     {
         #region Fields
 
         /// <summary>
-        /// The peaks known for sure, left then right
+        /// The levels known for sure, left then right
         /// </summary>
         private readonly byte[] _known;
 
         /// <summary>
-        /// The peaks of the current part, left then right; 0 where it wrote none
+        /// The levels of the current part, left then right; 0 where it wrote none
         /// </summary>
         private readonly byte[] _part;
+
+        /// <summary>
+        /// The sums of the levels of the steps of the current part that fall in each byte, left then right
+        /// </summary>
+        private readonly int[] _partSums;
+
+        /// <summary>
+        /// The steps of the current part that fall in each byte
+        /// </summary>
+        private readonly int[] _partSteps;
 
         /// <summary>
         /// Bytes of a channel
@@ -305,6 +315,8 @@ public sealed class PlayerWaveform
             this._count = Math.Clamp((int)Math.Ceiling(duration / this.Step), 1, MaxPoints);
             this._known = new byte[this._count * 2];
             this._part = new byte[this._count * 2];
+            this._partSums = new int[this._count * 2];
+            this._partSteps = new int[this._count];
         }
 
         #endregion
@@ -312,12 +324,12 @@ public sealed class PlayerWaveform
         #region Public methods
 
         /// <summary>
-        /// Writes the peaks of a step of the current part at <paramref name="seconds"/> of the track: a byte keeps the
-        /// loudest step that falls in it
+        /// Writes the levels of a step of the current part at <paramref name="seconds"/> of the track: a byte is the
+        /// mean of the steps that fall in it
         /// </summary>
         /// <param name="seconds">Where the step starts in the track</param>
-        /// <param name="left">The peak of the left channel</param>
-        /// <param name="right">The peak of the right channel</param>
+        /// <param name="left">The level of the left channel</param>
+        /// <param name="right">The level of the right channel</param>
         public void Write(double seconds, byte left, byte right)
         {
             if (seconds < 0)
@@ -325,13 +337,16 @@ public sealed class PlayerWaveform
             int index = (int)(seconds / this.Step);
             if (index >= this._count)
                 return;
-            this._part[index] = Math.Max(this._part[index], left);
-            this._part[this._count + index] = Math.Max(this._part[this._count + index], right);
+            int steps = ++this._partSteps[index];
+            this._partSums[index] += left;
+            this._partSums[this._count + index] += right;
+            this._part[index] = (byte)((this._partSums[index] + steps / 2) / steps);
+            this._part[this._count + index] = (byte)((this._partSums[this._count + index] + steps / 2) / steps);
             this._encoded = null;
         }
 
         /// <summary>
-        /// Keeps the peaks of the current part before <paramref name="heard"/> as known, in place of the earlier ones,
+        /// Keeps the levels of the current part before <paramref name="heard"/> as known, in place of the earlier ones,
         /// and drops the rest of the part
         /// </summary>
         /// <param name="heard">Where the part was heard up to, in seconds of the track</param>
@@ -346,11 +361,13 @@ public sealed class PlayerWaveform
                 }
             }
             Array.Clear(this._part);
+            Array.Clear(this._partSums);
+            Array.Clear(this._partSteps);
             this._encoded = null;
         }
 
         /// <summary>
-        /// The peaks of each channel in base64, the current part over the known ones, encoded once per change
+        /// The levels of each channel in base64, the current part over the known ones, encoded once per change
         /// </summary>
         /// <returns>The left and the right channel</returns>
         public (string Left, string Right) Encoded()

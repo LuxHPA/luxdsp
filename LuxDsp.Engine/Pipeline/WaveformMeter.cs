@@ -5,13 +5,13 @@ using System.Runtime.InteropServices;
 namespace LuxDsp.Engine.Pipeline;
 
 /// <summary>
-/// The peak of each channel of a track over one step of <see cref="WaveformMeter.StepSeconds"/>, as a byte where 1 is
-/// −60 dBFS or less and 255 is 0 dBFS, linear in dB in between
+/// The RMS of each channel of a track over one step of <see cref="WaveformMeter.StepSeconds"/>, as a byte where 1 is
+/// −40 dBFS or less and 255 is −3 dBFS or more, linear in dB in between
 /// </summary>
 /// <param name="TrackId">The track of the stream the step belongs to</param>
 /// <param name="Unit">The front unit of the track the step starts at</param>
-/// <param name="Left">The peak of the left channel</param>
-/// <param name="Right">The peak of the right channel</param>
+/// <param name="Left">The RMS of the left channel</param>
+/// <param name="Right">The RMS of the right channel</param>
 public readonly record struct WaveformPoint(ulong TrackId, ulong Unit, byte Left, byte Right);
 
 /// <summary>
@@ -22,9 +22,9 @@ public readonly record struct WaveformPoint(ulong TrackId, ulong Unit, byte Left
 public readonly record struct HeardPosition(ulong TrackId, double Seconds);
 
 /// <summary>
-/// Measures the peaks of the tracks of a stream as the feeder reads them, before the chain and the volume: per block
-/// only the largest magnitude of each channel, or the ones of each channel of DSD counted on windows of about half a
-/// millisecond, and once per step the conversion to a byte. The points go to a ring the server reads at its own pace;
+/// Measures the RMS of the tracks of a stream as the feeder reads them, before the chain and the volume: per block
+/// only the sum of the squares of each channel, or the ones of each channel of DSD counted on windows of about half a
+/// millisecond with the squares of their deviations summed, and once per step the root and the conversion to a byte. The points go to a ring the server reads at its own pace;
 /// the feeder is the only writer. While <c>enabled</c> is off the meter counts the units of the steps and measures
 /// nothing. DoP carried in PCM gives no points.
 /// </summary>
@@ -48,9 +48,14 @@ public sealed class WaveformMeter
     private const double DsdWindowSeconds = 0.0005;
 
     /// <summary>
-    /// The level of the lowest byte above zero, in dBFS
+    /// The RMS of the lowest byte above zero, in dBFS
     /// </summary>
-    private const double FloorDb = -60;
+    private const double FloorDb = -40;
+
+    /// <summary>
+    /// The RMS of the highest byte, in dBFS: a sine at full scale
+    /// </summary>
+    private const double TopDb = -3;
 
     /// <summary>
     /// The bytes of the left channel in a little-endian word of DSD
@@ -132,14 +137,20 @@ public sealed class WaveformMeter
     private bool _dop;
 
     /// <summary>
-    /// The peak of the left channel in the current step: a magnitude for PCM, a deviation in bits for DSD
+    /// The sum of the squares of the left channel in the current step: of the samples for PCM, of the deviations in
+    /// bits of the windows for DSD
     /// </summary>
     private double _left;
 
     /// <summary>
-    /// The peak of the right channel in the current step
+    /// The sum of the squares of the right channel in the current step
     /// </summary>
     private double _right;
+
+    /// <summary>
+    /// The squares summed in the current step: frames for PCM, windows for DSD
+    /// </summary>
+    private long _squares;
 
     /// <summary>
     /// Ones of the left channel in the current DSD window
@@ -287,16 +298,16 @@ public sealed class WaveformMeter
         Volatile.Write(ref this._hearing, new Hearing(trackId, milliseconds, running, Stopwatch.GetTimestamp()));
 
     /// <summary>
-    /// The byte of a peak of <paramref name="amplitude"/>, where 1 is full scale
+    /// The byte of an RMS of <paramref name="amplitude"/>, where 1 is full scale
     /// </summary>
-    /// <param name="amplitude">The peak</param>
-    /// <returns>1 at −60 dBFS or less, 255 at 0 dBFS or more, linear in dB in between</returns>
+    /// <param name="amplitude">The RMS</param>
+    /// <returns>1 at −40 dBFS or less, 255 at −3 dBFS or more, linear in dB in between</returns>
     internal static byte Level(double amplitude)
     {
         double db = 20 * Math.Log10(amplitude);
         if (!(db > FloorDb))
             return 1;
-        return db >= 0 ? (byte)255 : (byte)(1 + Math.Round((db - FloorDb) / -FloorDb * 254));
+        return db >= TopDb ? (byte)255 : (byte)(1 + Math.Round((db - FloorDb) / (TopDb - FloorDb) * 254));
     }
 
     #endregion
@@ -317,11 +328,11 @@ public sealed class WaveformMeter
     /// </summary>
     private void CloseStep()
     {
-        if (this._measuring && !this._dop)
+        if (this._measuring && !this._dop && this._squares > 0)
         {
             double scale = this._dsd ? this._dsdScale : 1.0;
-            this._ring[this._written & (RingPoints - 1)] =
-                new WaveformPoint(this._track, this._stepStart, Level(this._left * scale), Level(this._right * scale));
+            this._ring[this._written & (RingPoints - 1)] = new WaveformPoint(this._track, this._stepStart,
+                Level(Math.Sqrt(this._left / this._squares) * scale), Level(Math.Sqrt(this._right / this._squares) * scale));
             Volatile.Write(ref this._written, this._written + 1);
         }
         this._stepStart += this._stepRead;
@@ -336,13 +347,14 @@ public sealed class WaveformMeter
         this._stepRead = 0;
         this._left = 0;
         this._right = 0;
+        this._squares = 0;
         this._dop = false;
         this._measuring = this._enabled();
     }
 
     /// <summary>
-    /// Takes the largest magnitude of each channel of interleaved stereo float 64: the lanes of a vector alternate
-    /// left and right. The first frames of a step tell whether it carries DoP, which is then not measured.
+    /// Sums the squares of each channel of interleaved stereo float 64: the lanes of a vector alternate left and
+    /// right. The first frames of a step tell whether it carries DoP, which is then not measured.
     /// </summary>
     /// <param name="part">Whole frames</param>
     private void MeasurePcm(ReadOnlySpan<byte> part)
@@ -354,29 +366,33 @@ public sealed class WaveformMeter
             return;
 
         int width = Vector<double>.Count;
-        Vector<double> peak = Vector<double>.Zero;
+        Vector<double> squares = Vector<double>.Zero;
         int index = 0;
         for (; index <= samples.Length - width; index += width)
-            peak = Vector.Max(peak, Vector.Abs(new Vector<double>(samples[index..])));
+        {
+            Vector<double> vector = new Vector<double>(samples[index..]);
+            squares += vector * vector;
+        }
         double left = this._left;
         double right = this._right;
         for (int lane = 0; lane < width; lane += 2)
         {
-            left = Math.Max(left, peak[lane]);
-            right = Math.Max(right, peak[lane + 1]);
+            left += squares[lane];
+            right += squares[lane + 1];
         }
         for (; index < samples.Length; index += 2)
         {
-            left = Math.Max(left, Math.Abs(samples[index]));
-            right = Math.Max(right, Math.Abs(samples[index + 1]));
+            left += samples[index] * samples[index];
+            right += samples[index + 1] * samples[index + 1];
         }
         this._left = left;
         this._right = right;
+        this._squares += samples.Length / 2;
     }
 
     /// <summary>
-    /// Counts the ones of each channel of DSD in 64-bit words, two population counts a word, and keeps the window that
-    /// strays most from half; a tail shorter than a word is skipped
+    /// Counts the ones of each channel of DSD in 64-bit words, two population counts a word, and sums the squares of
+    /// how far each window strays from half; a tail shorter than a word is skipped
     /// </summary>
     /// <param name="part">Whole frames</param>
     private void MeasureDsd(ReadOnlySpan<byte> part)
@@ -388,6 +404,7 @@ public sealed class WaveformMeter
         int half = this._windowWords * 16;
         double left = this._left;
         double right = this._right;
+        long squares = this._squares;
         while (!words.IsEmpty)
         {
             int take = Math.Min(this._windowWords - windowRead, words.Length);
@@ -400,8 +417,9 @@ public sealed class WaveformMeter
             windowRead += take;
             if (windowRead < this._windowWords)
                 break;
-            left = Math.Max(left, Math.Abs(onesLeft - half));
-            right = Math.Max(right, Math.Abs(onesRight - half));
+            left += (double)(onesLeft - half) * (onesLeft - half);
+            right += (double)(onesRight - half) * (onesRight - half);
+            squares++;
             onesLeft = 0;
             onesRight = 0;
             windowRead = 0;
@@ -411,6 +429,7 @@ public sealed class WaveformMeter
         this._windowRead = windowRead;
         this._left = left;
         this._right = right;
+        this._squares = squares;
     }
 
     /// <summary>

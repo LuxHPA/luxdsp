@@ -43,6 +43,23 @@ public sealed class PlayerWaveformTests
     }
 
     /// <summary>
+    /// After a seek back the control still tells the old position for a while: the new stream waits for the new one
+    /// and writes where it resumes
+    /// </summary>
+    [Fact]
+    public void AStalePositionAfterASeekIsNotTaken()
+    {
+        Player player = new Player();
+        player.Play(new Stream("x", 100, 0), 1, 0, 40, 100);
+        player.Play(new Stream("x", 100, 5), 1, 5, 10, 50, stale: 40);
+
+        byte[] left = Convert.FromBase64String(player.Model().Left);
+        Assert.All(left[..20], value => Assert.Equal(100, value));
+        Assert.All(left[20..40], value => Assert.Equal(50, value));
+        Assert.All(left[40..160], value => Assert.Equal(100, value));
+    }
+
+    /// <summary>
     /// A seek ahead leaves what it skipped unknown, including what the stream before it had read ahead and never
     /// played
     /// </summary>
@@ -94,7 +111,7 @@ public sealed class PlayerWaveformTests
         // The next track is read while the first one plays
         player.Play(stream, 1, 0, 10, 100, nextTrack: 77);
         Assert.All(Convert.FromBase64String(player.Model().Left)[..40], value => Assert.Equal(100, value));
-        player.Play(stream with { Identity = "y", Offset = 0 }, 2, 0, 1, 0);
+        player.Play(stream with { Identity = "y", Offset = 0 }, 2, 0, 1, 0, read: 0);
 
         byte[] left = Convert.FromBase64String(player.Model().Left);
         Assert.All(left[..8], value => Assert.Equal(77, value));
@@ -102,7 +119,7 @@ public sealed class PlayerWaveformTests
     }
 
     /// <summary>
-    /// A long track takes a longer step, so that its envelope keeps to 2048 bytes, each the loudest of its steps
+    /// A long track takes a longer step, so that its envelope keeps to 2048 bytes, each the mean of its steps
     /// </summary>
     [Fact]
     public void ALongTrackTakesALongerStep()
@@ -114,8 +131,8 @@ public sealed class PlayerWaveformTests
         byte[] left = Convert.FromBase64String(waveform.Left);
         Assert.Equal(0.5, waveform.Step);
         Assert.Equal(2048, left.Length);
-        // Every other step of 0.25 s is louder: each byte of 0.5 s holds one
-        Assert.All(left[..20], value => Assert.Equal(200, value));
+        // Every other step of 0.25 s is louder: each byte of 0.5 s holds one of each
+        Assert.All(left[..20], value => Assert.Equal(150, value));
     }
 
     /// <summary>
@@ -178,9 +195,10 @@ public sealed class PlayerWaveformTests
         /// Plays track <paramref name="trackId"/> of <paramref name="stream"/> from <paramref name="from"/> to
         /// <paramref name="to"/> seconds of the control's track. The meter reads <paramref name="read"/> seconds of it
         /// at once, every step at <paramref name="level"/>, with every <paramref name="loud"/>-th one at 200, and as
-        /// many of the next track at <paramref name="nextTrack"/>
+        /// many of the next track at <paramref name="nextTrack"/>. The control still tells <paramref name="stale"/> for
+        /// the first second of the stream, as Roon does after a seek
         /// </summary>
-        public void Play(Stream stream, ulong trackId, double from, double to, byte level, double? read = null, byte? nextTrack = null, int loud = 0)
+        public void Play(Stream stream, ulong trackId, double from, double to, byte level, double? read = null, byte? nextTrack = null, int loud = 0, double? stale = null)
         {
             List<WaveformPoint> points = [];
             int steps = (int)Math.Round((read ?? to - from) * 4);
@@ -196,7 +214,7 @@ public sealed class PlayerWaveformTests
             }
             for (double heard = 0; heard <= to - from + 1e-9; heard += 0.25)
             {
-                ControlTrack track = new ControlTrack(stream.Identity, stream.Duration, Math.Floor(stream.Offset + heard));
+                ControlTrack track = new ControlTrack(stream.Identity, stream.Duration, heard < 1 && stale is double old ? old : Math.Floor(stream.Offset + heard));
                 this._last = new WaveformReading(stream.Meter, new HeardPosition(trackId, heard), points, track, false, this._now);
                 this._waveform.Update(this._last);
                 points = [];

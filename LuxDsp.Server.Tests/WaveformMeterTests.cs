@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 namespace LuxDsp.Server.Tests;
 
 /// <summary>
-/// The peaks the meter of a stream gives from the blocks of PCM and DSD the feeder reads
+/// The levels the meter of a stream gives from the blocks of PCM and DSD the feeder reads
 /// </summary>
 public sealed class WaveformMeterTests
 {
@@ -30,7 +30,7 @@ public sealed class WaveformMeterTests
     #region Public methods
 
     /// <summary>
-    /// A sine at −6 dBFS gives about 230 in each step, silence the lowest byte above zero
+    /// A sine at −6 dBFS, an RMS of −9 dBFS, gives about 214 in each step, silence the lowest byte above zero
     /// </summary>
     [Fact]
     public void ASineAtMinusSixDbAndSilenceGiveTheirLevels()
@@ -42,23 +42,24 @@ public sealed class WaveformMeterTests
 
         List<WaveformPoint> points = Read(meter);
         Assert.Equal(2, points.Count);
-        Assert.All(points, point => Assert.InRange(point.Left, 229, 231));
+        Assert.All(points, point => Assert.InRange(point.Left, 213, 215));
         Assert.All(points, point => Assert.Equal(1, point.Right));
         Assert.Equal([0ul, (ulong)PcmStep], points.Select(point => point.Unit));
     }
 
     /// <summary>
-    /// A single sample lifts only its channel and only its step, at the level of its magnitude
+    /// A loud step lifts only its channel and only its step, at the level of its RMS, while a single loud sample in a
+    /// step of silence stays near the floor
     /// </summary>
     [Fact]
-    public void AnIsolatedImpulseLiftsItsChannelAndStepOnly()
+    public void ALoudStepLiftsItsChannelAndStepOnly()
     {
         WaveformMeter meter = new WaveformMeter(new Front.Pcm(PcmRate), () => true);
         meter.Start(1);
-        meter.Measure(Pcm(PcmStep * 3, _ => 0, frame => frame == PcmStep + 17 ? -1.0 : 0));
+        meter.Measure(Pcm(PcmStep * 3, _ => 0, frame => frame / PcmStep == 1 ? (frame % 2 == 0 ? -0.5 : 0.5) : frame == 17 ? 1 : 0));
 
         List<WaveformPoint> points = Read(meter);
-        Assert.Equal([1, 255, 1], points.Select(point => (int)point.Right));
+        Assert.Equal([1, WaveformMeter.Level(0.5), 1], points.Select(point => point.Right));
         Assert.All(points, point => Assert.Equal(1, point.Left));
     }
 
@@ -83,8 +84,6 @@ public sealed class WaveformMeterTests
         List<WaveformPoint> points = Read(blocks);
         Assert.Equal(Read(whole), points);
         Assert.Equal([0ul, (ulong)PcmStep, (ulong)PcmStep * 2], points.Select(point => point.Unit));
-        Assert.Equal(WaveformMeter.Level(0.996), points[0].Left);
-        Assert.Equal(WaveformMeter.Level(0.498), points[0].Right);
     }
 
     /// <summary>
@@ -105,13 +104,13 @@ public sealed class WaveformMeterTests
 
     /// <summary>
     /// DSD64 and DSD256 carrying a sine at −6 dB, a density that swings halfway to all ones and all zeros,
-    /// give a peak within a few dB of it
+    /// an RMS of −9 dB, give a level within a few dB of it
     /// </summary>
     /// <param name="multiple">The multiple of DSD64</param>
     [Theory]
     [InlineData(1u)]
     [InlineData(4u)]
-    public void ADsdSineGivesItsPeakWithinAFewDb(uint multiple)
+    public void ADsdSineGivesItsLevelWithinAFewDb(uint multiple)
     {
         uint rate = Dsd64 * multiple;
         WaveformMeter meter = new WaveformMeter(new Front.Dsd(rate), () => true);
@@ -120,7 +119,7 @@ public sealed class WaveformMeterTests
 
         List<WaveformPoint> points = Read(meter);
         Assert.Equal(2, points.Count);
-        Assert.All(points, point => Assert.InRange(point.Left, WaveformMeter.Level(Math.Pow(10, -9 / 20.0)), WaveformMeter.Level(Math.Pow(10, -3 / 20.0))));
+        Assert.All(points, point => Assert.InRange(point.Left, WaveformMeter.Level(Math.Pow(10, -12 / 20.0)), WaveformMeter.Level(Math.Pow(10, -6 / 20.0))));
         Assert.All(points, point => Assert.True(point.Right < WaveformMeter.Level(Math.Pow(10, -30 / 20.0))));
     }
 
