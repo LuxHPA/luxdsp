@@ -110,6 +110,11 @@ public sealed class LuxTokens : ComponentBase
         Variable(css, "motion-snackbar-offset", Px(LuxMotion.SnackbarOffset));
         css.Append('}');
 
+        // A touch screen with no mouse or trackpad takes the frame of the tablet at every width above the phone
+        css.Append("@media (pointer:coarse) and (not (any-pointer:fine)){:root{");
+        Frame(css, LuxFrame.Tablet, StemShoulder.Tablet, LuxType.Display);
+        css.Append("}}");
+
         css.Append($"@media (max-width:{Px(WindowClasses.WebPhoneMaxWidth)}){{:root{{");
         Variable(css, "touch", Px(LuxSizes.TouchMin));
         Variable(css, "field", Px(LuxSizes.TouchMin));
@@ -125,10 +130,16 @@ public sealed class LuxTokens : ComponentBase
         Frame(css, LuxFrame.PhoneLandscape, StemShoulder.PhoneLandscape, LuxType.DisplayMd);
         css.Append("}}");
 
-        // Inside LuxDroid the pages take the frame of the phone at every width, as the app around them
+        // Inside LuxDroid the pages take the frame of the window class of the app around them
         css.Append("body[data-embedded]{");
         Frame(css, LuxFrame.Phone, StemShoulder.Phone, LuxType.DisplayMd);
         css.Append('}');
+        css.Append($"@media (min-width:{Px(WindowClasses.TabletMinWidth)}){{body[data-embedded]{{");
+        Frame(css, LuxFrame.Tablet, StemShoulder.Tablet, LuxType.Display);
+        css.Append("}}");
+        css.Append($"@media (height<{Px(WindowClasses.PhoneLandscapeMaxHeight)}){{body[data-embedded]{{");
+        Frame(css, LuxFrame.PhoneLandscape, StemShoulder.PhoneLandscape, LuxType.DisplayMd);
+        css.Append("}}");
 
         css.Append("@media (prefers-reduced-motion:reduce){:root{");
         foreach (LuxTransition motion in Motions())

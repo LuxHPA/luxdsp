@@ -23,8 +23,8 @@ body[data-theme="dark"] .stem-command ::deep .light-icon, body:not([data-theme="
 .stem-narrow { display: none; justify-content: center; align-items: center; height: var(--lux-nav-pitch); }
 .stem-narrow ::deep .icon-button { width: 100%; }
 
-/* Narrower desktops, phones and windows lower than a landscape phone: the commands in the menu of the ⋮. */
-@media (max-width: 1359px), (height < 480px) {
+/* Narrower desktops, phones, tablets and windows lower than a landscape phone: the commands in the menu of the ⋮. */
+@media (max-width: 1359px), (height < 480px), (pointer: coarse) and (not (any-pointer: fine)) {
   .stem-wide { display: none; }
   .stem-narrow { display: flex; }
 }
