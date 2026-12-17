@@ -221,6 +221,10 @@
                                             ValueChanged="@(value => EditAsync(_document with { HeadroomDb = value }, true))" />
                         }
                     </div>
+                    @if (_document.AutoHeadroom && FirWithoutImpulse)
+                    {
+                        <LuxMessageBar>@L["editor.firWithoutImpulse"]</LuxMessageBar>
+                    }
                 </section>
             }
             else if (selectedElement is ProfileElement selected)
@@ -1671,14 +1675,7 @@
         else
         {
             // Without a filter that has a response the chain shows the whole chain, as the response does
-            if (this.FirWithoutImpulse)
-            {
-                this.InvalidateGraph();
-                if (this._section == EditorSection.Response)
-                    this._graphError = this.L["editor.firWithoutImpulse"];
-                return;
-            }
-            if (!this.ChainValid)
+            if (this.FirWithoutImpulse || !this.ChainValid)
             {
                 this.InvalidateGraph();
                 return;
@@ -1741,8 +1738,6 @@
         {
             this._computedHeadroom = null;
             this._headroomBusy = false;
-            if (this._document.AutoHeadroom && this.FirWithoutImpulse)
-                this._headroomError = this.L["editor.firWithoutImpulse"];
             return;
         }
         ResponseRequest request = new ResponseRequest(Guid.NewGuid().ToString(), this._document with { Name = this.AnalysisName() }, new ResponseScope.Chain(), this._profileAnalysisRate);
@@ -1869,13 +1864,17 @@
     }
 
     /// <summary>
-    /// The progress of the graph request
+    /// The progress of the graph request, or why the response of the whole chain waits
     /// </summary>
     private RenderFragment GraphState =>
         @<text>
             @if (_graphBusy && _graphResponse is null)
             {
                 <LuxMessageBar>@L["editor.computing"]</LuxMessageBar>
+            }
+            else if (_graphResponse is null && FirWithoutImpulse && !(_section == EditorSection.Chain && SelectedModule is ProfileElement shown && HasResponse(shown)))
+            {
+                <LuxMessageBar>@L["editor.firWithoutImpulse"]</LuxMessageBar>
             }
         </text>;
 
