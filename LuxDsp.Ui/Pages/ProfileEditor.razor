@@ -1,5 +1,6 @@
 @page "/profiles/{Id}"
 @using LuxHPA.Api.Json
+@using LuxHPA.Design.Geometry
 @using System.Globalization
 @using System.Net
 @using System.Text.Json
@@ -362,11 +363,6 @@
     private const string NEW_KEY = "new";
 
     /// <summary>
-    /// The viewport where the chain and the element are two screens, each with its own address
-    /// </summary>
-    private const string PHONE_MEDIA = "(max-width: 640px)";
-
-    /// <summary>
     /// Analysis rate until one is picked, and of a FIR without variants
     /// </summary>
     private const uint DEFAULT_ANALYSIS_RATE = 48000;
@@ -389,6 +385,11 @@
     /// The analysis rates to choose from
     /// </summary>
     private static readonly uint[] s_referenceRates = [44100, 48000, 88200, 96000, 176400, 192000, 352800, 384000, 705600, 768000];
+
+    /// <summary>
+    /// The viewport where the chain and the element are two screens, each with its own address
+    /// </summary>
+    private static readonly string s_phoneMedia = string.Create(CultureInfo.InvariantCulture, $"(max-width: {WindowClasses.WebPhoneMaxWidth}px)");
 
     #endregion
 
@@ -1191,7 +1192,7 @@
     /// <param name="target"><see cref="HEADROOM_DETAIL"/> or the id of the filter</param>
     private async Task OpenDetailAsync(string target)
     {
-        if (!await this.Script.MatchesMediaAsync(PHONE_MEDIA))
+        if (!await this.Script.MatchesMediaAsync(s_phoneMedia))
             return;
         if (!this._detailOpen)
             this._chainBehind = true;
