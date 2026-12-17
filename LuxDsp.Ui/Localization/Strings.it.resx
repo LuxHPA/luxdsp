@@ -1198,7 +1198,7 @@
     <value>Il player non è connesso: le scelte dipendono dai formati che dichiara quando si collega.</value>
   </data>
   <data name="output.savedInvalid" xml:space="preserve">
-    <value>La configurazione salvata non vale più per i formati che il player dichiara: il player non suona finché non la cambi.</value>
+    <value>La configurazione salvata non vale più per i formati che il player dichiara: il player non suona i brani a cui si riferiscono questi problemi finché non la cambi.</value>
   </data>
   <data name="output.toFix" xml:space="preserve">
     <value>Da correggere prima di salvare:</value>

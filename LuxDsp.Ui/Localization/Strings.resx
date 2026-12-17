@@ -1198,7 +1198,7 @@
     <value>The player is not connected: the choices depend on the formats it declares when it connects.</value>
   </data>
   <data name="output.savedInvalid" xml:space="preserve">
-    <value>The saved configuration no longer fits the formats the player declares: the player does not play until you change it.</value>
+    <value>The saved configuration no longer fits the formats the player declares: the player does not play the tracks these issues concern until you change it.</value>
   </data>
   <data name="output.toFix" xml:space="preserve">
     <value>To fix before saving:</value>
