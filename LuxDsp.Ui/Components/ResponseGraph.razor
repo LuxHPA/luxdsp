@@ -83,7 +83,7 @@
                         <text x="@Svg(_plotLeft - 8)" y="@Svg(Y(value) + 4)" text-anchor="end">@Formats.NumberLabel(value, 2)</text>
                     </g>
                 }
-                @foreach (int value in s_phaseTicks.Where(value => PhaseY(value) >= PlotTop - 0.5 && PhaseY(value) <= PlotBottom + 0.5))
+                @foreach (int value in s_phaseTicks.Where(value => !MagnitudeOnly && PhaseY(value) >= PlotTop - 0.5 && PhaseY(value) <= PlotBottom + 0.5))
                 {
                     <g><text x="@Svg(PlotRight + 8)" y="@Svg(PhaseY(value) + 4)">@(value)°</text></g>
                 }
@@ -101,7 +101,7 @@
                     {
                         <path @key="@("fill:" + group.Key)" class="graph-fill" d="@group.Fill" fill="@("url(#" + _plotClipId + "-fill)")" />
                     }
-                    @foreach (CurveGroup group in CurveGroups())
+                    @foreach (CurveGroup group in CurveGroups().Where(group => !group.Phase || !MagnitudeOnly))
                     {
                         for (int layer = 0; layer < group.Indices.Count; layer++)
                         {
@@ -123,7 +123,7 @@
                             {
                                 <rect x="@Svg(X(reading.Frequency) - ProbeMark / 2)" y="@Svg(Y(magnitude) - ProbeMark / 2)" width="@Svg(ProbeMark)" height="@Svg(ProbeMark)" rx="@Svg(LuxShape.RadiusNodeSmall)" fill="@value.Series.Color" />
                             }
-                            @if (value.Phase is double phase)
+                            @if (value.Phase is double phase && !MagnitudeOnly)
                             {
                                 <rect class="graph-probe-phase" x="@Svg(X(reading.Frequency) - ProbeMark / 2)" y="@Svg(PhaseY(phase) - ProbeMark / 2)" width="@Svg(ProbeMark)" height="@Svg(ProbeMark)" rx="@Svg(LuxShape.RadiusNodeSmall)" stroke="@value.Series.Color" />
                             }
@@ -184,17 +184,20 @@
                     }
                 </g>
             </svg>
-            <div class="graph-key" role="group" aria-label="@L["graph.legend"]">
-                @if (!ByPath)
-                {
-                    @foreach (GraphSeries curve in _series)
+            @if (!MagnitudeOnly)
+            {
+                <div class="graph-key" role="group" aria-label="@L["graph.legend"]">
+                    @if (!ByPath)
                     {
-                        <span @key="curve.Key">@Swatch(curve.Color, curve.Dash)@curve.Label()</span>
+                        @foreach (GraphSeries curve in _series)
+                        {
+                            <span @key="curve.Key">@Swatch(curve.Color, curve.Dash)@curve.Label()</span>
+                        }
                     }
-                }
-                <span>@Swatch("currentColor", null)@L["graph.magnitudeDb"]</span>
-                <span>@Swatch("currentColor", PhaseDash)@L["graph.phaseDegrees"]</span>
-            </div>
+                    <span>@Swatch("currentColor", null)@L["graph.magnitudeDb"]</span>
+                    <span>@Swatch("currentColor", PhaseDash)@L["graph.phaseDegrees"]</span>
+                </div>
+            }
         </div>
         <div class="graph-reading" aria-label="@L["graph.readings"]">
             @if (reading is not null)
@@ -211,8 +214,11 @@
                         @if (value.Magnitude is double magnitude)
                         {
                             <b>@magnitude.ToString("#,0.0", CultureInfo.CurrentCulture) dB</b>
-                            @(" · ")
-                            <b>@(value.Phase is double phase ? phase.ToString("#,0.0", CultureInfo.CurrentCulture) + "°" : "—°")</b>
+                            @if (!MagnitudeOnly)
+                            {
+                                @(" · ")
+                                <b>@(value.Phase is double phase ? phase.ToString("#,0.0", CultureInfo.CurrentCulture) + "°" : "—°")</b>
+                            }
                         }
                         else
                         {
@@ -222,9 +228,9 @@
                 }
             }
         </div>
-        <div class="graph-footer">
-            @if (ByPath)
-            {
+        @if (ByPath)
+        {
+            <div class="graph-footer">
                 <fieldset class="graph-paths">
                     <legend>@L["graph.paths"]</legend>
                     <div class="graph-path-list">
@@ -244,8 +250,8 @@
                         }
                     </div>
                 </fieldset>
-            }
-        </div>
+            </div>
+        }
     }
 </div>
 

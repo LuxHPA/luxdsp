@@ -112,7 +112,7 @@
             @if (EditorOpen && (selectedElement is null || !HasResponse(selectedElement)))
             {
                 <section class="response-panel chain-response" aria-labelledby="chain-response-title">
-                    <ResponseGraph Response="_graphResponse" Pending="_graphStale">
+                    <ResponseGraph Response="_graphResponse" Pending="_graphStale" MagnitudeOnPhone>
                         <h3 id="chain-response-title" class="visually-hidden">@L["editor.response"]</h3>
                         @RateMenu(true)
                     </ResponseGraph>
@@ -230,43 +230,47 @@
             else if (selectedElement is ProfileElement selected)
             {
                 <section class="inspector card" aria-label="@L["editor.filterSettings"]">
-                    <div class="inspector-row">
-                        <TaperTitle @ref="_inspectorTitle" Class="inspector-title" Level="2" Size="LuxType.DisplaySm" Text="@L["elements.names." + TypeName(selected)]" />
-                        <LuxTextInput Class="inspector-name"
-                                      AriaLabel="@L["editor.filterName"]"
-                                      Placeholder="@L["editor.filterName"]"
-                                      MaxLength="@_catalog?.Limits.MaximumNameCharacters"
-                                      Immediate
-                                      Value="@selected.Name"
-                                      ValueChanged="@(name => ReplaceElementAsync(selected with { Name = name ?? string.Empty }, false))" />
-                        <div class="switch-row">
-                            <label for="filter-active">@L["editor.active"]</label>
-                            <LuxSwitch Id="filter-active"
-                                       Value="@(!selected.Bypass)"
-                                       ValueChanged="@(enabled => SetFilterEnabledAsync(selected, enabled))" />
+                    @* On a phone the settings are a card of their own under the response, titled with the name of the filter *@
+                    <div class="inspector-settings card">
+                        <div class="inspector-row">
+                            <TaperTitle @ref="_inspectorTitle" Class="inspector-title" Level="2" Size="LuxType.DisplaySm" Text="@L["elements.names." + TypeName(selected)]" />
+                            <LuxTextInput Class="inspector-name"
+                                          AriaLabel="@L["editor.filterName"]"
+                                          Placeholder="@L["editor.filterName"]"
+                                          MaxLength="@_catalog?.Limits.MaximumNameCharacters"
+                                          Immediate
+                                          Value="@selected.Name"
+                                          ValueChanged="@(name => ReplaceElementAsync(selected with { Name = name ?? string.Empty }, false))" />
+                            <div class="switch-row">
+                                <label for="filter-active">@L["editor.active"]</label>
+                                <LuxSwitch Id="filter-active"
+                                           Value="@(!selected.Bypass)"
+                                           ValueChanged="@(enabled => SetFilterEnabledAsync(selected, enabled))" />
+                            </div>
+                            <div class="card-actions">
+                                @if (selected is EqElement)
+                                {
+                                    <IconButton Icon="LuxIcons.Add" Label="@L["editor.addBand"]" Disabled="@(!CanAddElement)" OnClick="AddEqBandAsync" />
+                                }
+                                <IconButton Icon="LuxIcons.Delete" Danger Label="@L["editor.removeFilter"]" OnClick="@(() => RemoveModuleAsync(selectedIndex))" />
+                            </div>
                         </div>
-                        <div class="card-actions">
-                            @if (selected is EqElement)
-                            {
-                                <IconButton Icon="LuxIcons.Add" Label="@L["editor.addBand"]" Disabled="@(!CanAddElement)" OnClick="AddEqBandAsync" />
-                            }
-                            <IconButton Icon="LuxIcons.Delete" Danger Label="@L["editor.removeFilter"]" OnClick="@(() => RemoveModuleAsync(selectedIndex))" />
-                        </div>
+                        @if (_catalog is not null)
+                        {
+                            <AudioModule Element="selected"
+                                         Impulses="_impulses"
+                                         Catalog="_catalog"
+                                         Changed="@(element => ReplaceElementAsync(element, true))"
+                                         ImpulsesChange="ImpulsesChanged"
+                                         VariantRateChange="SelectFirVariant" />
+                        }
                     </div>
-                    @if (_catalog is not null)
-                    {
-                        <AudioModule Element="selected"
-                                     Impulses="_impulses"
-                                     Catalog="_catalog"
-                                     Changed="@(element => ReplaceElementAsync(element, true))"
-                                     ImpulsesChange="ImpulsesChanged"
-                                     VariantRateChange="SelectFirVariant" />
-                    }
                     @if (HasResponse(selected))
                     {
                         <section class="response-panel" aria-labelledby="filter-response-title">
                             <ResponseGraph Response="_graphResponse"
                                            Pending="_graphStale"
+                                           MagnitudeOnPhone
                                            Veiled
                                            Bands="_graphBands"
                                            ActiveBandId="@_selectedModuleId"
@@ -304,7 +308,7 @@
     <section id="profile-response" class="response-page card" hidden="@(_section != EditorSection.Response)" aria-labelledby="profile-response-title">
         @if (_section == EditorSection.Response)
         {
-            <ResponseGraph Response="_graphResponse" Pending="_graphStale">
+            <ResponseGraph Response="_graphResponse" Pending="_graphStale" MagnitudeOnPhone>
                 <h2 id="profile-response-title" class="visually-hidden">@L["editor.response"]</h2>
                 @RateField(true)
                 @RateMenu(true)

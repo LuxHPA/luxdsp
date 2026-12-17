@@ -42,6 +42,8 @@
 @media (max-width: 640px) {
   .graph-controls { display: none; }
   .zoom-menu { display: block; }
+  /* The reading takes room only while it reads, so the chain follows the plot closely */
+  .graph-reading { min-height: 0; }
   .response-graph:not(.by-path) .graph-plot > .graph-toolbar { inset-inline: auto 0; block-size: var(--lux-touch); gap: var(--lux-space-4); }
   .response-graph:not(.by-path) .graph-plot > .graph-toolbar .graph-heading { order: 1; gap: 0; }
   .by-path .graph-plot > .graph-toolbar { position: relative; inset: auto; block-size: auto; flex-wrap: wrap; gap: 0 var(--lux-space-16); }

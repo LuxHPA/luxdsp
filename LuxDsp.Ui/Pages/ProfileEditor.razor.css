@@ -30,6 +30,7 @@
 
 /* The element: its type, name, state and actions on one row, its values on the next, then its response. */
 .inspector { display: grid; gap: var(--lux-space-12); min-width: 0; padding-block: var(--lux-space-12); }
+.inspector-settings { display: contents; }
 .inspector-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--lux-space-8) var(--lux-space-16); min-width: 0; }
 .inspector-row ::deep .inspector-title { flex: 0 1 auto; }
 .inspector-row.fields { align-items: baseline; }
@@ -58,7 +59,7 @@
 
 /* Phones: the chain and the element are two screens, each with its own bar. */
 @media (max-width: 640px) {
-  .chain-grid { --lux-editor-top: 0px; grid-template-columns: minmax(0, 1fr); }
+  .chain-grid { --lux-editor-top: 0px; grid-template-columns: minmax(0, 1fr); row-gap: 0; }
   .chain-grid ::deep .chain-panel { position: static; max-block-size: none; overflow: visible; }
   .detail-open ::deep .chain-panel, .detail-open .chain-response { display: none; }
   /* The chain screen: the response of the filter selected, or of the whole chain, above the chain; the rest of the filter on its own screen */
@@ -71,6 +72,10 @@
   .inspector-row ::deep .inspector-title, .inspector-row > .card-actions { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .inspector-row ::deep .inspector-name { flex: 1 1 10rem; }
   .inspector { padding: 0; }
+  /* The filter's screen: its response on the page, then its settings in a card titled with its name, as the card of an impulse */
+  .inspector:has(> .response-panel) { background: none; border-radius: 0; }
+  .inspector-settings { display: grid; gap: var(--lux-space-12); }
+  .inspector-row ::deep .inspector-name .field-control input { font: var(--lux-type-body-strong); text-overflow: ellipsis; }
   .workspace ::deep .rate-field { width: auto; flex: 1 1 auto; }
   /* The graph comes first: on a phone its gestures are the main way to edit; the fields follow it */
   .inspector { gap: var(--lux-space-12); }

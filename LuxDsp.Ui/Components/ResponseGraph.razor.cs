@@ -37,6 +37,11 @@ public sealed partial class ResponseGraph : IAsyncDisposable
     private const double PhaseRoom = 48;
 
     /// <summary>
+    /// The room right of a plot without phase, for half the label of the highest frequency
+    /// </summary>
+    private const double EdgeRoom = 16;
+
+    /// <summary>
     /// The room under the plot for the frequency labels
     /// </summary>
     private const double AxisRoom = 40;
@@ -120,6 +125,11 @@ public sealed partial class ResponseGraph : IAsyncDisposable
     /// </summary>
     private static int s_nextPlotId;
 
+    /// <summary>
+    /// The viewport of a phone
+    /// </summary>
+    private static readonly string s_phoneMedia = string.Create(CultureInfo.InvariantCulture, $"(max-width: {WindowClasses.WebPhoneMaxWidth}px)");
+
     #endregion
 
     #region Fields
@@ -163,6 +173,11 @@ public sealed partial class ResponseGraph : IAsyncDisposable
     /// The height of the graph on the page, in CSS pixels
     /// </summary>
     private double _graphHeight = 300;
+
+    /// <summary>
+    /// The window is a phone's
+    /// </summary>
+    private bool _onPhone;
 
     /// <summary>
     /// The left of the plot: the room of the magnitude labels
@@ -324,14 +339,16 @@ public sealed partial class ResponseGraph : IAsyncDisposable
     /// </summary>
     /// <param name="width">The width in CSS pixels</param>
     /// <param name="height">The height in CSS pixels</param>
+    /// <param name="onPhone">The window is a phone's</param>
     [JSInvokable]
-    public void Resize(double width, double height)
+    public void Resize(double width, double height, bool onPhone)
     {
-        if (this._graphWidth == width && this._graphHeight == height)
+        if (this._graphWidth == width && this._graphHeight == height && this._onPhone == onPhone)
             return;
 
         this._graphWidth = width;
         this._graphHeight = height;
+        this._onPhone = onPhone;
         this._cachedCurveGroups = null;
         this.StateHasChanged();
     }
@@ -605,7 +622,7 @@ public sealed partial class ResponseGraph : IAsyncDisposable
                 return;
 
             this._receiver ??= DotNetObjectReference.Create(this);
-            IJSObjectReference? watcher = await script.InvokeAsync<IJSObjectReference?>("attachGraph", graph, this._receiver);
+            IJSObjectReference? watcher = await script.InvokeAsync<IJSObjectReference?>("attachGraph", graph, this._receiver, s_phoneMedia);
             if (this._disposed || this._observedGraphId != graph.Id)
             {
                 if (watcher is not null)
@@ -1080,7 +1097,8 @@ public sealed partial class ResponseGraph : IAsyncDisposable
     }
 
     /// <summary>
-    /// The frequencies of the grid lines, spaced so their labels do not touch
+    /// The frequencies of the grid lines, spaced so their labels do not touch; a plot whose decades are too narrow for
+    /// 1, 2 and 5 at even distances marks the decades alone
     /// </summary>
     /// <returns>The frequencies in Hz, from the lowest to the highest shown</returns>
     private List<double> FrequencyTicks()
@@ -1090,7 +1108,8 @@ public sealed partial class ResponseGraph : IAsyncDisposable
         if (maximum <= minimum || this.PlotWidth < 90)
             return [maximum];
 
-        double[] multipliers = this._frequencyZoom == 0 ? [1, 2, 5] : [1, 1.25, 1.6, 2, 2.5, 3.15, 4, 5, 6.3, 8];
+        double decadeWidth = this.PlotWidth / Math.Log10(maximum / minimum);
+        double[] multipliers = this._frequencyZoom != 0 ? [1, 1.25, 1.6, 2, 2.5, 3.15, 4, 5, 6.3, 8] : decadeWidth * Math.Log10(2) >= 57 ? [1, 2, 5] : [1];
         List<double> ticks = [minimum];
         for (int decade = (int)Math.Floor(Math.Log10(minimum)); decade <= (int)Math.Floor(Math.Log10(maximum)); decade++)
         {
@@ -1696,6 +1715,12 @@ public sealed partial class ResponseGraph : IAsyncDisposable
     public bool ByPath { get; set; }
 
     /// <summary>
+    /// On a phone the graph draws the magnitudes alone, without phase and legend, so the plot takes the whole width
+    /// </summary>
+    [Parameter]
+    public bool MagnitudeOnPhone { get; set; }
+
+    /// <summary>
     /// The band selected by the parent; without it the graph keeps its own selection
     /// </summary>
     [Parameter]
@@ -1746,7 +1771,17 @@ public sealed partial class ResponseGraph : IAsyncDisposable
     /// <summary>
     /// The right of the plot, in pixels
     /// </summary>
-    private double PlotRight => Math.Max(this._plotLeft + 1, this._graphWidth - PhaseRoom);
+    private double PlotRight => Math.Max(this._plotLeft + 1, this._graphWidth - this.RightRoom);
+
+    /// <summary>
+    /// The graph draws the magnitudes alone
+    /// </summary>
+    private bool MagnitudeOnly => this.MagnitudeOnPhone && this._onPhone;
+
+    /// <summary>
+    /// The room right of the plot, in pixels
+    /// </summary>
+    private double RightRoom => this.MagnitudeOnly ? EdgeRoom : PhaseRoom;
 
     /// <summary>
     /// The width of the plot, in pixels
@@ -1771,7 +1806,7 @@ public sealed partial class ResponseGraph : IAsyncDisposable
     /// <summary>
     /// The margins of the plot within the graph, for the toolbar and the legend laid over it
     /// </summary>
-    private string PlotFrameStyle => FormattableString.Invariant($"--plot-left: {this._plotLeft}px; --plot-right: {PhaseRoom}px; --plot-top: {PlotTop}px; --axis-room: {AxisRoom}px");
+    private string PlotFrameStyle => FormattableString.Invariant($"--plot-left: {this._plotLeft}px; --plot-right: {this.RightRoom}px; --plot-top: {PlotTop}px; --axis-room: {AxisRoom}px");
 
     /// <summary>
     /// The class of the root element: the graph's own, then the one the parent gave

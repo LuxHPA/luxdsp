@@ -61,18 +61,20 @@ function throttle(send) {
 
 /**
  * Follows the size and the pointer gestures of the graph `element`, calling back `receiver`; returns an object whose
- * `disconnect()` stops both, or null when the element is no longer on the page.
+ * `disconnect()` stops both, or null when the element is no longer on the page. The size comes with whether the window
+ * matches `phoneMedia`.
  */
-export function attachGraph(element, receiver) {
+export function attachGraph(element, receiver, phoneMedia) {
   if (!(element instanceof Element) || !element.isConnected) {
     return null;
   }
   const call = (method, ...args) => receiver.invokeMethodAsync(method, ...args).catch(() => {});
 
+  const phone = window.matchMedia(phoneMedia);
   const observer = new ResizeObserver(([entry]) => {
     const { width, height } = entry.contentRect;
     if (width > 0 && height > 0) {
-      call('Resize', width, height);
+      call('Resize', width, height, phone.matches);
     }
   });
   observer.observe(element);
