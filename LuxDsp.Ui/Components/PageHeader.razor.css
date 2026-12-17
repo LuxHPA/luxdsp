@@ -36,6 +36,9 @@
 /* Phones: the sections take a row of their own under the title. */
 @media (max-width: 640px) {
   .page-header { flex-wrap: wrap; margin-block-end: var(--lux-space-12); }
+  /* The back is at the top of the stem, under its shoulder, on the ribbon; the header stays over the stem to hold it. */
+  .page-header { z-index: 5; }
+  .page-header ::deep .page-back { position: fixed; top: calc(var(--lux-stem-top) + var(--lux-stem-shoulder)); left: var(--lux-stem-inset); width: var(--lux-stem); margin: 0; color: var(--lux-on-ribbon); }
   /* The first row keeps the height of the header whatever it holds. */
   .page-header::before { content: ''; height: var(--lux-app-bar); margin-inline-end: calc(-1 * var(--lux-space-8)); }
   .page-header:has(.page-tabs) ::deep .page-title { flex: 1 1 0; }
