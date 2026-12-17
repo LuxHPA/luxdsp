@@ -11,6 +11,7 @@
 <form class="source-form" @onsubmit="SaveAsync" novalidate>
     <div class="card-header">
         <h2 id="source-title">@L["settings.sourceTitle"]</h2>
+        <IconButton Icon="LuxIcons.Retry" Label="@L["common.check"]" Disabled="@(Address is null)" Loading="@_checking" LoadingLabel="@L["common.checking"]" OnClick="CheckAsync" />
         @if (!Wizard)
         {
             <SaveAction Disabled="@(_saving || !Dirty || Live.Stale || string.IsNullOrEmpty(_source))" Dirty="Dirty" Saving="_saving" OnSave="SaveAsync" />
@@ -46,7 +47,6 @@
                         Immediate
                         @bind-Value="_port"
                         @bind-Value:after="EditedAsync" />
-        <LuxButton Disabled="@(Address is null)" Loading="@_checking" LoadingLabel="@L["common.checking"]" OnClick="CheckAsync">@L["common.check"]</LuxButton>
     </div>
     @if (Offered is not null)
     {

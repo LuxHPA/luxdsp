@@ -9,7 +9,7 @@
 <div class="engine-status">
     <div class="card-header">
         <h2 id="engine-title">@L["settings.engineTitle"]</h2>
-        <LuxButton Appearance="LuxButtonAppearance.Ghost" Disabled="@Live.Stale" Loading="@_checking" LoadingLabel="@L["common.checking"]" OnClick="VerifyAsync">@L["common.check"]</LuxButton>
+        <IconButton Icon="LuxIcons.Retry" Label="@L["common.check"]" Disabled="@Live.Stale" Loading="@_checking" LoadingLabel="@L["common.checking"]" OnClick="VerifyAsync" />
     </div>
     @if (!string.IsNullOrEmpty(_error))
     {
