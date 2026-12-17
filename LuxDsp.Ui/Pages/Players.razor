@@ -30,17 +30,17 @@ else
                 <PlayerCard @key="player.Id"
                             TitleId="@("player-" + player.Id)"
                             Name="@card.Name"
-                            Processing="@(stale ? ChipState.Idle : card.Errors.Count > 0 ? ChipState.Dead : card.State == PlaybackState.Playing ? ChipState.On : ChipState.Idle)"
-                            Lit="@(!stale && card.State == PlaybackState.Playing && card.Errors.Count == 0)"
-                            Waveform="@(stale ? null : player.Playback?.Waveform)"
+                            Processing="@(stale ? ChipState.Idle : card.Errors.Count > 0 || player.Suspended ? ChipState.Dead : card.State == PlaybackState.Playing ? ChipState.On : ChipState.Idle)"
+                            Lit="@(!stale && !player.Suspended && card.State == PlaybackState.Playing && card.Errors.Count == 0)"
+                            Waveform="@(stale || player.Suspended ? null : player.Playback?.Waveform)"
                             SourceLabel="@L["players.source"]"
                             OutputLabel="@L["players.output"]">
                     <Mark>
                         <Node Tone="@card.Health" Label="@(player.Source.Connected ? L["players.sourceConnected"] : L["players.sourceDisconnected"])" />
                     </Mark>
                     <State>
-                        @(stale ? "—" : L["players.states." + SnakeCaseEnumConverter<PlaybackState>.Name(card.State)])
-                        @if (!stale && player.CapacityWait)
+                        @(stale ? "—" : player.Suspended ? L["players.suspended"] : L["players.states." + SnakeCaseEnumConverter<PlaybackState>.Name(card.State)])
+                        @if (!stale && !player.Suspended && player.CapacityWait)
                         {
                             <span class="muted"> · @L["players.capacityWait"]</span>
                         }
@@ -353,7 +353,7 @@ else
         }
 
         LuxTone health;
-        if (stale)
+        if (stale || player.Suspended)
         {
             health = LuxTone.Neutral;
         }
@@ -560,7 +560,7 @@ else
     /// <param name="Output">The step that hands the audio to the player; null without steps</param>
     /// <param name="ProfileState">Whether its profile is applied, being applied or waiting for the next track; null for none</param>
     /// <param name="Errors">What keeps it from playing, most important first</param>
-    /// <param name="Health">The colour of its node: neutral while its state is unknown</param>
+    /// <param name="Health">The colour of its node: neutral while its state is unknown or it waits to resume its session</param>
     private sealed record PlayerView(string Name, PlaybackState State, IReadOnlyList<SignalStep>? Steps, SignalStep? Output, string? ProfileState, List<string> Errors, LuxTone Health);
 
     #endregion

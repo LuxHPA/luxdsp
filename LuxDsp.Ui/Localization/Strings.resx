@@ -519,6 +519,9 @@
   <data name="players.profileState.next_track" xml:space="preserve">
     <value>From the next track</value>
   </data>
+  <data name="players.suspended" xml:space="preserve">
+    <value>Disconnected</value>
+  </data>
   <data name="players.states.idle" xml:space="preserve">
     <value>Stopped</value>
   </data>

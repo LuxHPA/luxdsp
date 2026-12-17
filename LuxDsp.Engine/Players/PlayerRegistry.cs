@@ -925,6 +925,7 @@ public sealed partial class PlayerRegistry
                 // The grace ends once the resumed player is attached again
                 entry.Expiry?.Cancel();
                 entry.Expiry = null;
+                this._changes.Publish(0);
             }
             else
             {
@@ -972,6 +973,7 @@ public sealed partial class PlayerRegistry
                     CancellationTokenSource expiry = new CancellationTokenSource();
                     entry.Expiry = expiry;
                     _ = this.ExpireAsync(playerId, generation, expiry.Token, grace);
+                    this._changes.Publish(0);
                     LogSessionSuspended(this._logger, playerId);
                 }
                 lost = entry.Link;
@@ -1487,7 +1489,8 @@ public sealed partial class PlayerRegistry
             profileRevision,
             path,
             entry.CapacityWait,
-            entry.PlayerJiffies);
+            entry.PlayerJiffies,
+            entry.Expiry is not null);
     }
 
     /// <summary>

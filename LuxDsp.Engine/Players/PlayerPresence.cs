@@ -23,6 +23,7 @@ namespace LuxDsp.Engine.Players;
 /// <param name="SignalPath">The path of the playing epoch</param>
 /// <param name="CapacityWait">The player waits for a free pipeline before it can play</param>
 /// <param name="PlayerJiffies">The latest reading of the player's clock</param>
+/// <param name="Suspended">The player lost its connections and its session waits for it to resume</param>
 public sealed record PlayerPresence(
     string Id,
     string Name,
@@ -38,7 +39,8 @@ public sealed record PlayerPresence(
     ProfileRevisionPresence? ProfileRevision,
     SignalPathPresence? SignalPath,
     bool CapacityWait,
-    uint PlayerJiffies);
+    uint PlayerJiffies,
+    bool Suspended);
 
 /// <summary>
 /// An active player and the envelope meter of the stream of its signal path

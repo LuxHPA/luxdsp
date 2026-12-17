@@ -47,7 +47,8 @@ public static class PlayerModels
             player.ProfileRevision is ProfileRevisionPresence revision ? new M.ProfileRevisionPresence(revision.Desired, revision.Applied) : null,
             player.SignalPath?.ToModel(),
             player.CapacityWait,
-            player.PlayerJiffies);
+            player.PlayerJiffies,
+            player.Suspended);
 
     /// <summary>
     /// Maps <paramref name="path"/> to its API model
