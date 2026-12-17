@@ -173,6 +173,21 @@ public sealed class LmsPlayerControlTests : IAsyncLifetime
     }
 
     /// <summary>
+    /// A favorite that stands for an album of the library reads the format of that album only, not of every album its
+    /// search finds
+    /// </summary>
+    [Fact]
+    public async Task FavoriteAlbumReadsOnlyItsOwnFormat()
+    {
+        Page<CatalogItem> favorites = await this._control.GetFavoritesAsync(Studio, 0, 10, CancellationToken.None);
+
+        Album album = Assert.Single(favorites.Items).Album!;
+        Assert.Equal("album_id:3", album.Ref);
+        Assert.Equal("FLAC", album.Codec);
+        Assert.Equal(new string[] { "album_id:3" }, this._requests.Where(terms => terms[0] == "tracks").Select(terms => terms[3]));
+    }
+
+    /// <summary>
     /// An album plays shuffled with the shuffle of the player turned on before the album loads
     /// </summary>
     [Fact]
@@ -192,7 +207,7 @@ public sealed class LmsPlayerControlTests : IAsyncLifetime
 
     /// <summary>
     /// The answer of the fake server to a request: the captured status for a status, two albums for the albums and
-    /// their first tracks, an empty result otherwise
+    /// their first tracks, a favorite of the first album, an empty result otherwise
     /// </summary>
     /// <param name="terms">The terms of the request</param>
     /// <returns>The answer as JSON</returns>
@@ -204,6 +219,7 @@ public sealed class LmsPlayerControlTests : IAsyncLifetime
             "albums" => @"{""result"":{""count"":2,""albums_loop"":[{""id"":3,""album"":""Porto""},{""id"":4,""album"":""Porto vecchio""}]}}",
             "tracks" when terms.Contains("album_id:3") => @"{""result"":{""count"":9,""titles_loop"":[{""id"":5,""title"":""Mareggiata"",""type"":""flc"",""samplerate"":""96000"",""samplesize"":""24""}]}}",
             "tracks" => @"{""result"":{""count"":7,""titles_loop"":[{""id"":8,""title"":""Molo"",""type"":""mp3"",""samplerate"":""44100""}]}}",
+            "favorites" => @"{""result"":{""count"":1,""loop_loop"":[{""id"":""0"",""name"":""Porto"",""isaudio"":1,""url"":""db:album.title=Porto""}]}}",
             _ => @"{""result"":{}}",
         };
     }

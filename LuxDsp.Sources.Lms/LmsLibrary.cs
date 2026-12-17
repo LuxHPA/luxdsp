@@ -455,6 +455,22 @@ internal sealed class LmsLibrary
     }
 
     /// <summary>
+    /// The album of the library with a title, by an artist when given, among those the search of the title finds; only
+    /// the album found reads its format
+    /// </summary>
+    /// <param name="title">The title of the album</param>
+    /// <param name="artist">The artist of the album; null for any</param>
+    /// <param name="cancellationToken">Stops the queries</param>
+    /// <returns>The album; null when the search does not find it</returns>
+    public async Task<Album?> FindAlbumAsync(string title, string? artist, CancellationToken cancellationToken)
+    {
+        LmsAlbumList list = await this._calls.CallAsync(
+            token => this._calls.Rpc.GetAlbumsAsync(0, LmsCalls.MaxPage, new string[] { $"search:{title}" }, AlbumTags, token), cancellationToken);
+        LmsAlbum? found = (list.Albums ?? Array.Empty<LmsAlbum>()).FirstOrDefault(album => (album.Album ?? "") == title && (artist is null || album.Artist == artist));
+        return found is null ? null : AlbumOf(found, await this.FormatAsync(found, cancellationToken));
+    }
+
+    /// <summary>
     /// A page of the tracks <paramref name="filters"/> select
     /// </summary>
     /// <param name="filters">The filters of the query</param>

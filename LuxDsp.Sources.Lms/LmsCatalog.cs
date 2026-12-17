@@ -491,11 +491,7 @@ internal sealed partial class LmsCatalog
 
             Album? album = null;
             if (terms.TryGetValue("album.title", out string? albumTitle))
-            {
-                string? artist = terms.GetValueOrDefault("contributor.name");
-                Page<Album> found = await this._library.AlbumsAsync(new string[] { $"search:{albumTitle}" }, 0, LmsCalls.MaxPage, cancellationToken);
-                album = found.Items.FirstOrDefault(match => match.Title == albumTitle && (artist is null || match.Artist == artist));
-            }
+                album = await this._library.FindAlbumAsync(albumTitle, terms.GetValueOrDefault("contributor.name"), cancellationToken);
             return new CatalogItem(itemRef, CatalogKind.Content, lines.Title, lines.Subtitle, image, true, true, album);
         }
 
