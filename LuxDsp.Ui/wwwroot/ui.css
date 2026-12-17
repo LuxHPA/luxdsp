@@ -122,8 +122,6 @@ body[data-embedded] .lux-dialog[open] { animation-name: sheet-in; }
 @media (max-width: 640px) {
   /* The data of a row wraps rather than being cut. */
   .list-supporting { white-space: normal; }
-  /* A list is on the surface of the screen up to its right edge: no card around it, only the dividers between its rows. */
-  .list.card { margin-inline-end: calc(-1 * var(--lux-page-margin)); background: none; border: 0; border-radius: 0; }
 }
 
 /* The response under the element of a profile, on the rule. */
