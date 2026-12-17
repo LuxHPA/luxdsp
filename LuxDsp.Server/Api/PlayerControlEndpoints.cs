@@ -146,43 +146,68 @@ public static class PlayerControlEndpoints
     /// <param name="session">The group of the routes that need a session</param>
     private static void MapLibrary(RouteGroupBuilder session)
     {
-        session.MapGetAndHead("/library/artists", async (int? offset, int? count, string? sort, SourceHost sources, HttpContext http) =>
+        session.MapGetAndHead("/library/artists", async (int? offset, int? count, string? sort, string? filter, SourceHost sources, HttpContext http) =>
         {
             IPlayerControl control = Active(sources);
             return TypedResults.Json(
-                (await control.GetArtistsAsync(Offset(offset), Count(count), Sort(sort, control.Capabilities.Sorts.Artists), http.RequestAborted)).ToModel(ControlModels.ToModel),
+                (await control.GetArtistsAsync(
+                    Offset(offset),
+                    Count(count),
+                    Sort(sort, control.Capabilities.Sorts.Artists),
+                    Filter(filter, control.Capabilities.Filters.Artists),
+                    http.RequestAborted)).ToModel(ControlModels.ToModel),
                 ApiJsonContext.Relaxed.PageArtist);
         });
 
-        session.MapGetAndHead("/library/albums", async (int? offset, int? count, string? sort, SourceHost sources, HttpContext http) =>
+        session.MapGetAndHead("/library/albums", async (int? offset, int? count, string? sort, string? filter, SourceHost sources, HttpContext http) =>
         {
             IPlayerControl control = Active(sources);
             return TypedResults.Json(
-                (await control.GetAlbumsAsync(Offset(offset), Count(count), Sort(sort, control.Capabilities.Sorts.Albums), http.RequestAborted)).ToModel(ControlModels.ToModel),
+                (await control.GetAlbumsAsync(
+                    Offset(offset),
+                    Count(count),
+                    Sort(sort, control.Capabilities.Sorts.Albums),
+                    Filter(filter, control.Capabilities.Filters.Albums),
+                    http.RequestAborted)).ToModel(ControlModels.ToModel),
                 ApiJsonContext.Relaxed.PageAlbum);
         });
 
-        session.MapGetAndHead("/library/tracks", async (int? offset, int? count, string? sort, SourceHost sources, HttpContext http) =>
+        session.MapGetAndHead("/library/tracks", async (int? offset, int? count, string? sort, string? filter, SourceHost sources, HttpContext http) =>
         {
             IPlayerControl control = Active(sources);
             return TypedResults.Json(
-                (await control.GetTracksAsync(Offset(offset), Count(count), Sort(sort, control.Capabilities.Sorts.Tracks), http.RequestAborted)).ToModel(ControlModels.ToModel),
+                (await control.GetTracksAsync(
+                    Offset(offset),
+                    Count(count),
+                    Sort(sort, control.Capabilities.Sorts.Tracks),
+                    Filter(filter, control.Capabilities.Filters.Tracks),
+                    http.RequestAborted)).ToModel(ControlModels.ToModel),
                 ApiJsonContext.Relaxed.PageTrack);
         });
 
-        session.MapGetAndHead("/library/genres", async (int? offset, int? count, string? sort, SourceHost sources, HttpContext http) =>
+        session.MapGetAndHead("/library/genres", async (int? offset, int? count, string? sort, string? filter, SourceHost sources, HttpContext http) =>
         {
             IPlayerControl control = Active(sources);
             return TypedResults.Json(
-                (await control.GetGenresAsync(Offset(offset), Count(count), Sort(sort, control.Capabilities.Sorts.Genres), http.RequestAborted)).ToModel(ControlModels.ToModel),
+                (await control.GetGenresAsync(
+                    Offset(offset),
+                    Count(count),
+                    Sort(sort, control.Capabilities.Sorts.Genres),
+                    Filter(filter, control.Capabilities.Filters.Genres),
+                    http.RequestAborted)).ToModel(ControlModels.ToModel),
                 ApiJsonContext.Relaxed.PageGenre);
         });
 
-        session.MapGetAndHead("/library/playlists", async (int? offset, int? count, string? sort, SourceHost sources, HttpContext http) =>
+        session.MapGetAndHead("/library/playlists", async (int? offset, int? count, string? sort, string? filter, SourceHost sources, HttpContext http) =>
         {
             IPlayerControl control = Active(sources);
             return TypedResults.Json(
-                (await control.GetPlaylistsAsync(Offset(offset), Count(count), Sort(sort, control.Capabilities.Sorts.Playlists), http.RequestAborted)).ToModel(ControlModels.ToModel),
+                (await control.GetPlaylistsAsync(
+                    Offset(offset),
+                    Count(count),
+                    Sort(sort, control.Capabilities.Sorts.Playlists),
+                    Filter(filter, control.Capabilities.Filters.Playlists),
+                    http.RequestAborted)).ToModel(ControlModels.ToModel),
                 ApiJsonContext.Relaxed.PagePlaylist);
         });
 
@@ -406,13 +431,29 @@ public static class PlayerControlEndpoints
 
         if (string.IsNullOrEmpty(sort))
             return null;
-        if (!Enum.TryParse(sort, true, out model) || !Enum.IsDefined(model) || sort.Any(char.IsDigit))
+        if (!SnakeCaseEnumConverter<M.LibrarySort>.TryParse(sort, out model))
             throw ApiError.BadField("sort");
 
         asked = EnumModels.Map<M.LibrarySort, LibrarySort>(model);
         if (!offered.Contains(asked))
             throw ApiError.Unprocessable("not_supported");
         return asked;
+    }
+
+    /// <summary>
+    /// The filter of a list of the library, from the query, trimmed; none without text. A filter of a list that takes
+    /// none answers <c>422 not_supported</c>
+    /// </summary>
+    /// <param name="filter">The filter the query gives, if any</param>
+    /// <param name="offered">Whether the list takes a filter</param>
+    /// <returns>The filter, or <see langword="null"/> for all the items</returns>
+    private static string? Filter(string? filter, bool offered)
+    {
+        if (string.IsNullOrWhiteSpace(filter))
+            return null;
+        if (!offered)
+            throw ApiError.Unprocessable("not_supported");
+        return filter.Trim();
     }
 
     /// <summary>

@@ -74,9 +74,16 @@ public sealed partial class RoonPlayerControl : IPlayerControl
         EditableQueue: false,
         ArtistImage: true,
         ZoneName: true,
-        Sorts: LibrarySorts.None,
+        Sorts: new LibrarySorts(
+            [LibrarySort.Name, LibrarySort.MostPlayed],
+            [LibrarySort.Name, LibrarySort.Artist, LibrarySort.Year, LibrarySort.Added, LibrarySort.MostPlayed],
+            [LibrarySort.Name, LibrarySort.Album, LibrarySort.Artist, LibrarySort.Year, LibrarySort.Added, LibrarySort.MostPlayed],
+            [],
+            [LibrarySort.Name]),
         // The genres come in the tree of the Core, not by name, and their query has no index
-        Indexes: new LibraryIndexes(true, true, false));
+        Indexes: new LibraryIndexes(true, true, false),
+        Filters: LibraryFilters.All,
+        ShufflePlay: true);
 
     #endregion
 

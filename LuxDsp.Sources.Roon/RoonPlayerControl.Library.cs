@@ -12,11 +12,13 @@ namespace LuxDsp.Sources.Roon;
 /// The library of the profile of the settings, the internet radio and the playing of their items
 /// </summary>
 /// <remarks>
-/// The artists are the main performers of the albums, by name; the albums are by title; the tracks by title; the
-/// genres those in use, by name; the playlists those of the Core in its order. Lists of the library are virtual
-/// queries of the Core read a page at a time; genres, playlist tracks, album tracks and the stations of the internet
-/// radio come whole and are cut here. The search filters the virtual queries with the text of the Core, and the
-/// genres and the playlists by name. The references are <c>artist:</c>, <c>album:</c> and <c>track:</c> with the id
+/// The artists are the main performers of the albums, by name or by plays; the albums by title, artist, date of
+/// release, date of import or plays; the tracks by title, album, artist, date of release, date of import or plays; the
+/// genres those in use, in the tree of the Core; the playlists those of the Core, by name. Lists of the library are virtual queries of
+/// the Core read a page at a time; genres, playlists, playlist tracks, album tracks and the stations of the internet
+/// radio come whole and are cut here. The search and the filters of the lists filter the virtual queries with the text
+/// of the Core, and the genres and the playlists by name. The letters of a list follow its order, and an order whose
+/// first key is not a name or a title has none. The references are <c>artist:</c>, <c>album:</c> and <c>track:</c> with the id
 /// of the item in the library, <c>genre:</c> with the name of the genre, <c>playlist:</c> and <c>station:</c> with
 /// the id of the playlist or of the station in hexadecimal. The new music is the albums by date of import, the last
 /// imported first; the recently played the albums of the last plays of the history of the profile. A track of an
@@ -47,41 +49,37 @@ public sealed partial class RoonPlayerControl
     #region Public methods
 
     /// <inheritdoc/>
-    public Task<Page<Artist>> GetArtistsAsync(int offset, int count, LibrarySort? sort, CancellationToken cancellationToken)
-    {
-        Unsorted(sort);
-        return this.ArtistsAsync(ArtistsByName(), offset, count, cancellationToken);
-    }
+    public Task<Page<Artist>> GetArtistsAsync(int offset, int count, LibrarySort? sort, string? filter, CancellationToken cancellationToken) =>
+        this.ArtistsAsync(MainPerformers(sort, filter), offset, count, cancellationToken);
 
     /// <inheritdoc/>
-    public Task<Page<Album>> GetAlbumsAsync(int offset, int count, LibrarySort? sort, CancellationToken cancellationToken)
-    {
-        Unsorted(sort);
-        return this.AlbumsAsync(new AlbumQueryCriteria { Ordering = AlbumsByTitle() }, offset, count, cancellationToken);
-    }
+    public Task<Page<Album>> GetAlbumsAsync(int offset, int count, LibrarySort? sort, string? filter, CancellationToken cancellationToken) =>
+        this.AlbumsAsync(new AlbumQueryCriteria { Ordering = AlbumsBy(sort), TextFilter = filter }, offset, count, cancellationToken);
 
     /// <inheritdoc/>
-    public Task<Page<Track>> GetTracksAsync(int offset, int count, LibrarySort? sort, CancellationToken cancellationToken)
-    {
-        Unsorted(sort);
-        return this.TracksAsync(TracksByTitle(), offset, count, cancellationToken);
-    }
+    public Task<Page<Track>> GetTracksAsync(int offset, int count, LibrarySort? sort, string? filter, CancellationToken cancellationToken) =>
+        this.TracksAsync(new TrackQueryCriteria { TextFilter = filter, Ordering = TracksBy(sort) }, offset, count, cancellationToken);
 
     /// <inheritdoc/>
-    public Task<Page<Genre>> GetGenresAsync(int offset, int count, LibrarySort? sort, CancellationToken cancellationToken)
+    public Task<Page<Genre>> GetGenresAsync(int offset, int count, LibrarySort? sort, string? filter, CancellationToken cancellationToken)
     {
-        Unsorted(sort);
-        return this.GenresAsync(null, offset, count, cancellationToken);
+        if (sort is not null)
+            throw Unsorted(sort.Value);
+
+        return this.GenresAsync(filter, offset, count, cancellationToken);
     }
 
     /// <inheritdoc/>
     public Task<IReadOnlyList<IndexLetter>> GetArtistIndexAsync(LibrarySort? sort, CancellationToken cancellationToken)
     {
-        Unsorted(sort);
+        PerformerQueryCriteria criteria = MainPerformers(sort, null);
         return this.CallAsync(async (session, token) =>
         {
+            if (!Alphabetical(sort))
+                return [];
+
             await using RoonVirtualQuery<PerformerLite> query = await session.Service<Library>().OpenPerformerQueryAsync(
-                this._profileId, ArtistsByName(), QueryPageSize, token);
+                this._profileId, criteria, QueryPageSize, token);
             return await IndexAsync(query, token);
         }, cancellationToken);
     }
@@ -89,11 +87,14 @@ public sealed partial class RoonPlayerControl
     /// <inheritdoc/>
     public Task<IReadOnlyList<IndexLetter>> GetAlbumIndexAsync(LibrarySort? sort, CancellationToken cancellationToken)
     {
-        Unsorted(sort);
+        AlbumQueryOrdering ordering = AlbumsBy(sort);
         return this.CallAsync(async (session, token) =>
         {
+            if (!Alphabetical(sort))
+                return [];
+
             await using RoonVirtualQuery<AlbumLite> query = await session.Service<Library>().OpenAlbumQueryAsync(
-                this._profileId, new AlbumQueryCriteria { Ordering = AlbumsByTitle() }, QueryPageSize, token);
+                this._profileId, new AlbumQueryCriteria { Ordering = ordering }, QueryPageSize, token);
             return await IndexAsync(query, token);
         }, cancellationToken);
     }
@@ -105,31 +106,33 @@ public sealed partial class RoonPlayerControl
     }
 
     /// <inheritdoc/>
-    public Task<Page<Playlist>> GetPlaylistsAsync(int offset, int count, LibrarySort? sort, CancellationToken cancellationToken)
+    public Task<Page<Playlist>> GetPlaylistsAsync(int offset, int count, LibrarySort? sort, string? filter, CancellationToken cancellationToken)
     {
-        Unsorted(sort);
-        return this.PlaylistsAsync(null, offset, count, cancellationToken);
+        if (sort is not (null or LibrarySort.Name))
+            throw Unsorted(sort.Value);
+
+        return this.PlaylistsAsync(filter, offset, count, cancellationToken);
     }
 
     /// <inheritdoc/>
     public Task<Page<Artist>> SearchArtistsAsync(string playerId, string text, int offset, int count, CancellationToken cancellationToken)
     {
         this.MacOf(playerId);
-        return this.ArtistsAsync(ArtistsByName(text), offset, count, cancellationToken);
+        return this.ArtistsAsync(MainPerformers(LibrarySort.Name, text), offset, count, cancellationToken);
     }
 
     /// <inheritdoc/>
     public Task<Page<Album>> SearchAlbumsAsync(string playerId, string text, int offset, int count, CancellationToken cancellationToken)
     {
         this.MacOf(playerId);
-        return this.AlbumsAsync(new AlbumQueryCriteria { Ordering = AlbumsByTitle(), TextFilter = text }, offset, count, cancellationToken);
+        return this.AlbumsAsync(new AlbumQueryCriteria { Ordering = AlbumsBy(LibrarySort.Name), TextFilter = text }, offset, count, cancellationToken);
     }
 
     /// <inheritdoc/>
     public Task<Page<Track>> SearchTracksAsync(string playerId, string text, int offset, int count, CancellationToken cancellationToken)
     {
         this.MacOf(playerId);
-        return this.TracksAsync(TracksByTitle(text), offset, count, cancellationToken);
+        return this.TracksAsync(new TrackQueryCriteria { TextFilter = text, Ordering = TracksBy(LibrarySort.Name) }, offset, count, cancellationToken);
     }
 
     /// <inheritdoc/>
@@ -190,7 +193,7 @@ public sealed partial class RoonPlayerControl
     public Task<Page<Album>> GetFavoriteAlbumsAsync(string playerId, int offset, int count, CancellationToken cancellationToken)
     {
         this.MacOf(playerId);
-        return this.AlbumsAsync(new AlbumQueryCriteria { Ordering = AlbumsByTitle(), RequireIsFavorite = true }, offset, count, cancellationToken);
+        return this.AlbumsAsync(new AlbumQueryCriteria { Ordering = AlbumsBy(LibrarySort.Name), RequireIsFavorite = true }, offset, count, cancellationToken);
     }
 
     /// <inheritdoc/>
@@ -211,7 +214,7 @@ public sealed partial class RoonPlayerControl
             return new ArtistDetail(
                 ArtistOf(value),
                 await this.AlbumPageAsync(
-                    session, new AlbumQueryCriteria { Ordering = AlbumsByTitle(), RequireMainPerformers = [value] }, offset, count, token));
+                    session, new AlbumQueryCriteria { Ordering = AlbumsBy(LibrarySort.Name), RequireMainPerformers = [value] }, offset, count, token));
         }, cancellationToken);
     }
 
@@ -304,7 +307,7 @@ public sealed partial class RoonPlayerControl
 
             return true;
         }, cancellationToken);
-        return new PlayResult(play.Action == ItemAction.PlayNow || play.Action == ItemAction.StartRadio ? ActionOutcome.NowPlaying : ActionOutcome.None);
+        return new PlayResult(play.Action is ItemAction.PlayNow or ItemAction.StartRadio or ItemAction.PlayShuffled ? ActionOutcome.NowPlaying : ActionOutcome.None);
     }
 
     /// <inheritdoc/>
@@ -381,14 +384,19 @@ public sealed partial class RoonPlayerControl
     #region Private methods
 
     /// <summary>
-    /// Refuses an order: the lists keep the one of the Core
+    /// The refusal of an order Roon does not sort a list by
     /// </summary>
-    /// <param name="sort">The order asked; <see langword="null"/> for the one of the Core</param>
-    private static void Unsorted(LibrarySort? sort)
-    {
-        if (sort is not null)
-            throw new ControlException(ControlErrorKind.NotSupported, $"Roon does not sort its lists by {sort.Value}");
-    }
+    /// <param name="sort">The order asked</param>
+    /// <returns>The refusal</returns>
+    private static ControlException Unsorted(LibrarySort sort) =>
+        new ControlException(ControlErrorKind.NotSupported, $"Roon does not sort the list by {sort}");
+
+    /// <summary>
+    /// Whether the first key of an order is a name or a title, which the letters of a list follow
+    /// </summary>
+    /// <param name="sort">The order; <see langword="null"/> for the first one, by name</param>
+    /// <returns>Whether the list has letters in that order</returns>
+    private static bool Alphabetical(LibrarySort? sort) => sort is null or LibrarySort.Name or LibrarySort.Artist or LibrarySort.Album;
 
     /// <summary>
     /// Where each initial letter starts in a list of the library. The Core gives the first characters of the
@@ -430,37 +438,69 @@ public sealed partial class RoonPlayerControl
     }
 
     /// <summary>
-    /// The albums ordered by title
+    /// The order of the albums of the Core for an order of the list: the title, the main performer, the date of release
+    /// oldest first, the date of import newest first, or the plays most played first
     /// </summary>
+    /// <param name="sort">The order; <see langword="null"/> for the first one, by title</param>
     /// <returns>The ordering</returns>
-    private static AlbumQueryOrdering AlbumsByTitle() => new AlbumQueryOrdering { Ordering = AlbumOrdering.Title };
+    /// <exception cref="ControlException">Roon does not sort the albums by <paramref name="sort"/></exception>
+    internal static AlbumQueryOrdering AlbumsBy(LibrarySort? sort) => sort switch
+    {
+        null or LibrarySort.Name => new AlbumQueryOrdering { Ordering = AlbumOrdering.Title },
+        LibrarySort.Artist => new AlbumQueryOrdering { Ordering = AlbumOrdering.MainPerformerName },
+        LibrarySort.Year => new AlbumQueryOrdering { Ordering = AlbumOrdering.Date, Direction = OrderingDirection.Ascending },
+        LibrarySort.Added => new AlbumQueryOrdering { Ordering = AlbumOrdering.ImportDate, Direction = OrderingDirection.Descending },
+        LibrarySort.MostPlayed => new AlbumQueryOrdering { Ordering = AlbumOrdering.MostPlayed, Direction = OrderingDirection.Descending },
+        _ => throw Unsorted(sort.Value),
+    };
 
     /// <summary>
     /// The albums of a genre, by title
     /// </summary>
     /// <param name="name">The name of the genre</param>
     /// <returns>The criteria</returns>
-    private static AlbumQueryCriteria GenreAlbums(string name) => new AlbumQueryCriteria { Ordering = AlbumsByTitle(), RequireGenres = [name] };
+    private static AlbumQueryCriteria GenreAlbums(string name) => new AlbumQueryCriteria { Ordering = AlbumsBy(LibrarySort.Name), RequireGenres = [name] };
 
     /// <summary>
-    /// The main performers of the albums by name, that match <paramref name="text"/>
+    /// The order of the performers of the Core for an order of the list: the name, or the plays most played first
     /// </summary>
-    /// <param name="text">The text searched; <see langword="null"/> for all</param>
-    /// <returns>The criteria</returns>
-    private static PerformerQueryCriteria ArtistsByName(string? text = null) => new PerformerQueryCriteria
+    /// <param name="sort">The order; <see langword="null"/> for the first one, by name</param>
+    /// <returns>The ordering</returns>
+    /// <exception cref="ControlException">Roon does not sort the artists by <paramref name="sort"/></exception>
+    internal static PerformerQueryOrdering ArtistsBy(LibrarySort? sort) => sort switch
     {
-        RequireIsMainPerformer = true,
-        TextFilter = text,
-        Ordering = new PerformerQueryOrdering { Ordering = PerformerOrdering.Name },
+        null or LibrarySort.Name => new PerformerQueryOrdering { Ordering = PerformerOrdering.Name },
+        LibrarySort.MostPlayed => new PerformerQueryOrdering { Ordering = PerformerOrdering.MostPlayed, Direction = OrderingDirection.Descending },
+        _ => throw Unsorted(sort.Value),
     };
 
     /// <summary>
-    /// The tracks by title, that match <paramref name="text"/>
+    /// The main performers of the albums that match <paramref name="text"/>, in the order of the list
     /// </summary>
+    /// <param name="sort">The order; <see langword="null"/> for the first one, by name</param>
     /// <param name="text">The text searched; <see langword="null"/> for all</param>
     /// <returns>The criteria</returns>
-    private static TrackQueryCriteria TracksByTitle(string? text = null) =>
-        new TrackQueryCriteria { TextFilter = text, Ordering = new TrackQueryOrdering { Ordering = TrackOrdering.TrackTitle } };
+    /// <exception cref="ControlException">Roon does not sort the artists by <paramref name="sort"/></exception>
+    private static PerformerQueryCriteria MainPerformers(LibrarySort? sort, string? text) =>
+        new PerformerQueryCriteria { RequireIsMainPerformer = true, TextFilter = text, Ordering = ArtistsBy(sort) };
+
+    /// <summary>
+    /// The order of the tracks of the Core for an order of the list: the title, the album, the artist of the album, the
+    /// date of release oldest first, the date of import newest first or the plays most played first
+    /// </summary>
+    /// <param name="sort">The order; <see langword="null"/> for the first one, by title</param>
+    /// <returns>The ordering</returns>
+    /// <exception cref="ControlException">Roon does not sort the tracks by <paramref name="sort"/></exception>
+    internal static TrackQueryOrdering TracksBy(LibrarySort? sort) => sort switch
+    {
+        null or LibrarySort.Name => new TrackQueryOrdering { Ordering = TrackOrdering.TrackTitle },
+        LibrarySort.Album => new TrackQueryOrdering { Ordering = TrackOrdering.AlbumTitle },
+        LibrarySort.Artist => new TrackQueryOrdering { Ordering = TrackOrdering.AlbumPerformedBy },
+        LibrarySort.Year => new TrackQueryOrdering { Ordering = TrackOrdering.Date, Direction = OrderingDirection.Ascending },
+        LibrarySort.Added => new TrackQueryOrdering { Ordering = TrackOrdering.ImportDate, Direction = OrderingDirection.Descending },
+        LibrarySort.MostPlayed => new TrackQueryOrdering { Ordering = TrackOrdering.PlayCount, Direction = OrderingDirection.Descending },
+        _ => throw Unsorted(sort.Value),
+    };
 
     /// <summary>
     /// The value of a reference of <paramref name="kind"/>
@@ -556,12 +596,35 @@ public sealed partial class RoonPlayerControl
         true);
 
     /// <summary>
-    /// An album of the library as an album
+    /// An album of the library as an album, with its format: the codec of the files, which a streaming service or an
+    /// unknown format does not have, the sample rate and the bits; none of them when its tracks have different formats
     /// </summary>
     /// <param name="album">The album</param>
     /// <returns>The album of the model</returns>
-    private static Album AlbumOf(AlbumLite album) => new Album(
-        AlbumRef(album) ?? "", album.Title ?? "", PerformedBy(album), null, ImageKeyOf(album.Image), true, false, ArtistRef(album));
+    internal static Album AlbumOf(AlbumLite album)
+    {
+        AlbumFormat? format = album.AlbumFormat;
+        bool mixed = format?.IsMixed == true;
+        string? codec = null;
+
+        if (!mixed && format?.Format is FileFormat known
+            && known is not (FileFormat.Unknown or FileFormat.Qobuz or FileFormat.Tidal or FileFormat.KKBox))
+            codec = known.ToString().ToUpperInvariant();
+
+        return new Album(
+            AlbumRef(album) ?? "",
+            album.Title ?? "",
+            PerformedBy(album),
+            null,
+            ImageKeyOf(album.Image),
+            true,
+            false,
+            ArtistRef(album),
+            codec,
+            mixed ? null : format?.SampleRate,
+            mixed ? null : format?.BitsPerSample,
+            mixed);
+    }
 
     /// <summary>
     /// A track of the library as a track; the disc only on an album of more discs
@@ -625,8 +688,8 @@ public sealed partial class RoonPlayerControl
 
     /// <summary>
     /// What the Core knows of an album, for its sheet of information. The album gives its year, the original release
-    /// before the release, its format, its date of import and its loudness range; its discs give the tracks and the
-    /// duration, or its tracks when it comes without discs.
+    /// before the release, its format as <see cref="AlbumOf(AlbumLite)"/> reads it, its date of import and its loudness
+    /// range; its discs give the tracks and the duration, or its tracks when it comes without discs.
     /// </summary>
     /// <param name="album">The album</param>
     /// <param name="tracks">The tracks of the album</param>
@@ -635,15 +698,11 @@ public sealed partial class RoonPlayerControl
     private static AlbumInfo AlbumInfoOf(AlbumLite album, IReadOnlyList<LuxHPA.RoonBroker.Api.Track> tracks, string? path)
     {
         IReadOnlyList<Disc> discs = album.Discs ?? [];
-        AlbumFormat? format = album.AlbumFormat;
-        bool mixed = format?.IsMixed == true;
+        Album listed = AlbumOf(album);
         int? year = (album.OriginalReleaseDate ?? album.ReleaseDate)?.Year;
         double? duration = null;
         int? trackCount = null;
         int? discCount = null;
-        string? codec = null;
-        int? sampleRate = null;
-        int? bitDepth = null;
 
         if (discs.Count > 0)
         {
@@ -658,37 +717,15 @@ public sealed partial class RoonPlayerControl
             discCount = tracks.Select(track => track.MediaNumber).Distinct().Count();
         }
 
-        if (!mixed)
-        {
-            FileFormat? fileFormat = format?.Format;
-            if (fileFormat is FileFormat known)
-            {
-                switch (known)
-                {
-                    case FileFormat.Unknown:
-                    case FileFormat.Qobuz:
-                    case FileFormat.Tidal:
-                    case FileFormat.KKBox:
-                        break;
-                    default:
-                        codec = known.ToString().ToUpperInvariant();
-                        break;
-                }
-            }
-
-            sampleRate = format?.SampleRate;
-            bitDepth = format?.BitsPerSample;
-        }
-
         return new AlbumInfo(
             year,
             duration,
             trackCount,
             discCount,
-            codec,
-            sampleRate,
-            bitDepth,
-            mixed,
+            listed.Codec,
+            listed.SampleRate,
+            listed.BitDepth,
+            listed.MixedFormats,
             album.ImportDate is DateTime imported ? new DateTimeOffset(imported) : null,
             path,
             album.LoudnessRange);
@@ -751,7 +788,8 @@ public sealed partial class RoonPlayerControl
 
     /// <summary>
     /// Plays an item now, next or at the end of the queue of the zone of a player: a track, an album, from one of its
-    /// tracks too, an artist, a genre, its albums by title, a playlist, from one of its tracks too, or a station
+    /// tracks too, an artist, a genre, its albums by title, a playlist, from one of its tracks too, or a station. An
+    /// album, an artist, a genre or a playlist also plays now shuffled.
     /// </summary>
     /// <param name="session">The session of the connected Core</param>
     /// <param name="zone">The zone of the player</param>
@@ -760,16 +798,11 @@ public sealed partial class RoonPlayerControl
     /// <returns>A task that completes once the Core took the item</returns>
     private async Task PlayItemAsync(RoonSession session, RoonOwnedZone zone, ItemPlay play, CancellationToken cancellationToken)
     {
-        PlayParameters parameters = new PlayParameters
-        {
-            Priority = play.Action switch
-            {
-                ItemAction.PlayNext => PlayPriority.Next,
-                ItemAction.AddToQueue => PlayPriority.Queue,
-                _ => PlayPriority.Now,
-            },
-        };
+        PlayParameters parameters = ParametersOf(play.Action);
         string kind = play.Ref.Split(':')[0];
+        if (play.Action == ItemAction.PlayShuffled && kind is not ("album" or "artist" or "genre" or "playlist"))
+            throw new ControlException(ControlErrorKind.NotSupported, $"Roon does not shuffle {play.Ref}");
+
         switch (kind)
         {
             case "track":
@@ -810,6 +843,22 @@ public sealed partial class RoonPlayerControl
                 throw new ControlException(ControlErrorKind.NotSupported, $"Roon does not play {play.Ref}");
         }
     }
+
+    /// <summary>
+    /// How the Core plays an item for an action: now, next or at the end of the queue, and shuffled
+    /// </summary>
+    /// <param name="action">The action</param>
+    /// <returns>The parameters</returns>
+    internal static PlayParameters ParametersOf(ItemAction action) => new PlayParameters
+    {
+        Priority = action switch
+        {
+            ItemAction.PlayNext => PlayPriority.Next,
+            ItemAction.AddToQueue => PlayPriority.Queue,
+            _ => PlayPriority.Now,
+        },
+        Shuffle = action == ItemAction.PlayShuffled ? true : null,
+    };
 
     /// <summary>
     /// Plays an album now from one of its tracks, queueing the tracks after it
@@ -1006,7 +1055,7 @@ public sealed partial class RoonPlayerControl
         }, cancellationToken);
 
     /// <summary>
-    /// A page of the genres in use, by name, whose name holds <paramref name="text"/>
+    /// A page of the genres in use, in the tree of the Core, whose name holds <paramref name="text"/>
     /// </summary>
     /// <param name="text">The text searched; <see langword="null"/> for all</param>
     /// <param name="offset">The index of the first genre</param>
@@ -1032,7 +1081,7 @@ public sealed partial class RoonPlayerControl
         }, cancellationToken);
 
     /// <summary>
-    /// A page of the playlists whose name holds <paramref name="text"/>
+    /// A page of the playlists whose name holds <paramref name="text"/>, by name
     /// </summary>
     /// <param name="text">The text searched; <see langword="null"/> for all</param>
     /// <param name="offset">The index of the first playlist</param>
@@ -1046,7 +1095,8 @@ public sealed partial class RoonPlayerControl
             [
                 .. (session.Service<Playlists>().AllPlaylists ?? [])
                     .Select(PlaylistOf)
-                    .Where(playlist => text is null || playlist.Name.Contains(text, StringComparison.CurrentCultureIgnoreCase)),
+                    .Where(playlist => text is null || playlist.Name.Contains(text, StringComparison.CurrentCultureIgnoreCase))
+                    .OrderBy(playlist => playlist.Name, StringComparer.CurrentCultureIgnoreCase),
             ];
             return Task.FromResult(new Page<Playlist>(offset, playlists.Count, [.. Slice(playlists, offset, count)]));
         }, cancellationToken);

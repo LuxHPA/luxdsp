@@ -41,7 +41,14 @@ public static class ControlModels
             control.Capabilities.EditableQueue,
             control.Capabilities.ArtistImage,
             control.Capabilities.Sorts.ToModel(),
-            new M.LibraryIndexes(control.Capabilities.Indexes.Artists, control.Capabilities.Indexes.Albums, control.Capabilities.Indexes.Genres));
+            new M.LibraryIndexes(control.Capabilities.Indexes.Artists, control.Capabilities.Indexes.Albums, control.Capabilities.Indexes.Genres),
+            new M.LibraryFilters(
+                control.Capabilities.Filters.Artists,
+                control.Capabilities.Filters.Albums,
+                control.Capabilities.Filters.Tracks,
+                control.Capabilities.Filters.Genres,
+                control.Capabilities.Filters.Playlists),
+            control.Capabilities.ShufflePlay);
 
     /// <summary>
     /// Maps <paramref name="sorts"/> to its API model
@@ -151,7 +158,19 @@ public static class ControlModels
     /// <param name="album">The value to map</param>
     /// <returns>The API model</returns>
     public static M.Album ToModel(this Album album) =>
-        new M.Album(album.Ref, album.Title, album.Artist, album.Year, album.ImageKey, album.StartsRadio, album.FromService, album.ArtistRef);
+        new M.Album(
+            album.Ref,
+            album.Title,
+            album.Artist,
+            album.Year,
+            album.ImageKey,
+            album.StartsRadio,
+            album.FromService,
+            album.ArtistRef,
+            album.Codec,
+            album.SampleRate,
+            album.BitDepth,
+            album.MixedFormats);
 
     /// <summary>
     /// Maps <paramref name="track"/> to its API model

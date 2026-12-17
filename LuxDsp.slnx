@@ -7,6 +7,7 @@
   <Project Path="LuxDsp.Sources.Lms/LuxDsp.Sources.Lms.csproj" />
   <Project Path="LuxDsp.Sources.Lms.Tests/LuxDsp.Sources.Lms.Tests.csproj" />
   <Project Path="LuxDsp.Sources.Roon/LuxDsp.Sources.Roon.csproj" />
+  <Project Path="LuxDsp.Sources.Roon.Tests/LuxDsp.Sources.Roon.Tests.csproj" />
   <Project Path="LuxDsp.Tests/LuxDsp.Tests.csproj" />
   <Project Path="LuxDsp.Transports.SlimProto/LuxDsp.Transports.SlimProto.csproj" />
   <Project Path="LuxDsp.Tray/LuxDsp.Tray.csproj" />

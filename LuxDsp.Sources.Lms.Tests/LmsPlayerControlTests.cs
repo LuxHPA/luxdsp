@@ -1,13 +1,14 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging.Abstractions;
 using LuxDsp.Control;
+using System.Collections.Concurrent;
 using System.Text.Json;
 
 namespace LuxDsp.Sources.Lms.Tests;
 
 /// <summary>
 /// The control of LMS players against a fake server that answers with the captures of LMS: the players and the state of
-/// a followed player
+/// a followed player, the format of the albums and their shuffled playing
 /// </summary>
 public sealed class LmsPlayerControlTests : IAsyncLifetime
 {
@@ -42,6 +43,11 @@ public sealed class LmsPlayerControlTests : IAsyncLifetime
     private readonly MemoryRadioSources _radioSources = new MemoryRadioSources();
 
     /// <summary>
+    /// The terms of the requests to the fake server, in their order
+    /// </summary>
+    private readonly ConcurrentQueue<string[]> _requests = new ConcurrentQueue<string[]>();
+
+    /// <summary>
     /// The fake server
     /// </summary>
     private FakeLms _lms = null!;
@@ -66,6 +72,7 @@ public sealed class LmsPlayerControlTests : IAsyncLifetime
         {
             using JsonDocument body = await JsonDocument.ParseAsync(context.Request.Body);
             string[] terms = body.RootElement.GetProperty("params")[1].EnumerateArray().Select(term => term.ToString()).ToArray();
+            this._requests.Enqueue(terms);
             context.Response.ContentType = "application/json";
             await context.Response.WriteAsync(Answer(terms));
         };
@@ -143,20 +150,62 @@ public sealed class LmsPlayerControlTests : IAsyncLifetime
             page.Items.Select(item => new ItemRefs(item.Ref, item.AlbumRef, item.ArtistRef)));
     }
 
+    /// <summary>
+    /// A filtered page of the albums searches LMS, and each album takes the format of its first track, read once
+    /// </summary>
+    [Fact]
+    public async Task AlbumsTakeTheFormatOfTheirFirstTrackOnce()
+    {
+        Page<Album> page = await this._control.GetAlbumsAsync(0, 2, LibrarySort.Year, "porto", CancellationToken.None);
+        await this._control.GetAlbumsAsync(0, 2, LibrarySort.Year, "porto", CancellationToken.None);
+
+        Assert.Equal(
+            new AlbumFormat[] { new AlbumFormat("FLAC", 96000, 24), new AlbumFormat("MP3", 44100, null) },
+            page.Items.Select(album => new AlbumFormat(album.Codec, album.SampleRate, album.BitDepth)));
+        Assert.Contains(new string[] { "albums", "0", "2", "sort:yearalbum", "search:porto", "tags:alyjKS" }, this._requests);
+        Assert.Equal(
+            new string[][]
+            {
+                new string[] { "tracks", "0", "1", "album_id:3", "sort:tracknum", "tags:TIo" },
+                new string[] { "tracks", "0", "1", "album_id:4", "sort:tracknum", "tags:TIo" },
+            },
+            this._requests.Where(terms => terms[0] == "tracks").OrderBy(terms => terms[3], StringComparer.Ordinal));
+    }
+
+    /// <summary>
+    /// An album plays shuffled with the shuffle of the player turned on before the album loads
+    /// </summary>
+    [Fact]
+    public async Task ShuffledAlbumTurnsShuffleOnBeforeLoading()
+    {
+        PlayResult result = await this._control.PlayAsync(Studio, new ItemPlay("album_id:3", ItemAction.PlayShuffled), CancellationToken.None);
+
+        Assert.Equal(ActionOutcome.NowPlaying, result.Outcome);
+        Assert.Equal(
+            new string[][] { new string[] { "playlist", "shuffle", "1" }, new string[] { "playlistcontrol", "cmd:load", "album_id:3" } },
+            this._requests.Where(terms => terms[0] is "playlist" or "playlistcontrol"));
+    }
+
     #endregion
 
     #region Private methods
 
     /// <summary>
-    /// The answer of the fake server to a request: the captured status for a status, an empty result otherwise
+    /// The answer of the fake server to a request: the captured status for a status, two albums for the albums and
+    /// their first tracks, an empty result otherwise
     /// </summary>
     /// <param name="terms">The terms of the request</param>
     /// <returns>The answer as JSON</returns>
     private static string Answer(string[] terms)
     {
-        if (terms.Length > 0 && terms[0] == "status")
-            return Fixture.Text("JsonRpc/status.json");
-        return @"{""result"":{}}";
+        return terms.FirstOrDefault() switch
+        {
+            "status" => Fixture.Text("JsonRpc/status.json"),
+            "albums" => @"{""result"":{""count"":2,""albums_loop"":[{""id"":3,""album"":""Porto""},{""id"":4,""album"":""Porto vecchio""}]}}",
+            "tracks" when terms.Contains("album_id:3") => @"{""result"":{""count"":9,""titles_loop"":[{""id"":5,""title"":""Mareggiata"",""type"":""flc"",""samplerate"":""96000"",""samplesize"":""24""}]}}",
+            "tracks" => @"{""result"":{""count"":7,""titles_loop"":[{""id"":8,""title"":""Molo"",""type"":""mp3"",""samplerate"":""44100""}]}}",
+            _ => @"{""result"":{}}",
+        };
     }
 
     /// <summary>
@@ -181,6 +230,14 @@ public sealed class LmsPlayerControlTests : IAsyncLifetime
     /// <param name="AlbumRef">The reference of its album</param>
     /// <param name="ArtistRef">The reference of its artist</param>
     private sealed record ItemRefs(string? Ref, string? AlbumRef, string? ArtistRef);
+
+    /// <summary>
+    /// The format of an album
+    /// </summary>
+    /// <param name="Codec">The codec</param>
+    /// <param name="SampleRate">The sample rate in Hz</param>
+    /// <param name="BitDepth">The bits per sample</param>
+    private sealed record AlbumFormat(string? Codec, int? SampleRate, int? BitDepth);
 
     #endregion
 }

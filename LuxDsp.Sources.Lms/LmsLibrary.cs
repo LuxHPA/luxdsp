@@ -1,4 +1,5 @@
 using LuxDsp.Control;
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text.Json;
 
@@ -6,7 +7,8 @@ namespace LuxDsp.Sources.Lms;
 
 /// <summary>
 /// The library of LMS from its database queries: artists, albums, tracks, genres and saved playlists, their indexes,
-/// the information of an album and the editing of the saved playlists
+/// the information of an album and the editing of the saved playlists. The albums query has no format, so an album
+/// takes the one of its first track, read once per album until the library changes.
 /// </summary>
 internal sealed class LmsLibrary
 {
@@ -33,6 +35,17 @@ internal sealed class LmsLibrary
     /// </summary>
     private const string UrlTags = "u";
 
+    /// <summary>
+    /// The fields of the first track of an album that give the format of the album: sample rate, bits per sample and
+    /// format
+    /// </summary>
+    private const string FormatTags = "TIo";
+
+    /// <summary>
+    /// The formats of albums read from LMS at the same time at most
+    /// </summary>
+    private const int FormatReads = 4;
+
     #endregion
 
     #region Fields
@@ -41,6 +54,21 @@ internal sealed class LmsLibrary
     /// The requests to LMS
     /// </summary>
     private readonly LmsCalls _calls;
+
+    /// <summary>
+    /// The formats of the albums read, by the id of the album
+    /// </summary>
+    private readonly ConcurrentDictionary<string, TrackFormat> _formats = new ConcurrentDictionary<string, TrackFormat>(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Limits the formats read at the same time to <see cref="FormatReads"/>
+    /// </summary>
+    private readonly SemaphoreSlim _formatReads = new SemaphoreSlim(FormatReads);
+
+    /// <summary>
+    /// The end of the last scan of the library, as the server status gives it
+    /// </summary>
+    private string? _lastScan;
 
     #endregion
 
@@ -65,12 +93,13 @@ internal sealed class LmsLibrary
     /// <param name="offset">The index of the first artist of the page</param>
     /// <param name="count">The artists of the page at most</param>
     /// <param name="sort">The order asked: by name only; null for the one of LMS</param>
+    /// <param name="filter">The text the names hold, as the search of LMS matches it; null for all</param>
     /// <param name="cancellationToken">Stops the query</param>
     /// <returns>The page</returns>
-    public Task<Page<Artist>> GetArtistsAsync(int offset, int count, LibrarySort? sort, CancellationToken cancellationToken)
+    public Task<Page<Artist>> GetArtistsAsync(int offset, int count, LibrarySort? sort, string? filter, CancellationToken cancellationToken)
     {
         NameOnly("artists", sort);
-        return this.ArtistsAsync(Array.Empty<string>(), offset, count, cancellationToken);
+        return this.ArtistsAsync(Filtered(Array.Empty<string>(), filter), offset, count, cancellationToken);
     }
 
     /// <summary>
@@ -79,11 +108,12 @@ internal sealed class LmsLibrary
     /// <param name="offset">The index of the first album of the page</param>
     /// <param name="count">The albums of the page at most</param>
     /// <param name="sort">The order asked; null for the one of LMS</param>
+    /// <param name="filter">The text the albums hold, as the search of LMS matches it; null for all</param>
     /// <param name="cancellationToken">Stops the query</param>
     /// <returns>The page</returns>
-    public Task<Page<Album>> GetAlbumsAsync(int offset, int count, LibrarySort? sort, CancellationToken cancellationToken)
+    public Task<Page<Album>> GetAlbumsAsync(int offset, int count, LibrarySort? sort, string? filter, CancellationToken cancellationToken)
     {
-        return this.AlbumsAsync(AlbumOrder(sort), offset, count, cancellationToken);
+        return this.AlbumsAsync(Filtered(AlbumOrder(sort), filter), offset, count, cancellationToken);
     }
 
     /// <summary>
@@ -92,9 +122,10 @@ internal sealed class LmsLibrary
     /// <param name="offset">The index of the first track of the page</param>
     /// <param name="count">The tracks of the page at most</param>
     /// <param name="sort">The order asked; null for the one of LMS</param>
+    /// <param name="filter">The text the titles hold, as the search of LMS matches it; null for all</param>
     /// <param name="cancellationToken">Stops the query</param>
     /// <returns>The page</returns>
-    public Task<Page<Track>> GetTracksAsync(int offset, int count, LibrarySort? sort, CancellationToken cancellationToken)
+    public Task<Page<Track>> GetTracksAsync(int offset, int count, LibrarySort? sort, string? filter, CancellationToken cancellationToken)
     {
         string[] filters = sort switch
         {
@@ -103,7 +134,7 @@ internal sealed class LmsLibrary
             LibrarySort.Album => new string[] { "sort:albumtrack" },
             _ => throw Unsorted("tracks", sort.Value),
         };
-        return this.TracksAsync(filters, offset, count, cancellationToken);
+        return this.TracksAsync(Filtered(filters, filter), offset, count, cancellationToken);
     }
 
     /// <summary>
@@ -112,12 +143,13 @@ internal sealed class LmsLibrary
     /// <param name="offset">The index of the first genre of the page</param>
     /// <param name="count">The genres of the page at most</param>
     /// <param name="sort">The order asked: by name only; null for the one of LMS</param>
+    /// <param name="filter">The text the names hold, as the search of LMS matches it; null for all</param>
     /// <param name="cancellationToken">Stops the query</param>
     /// <returns>The page</returns>
-    public Task<Page<Genre>> GetGenresAsync(int offset, int count, LibrarySort? sort, CancellationToken cancellationToken)
+    public Task<Page<Genre>> GetGenresAsync(int offset, int count, LibrarySort? sort, string? filter, CancellationToken cancellationToken)
     {
         NameOnly("genres", sort);
-        return this.GenresAsync(Array.Empty<string>(), offset, count, cancellationToken);
+        return this.GenresAsync(Filtered(Array.Empty<string>(), filter), offset, count, cancellationToken);
     }
 
     /// <summary>
@@ -162,12 +194,24 @@ internal sealed class LmsLibrary
     /// <param name="offset">The index of the first playlist of the page</param>
     /// <param name="count">The playlists of the page at most</param>
     /// <param name="sort">The order asked: by name only; null for the one of LMS</param>
+    /// <param name="filter">The text the names hold, as the search of LMS matches it; null for all</param>
     /// <param name="cancellationToken">Stops the queries</param>
     /// <returns>The page</returns>
-    public Task<Page<Playlist>> GetPlaylistsAsync(int offset, int count, LibrarySort? sort, CancellationToken cancellationToken)
+    public Task<Page<Playlist>> GetPlaylistsAsync(int offset, int count, LibrarySort? sort, string? filter, CancellationToken cancellationToken)
     {
         NameOnly("playlists", sort);
-        return this.PlaylistsAsync(Array.Empty<string>(), offset, count, cancellationToken);
+        return this.PlaylistsAsync(Filtered(Array.Empty<string>(), filter), offset, count, cancellationToken);
+    }
+
+    /// <summary>
+    /// Forgets the formats of the albums when the library changes: while LMS scans it, and when a scan ended since the
+    /// last server status
+    /// </summary>
+    /// <param name="status">The server status</param>
+    public void TakeServerStatus(LmsServerStatus status)
+    {
+        if (status.Rescan == true || status.LastScan != Interlocked.Exchange(ref this._lastScan, status.LastScan))
+            this._formats.Clear();
     }
 
     /// <summary>
@@ -201,7 +245,9 @@ internal sealed class LmsLibrary
         LmsLibraryRef album = LmsLibraryRef.Parse(albumRef, LmsLibraryRef.Album);
         LmsAlbumList found = await this._calls.CallAsync(token => this._calls.Rpc.GetAlbumsAsync(0, 1, new string[] { album.Term }, AlbumTags, token), cancellationToken);
         LmsAlbum first = found.Albums?.FirstOrDefault() ?? throw new ControlException(ControlErrorKind.NotFound, $"unknown album {albumRef}");
-        return new AlbumDetail(AlbumOf(first), await this.TracksAsync(new string[] { album.Term, "sort:tracknum" }, offset, count, cancellationToken));
+        return new AlbumDetail(
+            AlbumOf(first, await this.FormatAsync(first, cancellationToken)),
+            await this.TracksAsync(new string[] { album.Term, "sort:tracknum" }, offset, count, cancellationToken));
     }
 
     /// <summary>
@@ -253,7 +299,7 @@ internal sealed class LmsLibrary
             discs = parsedDiscs;
 
         return new AlbumInfo(
-            AlbumOf(first).Year,
+            AlbumOf(first, null).Year,
             duration,
             tracks.Count > 0 ? tracks.Count : null,
             discs,
@@ -392,18 +438,20 @@ internal sealed class LmsLibrary
     }
 
     /// <summary>
-    /// A page of the albums <paramref name="filters"/> select
+    /// A page of the albums <paramref name="filters"/> select, each with the format of its first track
     /// </summary>
     /// <param name="filters">The filters of the query</param>
     /// <param name="offset">The index of the first album of the page</param>
     /// <param name="count">The albums of the page at most</param>
-    /// <param name="cancellationToken">Stops the query</param>
+    /// <param name="cancellationToken">Stops the queries</param>
     /// <returns>The page</returns>
     public async Task<Page<Album>> AlbumsAsync(IReadOnlyList<string> filters, int offset, int count, CancellationToken cancellationToken)
     {
         LmsAlbumList list = await this._calls.CallAsync(
             token => this._calls.Rpc.GetAlbumsAsync(offset, Math.Clamp(count, 0, LmsCalls.MaxPage), filters, AlbumTags, token), cancellationToken);
-        return new Page<Album>(offset, list.Count ?? 0, (list.Albums ?? Array.Empty<LmsAlbum>()).Select(AlbumOf).ToList());
+        IReadOnlyList<LmsAlbum> albums = list.Albums ?? Array.Empty<LmsAlbum>();
+        TrackFormat?[] formats = await Task.WhenAll(albums.Select(album => this.FormatAsync(album, cancellationToken)));
+        return new Page<Album>(offset, list.Count ?? 0, albums.Select((album, index) => AlbumOf(album, formats[index])).ToList());
     }
 
     /// <summary>
@@ -503,6 +551,36 @@ internal sealed class LmsLibrary
     }
 
     /// <summary>
+    /// The format of an album, the one of its first track by disc and number, read once until the library changes, at
+    /// most <see cref="FormatReads"/> at the same time
+    /// </summary>
+    /// <param name="album">The album</param>
+    /// <param name="cancellationToken">Stops the query</param>
+    /// <returns>The format; <see langword="null"/> for an album without id</returns>
+    private async Task<TrackFormat?> FormatAsync(LmsAlbum album, CancellationToken cancellationToken)
+    {
+        if (album.Id is not string id)
+            return null;
+        if (this._formats.TryGetValue(id, out TrackFormat? known))
+            return known;
+
+        await this._formatReads.WaitAsync(cancellationToken);
+        try
+        {
+            string[] filters = { new LmsLibraryRef(LmsLibraryRef.Album, id).Term, "sort:tracknum" };
+            LmsTrackList first = await this._calls.CallAsync(token => this._calls.Rpc.GetTracksAsync(0, 1, filters, FormatTags, token), cancellationToken);
+            LmsTrack? track = first.Tracks?.FirstOrDefault();
+            TrackFormat format = new TrackFormat(CodecOf(track?.Type), track?.SampleRate, track?.SampleSize);
+            this._formats[id] = format;
+            return format;
+        }
+        finally
+        {
+            this._formatReads.Release();
+        }
+    }
+
+    /// <summary>
     /// The addresses of the tracks of an item of the library, in its order: an album by disc and number, an artist by
     /// album, disc and number, a saved playlist in its own
     /// </summary>
@@ -565,6 +643,17 @@ internal sealed class LmsLibrary
     }
 
     /// <summary>
+    /// The terms of a query of a list with the search of <paramref name="filter"/>
+    /// </summary>
+    /// <param name="terms">The terms of the order</param>
+    /// <param name="filter">The text searched; null for all the items</param>
+    /// <returns>The terms</returns>
+    private static string[] Filtered(string[] terms, string? filter)
+    {
+        return filter is null ? terms : [.. terms, $"search:{filter}"];
+    }
+
+    /// <summary>
     /// Refuses an order other than by name for a list LMS sorts only by name
     /// </summary>
     /// <param name="list">The list, for the message</param>
@@ -600,8 +689,9 @@ internal sealed class LmsLibrary
     /// <paramref name="album"/> in the common model; LMS gives the year 0 to an album without one
     /// </summary>
     /// <param name="album">An album of the library</param>
+    /// <param name="format">The format of the album; null when not read</param>
     /// <returns>The album</returns>
-    private static Album AlbumOf(LmsAlbum album)
+    private static Album AlbumOf(LmsAlbum album, TrackFormat? format)
     {
         int? year = null;
         if (int.TryParse(album.Year, NumberStyles.None, CultureInfo.InvariantCulture, out int parsed) && parsed > 0)
@@ -614,7 +704,10 @@ internal sealed class LmsLibrary
             year,
             LmsImageKey.Of(album),
             false,
-            ArtistRef: LmsLibraryRef.TermOf(LmsLibraryRef.Artist, album.ArtistId));
+            ArtistRef: LmsLibraryRef.TermOf(LmsLibraryRef.Artist, album.ArtistId),
+            Codec: format?.Codec,
+            SampleRate: format?.SampleRate,
+            BitDepth: format?.BitDepth);
     }
 
     /// <summary>
@@ -696,7 +789,7 @@ internal sealed class LmsLibrary
     #region Nested classes
 
     /// <summary>
-    /// The format of a track of an album
+    /// The format of a track of an album, or of an album as its first track gives it
     /// </summary>
     /// <param name="Codec">The codec, as <see cref="CodecOf"/> names it</param>
     /// <param name="SampleRate">The sample rate in Hz</param>

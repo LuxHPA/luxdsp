@@ -73,9 +73,12 @@ public interface IPlayerControl : IAsyncDisposable
     /// <param name="sort">
     /// The order, one of those of <see cref="LibrarySorts"/> for the list; <see langword="null"/> for the first one
     /// </param>
+    /// <param name="filter">
+    /// The text the items hold, with <see cref="LibraryFilters.Artists"/>; <see langword="null"/> for all the items
+    /// </param>
     /// <param name="cancellationToken">Cancels the request</param>
     /// <returns>The page</returns>
-    Task<Page<Artist>> GetArtistsAsync(int offset, int count, LibrarySort? sort, CancellationToken cancellationToken);
+    Task<Page<Artist>> GetArtistsAsync(int offset, int count, LibrarySort? sort, string? filter, CancellationToken cancellationToken);
 
     /// <summary>
     /// A page of the albums of the library
@@ -85,9 +88,12 @@ public interface IPlayerControl : IAsyncDisposable
     /// <param name="sort">
     /// The order, one of those of <see cref="LibrarySorts"/> for the list; <see langword="null"/> for the first one
     /// </param>
+    /// <param name="filter">
+    /// The text the items hold, with <see cref="LibraryFilters.Albums"/>; <see langword="null"/> for all the items
+    /// </param>
     /// <param name="cancellationToken">Cancels the request</param>
     /// <returns>The page</returns>
-    Task<Page<Album>> GetAlbumsAsync(int offset, int count, LibrarySort? sort, CancellationToken cancellationToken);
+    Task<Page<Album>> GetAlbumsAsync(int offset, int count, LibrarySort? sort, string? filter, CancellationToken cancellationToken);
 
     /// <summary>
     /// A page of the tracks of the library
@@ -97,9 +103,12 @@ public interface IPlayerControl : IAsyncDisposable
     /// <param name="sort">
     /// The order, one of those of <see cref="LibrarySorts"/> for the list; <see langword="null"/> for the first one
     /// </param>
+    /// <param name="filter">
+    /// The text the items hold, with <see cref="LibraryFilters.Tracks"/>; <see langword="null"/> for all the items
+    /// </param>
     /// <param name="cancellationToken">Cancels the request</param>
     /// <returns>The page</returns>
-    Task<Page<Track>> GetTracksAsync(int offset, int count, LibrarySort? sort, CancellationToken cancellationToken);
+    Task<Page<Track>> GetTracksAsync(int offset, int count, LibrarySort? sort, string? filter, CancellationToken cancellationToken);
 
     /// <summary>
     /// A page of the genres of the library
@@ -109,9 +118,12 @@ public interface IPlayerControl : IAsyncDisposable
     /// <param name="sort">
     /// The order, one of those of <see cref="LibrarySorts"/> for the list; <see langword="null"/> for the first one
     /// </param>
+    /// <param name="filter">
+    /// The text the items hold, with <see cref="LibraryFilters.Genres"/>; <see langword="null"/> for all the items
+    /// </param>
     /// <param name="cancellationToken">Cancels the request</param>
     /// <returns>The page</returns>
-    Task<Page<Genre>> GetGenresAsync(int offset, int count, LibrarySort? sort, CancellationToken cancellationToken);
+    Task<Page<Genre>> GetGenresAsync(int offset, int count, LibrarySort? sort, string? filter, CancellationToken cancellationToken);
 
     /// <summary>
     /// Where each initial letter starts in the artists of the library, with <see cref="LibraryIndexes.Artists"/>
@@ -150,9 +162,12 @@ public interface IPlayerControl : IAsyncDisposable
     /// <param name="sort">
     /// The order, one of those of <see cref="LibrarySorts"/> for the list; <see langword="null"/> for the first one
     /// </param>
+    /// <param name="filter">
+    /// The text the items hold, with <see cref="LibraryFilters.Playlists"/>; <see langword="null"/> for all the items
+    /// </param>
     /// <param name="cancellationToken">Cancels the request</param>
     /// <returns>The page</returns>
-    Task<Page<Playlist>> GetPlaylistsAsync(int offset, int count, LibrarySort? sort, CancellationToken cancellationToken);
+    Task<Page<Playlist>> GetPlaylistsAsync(int offset, int count, LibrarySort? sort, string? filter, CancellationToken cancellationToken);
 
     /// <summary>
     /// A page of the albums added to the library last, newest first

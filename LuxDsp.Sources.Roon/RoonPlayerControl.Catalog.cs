@@ -292,7 +292,7 @@ public sealed partial class RoonPlayerControl
         {
             case "albums":
                 Page<Album> albums = await this.AlbumsAsync(
-                    new AlbumQueryCriteria { Ordering = AlbumsByTitle(), RequireIsFavorite = true }, offset, count, cancellationToken);
+                    new AlbumQueryCriteria { Ordering = AlbumsBy(LibrarySort.Name), RequireIsFavorite = true }, offset, count, cancellationToken);
                 return ItemsOf(albums, AlbumItem);
             case "artists":
                 Page<Artist> artists = await this.ArtistsAsync(

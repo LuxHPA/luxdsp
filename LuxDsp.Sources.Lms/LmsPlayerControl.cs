@@ -43,7 +43,9 @@ public sealed partial class LmsPlayerControl : IPlayerControl
             [LibrarySort.Name, LibrarySort.Album],
             [LibrarySort.Name],
             [LibrarySort.Name]),
-        Indexes: new LibraryIndexes(true, true, true));
+        Indexes: new LibraryIndexes(true, true, true),
+        Filters: LibraryFilters.All,
+        ShufflePlay: true);
 
     #endregion
 
@@ -223,29 +225,29 @@ public sealed partial class LmsPlayerControl : IPlayerControl
     }
 
     /// <inheritdoc/>
-    public Task<Page<Artist>> GetArtistsAsync(int offset, int count, LibrarySort? sort, CancellationToken cancellationToken)
+    public Task<Page<Artist>> GetArtistsAsync(int offset, int count, LibrarySort? sort, string? filter, CancellationToken cancellationToken)
     {
-        return this._library.GetArtistsAsync(offset, count, sort, cancellationToken);
+        return this._library.GetArtistsAsync(offset, count, sort, filter, cancellationToken);
     }
 
     /// <inheritdoc/>
     /// <remarks>The orders are the <c>sort</c> of the albums query: album, artistalbum and yearalbum</remarks>
-    public Task<Page<Album>> GetAlbumsAsync(int offset, int count, LibrarySort? sort, CancellationToken cancellationToken)
+    public Task<Page<Album>> GetAlbumsAsync(int offset, int count, LibrarySort? sort, string? filter, CancellationToken cancellationToken)
     {
-        return this._library.GetAlbumsAsync(offset, count, sort, cancellationToken);
+        return this._library.GetAlbumsAsync(offset, count, sort, filter, cancellationToken);
     }
 
     /// <inheritdoc/>
     /// <remarks>The orders are the <c>sort</c> of the titles query: title and albumtrack</remarks>
-    public Task<Page<Track>> GetTracksAsync(int offset, int count, LibrarySort? sort, CancellationToken cancellationToken)
+    public Task<Page<Track>> GetTracksAsync(int offset, int count, LibrarySort? sort, string? filter, CancellationToken cancellationToken)
     {
-        return this._library.GetTracksAsync(offset, count, sort, cancellationToken);
+        return this._library.GetTracksAsync(offset, count, sort, filter, cancellationToken);
     }
 
     /// <inheritdoc/>
-    public Task<Page<Genre>> GetGenresAsync(int offset, int count, LibrarySort? sort, CancellationToken cancellationToken)
+    public Task<Page<Genre>> GetGenresAsync(int offset, int count, LibrarySort? sort, string? filter, CancellationToken cancellationToken)
     {
-        return this._library.GetGenresAsync(offset, count, sort, cancellationToken);
+        return this._library.GetGenresAsync(offset, count, sort, filter, cancellationToken);
     }
 
     /// <inheritdoc/>
@@ -270,9 +272,9 @@ public sealed partial class LmsPlayerControl : IPlayerControl
     }
 
     /// <inheritdoc/>
-    public Task<Page<Playlist>> GetPlaylistsAsync(int offset, int count, LibrarySort? sort, CancellationToken cancellationToken)
+    public Task<Page<Playlist>> GetPlaylistsAsync(int offset, int count, LibrarySort? sort, string? filter, CancellationToken cancellationToken)
     {
-        return this._library.GetPlaylistsAsync(offset, count, sort, cancellationToken);
+        return this._library.GetPlaylistsAsync(offset, count, sort, filter, cancellationToken);
     }
 
     /// <inheritdoc/>
@@ -410,14 +412,16 @@ public sealed partial class LmsPlayerControl : IPlayerControl
     /// <inheritdoc/>
     /// <remarks>
     /// <c>playlistcontrol</c> loads, inserts or adds the tracks the reference selects; an album or a playlist loaded
-    /// from one of its tracks starts at it with <c>play_index</c>. An item of a menu plays through its menu.
+    /// from one of its tracks starts at it with <c>play_index</c>. An item of a menu plays through its menu. An artist,
+    /// an album, a genre or a playlist plays shuffled with the shuffle of the player turned on before it loads, so LMS
+    /// shuffles it from its first track; the shuffle stays on.
     /// </remarks>
     public async Task<PlayResult> PlayAsync(string playerId, ItemPlay play, CancellationToken cancellationToken)
     {
         this.KnownPlayer(playerId);
         LmsPlaylistControl command = play.Action switch
         {
-            ItemAction.PlayNow => LmsPlaylistControl.Load,
+            ItemAction.PlayNow or ItemAction.PlayShuffled => LmsPlaylistControl.Load,
             ItemAction.PlayNext => LmsPlaylistControl.Insert,
             ItemAction.AddToQueue => LmsPlaylistControl.Add,
             _ => throw new ControlException(ControlErrorKind.NotSupported, $"LMS does not take {play.Action}"),
@@ -431,6 +435,8 @@ public sealed partial class LmsPlayerControl : IPlayerControl
             && parsed.Menu != LmsLibraryRef.Genre
             && parsed.Menu != LmsLibraryRef.Playlist)
         {
+            if (play.Action == ItemAction.PlayShuffled)
+                throw new ControlException(ControlErrorKind.NotSupported, $"LMS does not shuffle {play.Ref}");
             if (play.From.HasValue && command != LmsPlaylistControl.Load)
                 throw new ControlException(ControlErrorKind.NotSupported, "only playing now starts from an item of a folder");
 
@@ -454,6 +460,13 @@ public sealed partial class LmsPlayerControl : IPlayerControl
         // An item of the library plays through playlistcontrol
         LmsLibraryRef item = LmsLibraryRef.Parse(
             play.Ref, LmsLibraryRef.Artist, LmsLibraryRef.Album, LmsLibraryRef.Track, LmsLibraryRef.Genre, LmsLibraryRef.Playlist);
+        if (play.Action == ItemAction.PlayShuffled)
+        {
+            if (item.Key == LmsLibraryRef.Track || play.From.HasValue)
+                throw new ControlException(ControlErrorKind.NotSupported, $"LMS does not shuffle {play.Ref}");
+
+            await this._calls.CallAsync(token => this._calls.Rpc.SetShuffleAsync(playerId, LmsShuffle.Songs, token), cancellationToken);
+        }
         List<KeyValuePair<string, string>> selection = new List<KeyValuePair<string, string>> { new KeyValuePair<string, string>(item.Key, item.Id) };
         if (play.From.HasValue)
         {
@@ -701,6 +714,7 @@ public sealed partial class LmsPlayerControl : IPlayerControl
                         });
                         break;
                     case LmsServerStatusChanged serverStatus:
+                        this._library.TakeServerStatus(serverStatus.Status);
                         lock (this._playersGate)
                         {
                             this._musicServerPlayers = serverStatus.Status.Players ?? Array.Empty<LmsPlayer>();

@@ -275,12 +275,18 @@ public sealed record QueueItem(
 /// <param name="ZoneName">The music server gives the player a name of its own</param>
 /// <param name="Sorts">The orders each list of the library takes</param>
 /// <param name="Indexes">The lists of the library that tell where each initial letter starts</param>
+/// <param name="Filters">The lists of the library that take a filter</param>
+/// <param name="ShufflePlay">
+/// An artist, an album, a genre or a saved playlist of the library takes <see cref="ItemAction.PlayShuffled"/>
+/// </param>
 public sealed record ControlCapabilities(
     bool EditableQueue,
     bool ArtistImage,
     bool ZoneName,
     LibrarySorts Sorts,
-    LibraryIndexes Indexes);
+    LibraryIndexes Indexes,
+    LibraryFilters Filters,
+    bool ShufflePlay);
 
 /// <summary>
 /// An order of a list of the library
@@ -306,6 +312,16 @@ public enum LibrarySort
     /// By the album, A to Z, then by the disc and the number of the track
     /// </summary>
     Album,
+
+    /// <summary>
+    /// By the date the item was added to the library, newest first
+    /// </summary>
+    Added,
+
+    /// <summary>
+    /// By the number of plays, most played first
+    /// </summary>
+    MostPlayed,
 }
 
 /// <summary>
@@ -323,26 +339,38 @@ public sealed record LibrarySorts(
     IReadOnlyList<LibrarySort> Albums,
     IReadOnlyList<LibrarySort> Tracks,
     IReadOnlyList<LibrarySort> Genres,
-    IReadOnlyList<LibrarySort> Playlists)
-{
-    #region Static fields
-
-    /// <summary>
-    /// No list takes a choice of order
-    /// </summary>
-    public static readonly LibrarySorts None = new LibrarySorts([], [], [], [], []);
-
-    #endregion
-}
+    IReadOnlyList<LibrarySort> Playlists);
 
 /// <summary>
 /// The lists of the library that tell where each initial letter starts, in each order whose first key is a name or a
-/// title
+/// title; in the other orders the list has no letters. The letters are those of the whole list, without a filter.
 /// </summary>
 /// <param name="Artists">The artists tell it, with <see cref="IPlayerControl.GetArtistIndexAsync"/></param>
 /// <param name="Albums">The albums tell it, with <see cref="IPlayerControl.GetAlbumIndexAsync"/></param>
 /// <param name="Genres">The genres tell it, with <see cref="IPlayerControl.GetGenreIndexAsync"/></param>
 public sealed record LibraryIndexes(bool Artists, bool Albums, bool Genres);
+
+/// <summary>
+/// The lists of the library that take a filter, the text the names or the titles of their items hold, as the music
+/// server matches it; a filtered list may come in the order of relevance of the music server rather than in the order
+/// asked
+/// </summary>
+/// <param name="Artists">The artists take it</param>
+/// <param name="Albums">The albums take it</param>
+/// <param name="Tracks">The tracks take it</param>
+/// <param name="Genres">The genres take it</param>
+/// <param name="Playlists">The saved playlists take it</param>
+public sealed record LibraryFilters(bool Artists, bool Albums, bool Tracks, bool Genres, bool Playlists)
+{
+    #region Static fields
+
+    /// <summary>
+    /// Every list takes a filter
+    /// </summary>
+    public static readonly LibraryFilters All = new LibraryFilters(true, true, true, true, true);
+
+    #endregion
+}
 
 /// <summary>
 /// Where an initial letter starts in a list of the library: the index of its first item. The letters are <c>#</c>, for
@@ -391,6 +419,12 @@ public sealed record Artist(string Ref, string Name, string? ImageKey, bool Star
 /// <param name="ArtistRef">
 /// The reference of the artist for <see cref="IPlayerControl.GetArtistAsync"/>, where the music server tells it
 /// </param>
+/// <param name="Codec">The codec of the tracks, such as <c>FLAC</c>, where the music server tells it</param>
+/// <param name="SampleRate">The sample rate in Hz, where the music server tells it</param>
+/// <param name="BitDepth">The bits per sample, where the music server tells it</param>
+/// <param name="MixedFormats">
+/// The tracks have different formats, and the album has none of its own; false where the music server does not tell
+/// </param>
 public sealed record Album(
     string Ref,
     string Title,
@@ -399,7 +433,11 @@ public sealed record Album(
     string? ImageKey,
     bool StartsRadio,
     bool FromService = false,
-    string? ArtistRef = null);
+    string? ArtistRef = null,
+    string? Codec = null,
+    int? SampleRate = null,
+    int? BitDepth = null,
+    bool MixedFormats = false);
 
 /// <summary>
 /// A track of the library or of an online service
@@ -654,6 +692,12 @@ public enum ItemAction
     /// Starts a radio from the item
     /// </summary>
     StartRadio,
+
+    /// <summary>
+    /// Plays the tracks of an artist, an album, a genre or a saved playlist of the library now, shuffled, with
+    /// <see cref="ControlCapabilities.ShufflePlay"/>; the shuffle of the player may stay on
+    /// </summary>
+    PlayShuffled,
 }
 
 /// <summary>

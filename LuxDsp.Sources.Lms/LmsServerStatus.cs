@@ -14,6 +14,12 @@ public sealed record LmsServerStatus
     public bool? Rescan { get; init; }
 
     /// <summary>
+    /// When the last scan of the library ended, in seconds since 1970 as LMS writes them
+    /// </summary>
+    [JsonPropertyName("lastscan")]
+    public string? LastScan { get; init; }
+
+    /// <summary>
     /// Version of the server
     /// </summary>
     [JsonPropertyName("version")]
