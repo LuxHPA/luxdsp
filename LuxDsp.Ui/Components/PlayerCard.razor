@@ -13,8 +13,8 @@
     </header>
     @Messages
     <div class="player-strip">
-        <Wings Class="wide-wings" Geometry="@(Processing == ChipState.On ? WingsGeometry.Card : WingsGeometry.CardIdle)" State="Processing" Lit="Lit"><LuxIcon Icon="LuxIcons.Dsp" /></Wings>
-        <Wings Class="narrow-wings" Geometry="WingsGeometry.CardNarrow" State="Processing" Lit="Lit"><LuxIcon Icon="LuxIcons.Dsp" /></Wings>
+        <Wings Class="wide-wings" Geometry="@(Processing == ChipState.On ? WingsGeometry.Card : WingsGeometry.CardIdle)" State="Processing" Lit="Lit" Waveform="Waveform"><LuxIcon Icon="LuxIcons.Dsp" /></Wings>
+        <Wings Class="narrow-wings" Geometry="WingsGeometry.CardNarrow" State="Processing" Lit="Lit" Waveform="Waveform"><LuxIcon Icon="LuxIcons.Dsp" /></Wings>
     </div>
     <div class="player-legs">
         @if (Processing == ChipState.On)
@@ -85,6 +85,12 @@
     /// </summary>
     [Parameter]
     public bool Lit { get; set; }
+
+    /// <summary>
+    /// The waveform of the track that plays, drawn in the wings
+    /// </summary>
+    [Parameter]
+    public Waveform? Waveform { get; set; }
 
     /// <summary>
     /// The label of the source

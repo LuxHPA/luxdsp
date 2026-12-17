@@ -32,6 +32,7 @@ else
                             Name="@card.Name"
                             Processing="@(stale ? ChipState.Idle : card.Errors.Count > 0 ? ChipState.Dead : card.State == PlaybackState.Playing ? ChipState.On : ChipState.Idle)"
                             Lit="@(!stale && card.State == PlaybackState.Playing && card.Errors.Count == 0)"
+                            Waveform="@(stale ? null : player.Playback?.Waveform)"
                             SourceLabel="@L["players.source"]"
                             OutputLabel="@L["players.output"]">
                     <Mark>

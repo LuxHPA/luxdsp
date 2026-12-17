@@ -16,6 +16,10 @@
 .lux-wings ::deep .wings-played { stroke: var(--lux-text-1); stroke-width: var(--lux-stroke-control); }
 .lux-wings ::deep .wings-ahead { stroke: var(--lux-line); stroke-width: var(--lux-stroke-hair); }
 
+/* The bars of what played rise in text.1 behind the cursor, which crosses the veils in the accent. */
+.lux-wings ::deep .wings-bar { fill: var(--lux-text-1); }
+.lux-wings ::deep .wings-cursor { fill: none; stroke: var(--lux-accent); stroke-width: var(--lux-stroke-control); }
+
 /* The light leaves a lit chip in the accent, solid for most of its length, then fading, with its glow. */
 .wings-light { flex: 1 1 0; min-width: 0; height: var(--lux-stroke-light); margin-inline-start: var(--wings-light-gap); }
 .lit .wings-light { background: linear-gradient(to right, var(--lux-accent), color-mix(in srgb, var(--lux-accent) var(--wings-light-solid-opacity), transparent) var(--wings-light-solid), transparent); filter: var(--lux-glow); }

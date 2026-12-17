@@ -1,18 +1,59 @@
 @using LuxHPA.Design.Geometry
+@using System.Diagnostics
 @using System.Globalization
 @using System.Text
+@implements IDisposable
 @*
     The wings of a player, drawn from the geometry of the design library for their size: two mirrored veils carried by
     ribbons that thin into the chip, with the thread of the stream inside while it plays, then the light that leaves the
-    chip while it is lit. Without a stream the ribbons fade; out of reach they fade less and the chip is dead
+    chip while it is lit. With the waveform of the track, the bars of what played rise behind the cursor, the left
+    channel above and the right one below; ahead of the cursor, and behind it where nothing is known, the thread stays.
+    Without a stream the ribbons fade; out of reach they fade less and the chip is dead
 *@
 <span class="lux-wings @State.ToString().ToLowerInvariant() @(Lit ? "lit" : null) @Class" style="@_style" aria-hidden="true">
-    @_drawing
+    <svg class="wings-shape" width="@_width" height="@_height" viewBox="@_viewBox" focusable="false">
+        @_shape
+        @if (State == ChipState.On)
+        {
+            @foreach (string thread in _played)
+            {
+                <path class="wings-played" d="@thread" />
+            }
+            <path class="wings-ahead" d="@_ahead" />
+            @foreach (Bar bar in _bars)
+            {
+                <rect class="wings-bar" x="@bar.X" y="@bar.Y" width="@s_barWidth" height="@bar.Height" rx="@s_barRadius" />
+            }
+            @if (_cursor is not null)
+            {
+                <path class="wings-cursor" d="@_cursor" />
+            }
+        }
+    </svg>
     <Chip Side="Geometry.Chip" State="State">@ChildContent</Chip>
     <span class="wings-light"></span>
 </span>
 
 @code {
+    #region Static fields
+
+    /// <summary>
+    /// How often the cursor moves while the track plays
+    /// </summary>
+    private static readonly TimeSpan s_cursorTick = TimeSpan.FromMilliseconds(250);
+
+    /// <summary>
+    /// The width of a bar
+    /// </summary>
+    private static readonly string s_barWidth = WaveformGeometry.BarWidth.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// The radius of the round ends of a bar
+    /// </summary>
+    private static readonly string s_barRadius = (WaveformGeometry.BarWidth / 2).ToString(CultureInfo.InvariantCulture);
+
+    #endregion
+
     #region Fields
 
     /// <summary>
@@ -26,9 +67,69 @@
     private readonly string _veilId = LuxId.New();
 
     /// <summary>
-    /// The drawing of the ribbons, the veils and the thread, up to the mouth
+    /// Stops the cursor when the wings go away
     /// </summary>
-    private MarkupString _drawing;
+    private readonly CancellationTokenSource _closing = new CancellationTokenSource();
+
+    /// <summary>
+    /// The ribbons and the veils, up to the mouth
+    /// </summary>
+    private MarkupString _shape;
+
+    /// <summary>
+    /// The width of the drawing
+    /// </summary>
+    private string _width = string.Empty;
+
+    /// <summary>
+    /// The height of the drawing
+    /// </summary>
+    private string _height = string.Empty;
+
+    /// <summary>
+    /// The view box of the drawing
+    /// </summary>
+    private string _viewBox = string.Empty;
+
+    /// <summary>
+    /// The thread of what played, where no bar stands
+    /// </summary>
+    private readonly List<string> _played = [];
+
+    /// <summary>
+    /// The thread of what is to play
+    /// </summary>
+    private string _ahead = string.Empty;
+
+    /// <summary>
+    /// The bars of what played, the left channel above the axis and the right one below
+    /// </summary>
+    private readonly List<Bar> _bars = [];
+
+    /// <summary>
+    /// The cursor of the position; null without a waveform
+    /// </summary>
+    private string? _cursor;
+
+    /// <summary>
+    /// The waveform drawn, to tell a new one from the one already drawn
+    /// </summary>
+    private Waveform? _waveform;
+
+    /// <summary>
+    /// When <see cref="_waveform"/> arrived, from <see cref="Stopwatch.GetTimestamp"/>
+    /// </summary>
+    private long _received;
+
+    /// <summary>
+    /// The points of the left channel of <see cref="_waveform"/>
+    /// </summary>
+    private byte[] _left = [];
+
+    /// <summary>
+    /// The points of the right channel of <see cref="_waveform"/>
+    /// </summary>
+    private byte[] _right = [];
 
     /// <summary>
     /// The height of the wings, the fading of their ribbons and the measures of the light
@@ -37,7 +138,21 @@
 
     #endregion
 
+    #region Public methods
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        this._closing.Cancel();
+        this._closing.Dispose();
+    }
+
+    #endregion
+
     #region Protected methods
+
+    /// <inheritdoc />
+    protected override void OnInitialized() => _ = this.MoveCursorAsync();
 
     /// <inheritdoc />
     protected override void OnParametersSet()
@@ -53,20 +168,113 @@
         string half = $"<path class=\"wings-veil\" d=\"{veil}\" fill=\"url(#{this._veilId})\"/><path class=\"wings-ribbon\" d=\"{ribbon}\" fill=\"url(#{this._ribbonId})\"/>";
         StringBuilder svg = new StringBuilder();
 
-        svg.Append(CultureInfo.InvariantCulture, $"<svg class=\"wings-shape\" width=\"{mouth}\" height=\"{wings.Height}\" viewBox=\"0 0 {mouth} {wings.Height}\" focusable=\"false\"><defs>");
-        svg.Append(CultureInfo.InvariantCulture, $"<linearGradient id=\"{this._ribbonId}\" gradientUnits=\"userSpaceOnUse\" x1=\"0\" y1=\"0\" x2=\"{mouth}\" y2=\"0\">");
+        svg.Append(CultureInfo.InvariantCulture, $"<defs><linearGradient id=\"{this._ribbonId}\" gradientUnits=\"userSpaceOnUse\" x1=\"0\" y1=\"0\" x2=\"{mouth}\" y2=\"0\">");
         svg.Append(CultureInfo.InvariantCulture, $"<stop offset=\"0\" class=\"ribbon-start\"/><stop offset=\"{WingsGeometry.RibbonMiddle}\" class=\"ribbon-middle\"/><stop offset=\"1\" class=\"ribbon-end\"/></linearGradient>");
         svg.Append(CultureInfo.InvariantCulture, $"<linearGradient id=\"{this._veilId}\" gradientUnits=\"userSpaceOnUse\" x1=\"{WingsGeometry.SideThickness}\" y1=\"0\" x2=\"{mouth}\" y2=\"0\">");
         svg.Append(CultureInfo.InvariantCulture, $"<stop offset=\"0\" class=\"veil\" stop-opacity=\"{WingsGeometry.VeilStart}\"/><stop offset=\"1\" class=\"veil\" stop-opacity=\"{WingsGeometry.VeilEnd}\"/></linearGradient></defs>");
         svg.Append(CultureInfo.InvariantCulture, $"{half}<g transform=\"translate(0 {wings.Height}) scale(1 -1)\">{half}</g>");
-        if (this.State == ChipState.On)
-        {
-            double end = mouth - WingsGeometry.TrackEnd;
-            svg.Append(CultureInfo.InvariantCulture, $"<path class=\"wings-played\" d=\"M{WingsGeometry.TrackStart} {axis}H{end}\"/><path class=\"wings-ahead\" d=\"M{end} {axis}H{mouth}\"/>");
-        }
-        svg.Append("</svg>");
-        this._drawing = new MarkupString(svg.ToString());
+        this._shape = new MarkupString(svg.ToString());
+        this._width = mouth.ToString(CultureInfo.InvariantCulture);
+        this._height = wings.Height.ToString(CultureInfo.InvariantCulture);
+        this._viewBox = string.Create(CultureInfo.InvariantCulture, $"0 0 {mouth} {wings.Height}");
         this._style = string.Create(CultureInfo.InvariantCulture, $"--wings-height:{wings.Height}px;--wings-idle-ribbon:{WingsGeometry.IdleRibbon};--wings-dead-ribbon:{WingsGeometry.DeadRibbon};--wings-light-gap:{WingsGeometry.LightGap}px;--wings-light-solid:{WingsGeometry.LightSolid * 100}%;--wings-light-solid-opacity:{WingsGeometry.LightSolidOpacity * 100}%");
+        if (!ReferenceEquals(this.Waveform, this._waveform))
+        {
+            this._waveform = this.Waveform;
+            this._received = Stopwatch.GetTimestamp();
+            this._left = this.Waveform is null ? [] : Convert.FromBase64String(this.Waveform.Left);
+            this._right = this.Waveform is null ? [] : Convert.FromBase64String(this.Waveform.Right);
+        }
+        this.PlaceTrack();
+    }
+
+    #endregion
+
+    #region Private methods
+
+    /// <summary>
+    /// Places the thread, and with a waveform the bars behind the cursor and the cursor, where the track is now: the
+    /// position of the waveform, moved on by the time since it arrived while the track plays
+    /// </summary>
+    private void PlaceTrack()
+    {
+        WingsGeometry wings = this.Geometry;
+        double axis = wings.Axis;
+        double mouth = wings.Mouth;
+        double start = WingsGeometry.TrackStart;
+        double end = mouth - WingsGeometry.TrackEnd;
+
+        this._played.Clear();
+        this._bars.Clear();
+        if (this._waveform is not Waveform waveform || waveform.Duration <= 0)
+        {
+            this._played.Add(string.Create(CultureInfo.InvariantCulture, $"M{start} {axis}H{end}"));
+            this._ahead = string.Create(CultureInfo.InvariantCulture, $"M{end} {axis}H{mouth}");
+            this._cursor = null;
+            return;
+        }
+
+        double position = waveform.Position + (this.State == ChipState.On ? Stopwatch.GetElapsedTime(this._received).TotalSeconds : 0);
+        double played = Math.Clamp(position / waveform.Duration, 0, 1);
+        double cursor = start + (end - start) * played;
+        double step = waveform.Step / waveform.Duration;
+        Span<byte> left = stackalloc byte[Math.Max(0, (int)((end - start) / WaveformGeometry.Pitch))];
+        Span<byte> right = stackalloc byte[left.Length];
+        double? missing = start;
+
+        WaveformBars.Raise(this._left, step, played, left);
+        WaveformBars.Raise(this._right, step, played, right);
+        for (int index = 0; index < left.Length; index++)
+        {
+            double x = start + index * WaveformGeometry.Pitch;
+            double room = wings.TallestHalfAt(x);
+
+            if (x >= cursor)
+                break;
+            if (left[index] == 0 && right[index] == 0)
+            {
+                missing ??= x - WaveformGeometry.Pitch + WaveformGeometry.BarWidth;
+                continue;
+            }
+            if (missing is double from && from < x)
+                this._played.Add(string.Create(CultureInfo.InvariantCulture, $"M{from} {axis}H{x}"));
+            missing = null;
+            foreach ((byte bar, bool above) in (ReadOnlySpan<(byte, bool)>)[(left[index], true), (right[index], false)])
+            {
+                double height = Math.Max(WaveformGeometry.ShortestHalf, Math.Min(WaveformBars.Height(bar, WaveformGeometry.ShortestHalf, wings.TallestHalf), room));
+                if (bar > 0)
+                    this._bars.Add(new Bar(x.ToString(CultureInfo.InvariantCulture), (above ? axis - WingsGeometry.BarGap - height : axis + WingsGeometry.BarGap).ToString(CultureInfo.InvariantCulture), height.ToString(CultureInfo.InvariantCulture)));
+            }
+        }
+        if (missing is double rest && rest < cursor)
+            this._played.Add(string.Create(CultureInfo.InvariantCulture, $"M{rest} {axis}H{cursor}"));
+        this._ahead = string.Create(CultureInfo.InvariantCulture, $"M{cursor} {axis}H{mouth}");
+        this._cursor = string.Create(CultureInfo.InvariantCulture, $"M{cursor} {WingsGeometry.CursorInset}V{wings.Height - WingsGeometry.CursorInset}");
+    }
+
+    /// <summary>
+    /// Moves the cursor on while the track plays, until the wings go away
+    /// </summary>
+    /// <returns>A task that completes when the wings go away</returns>
+    private async Task MoveCursorAsync()
+    {
+        using PeriodicTimer timer = new PeriodicTimer(s_cursorTick);
+        try
+        {
+            while (await timer.WaitForNextTickAsync(this._closing.Token))
+            {
+                if (this.State != ChipState.On || this._waveform is null)
+                    continue;
+                await this.InvokeAsync(() =>
+                {
+                    this.PlaceTrack();
+                    this.StateHasChanged();
+                });
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
     }
 
     #endregion
@@ -92,6 +300,12 @@
     public bool Lit { get; set; }
 
     /// <summary>
+    /// The waveform of the track that plays; null draws the thread alone
+    /// </summary>
+    [Parameter]
+    public Waveform? Waveform { get; set; }
+
+    /// <summary>
     /// The icon on the chip
     /// </summary>
     [Parameter]
@@ -102,6 +316,18 @@
     /// </summary>
     [Parameter]
     public string? Class { get; set; }
+
+    #endregion
+
+    #region Nested types
+
+    /// <summary>
+    /// A bar of the waveform, in the units of the drawing
+    /// </summary>
+    /// <param name="X">Its left side</param>
+    /// <param name="Y">Its top</param>
+    /// <param name="Height">Its height</param>
+    private sealed record Bar(string X, string Y, string Height);
 
     #endregion
 }
