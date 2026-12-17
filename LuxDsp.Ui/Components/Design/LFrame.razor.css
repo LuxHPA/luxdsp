@@ -60,10 +60,13 @@
 
 /*
     The content from content.left to content.right. A page that is only an empty state under its header, besides its
-    dialogs, stacks its parts, so that the state takes the height left.
+    dialogs and empty parts, stacks its parts, so that the state takes the height left; so does a page that wraps them
+    in one part of its own, and that part takes the height left.
 */
 .frame-content { display: block; min-width: 0; min-height: 100dvh; padding-inline: var(--lux-content-left) var(--lux-page-margin); padding-block-end: var(--lux-space-36); }
-.frame-content:has(> .lux-empty-state):not(:has(> .lux-empty-state ~ :not(dialog))) { display: flex; flex-direction: column; }
+.frame-content:has(> .lux-empty-state):not(:has(> .lux-empty-state ~ :not(dialog, :empty))),
+.frame-content:has(> :not(dialog) > .lux-empty-state):not(:has(> :not(dialog) ~ :not(dialog), > * > .lux-empty-state ~ :not(dialog, :empty))) { display: flex; flex-direction: column; }
+.frame-content:not(:has(> :not(dialog) ~ :not(dialog))) > ::deep :not(dialog):has(> .lux-empty-state):not(:has(> .lux-empty-state ~ :not(dialog, :empty))) { display: flex; flex: 1 0 auto; flex-direction: column; }
 
 /* A desktop narrower than the labels of the destinations: the icons alone, the names for assistive technologies. */
 @media (min-width: 641px) and (max-width: 959px) {
