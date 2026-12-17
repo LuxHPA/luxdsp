@@ -27,6 +27,10 @@
             uint? delay = player.Output?.DelayUs ?? applied?.DelayUs;
             <h3 id="info-player" class="data-rows-title">@L["playerInfo.player"]</h3>
             <dl class="data-rows" aria-labelledby="info-player">
+                @if (!stale && player.Suspended)
+                {
+                    <div><dt>@L["playerInfo.state"]</dt><dd><span class="data-state"><span><Node Tone="LuxTone.Neutral" />@L["players.suspended"]</span></span></dd></div>
+                }
                 @Fact(L["playerInfo.name"], player.Name)
                 @Fact(L["playerInfo.id"], player.Id)
                 @Fact(L["playerInfo.version"], player.Info.Version.Version)

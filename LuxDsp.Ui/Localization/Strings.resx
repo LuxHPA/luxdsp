@@ -621,6 +621,9 @@
   <data name="playerInfo.player" xml:space="preserve">
     <value>Player</value>
   </data>
+  <data name="playerInfo.state" xml:space="preserve">
+    <value>State</value>
+  </data>
   <data name="playerInfo.name" xml:space="preserve">
     <value>Name</value>
   </data>

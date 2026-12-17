@@ -4,17 +4,17 @@ using LuxDsp.Ui.Services;
 namespace LuxDsp.Ui.Components;
 
 /// <summary>
-/// A component that reads only <see cref="LiveState.Stale"/> of the live state, as the disabling of the controls that
-/// write to the server: it draws again when the state goes stale or comes back, and not on the other changes of the state
+/// A component that reads from the live state only whether the controls that write to the server are off, by default
+/// while the state is stale: it draws again when they turn off or back on, and not on the other changes of the state
 /// </summary>
 public abstract class StaleAwareComponent : ComponentBase, IDisposable
 {
     #region Fields
 
     /// <summary>
-    /// The value of <see cref="LiveState.Stale"/> at the last change seen
+    /// The value of <see cref="Unavailable"/> at the last change seen
     /// </summary>
-    private bool _stale;
+    private bool _unavailable;
 
     #endregion
 
@@ -33,7 +33,7 @@ public abstract class StaleAwareComponent : ComponentBase, IDisposable
     /// <inheritdoc />
     protected override void OnInitialized()
     {
-        this._stale = this.Live.Stale;
+        this._unavailable = this.Unavailable;
         this.Live.Changed += this.OnLiveChanged;
     }
 
@@ -42,15 +42,15 @@ public abstract class StaleAwareComponent : ComponentBase, IDisposable
     #region Private methods
 
     /// <summary>
-    /// Draws the component again when the live state went stale or came back
+    /// Draws the component again when its controls turned off or back on
     /// </summary>
     private void OnLiveChanged()
     {
-        bool stale = this.Live.Stale;
-        if (stale == this._stale)
+        bool unavailable = this.Unavailable;
+        if (unavailable == this._unavailable)
             return;
-        this._stale = stale;
-        if (this.DrawsOnStaleChange)
+        this._unavailable = unavailable;
+        if (this.DrawsOnAvailabilityChange)
             _ = this.InvokeAsync(this.StateHasChanged);
     }
 
@@ -65,9 +65,14 @@ public abstract class StaleAwareComponent : ComponentBase, IDisposable
     protected LiveState Live { get; set; } = default!;
 
     /// <summary>
-    /// The component shows something that depends on <see cref="LiveState.Stale"/> now
+    /// The controls that write to the server are off: the live state is stale
     /// </summary>
-    protected virtual bool DrawsOnStaleChange => true;
+    protected virtual bool Unavailable => this.Live.Stale;
+
+    /// <summary>
+    /// The component shows something that depends on <see cref="Unavailable"/> now
+    /// </summary>
+    protected virtual bool DrawsOnAvailabilityChange => true;
 
     #endregion
 }

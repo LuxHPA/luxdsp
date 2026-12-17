@@ -761,7 +761,11 @@
     #region Properties
 
     /// <inheritdoc />
-    protected override bool DrawsOnStaleChange => this._dialog?.Open == true;
+    protected override bool DrawsOnAvailabilityChange => this._dialog?.Open == true;
+
+    /// <inheritdoc />
+    /// <remarks>Also while the player is suspended, waiting to resume its session</remarks>
+    protected override bool Unavailable => base.Unavailable || this.Live.Snapshot?.Players.Find(player => player.Id == this._playerId)?.Suspended == true;
 
     /// <summary>
     /// The value of the field of the conversion mode: none with bit-perfect output
@@ -787,9 +791,9 @@
     private bool ModeUnoffered => this._modes.Exists(choice => !choice.Offered);
 
     /// <summary>
-    /// The fields can be changed: the player is connected, its options are known, no save is in flight and the live state is up
+    /// The fields can be changed: the player is connected and not suspended, its options are known, no save is in flight and the live state is up
     /// </summary>
-    private bool Editable => this._view?.Connected == true && this._options is not null && !this._saving && !this.Live.Stale;
+    private bool Editable => this._view?.Connected == true && this._options is not null && !this._saving && !this.Unavailable;
 
     /// <summary>
     /// A field holds a value the player no longer offers
