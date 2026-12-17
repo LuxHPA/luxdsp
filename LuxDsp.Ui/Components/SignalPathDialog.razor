@@ -1,9 +1,13 @@
 @implements IDisposable
 @inject LiveState Live
 
-@* The steps the current track of a player goes through, with the live values of the stream *@
+@* The steps the current track of a player goes through, with the live values of the stream; its route, from the format at the source to the one at the player, beside the title *@
 <LuxDialog @ref="_dialog" Width="720" Class="signal-path-dialog" Title="@L["signalPath.title", PlayerName]" AriaLabel="@L["signalPath.label", _player?.Name ?? string.Empty]" Closed="@(() => _open = false)">
     <HeaderContent>
+        @if (!Live.Stale && _player?.SignalPath is not null && _view!.Source.Length > 0)
+        {
+            <span class="route">@_view.Source → <span class="route-output">@_view.Output</span></span>
+        }
         <IconButton Icon="LuxIcons.Clear" Label="@L["common.close"]" OnClick="@(() => _dialog!.HideAsync())" />
     </HeaderContent>
     <ChildContent>
@@ -19,17 +23,19 @@
         else if (_player.SignalPath is not null)
         {
             SignalPathView path = _view!;
-            <div class="overall">
-                @if (path.Clipping)
-                {
-                    <Tag Tone="LuxTone.Error"><LuxIcon Icon="LuxIcons.Warning" />@L["signalPath.clipping"]</Tag>
-                }
-                @if (path.Underruns > 0)
-                {
-                    <Tag Tone="LuxTone.Error"><LuxIcon Icon="LuxIcons.Warning" />@L["signalPath.underruns", Formats.NumberLabel(path.Underruns)]</Tag>
-                }
-                <span class="route">@path.Route</span>
-            </div>
+            @if (path.Clipping || path.Underruns > 0)
+            {
+                <div class="overall">
+                    @if (path.Clipping)
+                    {
+                        <Tag Tone="LuxTone.Error"><LuxIcon Icon="LuxIcons.Warning" />@L["signalPath.clipping"]</Tag>
+                    }
+                    @if (path.Underruns > 0)
+                    {
+                        <Tag Tone="LuxTone.Error"><LuxIcon Icon="LuxIcons.Warning" />@L["signalPath.underruns", Formats.NumberLabel(path.Underruns)]</Tag>
+                    }
+                </div>
+            }
             bool processed = false;
             <ol class="flow">
                 @foreach (SignalPathRow item in path.Items)

@@ -1,8 +1,16 @@
 .empty { margin: 0; }
 
-/* The problems of the whole path, then where it starts and ends. */
+/* The route beside the title, its output in the accent; on a sheet on its own line under the title. */
+.route { flex: none; font: var(--lux-type-caption); color: var(--lux-text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.route-output { color: var(--lux-accent); }
+@media (max-width: 640px) {
+  .route { flex-basis: 100%; order: 1; white-space: normal; }
+}
+body[data-embedded] .route { flex-basis: 100%; order: 1; white-space: normal; }
+
+/* The problems of the whole path. */
 .overall { display: flex; flex-wrap: wrap; align-items: center; gap: var(--lux-space-12); margin-block-end: var(--lux-space-16); }
-.route, .fact { font: var(--lux-type-caption); color: var(--lux-text-2); font-variant-numeric: tabular-nums; }
+.fact { font: var(--lux-type-caption); color: var(--lux-text-2); font-variant-numeric: tabular-nums; }
 .title { font: var(--lux-type-body-strong); color: var(--lux-text-1); }
 
 /*

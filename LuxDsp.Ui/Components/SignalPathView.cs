@@ -69,9 +69,10 @@ internal sealed record SignalPathRow(
 /// </summary>
 /// <param name="Clipping">A step clips</param>
 /// <param name="Underruns">The underruns of the player</param>
-/// <param name="Route">The format at the source and at the player</param>
+/// <param name="Source">The format at the source; empty without a source or a transport</param>
+/// <param name="Output">The format at the player; empty without a source or a transport</param>
 /// <param name="Items">The rows of the path</param>
-internal sealed record SignalPathView(bool Clipping, ulong Underruns, string Route, IReadOnlyList<SignalPathRow> Items)
+internal sealed record SignalPathView(bool Clipping, ulong Underruns, string Source, string Output, IReadOnlyList<SignalPathRow> Items)
 {
     #region Public methods
 
@@ -157,7 +158,8 @@ internal sealed record SignalPathView(bool Clipping, ulong Underruns, string Rou
 
             bool clipping = live is not null
                 && (live.Clips.Any(clip => clip.Samples > 0) || (live.Chain is not null && live.Chain.Running && live.Chain.Clipped > 0));
-            return new SignalPathView(clipping, playback?.Underruns ?? 0, this.Route(path.Steps), items);
+            (string source, string output) = this.Route(path.Steps);
+            return new SignalPathView(clipping, playback?.Underruns ?? 0, source, output, items);
         }
 
         #endregion
@@ -324,17 +326,16 @@ internal sealed record SignalPathView(bool Clipping, ulong Underruns, string Rou
         /// The format at the source and at the player
         /// </summary>
         /// <param name="steps">The steps of the path</param>
-        /// <returns>The route; empty without a source or a transport</returns>
-        private string Route(IReadOnlyList<SignalStep> steps)
+        /// <returns>The two formats; empty without a source or a transport</returns>
+        private (string Source, string Output) Route(IReadOnlyList<SignalStep> steps)
         {
             SignalStep? source = steps.FirstOrDefault(step => step.Kind == StepKind.Source);
             SignalStep? transport = steps.FirstOrDefault(step => step.Kind == StepKind.Transport);
             if (source is null || transport is null)
-                return string.Empty;
+                return (string.Empty, string.Empty);
 
-            string from = string.Join(' ', [Text(source.Params["container"], string.Empty).ToUpperInvariant(), .. this.FormatParts(source.Output, false)]);
-            string to = string.Join(' ', [Carried(transport.Output), .. this.FormatParts(transport.Output, false)]);
-            return $"{from} → {to}";
+            return (string.Join(' ', [Text(source.Params["container"], string.Empty).ToUpperInvariant(), .. this.FormatParts(source.Output, false)]),
+                string.Join(' ', [Carried(transport.Output), .. this.FormatParts(transport.Output, false)]));
         }
 
         /// <summary>
