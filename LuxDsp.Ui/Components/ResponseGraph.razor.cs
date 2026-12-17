@@ -2,6 +2,8 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.JSInterop;
 using LuxHPA.Api;
+using LuxHPA.Design.Geometry;
+using LuxHPA.Design.Tokens;
 using System.Globalization;
 using System.Text;
 
@@ -72,6 +74,11 @@ public sealed partial class ResponseGraph : IAsyncDisposable
     /// The phase scale, in degrees
     /// </summary>
     private static readonly int[] s_phaseTicks = [-180, -90, 0, 90, 180];
+
+    /// <summary>
+    /// The shape of the chip of the chosen band
+    /// </summary>
+    private static readonly ChipGeometry s_bandChip = ChipGeometry.For(LuxChips.Band);
 
     /// <summary>
     /// The colours of the curves after the first, which alone takes the accent
@@ -1352,6 +1359,8 @@ public sealed partial class ResponseGraph : IAsyncDisposable
         List<CurveGroup> groups = [];
         IReadOnlyList<double> frequencies = this.Response?.FrequencyHz ?? [];
         StringBuilder builder = new StringBuilder();
+        StringBuilder fill = new StringBuilder();
+        string zero = this.Y(0).ToString("F2", CultureInfo.InvariantCulture);
         for (int index = 0; index < this._series.Count; index++)
         {
             if (!this.IsVisible(this._series[index]))
@@ -1360,7 +1369,10 @@ public sealed partial class ResponseGraph : IAsyncDisposable
             // Breaks where there is no signal and where the phase wraps
             GraphSeries curve = this._series[index];
             double? previous = null;
+            string? start = null;
+            string? end = null;
             builder.Clear();
+            fill.Clear();
             for (int bin = 0; bin < frequencies.Count; bin++)
             {
                 double frequency = frequencies[bin];
@@ -1376,14 +1388,27 @@ public sealed partial class ResponseGraph : IAsyncDisposable
                 }
 
                 bool wrapped = phase && previous is not null && Math.Abs(value.Value - previous.Value) > Math.PI;
+                string x = this.X(frequency).ToString("F2", CultureInfo.InvariantCulture);
+                string point = x + "," + (phase ? this.PhaseY(value.Value * 180 / Math.PI) : this.Y(value.Value)).ToString("F2", CultureInfo.InvariantCulture);
                 if (builder.Length > 0)
                     builder.Append(' ');
-                builder.Append(previous is null || wrapped ? 'M' : 'L')
-                    .Append(this.X(frequency).ToString("F2", CultureInfo.InvariantCulture))
-                    .Append(',')
-                    .Append((phase ? this.PhaseY(value.Value * 180 / Math.PI) : this.Y(value.Value)).ToString("F2", CultureInfo.InvariantCulture));
+                builder.Append(previous is null || wrapped ? 'M' : 'L').Append(point);
+                // The area under a stretch of magnitude closes on the line of 0 dB
+                if (!phase && previous is null)
+                {
+                    if (start is not null)
+                        fill.Append(" L").Append(end).Append(',').Append(zero).Append(" L").Append(start).Append(',').Append(zero).Append(" Z ");
+                    start = x;
+                }
+                if (!phase)
+                {
+                    fill.Append(previous is null ? 'M' : 'L').Append(point).Append(' ');
+                    end = x;
+                }
                 previous = value;
             }
+            if (start is not null)
+                fill.Append('L').Append(end).Append(',').Append(zero).Append(" L").Append(start).Append(',').Append(zero).Append(" Z");
 
             string path = builder.ToString();
             if (path.Length == 0)
@@ -1396,7 +1421,7 @@ public sealed partial class ResponseGraph : IAsyncDisposable
             }
             else
             {
-                groups.Add(new CurveGroup((phase ? "phase-" : "magnitude-") + index, phase, path, [index], phase ? 1.5 : 2));
+                groups.Add(new CurveGroup((phase ? "phase-" : "magnitude-") + index, phase, path, fill.ToString(), [index], phase ? 1.5 : 2));
             }
         }
         return groups;
@@ -1895,13 +1920,15 @@ public sealed partial class ResponseGraph : IAsyncDisposable
         /// <param name="key">What identifies the group</param>
         /// <param name="phase">The path is a phase</param>
         /// <param name="path">The path as an SVG attribute</param>
+        /// <param name="fill">The area between a magnitude and the line of 0 dB, as an SVG attribute; empty for a phase</param>
         /// <param name="indices">The curves that share the path</param>
         /// <param name="innerWidth">The stroke width of the innermost curve</param>
-        public CurveGroup(string key, bool phase, string path, List<int> indices, double innerWidth)
+        public CurveGroup(string key, bool phase, string path, string fill, List<int> indices, double innerWidth)
         {
             this.Key = key;
             this.Phase = phase;
             this.Path = path;
+            this.Fill = fill;
             this.Indices = indices;
             this.InnerWidth = innerWidth;
         }
@@ -1924,6 +1951,11 @@ public sealed partial class ResponseGraph : IAsyncDisposable
         /// The path as an SVG attribute
         /// </summary>
         public string Path { get; }
+
+        /// <summary>
+        /// The area between a magnitude and the line of 0 dB, as an SVG attribute; empty for a phase
+        /// </summary>
+        public string Fill { get; }
 
         /// <summary>
         /// The curves that share the path

@@ -107,7 +107,7 @@
 
     <section id="profile-dsp" hidden="@(!EditorOpen)" aria-label="@L["editor.chain"]">
         <div class="chain-grid">
-            <FilterChain Class="chain-panel card list" role="group" aria-label="@L["editor.chainElements"]">
+            <FilterChain Class="chain-panel list" role="group" aria-label="@L["editor.chainElements"]">
                 @{ bool headroomSelected = _section == EditorSection.Headroom; }
                 <div class="list-row selectable @(headroomSelected ? "selected" : null)">
                     <BypassNode Link="ChainLink.First" Selected="headroomSelected" />
@@ -176,7 +176,7 @@
             {
                 <section id="headroom-settings" class="inspector card" aria-labelledby="headroom-title">
                     <div class="inspector-row">
-                        <h2 @ref="_inspectorTitle" id="headroom-title" tabindex="-1">@L["editor.headroom"]</h2>
+                        <TaperTitle @ref="_inspectorTitle" Class="inspector-title" Id="headroom-title" Level="2" Size="LuxType.DisplaySm" Text="@L["editor.headroom"]" />
                         <div class="switch-row">
                             <label for="auto-headroom">@L["editor.autoHeadroom"]</label>
                             <LuxSwitch Id="auto-headroom"
@@ -215,7 +215,7 @@
             {
                 <section class="inspector card" aria-label="@L["editor.filterSettings"]">
                     <div class="inspector-row">
-                        <h2 @ref="_inspectorTitle" tabindex="-1">@L["elements.names." + TypeName(selected)]</h2>
+                        <TaperTitle @ref="_inspectorTitle" Class="inspector-title" Level="2" Size="LuxType.DisplaySm" Text="@L["elements.names." + TypeName(selected)]" />
                         <LuxTextInput Class="inspector-name"
                                       AriaLabel="@L["editor.filterName"]"
                                       Placeholder="@L["editor.filterName"]"
@@ -395,7 +395,7 @@
     /// <summary>
     /// The title of the inspector, focused when the element's screen opens
     /// </summary>
-    private ElementReference _inspectorTitle;
+    private TaperTitle? _inspectorTitle;
 
     /// <summary>
     /// The list of the chain, scrolled to show a filter
@@ -1256,7 +1256,7 @@
         if (this._detailOpen)
             return;
         this._detailOpen = true;
-        this._focusAfterRender = async () => await this._inspectorTitle.FocusAsync();
+        this._focusAfterRender = async () => await this._inspectorTitle!.FocusAsync();
     }
 
     /// <summary>

@@ -17,10 +17,10 @@
         <p class="taper-title @Class" style="@_style" data-taper-steps="@s_steps">@_letters<span class="visually-hidden">@Text</span></p>
         break;
     case 1:
-        <h1 id="@Id" class="taper-title @Class" style="@_style" tabindex="-1" data-taper-steps="@s_steps">@_letters<span class="visually-hidden">@Text</span></h1>
+        <h1 @ref="_heading" id="@Id" class="taper-title @Class" style="@_style" tabindex="-1" data-taper-steps="@s_steps">@_letters<span class="visually-hidden">@Text</span></h1>
         break;
     default:
-        <h2 id="@Id" class="taper-title @Class" style="@_style" tabindex="-1" data-taper-steps="@s_steps">@_letters<span class="visually-hidden">@Text</span></h2>
+        <h2 @ref="_heading" id="@Id" class="taper-title @Class" style="@_style" tabindex="-1" data-taper-steps="@s_steps">@_letters<span class="visually-hidden">@Text</span></h2>
         break;
 }
 
@@ -45,6 +45,21 @@
     /// The first size of the title, when it has its own
     /// </summary>
     private string? _style;
+
+    /// <summary>
+    /// The heading the title is, when it has a level
+    /// </summary>
+    private ElementReference _heading;
+
+    #endregion
+
+    #region Public methods
+
+    /// <summary>
+    /// Gives the focus to the heading the title is
+    /// </summary>
+    /// <returns>A task that completes when the heading has the focus</returns>
+    public ValueTask FocusAsync() => this._heading.FocusAsync();
 
     #endregion
 

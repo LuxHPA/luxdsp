@@ -29,7 +29,7 @@
 /* The element: its type, name, state and actions on one row, its values on the next, then its response. */
 .inspector { display: grid; gap: var(--lux-space-12); min-width: 0; padding-block: var(--lux-space-12); }
 .inspector-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--lux-space-8) var(--lux-space-16); min-width: 0; }
-.inspector-row > h2 { flex: none; }
+.inspector-row ::deep .inspector-title { flex: 0 1 auto; }
 .inspector-row.fields { align-items: flex-end; }
 .inspector-row > .card-actions { margin-inline-start: auto; }
 .inspector-row ::deep .inspector-name { flex: 0 1 18rem; }
@@ -61,7 +61,7 @@
   .detail-open ::deep .list-bar { display: none; }
   .detail-open ::deep .detail-bar { display: flex; }
   /* The element's bar names it and holds its actions. */
-  .inspector-row > h2, .inspector-row > .card-actions { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .inspector-row ::deep .inspector-title, .inspector-row > .card-actions { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .inspector-row ::deep .inspector-name { flex: 1 1 10rem; }
   .inspector { padding: 0; }
   .workspace ::deep .rate-field { width: auto; flex: 1 1 auto; }

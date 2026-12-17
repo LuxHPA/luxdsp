@@ -65,7 +65,10 @@
                  viewBox="@("0 0 " + Svg(_graphWidth) + " " + Svg(_graphHeight))" role="group" aria-label="@L["graph.graph"]"
                  @onclick="ClickProbeAsync" @onpointerleave="LeavePointer">
                 <desc>@L["graph.description"]</desc>
-                <defs><clipPath id="@_plotClipId"><rect x="@Svg(_plotLeft)" y="@Svg(PlotTop)" width="@Svg(PlotWidth)" height="@Svg(PlotHeight)" /></clipPath></defs>
+                <defs>
+                    <clipPath id="@_plotClipId"><rect x="@Svg(_plotLeft)" y="@Svg(PlotTop)" width="@Svg(PlotWidth)" height="@Svg(PlotHeight)" /></clipPath>
+                    <linearGradient id="@(_plotClipId + "-fill")"><stop offset="0" class="graph-fill-start" /><stop offset="1" class="graph-fill-end" /></linearGradient>
+                </defs>
                 @foreach (double frequency in FrequencyTicks())
                 {
                     <g>
@@ -94,6 +97,10 @@
                       data-own-keys="@string.Join(' ', s_probeMoveKeys)"
                       @onfocus="FocusProbe" @onblur="BlurProbe" @onkeydown="KeyProbe" />
                 <g clip-path="@clipUrl" opacity="@(Pending ? "0.35" : "1")">
+                    @foreach (CurveGroup group in CurveGroups().Where(group => !group.Phase && group.Indices.Any(index => _series[index].First)))
+                    {
+                        <path @key="@("fill:" + group.Key)" class="graph-fill" d="@group.Fill" fill="@("url(#" + _plotClipId + "-fill)")" />
+                    }
                     @foreach (CurveGroup group in CurveGroups())
                     {
                         for (int layer = 0; layer < group.Indices.Count; layer++)
@@ -145,7 +152,23 @@
                             pointClass = pointClass is null ? "gesture-selected" : pointClass + " gesture-selected";
                         }
                         <g @key="point.Key" class="@pointClass" visibility="@(inPlot ? null : "hidden")">
-                            <rect x="@Svg(pointX - LuxSizes.NodeLarge / 2)" y="@Svg(pointY - LuxSizes.NodeLarge / 2)" width="@Svg(LuxSizes.NodeLarge)" height="@Svg(LuxSizes.NodeLarge)" rx="@Svg(LuxShape.RadiusNode)" class="eq-point" />
+                            @if (pointClass?.Contains("selected", StringComparison.Ordinal) == true)
+                            {
+                                double reach = s_bandChip.PinLength + s_bandChip.PinOffset;
+                                double pinLeft = pointX - s_bandChip.PinWidth / 2;
+                                <g class="eq-chip">
+                                    <rect x="@Svg(pointX - s_bandChip.Side / 2)" y="@Svg(pointY - s_bandChip.Side / 2)" width="@Svg(s_bandChip.Side)" height="@Svg(s_bandChip.Side)" rx="@Svg(s_bandChip.CornerRadius)" />
+                                    @foreach (double pinX in (double[])[pinLeft - s_bandChip.PinPitch, pinLeft, pinLeft + s_bandChip.PinPitch])
+                                    {
+                                        <rect x="@Svg(pinX)" y="@Svg(pointY - s_bandChip.Side / 2 - reach)" width="@Svg(s_bandChip.PinWidth)" height="@Svg(s_bandChip.PinLength)" rx="@Svg(s_bandChip.PinCornerRadius)" />
+                                        <rect x="@Svg(pinX)" y="@Svg(pointY + s_bandChip.Side / 2 + s_bandChip.PinOffset)" width="@Svg(s_bandChip.PinWidth)" height="@Svg(s_bandChip.PinLength)" rx="@Svg(s_bandChip.PinCornerRadius)" />
+                                    }
+                                </g>
+                            }
+                            else
+                            {
+                                <rect x="@Svg(pointX - LuxSizes.NodeLarge / 2)" y="@Svg(pointY - LuxSizes.NodeLarge / 2)" width="@Svg(LuxSizes.NodeLarge)" height="@Svg(LuxSizes.NodeLarge)" rx="@Svg(LuxShape.RadiusNode)" class="eq-point" />
+                            }
                             <circle @ref="_pointHits[point.Key]" id="@(_plotClipId + "-" + point.Key)" cx="@Svg(pointX)" cy="@Svg(pointY)" r="23" class="eq-hit" data-point="@point.Key"
                                     tabindex="@(inPlot ? "0" : "-1")" aria-hidden="@(inPlot ? null : "true")" role="slider"
                                     aria-keyshortcuts="@(point.GainDb is null ? "ArrowLeft ArrowRight" : "ArrowLeft ArrowRight ArrowUp ArrowDown")"
