@@ -25,6 +25,8 @@
 .chain-grid ::deep .effect-list { margin: 0; padding: 0; list-style: none; }
 .chain-grid ::deep .filter-enabled { flex: none; }
 .chain-grid ::deep .row-button .list-text { padding-block: var(--lux-space-8); }
+/* Every row has its line of values, even while it is empty */
+.chain-grid ::deep .list-supporting { min-height: 1lh; }
 
 /* The element: its type, name, state and actions on one row, its values on the next, then its response. */
 .inspector { display: grid; gap: var(--lux-space-12); min-width: 0; padding-block: var(--lux-space-12); }

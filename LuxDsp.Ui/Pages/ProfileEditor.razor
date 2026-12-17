@@ -769,7 +769,8 @@
     private string FilterName(ProfileElement module) => !string.IsNullOrEmpty(module.Name) ? module.Name : this.L["elements.names." + TypeName(module)];
 
     /// <summary>
-    /// The values of an element as its row shows them, as <c>Peak · 48 Hz · -5.5 dB · Q 6 · R</c>
+    /// The values of an element as its row shows them, as <c>Peak · 48 Hz · -5.5 dB · Q 6 · R</c>; a line breaks only
+    /// between two values, never within one
     /// </summary>
     /// <param name="module">The element</param>
     /// <returns>The values joined by a dot</returns>
@@ -787,8 +788,8 @@
                 parts.Add($"Q {this.Formats.NumberLabel(eq.Q, 2)}");
                 channels = eq.Channels;
                 break;
-            case FirElement fir:
-                parts.Add(this._impulses.Find(impulse => impulse.Id == fir.ImpulseId)?.Name ?? "—");
+            case FirElement fir when !string.IsNullOrEmpty(fir.ImpulseId):
+                parts.Add(this._impulses.Find(impulse => impulse.Id == fir.ImpulseId)?.Name ?? this.L["impulses.impulseUnavailable"]);
                 break;
             case GainElement gainElement:
                 parts.Add(this.Formats.DbLabel(gainElement.GainDb));
@@ -830,7 +831,7 @@
             }
             parts.Add(string.Join(" ", names));
         }
-        return string.Join(" · ", parts);
+        return string.Join("\u00A0· ", parts.Select(part => part.Replace(' ', '\u00A0')));
     }
 
     /// <summary>
@@ -1841,9 +1842,9 @@
         get
         {
             if (!this._document.AutoHeadroom)
-                return this.Formats.DbLabel(this._document.HeadroomDb);
+                return this.Formats.DbLabel(this._document.HeadroomDb).Replace(' ', '\u00A0');
             if (this._computedHeadroom.HasValue)
-                return $"{this.L["editor.autoHeadroomShort"]} · {this.Formats.DbLabel(this._computedHeadroom.Value, 2)}";
+                return $"{this.L["editor.autoHeadroomShort"]}\u00A0· {this.Formats.DbLabel(this._computedHeadroom.Value, 2).Replace(' ', '\u00A0')}";
             return this.L["editor.autoHeadroomShort"];
         }
     }
