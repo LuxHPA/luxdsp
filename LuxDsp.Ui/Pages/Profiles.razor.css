@@ -1,1 +1,6 @@
 .page-error { margin-bottom: var(--lux-space-12); }
+/* Beyond a phone the profiles are a grid of cards, as many to a row as fit, each with its menu beside its name. */
+@media (min-width: 641px) {
+  .profile-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); gap: var(--lux-space-24); overflow: visible; background: none; border-radius: 0; }
+  .profile-list > .list-row { overflow: hidden; border-top: 0; border-radius: var(--lux-radius-14); background: var(--lux-surface-1); }
+}
