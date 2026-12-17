@@ -6,8 +6,8 @@
 @inject ProfileDraft Drafts
 
 @*
-    The commands at the bottom of the stem: the language and, with a session, the theme and the sign out when the access
-    asks for a login. On a wide desktop each is a command with its current value as label; narrower, and on phones, one ⋮
+    The commands at the bottom of the stem: the language, the theme and, with a session, the sign out when the access asks
+    for a login. On a wide desktop each is a command with its current value as label; narrower, and on phones, one ⋮
     opens them all in a menu
 *@
 <div class="stem-wide">
@@ -16,38 +16,34 @@
         <span class="command-label" aria-hidden="true">@UiLanguages.Find(Language.Current).Name</span>
     </button>
     <LuxMenu Anchor="@_languageId" Beside>@LanguageItems</LuxMenu>
-    @if (Auth.Authenticated)
-    {
+    @{
         string theme = L["shell.themes." + ThemeChoice.Mode.ToString().ToLowerInvariant()];
-        <button type="button" id="@_themeId" class="stem-command" aria-haspopup="menu" aria-expanded="false" aria-label="@($"{L["shell.theme"]}: {theme}")">
-            @* The icon follows the theme in force, which the system decides when the choice follows it *@
-            <LuxIcon Icon="LuxIcons.ThemeLight" Class="light-icon" />
-            <LuxIcon Icon="LuxIcons.ThemeDark" Class="dark-icon" />
-            <span class="command-label" aria-hidden="true">@theme</span>
+    }
+    <button type="button" id="@_themeId" class="stem-command" aria-haspopup="menu" aria-expanded="false" aria-label="@($"{L["shell.theme"]}: {theme}")">
+        @* The icon follows the theme in force, which the system decides when the choice follows it *@
+        <LuxIcon Icon="LuxIcons.ThemeLight" Class="light-icon" />
+        <LuxIcon Icon="LuxIcons.ThemeDark" Class="dark-icon" />
+        <span class="command-label" aria-hidden="true">@theme</span>
+    </button>
+    <LuxMenu Anchor="@_themeId" Beside>@ThemeItems</LuxMenu>
+    @if (Auth.Authenticated && Auth.LoginRequired)
+    {
+        <button type="button" class="stem-command" @onclick="@(() => Auth.SignOutAsync(Drafts))">
+            <LuxIcon Icon="LuxIcons.SignOut" />
+            <span class="command-label">@L["shell.signOut"]</span>
         </button>
-        <LuxMenu Anchor="@_themeId" Beside>@ThemeItems</LuxMenu>
-        @if (Auth.LoginRequired)
-        {
-            <button type="button" class="stem-command" @onclick="@(() => Auth.SignOutAsync(Drafts))">
-                <LuxIcon Icon="LuxIcons.SignOut" />
-                <span class="command-label">@L["shell.signOut"]</span>
-            </button>
-        }
     }
 </div>
 <div class="stem-narrow">
     <IconButton Id="@_menuId" Icon="LuxIcons.More" Label="@L["shell.menu"]" aria-haspopup="menu" aria-expanded="false" />
     <LuxMenu Anchor="@_menuId" Beside>
         @LanguageItems
-        @if (Auth.Authenticated)
+        <LuxDivider />
+        @ThemeItems
+        @if (Auth.Authenticated && Auth.LoginRequired)
         {
             <LuxDivider />
-            @ThemeItems
-            @if (Auth.LoginRequired)
-            {
-                <LuxDivider />
-                <LuxMenuItem OnClick="@(() => Auth.SignOutAsync(Drafts))">@L["shell.signOut"]</LuxMenuItem>
-            }
+            <LuxMenuItem OnClick="@(() => Auth.SignOutAsync(Drafts))">@L["shell.signOut"]</LuxMenuItem>
         }
     </LuxMenu>
 </div>
