@@ -51,7 +51,8 @@
         </dl>
         <LuxSelect TOption="FirVariant"
                    TValue="uint"
-                   Label="@L["impulses.variants"]"
+                   Class="inline-field"
+                   Label="@L["impulses.variant"]"
                    Items="@current.Variants"
                    OptionValue="@(variant => variant.SampleRateHz)"
                    OptionText="@(variant => $"{Formats.RateLabel(variant.SampleRateHz)} · {(variant.Origin is FirVariantOrigin.Generated ? L["impulses.generated"] : L["impulses.uploadedShort"])}")"

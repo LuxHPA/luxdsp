@@ -1,5 +1,7 @@
 .lux-field { display: grid; grid-template-rows: auto auto; align-content: end; gap: var(--lux-space-4); min-width: 0; }
 .field-label { font: var(--lux-type-caption); color: var(--lux-text-2); }
+/* A field whose label stands beside its control, where a label above it has no room, as in the toolbar of a graph. */
+.lux-field.inline-field { grid-template-rows: none; grid-template-columns: auto minmax(8rem, auto); justify-content: start; align-items: center; column-gap: var(--lux-space-8); }
 
 /* The underline: a hairline from text.2 to the rule; the light, 2 px, with the focus; the error colour, 2 px, on a refused value. */
 .field-control {

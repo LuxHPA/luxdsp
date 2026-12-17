@@ -9,8 +9,6 @@
 .graph-plot > .graph-toolbar .graph-heading, .graph-plot > .graph-toolbar ::deep .graph-views { flex: none; width: auto; }
 .graph-plot > .graph-toolbar .graph-heading, .graph-plot > .graph-toolbar .graph-controls, .graph-plot > .graph-toolbar .graph-control-group { flex-wrap: nowrap; }
 .graph-plot > .graph-toolbar .graph-controls { gap: var(--lux-space-12); }
-/* A field in the heading keeps its label beside it, as the other controls of the graph. */
-.graph-heading ::deep .lux-field { grid-template-rows: none; grid-template-columns: auto minmax(8rem, auto); align-items: center; column-gap: var(--lux-space-8); }
 .graph-heading { display: flex; flex-wrap: wrap; align-items: center; gap: var(--lux-space-8) var(--lux-space-16); min-width: 0; }
 .graph-controls, .graph-control-group { display: flex; align-items: center; flex-wrap: wrap; gap: 0; }
 .graph-controls { gap: var(--lux-space-8) var(--lux-space-16); margin-inline-start: auto; }

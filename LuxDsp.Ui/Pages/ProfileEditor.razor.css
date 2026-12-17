@@ -30,7 +30,7 @@
 .inspector { display: grid; gap: var(--lux-space-12); min-width: 0; padding-block: var(--lux-space-12); }
 .inspector-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--lux-space-8) var(--lux-space-16); min-width: 0; }
 .inspector-row ::deep .inspector-title { flex: 0 1 auto; }
-.inspector-row.fields { align-items: flex-end; }
+.inspector-row.fields { align-items: baseline; }
 .inspector-row > .card-actions { margin-inline-start: auto; }
 .inspector-row ::deep .inspector-name { flex: 0 1 18rem; }
 .inspector ::deep .value-field { max-width: 20rem; }
@@ -41,9 +41,8 @@
   gap: var(--lux-space-4);
   padding-block-start: var(--lux-space-8);
 }
-.workspace ::deep .rate-field { width: 13rem; }
-/* In the toolbar of a graph the rate takes the width of its value. */
-.response-panel ::deep .rate-field, .response-page ::deep .rate-field { width: auto; flex: none; }
+/* The rate takes the width of its value. */
+.workspace ::deep .rate-field { flex: none; }
 /* On a phone the rate in the corner of a graph is an icon with its menu */
 .rate-menu { display: none; }
 .response-page { --lux-graph-height: max(260px, calc(100dvh - 16rem)); display: grid; gap: var(--lux-space-4); padding-block: var(--lux-space-12); }
