@@ -1,14 +1,16 @@
 @using LuxHPA.Design.Geometry
 @*
-    A player: its node, its name and its state with its actions; its messages; its wings, which carry its stream into its
-    chip, taller and lit while it plays, narrower in a narrow card; then its profile, between its source and its output
-    while the chip processes the stream
+    A player: its node, its name and its state, under the name when they do not fit on one line, with its actions; its
+    messages; its wings, which carry its stream into its chip, taller and lit while it plays, narrower in a narrow card;
+    then its profile, between its source and its output while the chip processes the stream
 *@
 <article class="card player-card @(Processing == ChipState.On ? "processing" : null)" aria-labelledby="@TitleId">
     <header class="player-header">
-        @Mark
-        <h2 id="@TitleId">@Name</h2>
-        <span class="player-state">@State</span>
+        <span class="player-mark">@Mark</span>
+        <div class="player-title">
+            <h2 id="@TitleId">@Name</h2>
+            <span class="player-state">@State</span>
+        </div>
         <div class="card-actions">@Actions</div>
     </header>
     @Messages

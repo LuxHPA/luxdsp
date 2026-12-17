@@ -1,7 +1,13 @@
 .player-card { container-type: inline-size; display: grid; align-content: start; gap: var(--lux-space-16); }
-.player-header { display: flex; align-items: center; gap: var(--lux-space-12); min-width: 0; min-height: var(--lux-touch); }
-.player-header h2 { flex: 0 1 auto; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--lux-type-title); letter-spacing: 0; text-transform: none; color: var(--lux-text-1); }
-.player-state { flex: 0 100 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--lux-type-secondary); color: var(--lux-text-2); }
+/*
+    The node, the name with its state and the actions on the first line, as tall as an action; the state follows the name
+    and goes under it when both do not fit, and only a name alone on its line is cut.
+*/
+.player-header { display: flex; align-items: flex-start; gap: var(--lux-space-12); min-width: 0; }
+.player-mark { display: flex; flex: none; align-items: center; height: var(--lux-touch); }
+.player-title { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: center; gap: 0 var(--lux-space-12); min-width: 0; }
+.player-title h2 { flex: 0 1 auto; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--lux-type-title); line-height: var(--lux-touch); letter-spacing: 0; text-transform: none; color: var(--lux-text-1); }
+.player-state { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--lux-type-secondary); color: var(--lux-text-2); }
 .player-header .card-actions { margin-inline-start: auto; }
 
 /* The wings run to the right edge of the card, through its padding; a narrow card has the narrow wings. */
@@ -22,13 +28,11 @@
   .player-legs { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .processing .profile-leg { grid-column: 1 / -1; grid-row: 2; }
 }
-/* A narrow card: the state goes under the name; source, profile and output one under the other. */
+/* A narrow card: source, profile and output one under the other. */
 @container (max-width: 480px) {
   .player-strip ::deep .wide-wings { display: none; }
   .player-strip ::deep .narrow-wings { display: flex; }
-  .player-header { flex-wrap: wrap; gap: 0 var(--lux-space-8); }
-  .player-header h2 { flex: 1 1 0; }
-  .player-state { order: 1; flex-basis: 100%; }
+  .player-header { gap: var(--lux-space-8); }
   .player-card .player-legs { grid-template-columns: minmax(0, 1fr); }
   .processing .profile-leg { grid-column: auto; grid-row: auto; }
   .output-leg { justify-items: start; text-align: start; }
