@@ -1,5 +1,5 @@
 /* The plot with its toolbar on the band above it and its legend in its lower corner, then the reading and the paths;
-   when the plot is narrow the zoom is a menu. */
+   on a phone the zoom is a menu. */
 .response-graph { display: grid; gap: var(--lux-space-8); min-width: 0; }
 .graph-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--lux-space-8) var(--lux-space-16); min-width: 0; }
 .zoom-menu { display: none; margin-inline-start: auto; }
@@ -28,15 +28,11 @@
 .graph-path-choice ::deep .lux-checkbox { min-height: 32px; }
 .graph-key { position: absolute; inset-block-end: calc(var(--axis-room) + 6px); inset-inline-end: calc(var(--plot-right) + 6px); display: flex; flex-wrap: wrap; gap: var(--lux-space-4) var(--lux-space-16); padding: 2px var(--lux-space-8); pointer-events: none; }
 .graph-key span { display: inline-flex; align-items: center; gap: var(--lux-space-4); }
-@container graph-plot (max-width: 860px) {
-  .graph-controls { display: none; }
-  .zoom-menu { display: block; }
-}
 /* A desktop plot too narrow for its toolbar on the band above it: the toolbar wraps above the plot. */
 @media (min-width: 641px) {
-  @container graph-plot (max-width: 26rem) {
+  @container graph-plot (max-width: 52rem) {
     .graph-plot > .graph-toolbar { position: relative; inset: auto; block-size: auto; flex-wrap: wrap; gap: 0 var(--lux-space-12); }
-    .graph-plot > .graph-toolbar .graph-heading { flex: 1 1 100%; flex-wrap: wrap; }
+    .graph-plot > .graph-toolbar :is(.graph-heading, .graph-controls) { flex-wrap: wrap; }
     .graph-plot > .audio-graph { margin-block-start: calc(20px - var(--plot-top)); }
   }
 }
@@ -45,6 +41,8 @@
     it; a graph by path keeps its heading, so its toolbar wraps above the plot.
 */
 @media (max-width: 640px) {
+  .graph-controls { display: none; }
+  .zoom-menu { display: block; }
   .response-graph:not(.by-path) .graph-plot > .graph-toolbar { inset-inline: auto 0; block-size: var(--lux-touch); gap: var(--lux-space-4); }
   .response-graph:not(.by-path) .graph-plot > .graph-toolbar .graph-heading { order: 1; gap: 0; }
   .by-path .graph-plot > .graph-toolbar { position: relative; inset: auto; block-size: auto; flex-wrap: wrap; gap: 0 var(--lux-space-16); }
