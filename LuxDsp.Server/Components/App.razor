@@ -48,9 +48,10 @@
     <ReconnectModal />
     @* Every page is interactive, so a navigation never loads a page from the server: one requested before the router
        intercepts the navigations, as a redirect while the pages start, goes to the router too, and the attributes the
-       scripts set on the document, such as the theme, stay *@
+       scripts set on the document, such as the theme, stay. A lost connection is retried every second for a minute, so
+       the pages come back as soon as LuxDSP does, and then the reconnection dialog gives up and offers a retry *@
     <script src="@Assets["_framework/blazor.web.js"]" autostart="false"></script>
-    <script>Blazor.start({ ssr: { disableDomPreservation: true } });</script>
+    <script>Blazor.start({ ssr: { disableDomPreservation: true }, circuit: { reconnectionOptions: { maxRetries: 60, retryIntervalMilliseconds: 1000 } } });</script>
 </body>
 </html>
 

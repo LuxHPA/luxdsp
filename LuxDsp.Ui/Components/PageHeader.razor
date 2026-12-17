@@ -19,23 +19,25 @@
     {
         <IconButton Class="page-back" Icon="LuxIcons.Back" Label="@BackLabel" OnClick="@(() => Back.InvokeAsync())" />
     }
-    @if (TitleField is not null)
-    {
-        <div class="page-title title-field @(string.IsNullOrEmpty(Title) ? null : "filled")" data-taper-scope>
-            @TitleField
-            <TaperTitle Text="@Title" Drawing />
-        </div>
-    }
-    else
-    {
-        <TaperTitle Class="page-title" Text="@Title" Id="@TitleId" Level="1" />
-    }
-    <span class="page-status" aria-live="polite">
-        @if (Reconnecting)
+    <div class="page-heading">
+        @if (TitleField is not null)
         {
-            <Tag Tone="LuxTone.Warning" Dot>@L["shell.reconnecting"]</Tag>
+            <div class="page-title title-field @(string.IsNullOrEmpty(Title) ? null : "filled")" data-taper-scope>
+                @TitleField
+                <TaperTitle Text="@Title" Drawing />
+            </div>
         }
-    </span>
+        else
+        {
+            <TaperTitle Class="page-title" Text="@Title" Id="@TitleId" Level="1" />
+        }
+        <span class="page-status" aria-live="polite">
+            @if (Reconnecting)
+            {
+                <Tag Tone="LuxTone.Warning" Dot>@L["shell.reconnecting"]</Tag>
+            }
+        </span>
+    </div>
     @if (Tabs is not null)
     {
         <div class="page-tabs">@Tabs</div>
