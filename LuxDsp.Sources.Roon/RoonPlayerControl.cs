@@ -83,7 +83,9 @@ public sealed partial class RoonPlayerControl : IPlayerControl
         // The genres come in the tree of the Core, not by name, and their query has no index
         Indexes: new LibraryIndexes(true, true, false),
         Filters: LibraryFilters.All,
-        ShufflePlay: true);
+        ShufflePlay: true,
+        // The albums of the queries come with their format
+        AlbumFormats: false);
 
     #endregion
 

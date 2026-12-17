@@ -3,6 +3,7 @@ using LuxHPA.RoonBroker.Api;
 using LuxDsp.Control;
 using System.Globalization;
 using Album = LuxDsp.Control.Album;
+using AlbumFormat = LuxDsp.Control.AlbumFormat;
 using Playlist = LuxDsp.Control.Playlist;
 using Track = LuxDsp.Control.Track;
 
@@ -260,6 +261,27 @@ public sealed partial class RoonPlayerControl
             }
 
             return AlbumInfoOf(value, tracks, path);
+        }, cancellationToken);
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>The format of each album is the one its pages carry</remarks>
+    public Task<IReadOnlyList<AlbumFormat>> GetAlbumFormatsAsync(IReadOnlyList<string> albumRefs, CancellationToken cancellationToken)
+    {
+        long[] ids = [.. albumRefs.Select(albumRef => IdOf(albumRef, "album"))];
+        return this.CallAsync<IReadOnlyList<AlbumFormat>>(async (session, token) =>
+        {
+            Library library = session.Service<Library>();
+            List<AlbumFormat> formats = new List<AlbumFormat>(ids.Length);
+
+            for (int index = 0; index < ids.Length; index++)
+            {
+                await using RoonResult<AlbumLite> album = await library.GetAlbumLiteAsync(ids[index], token);
+                Album? listed = album.Value is AlbumLite value ? AlbumOf(value) : null;
+                formats.Add(new AlbumFormat(albumRefs[index], listed?.Codec, listed?.SampleRate, listed?.BitDepth, listed?.MixedFormats == true));
+            }
+
+            return formats;
         }, cancellationToken);
     }
 
@@ -603,7 +625,7 @@ public sealed partial class RoonPlayerControl
     /// <returns>The album of the model</returns>
     internal static Album AlbumOf(AlbumLite album)
     {
-        AlbumFormat? format = album.AlbumFormat;
+        LuxHPA.RoonBroker.Api.AlbumFormat? format = album.AlbumFormat;
         bool mixed = format?.IsMixed == true;
         string? codec = null;
 

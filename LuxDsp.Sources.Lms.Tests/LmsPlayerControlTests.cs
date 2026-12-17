@@ -151,18 +151,24 @@ public sealed class LmsPlayerControlTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// A filtered page of the albums searches LMS, and each album takes the format of its first track, read once
+    /// A filtered page of the albums searches LMS without waiting for the formats; the formats read apart are those of
+    /// the first tracks, each read once, and the pages after carry them
     /// </summary>
     [Fact]
-    public async Task AlbumsTakeTheFormatOfTheirFirstTrackOnce()
+    public async Task AlbumFormatsComeApartFromTheFirstTracks()
     {
-        Page<Album> page = await this._control.GetAlbumsAsync(0, 2, LibrarySort.Year, "porto", CancellationToken.None);
-        await this._control.GetAlbumsAsync(0, 2, LibrarySort.Year, "porto", CancellationToken.None);
+        Page<Album> before = await this._control.GetAlbumsAsync(0, 2, LibrarySort.Year, "porto", CancellationToken.None);
+        Assert.DoesNotContain(this._requests, terms => terms[0] == "tracks");
 
-        Assert.Equal(
-            new AlbumFormat[] { new AlbumFormat("FLAC", 96000, 24), new AlbumFormat("MP3", 44100, null) },
-            page.Items.Select(album => new AlbumFormat(album.Codec, album.SampleRate, album.BitDepth)));
+        IReadOnlyList<AlbumFormat> formats = await this._control.GetAlbumFormatsAsync(["album_id:3", "album_id:4"], CancellationToken.None);
+        await this._control.GetAlbumFormatsAsync(["album_id:3", "album_id:4"], CancellationToken.None);
+        Page<Album> after = await this._control.GetAlbumsAsync(0, 2, LibrarySort.Year, "porto", CancellationToken.None);
+
+        Assert.All(before.Items, album => Assert.Null(album.Codec));
         Assert.Contains(new string[] { "albums", "0", "2", "sort:yearalbum", "search:porto", "tags:alyjKS" }, this._requests);
+        Assert.Equal(
+            new AlbumFormat[] { new AlbumFormat("album_id:3", "FLAC", 96000, 24, false), new AlbumFormat("album_id:4", "MP3", 44100, null, false) },
+            formats);
         Assert.Equal(
             new string[][]
             {
@@ -170,21 +176,19 @@ public sealed class LmsPlayerControlTests : IAsyncLifetime
                 new string[] { "tracks", "0", "1", "album_id:4", "sort:tracknum", "tags:TIo" },
             },
             this._requests.Where(terms => terms[0] == "tracks").OrderBy(terms => terms[3], StringComparer.Ordinal));
+        Assert.Equal(new string?[] { "FLAC", "MP3" }, after.Items.Select(album => album.Codec));
     }
 
     /// <summary>
-    /// A favorite that stands for an album of the library reads the format of that album only, not of every album its
-    /// search finds
+    /// A favorite that stands for an album of the library finds it without reading any format
     /// </summary>
     [Fact]
-    public async Task FavoriteAlbumReadsOnlyItsOwnFormat()
+    public async Task FavoriteAlbumReadsNoFormat()
     {
         Page<CatalogItem> favorites = await this._control.GetFavoritesAsync(Studio, 0, 10, CancellationToken.None);
 
-        Album album = Assert.Single(favorites.Items).Album!;
-        Assert.Equal("album_id:3", album.Ref);
-        Assert.Equal("FLAC", album.Codec);
-        Assert.Equal(new string[] { "album_id:3" }, this._requests.Where(terms => terms[0] == "tracks").Select(terms => terms[3]));
+        Assert.Equal("album_id:3", Assert.Single(favorites.Items).Album!.Ref);
+        Assert.DoesNotContain(this._requests, terms => terms[0] == "tracks");
     }
 
     /// <summary>
@@ -246,14 +250,6 @@ public sealed class LmsPlayerControlTests : IAsyncLifetime
     /// <param name="AlbumRef">The reference of its album</param>
     /// <param name="ArtistRef">The reference of its artist</param>
     private sealed record ItemRefs(string? Ref, string? AlbumRef, string? ArtistRef);
-
-    /// <summary>
-    /// The format of an album
-    /// </summary>
-    /// <param name="Codec">The codec</param>
-    /// <param name="SampleRate">The sample rate in Hz</param>
-    /// <param name="BitDepth">The bits per sample</param>
-    private sealed record AlbumFormat(string? Codec, int? SampleRate, int? BitDepth);
 
     #endregion
 }

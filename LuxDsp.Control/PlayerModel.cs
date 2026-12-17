@@ -279,6 +279,10 @@ public sealed record QueueItem(
 /// <param name="ShufflePlay">
 /// An artist, an album, a genre or a saved playlist of the library takes <see cref="ItemAction.PlayShuffled"/>
 /// </param>
+/// <param name="AlbumFormats">
+/// The pages of albums carry the format only of the albums whose format the control already read; the others take it
+/// from <see cref="IPlayerControl.GetAlbumFormatsAsync"/>
+/// </param>
 public sealed record ControlCapabilities(
     bool EditableQueue,
     bool ArtistImage,
@@ -286,7 +290,8 @@ public sealed record ControlCapabilities(
     LibrarySorts Sorts,
     LibraryIndexes Indexes,
     LibraryFilters Filters,
-    bool ShufflePlay);
+    bool ShufflePlay,
+    bool AlbumFormats);
 
 /// <summary>
 /// An order of a list of the library
@@ -438,6 +443,16 @@ public sealed record Album(
     int? SampleRate = null,
     int? BitDepth = null,
     bool MixedFormats = false);
+
+/// <summary>
+/// The format of an album of the library; a value the music server does not have is <see langword="null"/>
+/// </summary>
+/// <param name="Ref">The reference of the album</param>
+/// <param name="Codec">The codec of the tracks, such as <c>FLAC</c></param>
+/// <param name="SampleRate">The sample rate in Hz</param>
+/// <param name="BitDepth">The bits per sample</param>
+/// <param name="MixedFormats">The tracks have different formats, and the album has none of its own</param>
+public sealed record AlbumFormat(string Ref, string? Codec, int? SampleRate, int? BitDepth, bool MixedFormats);
 
 /// <summary>
 /// A track of the library or of an online service

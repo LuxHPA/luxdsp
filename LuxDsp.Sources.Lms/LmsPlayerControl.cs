@@ -45,7 +45,9 @@ public sealed partial class LmsPlayerControl : IPlayerControl
             [LibrarySort.Name]),
         Indexes: new LibraryIndexes(true, true, true),
         Filters: LibraryFilters.All,
-        ShufflePlay: true);
+        ShufflePlay: true,
+        // The albums query has no format: each album takes the one of its first track, read apart
+        AlbumFormats: true);
 
     #endregion
 
@@ -400,6 +402,13 @@ public sealed partial class LmsPlayerControl : IPlayerControl
     public Task<GenreDetail> GetGenreAsync(string genreRef, int offset, int count, CancellationToken cancellationToken)
     {
         return this._library.GetGenreAsync(genreRef, offset, count, cancellationToken);
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>The format of an album is the one of its first track, read once until the library changes</remarks>
+    public Task<IReadOnlyList<AlbumFormat>> GetAlbumFormatsAsync(IReadOnlyList<string> albumRefs, CancellationToken cancellationToken)
+    {
+        return this._library.GetAlbumFormatsAsync(albumRefs, cancellationToken);
     }
 
     /// <inheritdoc/>

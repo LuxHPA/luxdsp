@@ -279,6 +279,15 @@ public interface IPlayerControl : IAsyncDisposable
     Task<AlbumInfo> GetAlbumInfoAsync(string albumRef, CancellationToken cancellationToken);
 
     /// <summary>
+    /// The formats of albums of the library, for the albums of a page that came without one with
+    /// <see cref="ControlCapabilities.AlbumFormats"/>; an album the music server does not know has none
+    /// </summary>
+    /// <param name="albumRefs">The <see cref="Album.Ref"/> of the albums</param>
+    /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>The formats, in the order of <paramref name="albumRefs"/></returns>
+    Task<IReadOnlyList<AlbumFormat>> GetAlbumFormatsAsync(IReadOnlyList<string> albumRefs, CancellationToken cancellationToken);
+
+    /// <summary>
     /// A genre with a page of its albums
     /// </summary>
     /// <param name="genreRef">The <see cref="Genre.Ref"/></param>

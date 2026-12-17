@@ -48,7 +48,8 @@ public static class ControlModels
                 control.Capabilities.Filters.Tracks,
                 control.Capabilities.Filters.Genres,
                 control.Capabilities.Filters.Playlists),
-            control.Capabilities.ShufflePlay);
+            control.Capabilities.ShufflePlay,
+            control.Capabilities.AlbumFormats);
 
     /// <summary>
     /// Maps <paramref name="sorts"/> to its API model
@@ -70,6 +71,14 @@ public static class ControlModels
     /// <returns>The API model</returns>
     public static List<M.IndexLetter> ToModel(this IReadOnlyList<IndexLetter> letters) =>
         [.. letters.Select(letter => new M.IndexLetter(letter.Letter.ToString(), letter.Offset))];
+
+    /// <summary>
+    /// Maps <paramref name="formats"/> to its API model
+    /// </summary>
+    /// <param name="formats">The value to map</param>
+    /// <returns>The API model</returns>
+    public static List<M.AlbumFormat> ToModel(this IReadOnlyList<AlbumFormat> formats) =>
+        [.. formats.Select(format => new M.AlbumFormat(format.Ref, format.Codec, format.SampleRate, format.BitDepth, format.MixedFormats))];
 
     /// <summary>
     /// Maps <paramref name="player"/> to its API model

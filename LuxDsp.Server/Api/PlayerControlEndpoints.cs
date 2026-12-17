@@ -211,6 +211,18 @@ public static class PlayerControlEndpoints
                 ApiJsonContext.Relaxed.PagePlaylist);
         });
 
+        // The formats of albums of a page, comma separated, a page of them at most
+        session.MapGetAndHead("/library/albums/formats", async (string? refs, SourceHost sources, HttpContext http) =>
+        {
+            string[] albumRefs = (refs ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            if (albumRefs.Length == 0 || albumRefs.Length > Page)
+                throw ApiError.BadField("refs");
+
+            return TypedResults.Json(
+                (await Active(sources).GetAlbumFormatsAsync(albumRefs, http.RequestAborted)).ToModel(),
+                ApiJsonContext.Relaxed.ListAlbumFormat);
+        });
+
         // Where each initial letter starts in a list, in the order its pages are read in; a list the music server does
         // not index answers 422 not_supported
         session.MapGetAndHead("/library/artists/index", async (string? sort, SourceHost sources, HttpContext http) =>
