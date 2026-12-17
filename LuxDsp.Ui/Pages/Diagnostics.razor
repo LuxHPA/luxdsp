@@ -76,7 +76,7 @@
             <p class="field-error" role="alert">@_serverError</p>
         }
         <div class="log-viewport" tabindex="0" aria-label="@L["diagnostics.serverLines"]">
-            <table class="data-table log-table">
+            <table class="data-table log-table" style="--origin-width: @(Math.Max(L["diagnostics.origin"].Value.Length, _visibleLines.Count == 0 ? 0 : _visibleLines.Max(line => Origin(line).Length)))ch">
                 <thead>
                     <tr>
                         <th scope="col">@L["diagnostics.time"]</th>
@@ -91,7 +91,7 @@
                             <tr @key="line.Sequence">
                                 <td class="nowrap">@Formats.LogTimeLabel(line.UnixMs)</td>
                                 <td><Tag Tone="@Tone(Level(line.Level))">@LevelLabel(line.Level)</Tag></td>
-                                <td>@line.Target@if (line.PlayerId is string player) {<text> · @(_players.FirstOrDefault(known => known.Id == player)?.Name ?? player)</text>}</td>
+                                <td class="nowrap">@Origin(line)</td>
                                 <td class="message">@line.Message</td>
                             </tr>
                         </ItemContent>
@@ -148,7 +148,7 @@
             else
             {
                 <div class="log-viewport" tabindex="0" aria-label="@L["diagnostics.playerLines"]">
-                    <table class="data-table log-table">
+                    <table class="data-table log-table" style="--origin-width: @(Math.Max(L["diagnostics.component"].Value.Length, _playerLines.Count == 0 ? 0 : _playerLines.Max(line => line.Component.Length)))ch">
                         <thead>
                             <tr>
                                 <th scope="col">@L["diagnostics.time"]</th>
@@ -163,7 +163,7 @@
                                     <tr @key="line.Sequence">
                                         <td class="nowrap">@Formats.LogTimeLabel((long)line.UnixMs)</td>
                                         <td><Tag Tone="@Tone(Level(line.Level))">@L["diagnostics.levels." + Level(line.Level)]</Tag></td>
-                                        <td>@line.Component</td>
+                                        <td class="nowrap">@line.Component</td>
                                         <td class="message">@line.Message</td>
                                     </tr>
                                 </ItemContent>
@@ -493,6 +493,16 @@
     /// <param name="level">The level</param>
     /// <returns>The name to show</returns>
     private string LevelLabel(ServerLogLevel level) => this.L["diagnostics.levels." + Level(level)];
+
+    /// <summary>
+    /// Where a server line comes from: its target and, for a line about a player, the player's name
+    /// </summary>
+    /// <param name="line">The line</param>
+    /// <returns>The origin shown in its row</returns>
+    private string Origin(ServerLogLine line)
+    {
+        return line.PlayerId is string player ? $"{line.Target} · {this._players.FirstOrDefault(known => known.Id == player)?.Name ?? player}" : line.Target;
+    }
 
     /// <summary>
     /// Applies the text filter to the server lines

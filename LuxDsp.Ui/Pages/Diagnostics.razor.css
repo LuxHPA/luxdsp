@@ -3,16 +3,17 @@
 .log-card { display: flex; flex: 1 1 0; flex-direction: column; gap: var(--lux-space-12); min-height: 0; }
 .log-card[hidden] { display: none; }
 .log-card > * { flex: none; }
+/* The filters stay together on the left. */
 .filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--lux-space-12) var(--lux-space-24); }
 .filters > ::deep .lux-field { flex: 1 1 10rem; max-width: 16rem; }
-.level-row { display: flex; align-items: flex-end; gap: var(--lux-space-16); margin-inline-start: auto; }
+.level-row { display: flex; align-items: flex-end; gap: var(--lux-space-16); }
 .level-row ::deep .lux-field { width: 14rem; }
 .log-card > .log-viewport { flex: 1 1 0; min-height: 8rem; overflow-y: auto; margin-inline: -22px; }
-/* Each row is a grid of its own, on columns of fixed width. */
+/* Each row is a grid of its own, on columns of fixed width; the origin is as wide as the longest one in the log. */
 .log-table tr {
   --lux-cell-padding: calc(2 * var(--lux-space-8));
   display: grid;
-  grid-template-columns: calc(18ch + var(--lux-cell-padding)) calc(9ch + var(--lux-cell-padding)) minmax(0, calc(38ch + var(--lux-cell-padding))) minmax(0, 1fr);
+  grid-template-columns: calc(18ch + var(--lux-cell-padding)) calc(9ch + var(--lux-cell-padding)) calc(var(--origin-width) + var(--lux-cell-padding)) minmax(0, 1fr);
 }
 .log-table .no-data td { grid-column: 1 / -1; }
 .log-table td { padding-block: 2px; }
