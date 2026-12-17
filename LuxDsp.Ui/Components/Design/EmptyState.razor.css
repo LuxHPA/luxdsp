@@ -4,6 +4,6 @@
 */
 .lux-empty-state { display: flex; flex: 1 0 auto; flex-direction: column; justify-content: center; align-items: flex-start; gap: var(--lux-space-12); padding-block: var(--lux-space-24); }
 .empty-mark { display: flex; align-items: center; }
-.thread { width: var(--lux-space-36); height: var(--lux-stroke-control); background: var(--lux-line); }
+.thread { width: 150px; height: var(--lux-stroke-control); margin-inline-end: var(--lux-space-4); background: var(--lux-line); }
 .lux-empty-state ::deep .empty-title { align-self: stretch; }
 .empty-text { color: var(--lux-text-2); font: var(--lux-type-secondary); }
