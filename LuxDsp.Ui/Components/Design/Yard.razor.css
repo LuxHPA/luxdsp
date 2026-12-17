@@ -8,7 +8,7 @@
 .yard-option { position: relative; display: flex; align-items: center; justify-content: space-between; gap: var(--lux-space-16); height: var(--lux-row-menu); font: var(--lux-type-body); color: var(--lux-text-2); cursor: pointer; }
 .yard-option input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
 .yard-option.chosen { color: var(--lux-text-1); font-weight: 600; }
-.yard-option:has(input:focus-visible) { outline: var(--lux-stroke-light) solid var(--lux-accent); outline-offset: 3px; border-radius: var(--lux-radius-12); }
+.yard-option:has(input:focus-visible) { outline: var(--lux-stroke-light) solid var(--lux-accent); outline-offset: var(--lux-focus-offset); border-radius: var(--lux-radius-12); }
 .yard-ribbons { display: block; width: 100%; height: calc(var(--lux-row-menu) * var(--yard-rows)); overflow: visible; }
 .yard-ribbons ::deep .ribbon { fill: var(--lux-line); transition: fill var(--lux-motion-yard); }
 .yard-ribbons ::deep .ribbon.chosen { fill: var(--lux-accent); }

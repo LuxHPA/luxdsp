@@ -21,7 +21,7 @@ code { font: var(--lux-type-mono); overflow-wrap: anywhere; }
 
 :focus-visible {
   outline: var(--lux-stroke-light) solid var(--lux-accent);
-  outline-offset: 3px;
+  outline-offset: var(--lux-focus-offset);
   border-radius: var(--lux-radius-12);
 }
 /* A heading receives focus only to bring the reader to the panel it opens. */

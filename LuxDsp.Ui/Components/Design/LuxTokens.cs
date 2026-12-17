@@ -91,6 +91,7 @@ public sealed class LuxTokens : ComponentBase
         Variable(css, "stroke-hair", Px(LuxShape.StrokeHair));
         Variable(css, "stroke-control", Px(LuxShape.StrokeControl));
         Variable(css, "stroke-light", Px(LuxShape.StrokeLight));
+        Variable(css, "focus-offset", Px(LuxShape.FocusOffset));
 
         Variable(css, "touch", Px(LuxSizes.IconButton));
         Variable(css, "field", Px(LuxSizes.FieldHeight));
