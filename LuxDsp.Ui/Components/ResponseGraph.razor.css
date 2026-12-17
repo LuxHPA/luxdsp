@@ -1,4 +1,4 @@
-/* The plot with its toolbar on the band above it and its legend in its lower corner, then the reading and the paths;
+/* The plot with its toolbar on the band above it and its legend under it, then the reading and the paths;
    on a phone the zoom is a menu. */
 .response-graph { display: grid; gap: var(--lux-space-8); min-width: 0; }
 .graph-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--lux-space-8) var(--lux-space-16); min-width: 0; }
@@ -24,7 +24,8 @@
 .graph-path-list { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--lux-space-16); }
 .graph-path-choice { display: inline-flex; align-items: center; min-height: 32px; }
 .graph-path-choice ::deep .lux-checkbox { min-height: 32px; }
-.graph-key { position: absolute; inset-block-end: calc(var(--axis-room) + 6px); inset-inline-end: calc(var(--plot-right) + 6px); display: flex; flex-wrap: wrap; gap: var(--lux-space-4) var(--lux-space-16); padding: 2px var(--lux-space-8); pointer-events: none; }
+/* The legend under the frequencies, ending where the plot ends */
+.graph-key { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--lux-space-4) var(--lux-space-16); padding-inline-end: var(--plot-right); }
 .graph-key span { display: inline-flex; align-items: center; gap: var(--lux-space-4); }
 /* A desktop plot too narrow for its toolbar on the band above it: the toolbar wraps above the plot. */
 @media (min-width: 641px) {
@@ -35,7 +36,7 @@
   }
 }
 /*
-    Phones: the views and the icons of the rate and the zoom in the upper corner of the plot, the legend on one line under
+    Phones: the views and the icons of the rate and the zoom in the upper corner of the plot, the legend under
     it; a graph by path keeps its heading, so its toolbar wraps above the plot.
 */
 @media (max-width: 640px) {
@@ -46,7 +47,6 @@
   .by-path .graph-plot > .graph-toolbar { position: relative; inset: auto; block-size: auto; flex-wrap: wrap; gap: 0 var(--lux-space-16); }
   .by-path .graph-plot > .graph-toolbar .graph-heading { flex: 1 1 100%; flex-wrap: wrap; }
   .by-path .graph-plot > .audio-graph { margin-block-start: calc(20px - var(--plot-top)); }
-  .graph-key { position: static; flex-wrap: nowrap; gap: var(--lux-space-12); padding: 0; white-space: nowrap; overflow: hidden; }
   .graph-paths legend, .graph-path-choice, .graph-path-choice ::deep .lux-checkbox { min-height: var(--lux-touch); }
 }
 .graph-reading > span { white-space: nowrap; }
@@ -59,7 +59,6 @@
 .response-graph :is(.graph-reading, .graph-key, .graph-paths legend, .graph-control-group > span) { font: var(--lux-type-caption); color: var(--lux-text-2); }
 .graph-path-choice ::deep .lux-checkbox { font: var(--lux-type-caption); color: var(--lux-text-2); }
 .graph-reading :is(strong, b) { color: var(--lux-text-1); }
-.graph-key { border-radius: var(--lux-radius-5); background: color-mix(in srgb, var(--lux-surface-1) 85%, transparent); }
 .graph-paths { border: 0; }
 .path-swatch { display: inline-block; flex: none; width: 18px; height: 4px; margin-inline-end: var(--lux-space-4); vertical-align: middle; overflow: visible; fill: none; stroke-width: var(--lux-stroke-light); }
 /*
@@ -84,6 +83,3 @@
 .graph-probe-target:focus-visible { stroke: var(--lux-accent); stroke-width: var(--lux-stroke-light); }
 .graph-probe-line { stroke: var(--lux-text-3); stroke-dasharray: 3 3; }
 .graph-probe-phase { fill: var(--lux-surface-1); stroke-width: var(--lux-stroke-control); }
-@media (max-width: 640px) {
-  .graph-key { background: none; }
-}
