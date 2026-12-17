@@ -7,7 +7,10 @@ __pycache__/
 bin/
 obj/
 
-# Local overrides of the library locations
-
 # Local publish output
 /publish/
+
+# Local files of the OS and the IDE
+.DS_Store
+.idea/
+*.user
