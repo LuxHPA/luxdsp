@@ -10,9 +10,15 @@
 .player-state { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--lux-type-secondary); color: var(--lux-text-2); }
 .player-header .card-actions { margin-inline-start: auto; }
 
-/* The wings run to the right edge of the card, through its padding; a narrow card has the narrow wings. */
+/*
+    The wings run to the right edge of the card, through its padding; a narrow card has the narrow wings. The wide wings
+    are drawn for a card 500 wide inside and grow with a wider one, in steps, wings, chip and light together.
+*/
 .player-strip { margin-inline-end: -22px; overflow: hidden; }
 .player-strip ::deep .narrow-wings { display: none; }
+@container (min-width: 600px) { .player-strip ::deep .wide-wings { zoom: 1.2; } }
+@container (min-width: 700px) { .player-strip ::deep .wide-wings { zoom: 1.4; } }
+@container (min-width: 800px) { .player-strip ::deep .wide-wings { zoom: 1.6; } }
 
 /* Source, profile and output side by side; the output at the end. Without them the profile takes the card. */
 .player-legs { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr); align-items: start; gap: var(--lux-space-16) var(--lux-space-24); }

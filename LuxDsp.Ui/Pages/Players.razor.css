@@ -1,10 +1,18 @@
 /* The label of the profile and the state of its assignment on one line. */
 .card-grid ::deep .profile-label { display: flex; align-items: center; justify-content: space-between; gap: var(--lux-space-8); min-height: var(--lux-chip); }
 
-/* Two cards to a row on a desktop, one in a narrow window; a card that plays takes the whole row; the lists sit in the grid from its top, without the space of a section. */
-.player-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 30rem), 1fr)); }
-.player-grid ::deep .player-card.processing { grid-column: 1 / -1; }
-.player-grid > .page-section { align-content: start; margin-block-start: 0; }
+/*
+    The cards are tiles as wide as their wings need at least, as many to a row as fit, one in a narrow window; a tile
+    never grows to twice its width. The lists take the rows under the cards, their entries on the same tiles.
+*/
+.player-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 34rem), 1fr)); }
+.player-grid > .page-section { grid-column: 1 / -1; margin-block-start: var(--lux-space-12); }
+.player-grid > .page-section:first-child { margin-block-start: 0; }
+.player-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 34rem), 1fr)); gap: var(--lux-space-24); margin: 0; padding: 0; list-style: none; }
+.player-tiles > .list-row { border-top: 0; border-radius: var(--lux-radius-14); background: var(--lux-surface-1); }
+@media (max-width: 640px) {
+  .player-tiles { gap: var(--lux-space-16); }
+}
 
 /* The dead chip of a player not connected, before its name. */
 .page-section ::deep .offline-chip { margin-inline-end: var(--lux-space-12); }

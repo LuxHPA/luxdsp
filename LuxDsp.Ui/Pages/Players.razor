@@ -6,7 +6,7 @@
 @inject LiveState Live
 @inject Toasts Toasts
 
-@* The connected players, live, with their state and profile assignment, a player that plays across the page, the players refused for their protocol version until they connect, and the registered players that are not connected, which can be deleted *@
+@* The connected players, live, as tiles with their state and profile assignment, the players refused for their protocol version until they connect, and the registered players that are not connected, which can be deleted *@
 <PageHeader Title="@L["titles.players"]" DocumentTitle="@L["titles.players"]" TitleId="players-title" />
 
 @if (Live.Snapshot is not ControlSnapshot snapshot)
@@ -19,7 +19,7 @@ else
     {
         <EmptyState Title="@L["players.noneConnected"]" />
     }
-    @* The lists follow the cards in their grid, in the column a card leaves free *@
+    @* The lists follow the cards in their grid, on rows of their own *@
     <div class="@(snapshot.Players.Count > 0 ? "card-grid player-grid" : null)">
         @if (snapshot.Players.Count > 0)
         {
@@ -109,7 +109,7 @@ else
         {
             <section class="page-section" aria-labelledby="rejected-title">
                 <h2 id="rejected-title" class="section-title">@L["players.rejected"]</h2>
-                <ul class="list card">
+                <ul class="player-tiles">
                     @foreach (RejectedPlayer player in snapshot.RejectedPlayers)
                     {
                         <li @key="player.Id" class="list-row">
@@ -131,7 +131,7 @@ else
         {
             <section class="page-section" aria-labelledby="offline-title">
                 <h2 id="offline-title" class="section-title">@L["players.offline"]</h2>
-                <ul class="list card">
+                <ul class="player-tiles">
                     @foreach (RegisteredPlayer player in offline)
                     {
                         string name = NameOf(player.Name, player.Id);
