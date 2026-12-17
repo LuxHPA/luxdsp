@@ -1,5 +1,5 @@
 /* As wide as its message, except as a sheet; the dialog itself takes the focus only so that the page under it is inert. */
-@media (min-width: 641px) {
+@media (width >= 600px) {
   body:not([data-embedded]) #components-reconnect-modal { width: fit-content; }
 }
 #components-reconnect-modal:focus-visible { outline: none; }

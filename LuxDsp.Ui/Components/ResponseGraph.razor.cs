@@ -128,7 +128,7 @@ public sealed partial class ResponseGraph : IAsyncDisposable
     /// <summary>
     /// The viewport of a phone
     /// </summary>
-    private static readonly string s_phoneMedia = string.Create(CultureInfo.InvariantCulture, $"(max-width: {WindowClasses.WebPhoneMaxWidth}px)");
+    private static readonly string s_phoneMedia = string.Create(CultureInfo.InvariantCulture, $"(width < {WindowClasses.TabletMinWidth}px)");
 
     #endregion
 

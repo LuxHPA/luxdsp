@@ -12,11 +12,11 @@
 /* The graph is as tall as a share of its width, within the window: its plot keeps its proportions on any screen */
 ::deep .impulse-graph { --lux-graph-height: clamp(300px, 55cqi, calc(100dvh - 18rem)); }
 /* A narrow desktop: the list leaves at least three fifths of the row to the element. */
-@media (max-width: 1024px) and (min-width: 641px) {
+@media (600px <= width <= 1024px) {
   .library { grid-template-columns: minmax(min(16rem, 40%), min(20rem, 40%)) minmax(0, 1fr); }
 }
 /* Phones: the library and the open impulse are two screens, each with its own bar. */
-@media (max-width: 640px) {
+@media (width < 600px) {
   .library { grid-template-columns: minmax(0, 1fr); }
   .detail-open .impulse-list, .workspace:not(.detail-open) .detail { display: none; }
   .detail-open ::deep .list-bar { display: none; }

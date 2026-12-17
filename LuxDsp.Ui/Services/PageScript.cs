@@ -97,7 +97,7 @@ public sealed class PageScript : IAsyncDisposable
     /// <summary>
     /// Whether the viewport matches a media query now
     /// </summary>
-    /// <param name="query">The media query, as <c>(max-width: 640px)</c></param>
+    /// <param name="query">The media query, as <c>(width &lt; 600px)</c></param>
     /// <returns>Whether it matches</returns>
     public async Task<bool> MatchesMediaAsync(string query) => await (await this.ModuleAsync()).InvokeAsync<bool>("matchesMedia", query);
 

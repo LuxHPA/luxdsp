@@ -48,6 +48,6 @@ body[data-theme="dark"] .primary:active:not(:disabled, .loading), body[data-them
 .loading .label { visibility: hidden; }
 .loading ::deep .wait { position: absolute; inset: 0; margin: auto; background: color-mix(in srgb, currentColor 30%, transparent); }
 .loading ::deep .wait .light { background: currentColor; }
-@media (max-width: 640px) {
+@media (width < 600px) {
   .ghostsmall::after { content: ''; position: absolute; inset: -11px 0; }
 }

@@ -69,6 +69,6 @@
 .frame-content:not(:has(> :not(dialog) ~ :not(dialog))) > ::deep :not(dialog):has(> .lux-empty-state):not(:has(> .lux-empty-state ~ :not(dialog, :empty))) { display: flex; flex: 1 0 auto; flex-direction: column; }
 
 /* A desktop narrower than the labels of the destinations: the icons alone, the names for assistive technologies. */
-@media (min-width: 641px) and (max-width: 959px) {
+@media (600px <= width <= 959px) {
   .stem-nav ::deep .nav-label { display: none; }
 }

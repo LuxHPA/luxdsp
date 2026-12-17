@@ -37,7 +37,7 @@
 .title-field:focus-within ::deep .taper-title, .title-field:not(.filled) ::deep .taper-title { visibility: hidden; }
 
 /* Phones: the sections take a row of their own under the title. */
-@media (max-width: 640px) {
+@media (width < 600px) {
   .page-header { flex-wrap: wrap; margin-block-end: var(--lux-space-12); }
   /* The back is at the top of the stem, under its shoulder, on the ribbon; the header stays over the stem to hold it. */
   .page-header { z-index: 5; }
@@ -51,6 +51,6 @@
 
 /* The name of LuxDSP above the header of the page, a link to the players on a desktop. */
 .page-brand { display: flex; align-items: center; width: fit-content; min-height: var(--lux-space-36); }
-@media (max-width: 640px) {
+@media (width < 600px) {
   .page-brand { display: none; }
 }

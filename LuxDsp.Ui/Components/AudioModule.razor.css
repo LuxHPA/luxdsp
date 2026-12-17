@@ -19,7 +19,7 @@
 .biquad-row-label { grid-column: 1 / -1; }
 .biquad-row-label:first-child { margin-block-start: 0; }
 /* A narrow inspector: the shape or the preset on a row of its own, the values on the next. */
-@media (min-width: 641px) {
+@media (width >= 600px) {
   @container module-fields (max-width: 34rem) {
     .eq-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .crossfeed-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -30,7 +30,7 @@
     .eq-fields, .crossfeed-fields { grid-template-columns: minmax(0, 1fr); }
   }
 }
-@media (max-width: 640px) {
+@media (width < 600px) {
   .module-fields > ::deep * { flex-basis: 100%; }
   .crossfeed-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   /* A band in two dense rows: its shape beside the channels, then its frequency, Q and gain */

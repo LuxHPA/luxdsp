@@ -8,7 +8,7 @@
 }
 .settings > .card { break-inside: avoid; margin-block-end: var(--lux-space-24); }
 .settings-form { display: grid; gap: var(--lux-space-12); }
-@media (max-width: 640px) {
+@media (width < 600px) {
   .settings { column-gap: var(--lux-space-16); }
   .settings > .card { margin-block-end: var(--lux-space-16); }
 }

@@ -50,14 +50,14 @@ code { font: var(--lux-type-mono); overflow-wrap: anywhere; }
 .lux-dialog::backdrop { background: var(--lux-scrim); }
 @keyframes dialog-in { from { opacity: 0; transform: scale(.96); } }
 /* On a phone the dialog is a sheet: the full width, at the bottom, rounded at the top only, rising from the edge. */
-@media (max-width: 640px) {
+@media (width < 600px) {
   .lux-dialog { width: 100vw; max-width: none; max-height: calc(100dvh - var(--lux-space-24)); margin: auto 0 0; padding-block-end: calc(var(--lux-space-24) + env(safe-area-inset-bottom)); border-radius: var(--lux-radius-22) var(--lux-radius-22) 0 0; }
   .lux-dialog[open] { animation-name: sheet-in; }
 }
 body[data-embedded] .lux-dialog { width: 100vw; max-width: none; max-height: calc(100dvh - var(--lux-space-24)); margin: auto 0 0; padding-block-end: calc(var(--lux-space-24) + env(safe-area-inset-bottom)); border-radius: var(--lux-radius-22) var(--lux-radius-22) 0 0; }
 body[data-embedded] .lux-dialog[open] { animation-name: sheet-in; }
 /* The handle of a sheet, 12 from its top edge. */
-@media (max-width: 640px) {
+@media (width < 600px) {
   .lux-dialog::before { content: ''; position: absolute; top: var(--lux-space-12); left: 50%; width: 36px; height: 3px; border-radius: 2px; background: var(--lux-line); transform: translateX(-50%); }
 }
 body[data-embedded] .lux-dialog::before { content: ''; position: absolute; top: var(--lux-space-12); left: 50%; width: 36px; height: 3px; border-radius: 2px; background: var(--lux-line); transform: translateX(-50%); }
@@ -80,7 +80,7 @@ body[data-embedded] .lux-dialog::before { content: ''; position: absolute; top: 
 .card-actions { display: flex; align-items: center; gap: 0; flex: none; margin-inline-end: calc(-1 * var(--lux-space-8)); }
 .page-section { display: grid; gap: var(--lux-space-12); margin-block-start: var(--lux-space-36); }
 
-@media (max-width: 640px) {
+@media (width < 600px) {
   .card-grid { gap: var(--lux-space-16); }
   .page-section { margin-block-start: var(--lux-space-24); }
 }
@@ -114,7 +114,7 @@ body[data-embedded] .lux-dialog::before { content: ''; position: absolute; top: 
 */
 .list-row.selectable:active { background: color-mix(in srgb, var(--lux-text-1) 9%, transparent); }
 @media (hover: hover) { .list-row.selectable:hover:not(:active) { background: color-mix(in srgb, var(--lux-text-1) 5%, transparent); } }
-@media (min-width: 641px) {
+@media (width >= 600px) {
   .list-row.selected::after { content: ''; position: absolute; inset: auto 0 0 var(--lux-space-16); height: var(--lux-stroke-light); background: var(--lux-accent); filter: var(--lux-glow); }
   .list-row.selected .list-headline { font-weight: var(--lux-type-body-strong-active-weight); }
 }
@@ -124,7 +124,7 @@ body[data-embedded] .lux-dialog::before { content: ''; position: absolute; top: 
 .list-row > .add-row .lux-icon { width: var(--lux-icon-field); height: var(--lux-icon-field); }
 .list-row > .row-button:disabled { opacity: .38; cursor: default; }
 
-@media (max-width: 640px) {
+@media (width < 600px) {
   /* The data of a row wraps rather than being cut. */
   .list-supporting { white-space: normal; }
 }
@@ -163,7 +163,7 @@ body[data-embedded] .lux-dialog::before { content: ''; position: absolute; top: 
 .switch-row { display: flex; align-items: center; gap: var(--lux-space-8); min-height: var(--lux-touch); }
 .switch-row > label { font: var(--lux-type-body); color: var(--lux-text-1); }
 
-@media (max-width: 640px) {
+@media (width < 600px) {
   .form-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
@@ -236,7 +236,7 @@ body[data-embedded] .lux-dialog::before { content: ''; position: absolute; top: 
 .log-table :is(th, td) { height: auto; }
 
 /* Phones. */
-@media (max-width: 640px) {
+@media (width < 600px) {
   /* A table becomes a list: each row a block with its values on one line. */
   .data-table, .data-table tbody { display: block; }
   .data-table thead { display: none; }

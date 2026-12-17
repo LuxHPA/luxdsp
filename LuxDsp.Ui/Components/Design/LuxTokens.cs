@@ -115,7 +115,7 @@ public sealed class LuxTokens : ComponentBase
         Frame(css, LuxFrame.Tablet, StemShoulder.Tablet, LuxType.Display);
         css.Append("}}");
 
-        css.Append($"@media (max-width:{Px(WindowClasses.WebPhoneMaxWidth)}){{:root{{");
+        css.Append($"@media (width<{Px(WindowClasses.TabletMinWidth)}){{:root{{");
         Variable(css, "touch", Px(LuxSizes.TouchMin));
         Variable(css, "field", Px(LuxSizes.TouchMin));
         Variable(css, "row-1", Px(LuxSizes.RowMenu));

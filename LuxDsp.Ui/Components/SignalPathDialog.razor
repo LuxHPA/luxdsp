@@ -150,7 +150,7 @@
     {
         this._playerId = id;
         this._sheet = this.Embedding.Embedded
-            || await this.Script.MatchesMediaAsync(string.Create(CultureInfo.InvariantCulture, $"(max-width: {WindowClasses.WebPhoneMaxWidth}px)"));
+            || await this.Script.MatchesMediaAsync(string.Create(CultureInfo.InvariantCulture, $"(width < {WindowClasses.TabletMinWidth}px)"));
         this._expanded.Clear();
         this._open = true;
         this.LoadPlayer();

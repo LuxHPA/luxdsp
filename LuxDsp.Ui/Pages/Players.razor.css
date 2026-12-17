@@ -9,7 +9,7 @@
 .player-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 34rem), 1fr)); }
 .player-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 34rem), 1fr)); gap: var(--lux-space-24); margin: 0; padding: 0; list-style: none; }
 .player-tiles > .list-row { border-top: 0; border-radius: var(--lux-radius-14); background: var(--lux-surface-1); }
-@media (max-width: 640px) {
+@media (width < 600px) {
   .player-tiles { gap: var(--lux-space-16); }
 }
 

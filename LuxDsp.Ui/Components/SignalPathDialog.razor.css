@@ -3,7 +3,7 @@
 /* The route beside the title, its output in the accent; on a sheet on its own line under the title. */
 .route { flex: none; font: var(--lux-type-caption); color: var(--lux-text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .route-output { color: var(--lux-accent); }
-@media (max-width: 640px) {
+@media (width < 600px) {
   .route { flex-basis: 100%; order: 1; white-space: normal; }
 }
 body[data-embedded] .route { flex-basis: 100%; order: 1; white-space: normal; }
@@ -59,7 +59,7 @@ body[data-embedded] .route { flex-basis: 100%; order: 1; white-space: normal; }
 .details code { display: block; color: var(--lux-text-2); }
 
 /* Phones: the live values go under the step, and the toggle gets the width of a touch target. */
-@media (max-width: 640px) {
+@media (width < 600px) {
   .row { grid-template-columns: 32px minmax(0, 1fr) var(--lux-touch); grid-template-areas: 'node main toggle' '. chips chips'; row-gap: var(--lux-space-4); }
   .band > ::deep .chip-block > .row { grid-template-columns: minmax(0, 1fr) var(--lux-touch); grid-template-areas: 'main toggle' 'chips chips'; }
   .chips { justify-content: flex-start; }

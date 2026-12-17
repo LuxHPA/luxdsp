@@ -7,7 +7,7 @@
 .control-field { display: flex; align-items: center; gap: var(--lux-space-20); }
 
 /* Phones: the host has its own row, the port the next one */
-@media (max-width: 640px) {
+@media (width < 600px) {
   .address-row { flex-wrap: wrap; }
   .address-row ::deep .host-field { flex-basis: 100%; }
   .address-row ::deep .port-field { flex: 1 1 0; min-width: 0; }

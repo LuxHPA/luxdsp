@@ -22,7 +22,7 @@
 .nowrap { white-space: nowrap; }
 .message { white-space: pre-wrap; }
 /* Phones: the log on the screen surface, edge to edge, as tall as the screen leaves it between the bars. */
-@media (max-width: 640px) {
+@media (width < 600px) {
   /* With the keyboard open the screen leaves little: the log keeps a height of its own and the page scrolls. */
   .diagnostics { height: 100dvh; min-height: 24rem; }
   .log-card { padding: 0; }
