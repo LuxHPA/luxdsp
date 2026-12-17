@@ -10,7 +10,7 @@
     <HeaderContent>
         @if (_player is not null)
         {
-            <IconButton Icon="@s_logIcon" Label="@L["playerInfo.openLog"]" OnClick="OpenLogAsync" />
+            <LuxButton OnClick="OpenLogAsync">@L["playerInfo.openLog"]</LuxButton>
         }
         <IconButton Icon="LuxIcons.Clear" Label="@L["common.close"]" OnClick="@(() => _dialog!.HideAsync())" />
     </HeaderContent>
@@ -155,15 +155,6 @@
 </LuxDialog>
 
 @code {
-    #region Static fields
-
-    /// <summary>
-    /// The icon of the action that opens the log of the player
-    /// </summary>
-    private static readonly LuxHPA.Design.Icons.LuxIcon s_logIcon = LuxIcons.Log;
-
-    #endregion
-
     #region Fields
 
     /// <summary>
