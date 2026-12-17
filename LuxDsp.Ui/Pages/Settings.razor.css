@@ -1,6 +1,7 @@
 /*
-    The cards flow in balanced columns, more as the window widens: one below 960, two on a desktop, three, four, then as
-    many as fit at 40rem each; a card stays within 44rem, so that its values and switches stay close to their labels.
+    The cards flow in balanced columns, more as the window widens: one below 960, two on a desktop, three, four, then
+    on the widest screens a column for each card; the rows of data and the switches stay within 28rem, close to their
+    labels.
 */
 .settings { columns: 2; column-gap: var(--lux-space-24); }
 @media (max-width: 960px) {
@@ -13,9 +14,11 @@
   .settings { columns: 4; }
 }
 @media (min-width: 3600px) {
-  .settings { columns: auto 40rem; }
+  .settings { columns: 5; }
+  .settings > .card { break-after: column; }
 }
-.settings > .card { max-width: 44rem; break-inside: avoid; margin-block-end: var(--lux-space-24); }
+.settings > .card { break-inside: avoid; margin-block-end: var(--lux-space-24); }
+.settings ::deep :is(.data-rows, .lux-switch-row) { max-width: 28rem; }
 .settings-form { display: grid; gap: var(--lux-space-12); }
 @media (max-width: 640px) {
   .settings { column-gap: var(--lux-space-16); }
