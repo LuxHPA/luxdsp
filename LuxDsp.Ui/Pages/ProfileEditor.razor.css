@@ -47,6 +47,8 @@
 /* On a phone the rate in the corner of a graph is an icon with its menu */
 .rate-menu { display: none; }
 .response-page { --lux-graph-height: max(260px, calc(100dvh - 16rem)); display: grid; gap: var(--lux-space-4); padding-block: var(--lux-space-12); }
+/* The response above the chain exists only on a phone. */
+.chain-response { display: none; }
 
 /* A narrow desktop: the list leaves at least three fifths of the row to the element. */
 @media (max-width: 1024px) and (min-width: 641px) {
@@ -57,7 +59,11 @@
 @media (max-width: 640px) {
   .chain-grid { --lux-editor-top: 0px; grid-template-columns: minmax(0, 1fr); }
   .chain-grid ::deep .chain-panel { position: static; max-block-size: none; overflow: visible; }
-  .detail-open ::deep .chain-panel, .workspace:not(.detail-open) .inspector { display: none; }
+  .detail-open ::deep .chain-panel, .detail-open .chain-response { display: none; }
+  /* The chain screen: the response of the filter selected, or of the whole chain, above the chain; the rest of the filter on its own screen */
+  .workspace:not(.detail-open) .inspector { display: contents; }
+  .workspace:not(.detail-open) .inspector > :not(.response-panel) { display: none; }
+  .workspace:not(.detail-open) :is(.chain-response, .response-panel) { --lux-graph-height: 240px; display: grid; order: -1; }
   .detail-open ::deep .list-bar { display: none; }
   .detail-open ::deep .detail-bar { display: flex; }
   /* The element's bar names it and holds its actions. */

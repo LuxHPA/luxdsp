@@ -107,6 +107,17 @@
 
     <section id="profile-dsp" hidden="@(!EditorOpen)" aria-label="@L["editor.chain"]">
         <div class="chain-grid">
+            @* On a phone the chain shows the response of the filter selected, or of the whole chain without one *@
+            @if (EditorOpen && (selectedElement is null || !HasResponse(selectedElement)))
+            {
+                <section class="response-panel chain-response" aria-labelledby="chain-response-title">
+                    <ResponseGraph Response="_graphResponse" Pending="_graphStale">
+                        <h3 id="chain-response-title" class="visually-hidden">@L["editor.response"]</h3>
+                        @RateMenu(true)
+                    </ResponseGraph>
+                    @GraphState
+                </section>
+            }
             <FilterChain Class="chain-panel list" role="group" aria-label="@L["editor.chainElements"]">
                 @{ bool headroomSelected = _section == EditorSection.Headroom; }
                 <div class="list-row selectable @(headroomSelected ? "selected" : null)">
@@ -1621,7 +1632,7 @@
     }
 
     /// <summary>
-    /// Asks the server for the response shown: the selected element or its EQ group, or the whole chain
+    /// Asks the server for the response shown: the selected element or its EQ group, or the whole chain without one
     /// </summary>
     /// <param name="retainCurrent">True to keep the response shown as stale until the new one arrives</param>
     private void ScheduleGraph(bool retainCurrent = false)
@@ -1656,12 +1667,14 @@
                 scope = new ResponseScope.Element(module.Id);
             }
         }
-        else if (this._section == EditorSection.Response)
+        else
         {
+            // Without a filter that has a response the chain shows the whole chain, as the response does
             if (this.FirWithoutImpulse)
             {
                 this.InvalidateGraph();
-                this._graphError = this.L["editor.firWithoutImpulse"];
+                if (this._section == EditorSection.Response)
+                    this._graphError = this.L["editor.firWithoutImpulse"];
                 return;
             }
             if (!this.ChainValid)
@@ -1672,11 +1685,6 @@
             rate = this._profileAnalysisRate;
             analysed = this._document with { Name = name };
             scope = new ResponseScope.Chain();
-        }
-        else
-        {
-            this.InvalidateGraph();
-            return;
         }
         this.InvalidateGraph(!retainCurrent);
         ResponseRequest request = new ResponseRequest(Guid.NewGuid().ToString(), analysed, scope, rate);
