@@ -27,11 +27,6 @@ public sealed class LuxTokens : ComponentBase
     /// </summary>
     private const string MonoFamily = "Geist Mono";
 
-    /// <summary>
-    /// The widest the content of a desktop page grows, from content.left
-    /// </summary>
-    private const double ContentMaxWidth = 1200;
-
     #endregion
 
     #region Static fields
@@ -107,7 +102,6 @@ public sealed class LuxTokens : ComponentBase
         Variable(css, "icon-small", Px(LuxSizes.IconSmall));
         Variable(css, "icon-field", Px(LuxSizes.IconField));
         Frame(css, LuxFrame.Desktop, StemShoulder.Desktop, LuxType.Display);
-        Variable(css, "content-max", Px(ContentMaxWidth));
         Variable(css, "taper-last", Number(TaperWeights.Last));
 
         foreach (LuxTransition motion in Motions())
