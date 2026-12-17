@@ -310,7 +310,7 @@
     <value>Heartbeat</value>
   </data>
   <data name="settings.timeout" xml:space="preserve">
-    <value>Player disconnected after</value>
+    <value>Connection lost after</value>
   </data>
   <data name="settings.connected" xml:space="preserve">
     <value>Connected players</value>

@@ -310,7 +310,7 @@
     <value>Battito</value>
   </data>
   <data name="settings.timeout" xml:space="preserve">
-    <value>Player scollegato dopo</value>
+    <value>Connessione persa dopo</value>
   </data>
   <data name="settings.connected" xml:space="preserve">
     <value>Player collegati</value>
