@@ -202,7 +202,7 @@
     </ChildContent>
     <Actions>
         <LuxButton OnClick="@(() => _importDialog!.HideAsync())">@L["common.cancel"]</LuxButton>
-        <LuxButton Appearance="LuxButtonAppearance.Primary" Type="submit" form="@_importFormId" Disabled="@Live.Stale" Loading="@_busy" LoadingLabel="@L["impulses.importing"]">@L["impulses.import"]</LuxButton>
+        <LuxButton Appearance="LuxButtonAppearance.Primary" Type="submit" form="@_importFormId" Disabled="@(Live.Stale || _importFiles.Files.Count == 0)" Loading="@_busy" LoadingLabel="@L["impulses.importing"]">@L["impulses.import"]</LuxButton>
     </Actions>
 </LuxDialog>
 
