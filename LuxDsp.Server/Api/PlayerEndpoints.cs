@@ -2,6 +2,7 @@ using Microsoft.Extensions.Primitives;
 using LuxDsp.Engine;
 using LuxDsp.Engine.Conversion;
 using LuxDsp.Engine.Players;
+using LuxDsp.Server.Live;
 using LuxDsp.Server.Logging;
 using LuxDsp.Server.Settings;
 using LuxHPA.Api.Json;
@@ -37,9 +38,9 @@ public static class PlayerEndpoints
     /// <param name="session">The group of the routes that need a session</param>
     public static void Map(RouteGroupBuilder session)
     {
-        session.MapGetAndHead("/players", (PlayerRegistry players, SettingsStore settings, VulkanEngine vulkan) =>
+        session.MapGetAndHead("/players", (PlayerRegistry players, SettingsStore settings, VulkanEngine vulkan, WaveformFeed waveforms) =>
             TypedResults.Json(
-                players.Snapshot(settings.Current.Engine.Backend, vulkan).Select(PlayerModels.ToModel).ToList(),
+                players.Snapshot(settings.Current.Engine.Backend, vulkan).Select(player => player.ToModel(waveforms.Of(player.Id))).ToList(),
                 ApiJsonContext.Relaxed.ListPlayerStatus));
 
         session.MapGetAndHead("/registered-players", async (HttpContext http, PlayerRegistry players) =>

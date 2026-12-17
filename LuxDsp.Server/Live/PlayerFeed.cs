@@ -40,6 +40,11 @@ public sealed class PlayerFeed : BackgroundService
     private readonly SourceHost _sources;
 
     /// <summary>
+    /// The envelopes of the tracks the LuxDSP players play
+    /// </summary>
+    private readonly WaveformFeed _waveforms;
+
+    /// <summary>
     /// The clients of the live hub
     /// </summary>
     private readonly IHubContext<LiveHub> _hub;
@@ -89,11 +94,13 @@ public sealed class PlayerFeed : BackgroundService
     /// Creates the feed
     /// </summary>
     /// <param name="sources">The source of the server</param>
+    /// <param name="waveforms">The envelopes of the tracks the LuxDSP players play</param>
     /// <param name="hub">The clients of the live hub</param>
     /// <param name="lifetime">The lifetime of the application</param>
-    public PlayerFeed(SourceHost sources, IHubContext<LiveHub> hub, IHostApplicationLifetime lifetime)
+    public PlayerFeed(SourceHost sources, WaveformFeed waveforms, IHubContext<LiveHub> hub, IHostApplicationLifetime lifetime)
     {
         this._sources = sources;
+        this._waveforms = waveforms;
         this._hub = hub;
         this._stopping = lifetime.ApplicationStopping;
         this._sources.PlayerChanged += playerId => this._changedPlayers.Writer.TryWrite(playerId);
@@ -152,7 +159,7 @@ public sealed class PlayerFeed : BackgroundService
             follower.PlayerId = playerId;
             follower.Control = control;
             follower.Handle = playerId is not null ? control?.Follow(playerId) : null;
-            live = this.Enqueue(follower, playerId is null ? null : control?.Snapshot(playerId)?.ToModel());
+            live = this.Enqueue(follower, playerId is null ? null : control?.Snapshot(playerId)?.ToModel(this._waveforms.OfControlPlayer(playerId)));
         }
         await SentAsync(follower, live.Revision, cancellationToken);
         return live;
@@ -303,7 +310,7 @@ public sealed class PlayerFeed : BackgroundService
         {
             PlayerSnapshot? snapshot = follower.PlayerId is string id ? follower.Control?.Snapshot(id) : null;
             if (when(snapshot))
-                this.Enqueue(follower, snapshot?.ToModel());
+                this.Enqueue(follower, follower.PlayerId is string followed ? snapshot?.ToModel(this._waveforms.OfControlPlayer(followed)) : null);
         }
     }
 

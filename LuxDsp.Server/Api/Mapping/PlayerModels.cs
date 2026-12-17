@@ -17,8 +17,9 @@ public static class PlayerModels
     /// Maps <paramref name="player"/> to its API model
     /// </summary>
     /// <param name="player">The value to map</param>
+    /// <param name="waveform">The envelope of the track it plays, when it is measured</param>
     /// <returns>The API model</returns>
-    public static M.PlayerStatus ToModel(this PlayerPresence player) =>
+    public static M.PlayerStatus ToModel(this PlayerPresence player, M.Waveform? waveform) =>
         new M.PlayerStatus(
             player.Id,
             player.Name,
@@ -39,7 +40,8 @@ public static class PlayerModels
                     playback.BufferCapacityUnits is WireU64 capacity ? capacity.Value : null,
                     playback.Underruns,
                     playback.ErrorCode is TrackFailure code ? EnumModels.Map<TrackFailure, M.PlaybackErrorCode>(code) : null,
-                    playback.Issues.ToModels())
+                    playback.Issues.ToModels(),
+                    waveform)
                 : null,
             new M.SourcePresence(player.Source.Connected, player.Source.Error, player.Source.VolumeError),
             player.ProfileRevision is ProfileRevisionPresence revision ? new M.ProfileRevisionPresence(revision.Desired, revision.Applied) : null,

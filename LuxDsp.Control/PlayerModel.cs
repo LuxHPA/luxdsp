@@ -283,6 +283,10 @@ public sealed record QueueItem(
 /// The pages of albums carry the format only of the albums whose format the control already read; the others take it
 /// from <see cref="IPlayerControl.GetAlbumFormatsAsync"/>
 /// </param>
+/// <param name="Waveforms">
+/// The control tells the identity, the duration and the position of the track of a LuxDSP player, which place the
+/// envelope LuxDSP measures
+/// </param>
 public sealed record ControlCapabilities(
     bool EditableQueue,
     bool ArtistImage,
@@ -291,7 +295,8 @@ public sealed record ControlCapabilities(
     LibraryIndexes Indexes,
     LibraryFilters Filters,
     bool ShufflePlay,
-    bool AlbumFormats);
+    bool AlbumFormats,
+    bool Waveforms);
 
 /// <summary>
 /// An order of a list of the library

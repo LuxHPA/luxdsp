@@ -49,7 +49,8 @@ public static class ControlModels
                 control.Capabilities.Filters.Genres,
                 control.Capabilities.Filters.Playlists),
             control.Capabilities.ShufflePlay,
-            control.Capabilities.AlbumFormats);
+            control.Capabilities.AlbumFormats,
+            control.Capabilities.Waveforms);
 
     /// <summary>
     /// Maps <paramref name="sorts"/> to its API model
@@ -96,8 +97,9 @@ public static class ControlModels
     /// Maps <paramref name="snapshot"/> to its API model
     /// </summary>
     /// <param name="snapshot">The value to map</param>
+    /// <param name="waveform">The envelope of the track, when the player is a LuxDSP player that measures it</param>
     /// <returns>The API model</returns>
-    public static M.PlayerSnapshot ToModel(this PlayerSnapshot snapshot) =>
+    public static M.PlayerSnapshot ToModel(this PlayerSnapshot snapshot, M.Waveform? waveform) =>
         new M.PlayerSnapshot(
             new M.ControlPlayer(
                 snapshot.Player.Id,
@@ -128,7 +130,8 @@ public static class ControlModels
                     track.StartsRadio)
                 : null,
             new M.QueueSummary(
-                snapshot.Queue.Count, snapshot.Queue.CurrentIndex, snapshot.Queue.RemainingSeconds, snapshot.Queue.Version));
+                snapshot.Queue.Count, snapshot.Queue.CurrentIndex, snapshot.Queue.RemainingSeconds, snapshot.Queue.Version),
+            waveform);
 
     /// <summary>
     /// Maps <paramref name="page"/> to its API model

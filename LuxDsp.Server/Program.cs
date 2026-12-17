@@ -168,6 +168,8 @@ try
     builder.Services.AddAuthorization();
     builder.Services.AddSignalR()
         .AddJsonProtocol(json => json.PayloadSerializerOptions = ApiJsonContext.Relaxed.Options);
+    builder.Services.AddSingleton<WaveformFeed>();
+    builder.Services.AddHostedService(services => services.GetRequiredService<WaveformFeed>());
     builder.Services.AddSingleton<LiveFeed>();
     builder.Services.AddHostedService(services => services.GetRequiredService<LiveFeed>());
     builder.Services.AddSingleton<SourceHost>();

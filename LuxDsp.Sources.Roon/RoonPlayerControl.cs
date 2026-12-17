@@ -85,7 +85,8 @@ public sealed partial class RoonPlayerControl : IPlayerControl
         Filters: LibraryFilters.All,
         ShufflePlay: true,
         // The albums of the queries come with their format
-        AlbumFormats: false);
+        AlbumFormats: false,
+        Waveforms: true);
 
     #endregion
 

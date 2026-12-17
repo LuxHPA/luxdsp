@@ -68,6 +68,11 @@ public sealed class LiveFeed : BackgroundService
     private readonly VulkanEngine _vulkan;
 
     /// <summary>
+    /// The envelopes of the tracks the players play
+    /// </summary>
+    private readonly WaveformFeed _waveforms;
+
+    /// <summary>
     /// The sessions of the API, which the connections are checked against
     /// </summary>
     private readonly AuthService _auth;
@@ -119,6 +124,7 @@ public sealed class LiveFeed : BackgroundService
     /// <param name="sources">The source of the server</param>
     /// <param name="apis">The sources, which map the settings of their kind</param>
     /// <param name="vulkan">The probe of the Vulkan engine</param>
+    /// <param name="waveforms">The envelopes of the tracks the players play</param>
     /// <param name="auth">The sessions of the API</param>
     /// <param name="hub">The clients of the live hub</param>
     /// <param name="lifetime">The lifetime of the application</param>
@@ -128,6 +134,7 @@ public sealed class LiveFeed : BackgroundService
         SourceHost sources,
         SourceApis apis,
         VulkanEngine vulkan,
+        WaveformFeed waveforms,
         AuthService auth,
         IHubContext<LiveHub> hub,
         IHostApplicationLifetime lifetime)
@@ -137,10 +144,11 @@ public sealed class LiveFeed : BackgroundService
         this._sources = sources;
         this._apis = apis;
         this._vulkan = vulkan;
+        this._waveforms = waveforms;
         this._auth = auth;
         this._hub = hub;
         this._stopping = lifetime.ApplicationStopping;
-        ControlSnapshot snapshot = LiveSnapshots.Create(players, settings, sources, apis, vulkan);
+        ControlSnapshot snapshot = LiveSnapshots.Create(players, settings, sources, apis, vulkan, waveforms);
         this._current = new LiveSnapshot(snapshot, 1);
         this._currentJson = JsonSerializer.SerializeToUtf8Bytes(snapshot, ApiJsonContext.Relaxed.ControlSnapshot);
         this._stopping.Register(() =>
@@ -285,7 +293,7 @@ public sealed class LiveFeed : BackgroundService
                 }
             }
 
-            ControlSnapshot snapshot = LiveSnapshots.Create(this._players, this._settings, this._sources, this._apis, this._vulkan);
+            ControlSnapshot snapshot = LiveSnapshots.Create(this._players, this._settings, this._sources, this._apis, this._vulkan, this._waveforms);
             byte[] json = JsonSerializer.SerializeToUtf8Bytes(snapshot, ApiJsonContext.Relaxed.ControlSnapshot);
             bool playing = whilePlaying && snapshot.Players.Any(player => player.Playback?.State == PlaybackState.Playing);
             if (!playing && json.AsSpan().SequenceEqual(this._currentJson))
