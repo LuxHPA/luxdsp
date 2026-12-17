@@ -32,7 +32,6 @@
                       Name="sourceHost"
                       AutoComplete="off"
                       spellcheck="false"
-                      Placeholder="192.168.1.10"
                       Mono
                       Immediate
                       @bind-Value="_host"
@@ -62,11 +61,7 @@
                 <ControlStateText State="@(Live.Snapshot?.Control ?? ControlState.None)" />
             }
         </div>
-        @if (!_control)
-        {
-            <p class="muted">@L["source.oneWay"]</p>
-        }
-        else if (_source == LmsValue)
+        @if (_control && _source == LmsValue)
         {
             <LmsSourceFields @bind-WebPort="_webPort"
                              @bind-WebPort:after="EditedAsync"
@@ -76,7 +71,7 @@
                              @bind-Password:after="EditedAsync"
                              KeepsPassword="KeepsPassword" />
         }
-        else if (_source == RoonValue)
+        else if (_control && _source == RoonValue)
         {
             <RoonSourceFields @bind-ProfileId="_profileId"
                               @bind-ProfileId:after="EditedAsync"

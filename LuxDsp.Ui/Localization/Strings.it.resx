@@ -336,9 +336,6 @@
   <data name="source.port" xml:space="preserve">
     <value>Porta SlimProto</value>
   </data>
-  <data name="source.oneWay" xml:space="preserve">
-    <value>Senza il controllo, il player segue il volume del server musicale in un solo verso.</value>
-  </data>
   <data name="source.invalidHost" xml:space="preserve">
     <value>Host non valido: scrivi un nome o un indirizzo IP, per esempio 192.168.1.10.</value>
   </data>
