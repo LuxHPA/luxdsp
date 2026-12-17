@@ -10,7 +10,7 @@ namespace LuxDsp.Ui.Components.Design;
 /// <summary>
 /// The design tokens of the pages as CSS variables named <c>--lux-*</c>, written once in the head of the host page from
 /// the design library: the fonts, the type scale, the spacing, the radii, the sizes and the motion on the root, with the
-/// measures of the L frame of the desktop and, up to the phone width and inside LuxDroid, of the phone; the colours, the shadows and the glow on the body and the backdrops of its dialogs, light by default and dark with <c>data-theme="dark"</c>. It is the
+/// measures of the L frame of the desktop, up to the phone width and inside LuxDroid of the phone, and under the height of a landscape phone of the landscape phone; the colours, the shadows and the glow on the body and the backdrops of its dialogs, light by default and dark with <c>data-theme="dark"</c>. It is the
 /// only place of the pages that holds a visual value
 /// </summary>
 public sealed class LuxTokens : ComponentBase
@@ -122,6 +122,11 @@ public sealed class LuxTokens : ComponentBase
         Variable(css, "row-menu", Px(LuxSizes.RowMenu));
         Variable(css, "chip-option", Px(LuxChips.Option));
         Frame(css, LuxFrame.Phone, StemShoulder.Phone, LuxType.DisplayMd);
+        css.Append("}}");
+
+        // A page lower than a landscape phone takes its frame, whatever its width
+        css.Append($"@media (height<{Px(WindowClasses.PhoneLandscapeMaxHeight)}){{:root{{");
+        Frame(css, LuxFrame.PhoneLandscape, StemShoulder.PhoneLandscape, LuxType.DisplayMd);
         css.Append("}}");
 
         // Inside LuxDroid the pages take the frame of the phone at every width, as the app around them
