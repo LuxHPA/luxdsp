@@ -1,4 +1,4 @@
-@* An action shown as an icon, with its label as accessible name: drawn 40, sensitive on 48 on phones; a selected action is in the accent, a deleting one in the error colour *@
+@* An action shown as an icon, with its label as accessible name: drawn 40, sensitive on 48 on phones; a selected action is in the accent, a deleting one turns to the error colour under the pointer, the press or the focus *@
 <button type="button" id="@_id" class="icon-button @(Danger ? "danger" : null) @(Selected ? "selected" : null) @(Small ? "small" : null) @Class" aria-label="@(AccessibleName ?? Label)" disabled="@Disabled" aria-disabled="@(Loading ? "true" : null)" aria-busy="@(Loading ? "true" : null)" @onclick="ClickAsync" @attributes="AdditionalAttributes">
     @if (Loading)
     {

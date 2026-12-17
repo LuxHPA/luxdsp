@@ -17,7 +17,9 @@
 @media (hover: hover) { .icon-button:hover:not(:disabled)::before { opacity: .05; } }
 .icon-button > ::deep * { position: relative; }
 .selected, .icon-button[aria-pressed="true"], .icon-button[aria-expanded="true"] { color: var(--lux-accent); }
-.danger:not(:disabled) { color: var(--lux-error); }
+/* A deleting action is grey at rest like the others and turns to the error colour only when pressed, hovered or focused. */
+.danger:active:not(:disabled), .danger:focus-visible:not(:disabled) { color: var(--lux-error); }
+@media (hover: hover) { .danger:hover:not(:disabled) { color: var(--lux-error); } }
 .small { width: 30px; height: 32px; }
 .small::before { width: 30px; height: 32px; }
 .small ::deep .lux-icon { width: var(--lux-icon-small); height: var(--lux-icon-small); }
