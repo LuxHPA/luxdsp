@@ -1,9 +1,10 @@
 @using LuxHPA.Design.Geometry
 @*
     A player: its node, its name and its state with its actions; its messages; its wings, which carry its stream into its
-    chip, taller and lit while it plays, narrower in a narrow card; then its source, its profile and its output side by side
+    chip, taller and lit while it plays, narrower in a narrow card; then its profile, between its source and its output
+    while the chip processes the stream
 *@
-<article class="card player-card" aria-labelledby="@TitleId">
+<article class="card player-card @(Processing == ChipState.On ? "processing" : null)" aria-labelledby="@TitleId">
     <header class="player-header">
         @Mark
         <h2 id="@TitleId">@Name</h2>
@@ -16,15 +17,21 @@
         <Wings Class="narrow-wings" Geometry="WingsGeometry.CardNarrow" State="Processing" Lit="Lit"><LuxIcon Icon="LuxIcons.Dsp" /></Wings>
     </div>
     <div class="player-legs">
-        <div class="leg">
-            <span class="leg-label">@SourceLabel</span>
-            <span class="leg-value numeric">@SourceStream</span>
-        </div>
+        @if (Processing == ChipState.On)
+        {
+            <div class="leg">
+                <span class="leg-label">@SourceLabel</span>
+                <span class="leg-value numeric">@SourceStream</span>
+            </div>
+        }
         <div class="leg profile-leg">@Profile</div>
-        <div class="leg output-leg">
-            <span class="leg-label">@OutputLabel</span>
-            <span class="leg-value numeric">@OutputStream</span>
-        </div>
+        @if (Processing == ChipState.On)
+        {
+            <div class="leg output-leg">
+                <span class="leg-label">@OutputLabel</span>
+                <span class="leg-value numeric">@OutputStream</span>
+            </div>
+        }
     </div>
 </article>
 

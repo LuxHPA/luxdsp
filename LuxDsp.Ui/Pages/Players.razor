@@ -6,7 +6,7 @@
 @inject LiveState Live
 @inject Toasts Toasts
 
-@* The connected players, live, with their state and profile assignment, the players refused for their protocol version until they connect, and the registered players that are not connected, which can be deleted *@
+@* The connected players, live, with their state and profile assignment, a player that plays across the page, the players refused for their protocol version until they connect, and the registered players that are not connected, which can be deleted *@
 <PageHeader Title="@L["titles.players"]" DocumentTitle="@L["titles.players"]" TitleId="players-title" />
 
 @if (Live.Snapshot is not ControlSnapshot snapshot)
@@ -19,10 +19,11 @@ else
     {
         <EmptyState Title="@L["players.noneConnected"]" />
     }
-    else
-    {
-        bool stale = Live.Stale;
-        <div class="card-grid">
+    @* The lists follow the cards in their grid, in the column a card leaves free *@
+    <div class="@(snapshot.Players.Count > 0 ? "card-grid player-grid" : null)">
+        @if (snapshot.Players.Count > 0)
+        {
+            bool stale = Live.Stale;
             @foreach (PlayerStatus player in snapshot.Players)
             {
                 PlayerView card = this.Describe(player, stale);
@@ -102,47 +103,49 @@ else
                     </Profile>
                 </PlayerCard>
             }
-        </div>
-    }
-    @if (snapshot.RejectedPlayers.Count > 0)
-    {
-        <section class="page-section" aria-labelledby="rejected-title">
-            <h2 id="rejected-title" class="section-title">@L["players.rejected"]</h2>
-            <ul class="list card">
-                @foreach (RejectedPlayer player in snapshot.RejectedPlayers)
-                {
-                    <li @key="player.Id" class="list-row">
-                        <div class="list-text">
-                            <span class="list-headline">@NameOf(player.Name, player.Id)</span>
-                            <span class="list-supporting">@L["players.rejectedVersions", player.Version ?? "—", player.PlayerProtocolVersion?.ToString(CultureInfo.InvariantCulture) ?? L["players.rejectedNoVersion"].Value, player.ServerProtocolVersion]</span>
-                        </div>
-                        <Tag Dot Tone="LuxTone.Error">@L["players.update." + SnakeCaseEnumConverter<ProtocolUpdate>.Name(player.Update)]</Tag>
-                    </li>
-                }
-            </ul>
-        </section>
-    }
-    HashSet<string> connected = snapshot.Players.Select(player => player.Id).ToHashSet();
-    List<RegisteredPlayer> offline = _registered.Where(player => !connected.Contains(player.Id)).ToList();
-    @if (offline.Count > 0)
-    {
-        <section class="page-section" aria-labelledby="offline-title">
-            <h2 id="offline-title" class="section-title">@L["players.offline"]</h2>
-            <ul class="list card">
-                @foreach (RegisteredPlayer player in offline)
-                {
-                    string name = NameOf(player.Name, player.Id);
-                    <li @key="player.Id" class="list-row">
-                        <div class="list-text">
-                            <span class="list-headline">@name</span>
-                            <span class="list-supporting">@(player.Profile is string profile ? _profiles.FirstOrDefault(listing => listing.Id == profile)?.Document.Name ?? profile : L["players.noProfile"])</span>
-                        </div>
-                        <IconButton Icon="@s_deleteIcon" Danger Label="@L["common.delete"]" AccessibleName="@L["players.deleteOf", name]" Disabled="@(_forgetting || Live.Stale)" OnClick="@(() => AskForgetAsync(player))" />
-                    </li>
-                }
-            </ul>
-        </section>
-    }
+        }
+        @if (snapshot.RejectedPlayers.Count > 0)
+        {
+            <section class="page-section" aria-labelledby="rejected-title">
+                <h2 id="rejected-title" class="section-title">@L["players.rejected"]</h2>
+                <ul class="list card">
+                    @foreach (RejectedPlayer player in snapshot.RejectedPlayers)
+                    {
+                        <li @key="player.Id" class="list-row">
+                            <div class="list-text">
+                                <span class="list-headline">@NameOf(player.Name, player.Id)</span>
+                                <span class="list-supporting">@L["players.rejectedVersions", player.Version ?? "—", player.PlayerProtocolVersion?.ToString(CultureInfo.InvariantCulture) ?? L["players.rejectedNoVersion"].Value, player.ServerProtocolVersion]</span>
+                            </div>
+                            <Tag Dot Tone="LuxTone.Error">@L["players.update." + SnakeCaseEnumConverter<ProtocolUpdate>.Name(player.Update)]</Tag>
+                        </li>
+                    }
+                </ul>
+            </section>
+        }
+        @{
+            HashSet<string> connected = snapshot.Players.Select(player => player.Id).ToHashSet();
+            List<RegisteredPlayer> offline = _registered.Where(player => !connected.Contains(player.Id)).ToList();
+        }
+        @if (offline.Count > 0)
+        {
+            <section class="page-section" aria-labelledby="offline-title">
+                <h2 id="offline-title" class="section-title">@L["players.offline"]</h2>
+                <ul class="list card">
+                    @foreach (RegisteredPlayer player in offline)
+                    {
+                        string name = NameOf(player.Name, player.Id);
+                        <li @key="player.Id" class="list-row">
+                            <div class="list-text">
+                                <span class="list-headline">@name</span>
+                                <span class="list-supporting">@(player.Profile is string profile ? _profiles.FirstOrDefault(listing => listing.Id == profile)?.Document.Name ?? profile : L["players.noProfile"])</span>
+                            </div>
+                            <IconButton Icon="@s_deleteIcon" Danger Label="@L["common.delete"]" AccessibleName="@L["players.deleteOf", name]" Disabled="@(_forgetting || Live.Stale)" OnClick="@(() => AskForgetAsync(player))" />
+                        </li>
+                    }
+                </ul>
+            </section>
+        }
+    </div>
 }
 
 <ConfirmDialog @ref="_forgetDialog"

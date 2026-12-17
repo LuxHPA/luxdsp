@@ -1,2 +1,7 @@
 /* The label of the profile and the state of its assignment on one line. */
 .card-grid ::deep .profile-label { display: flex; align-items: center; justify-content: space-between; gap: var(--lux-space-8); min-height: var(--lux-chip); }
+
+/* Two cards to a row on a desktop, one in a narrow window; a card that plays takes the whole row; the lists sit in the grid from its top, without the space of a section. */
+.player-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 30rem), 1fr)); }
+.player-grid ::deep .player-card.processing { grid-column: 1 / -1; }
+.player-grid > .page-section { align-content: start; margin-block-start: 0; }

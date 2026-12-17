@@ -8,8 +8,9 @@
 .player-strip { margin-inline-end: -22px; overflow: hidden; }
 .player-strip ::deep .narrow-wings { display: none; }
 
-/* Source, profile and output side by side; the output at the end. */
+/* Source, profile and output side by side; the output at the end. Without them the profile takes the card. */
 .player-legs { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr); align-items: start; gap: var(--lux-space-16) var(--lux-space-24); }
+.player-card:not(.processing) .player-legs { grid-template-columns: minmax(0, 1fr); }
 .leg { display: grid; gap: var(--lux-space-4); min-width: 0; }
 .player-legs ::deep .leg-label { font: var(--lux-type-label); letter-spacing: var(--lux-type-label-tracking); text-transform: uppercase; color: var(--lux-text-2); }
 .leg-value { display: flex; flex-wrap: wrap; align-items: center; gap: var(--lux-space-8); overflow-wrap: anywhere; }
@@ -19,7 +20,7 @@
 /* A card of medium width: the profile takes its own row under the source and the output. */
 @container (max-width: 640px) {
   .player-legs { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  .profile-leg { grid-column: 1 / -1; grid-row: 2; }
+  .processing .profile-leg { grid-column: 1 / -1; grid-row: 2; }
 }
 /* A narrow card: the state goes under the name; source, profile and output one under the other. */
 @container (max-width: 480px) {
@@ -28,8 +29,8 @@
   .player-header { flex-wrap: wrap; gap: 0 var(--lux-space-8); }
   .player-header h2 { flex: 1 1 0; }
   .player-state { order: 1; flex-basis: 100%; }
-  .player-legs { grid-template-columns: minmax(0, 1fr); }
-  .profile-leg { grid-column: auto; grid-row: auto; }
+  .player-card .player-legs { grid-template-columns: minmax(0, 1fr); }
+  .processing .profile-leg { grid-column: auto; grid-row: auto; }
   .output-leg { justify-items: start; text-align: start; }
   .output-leg .leg-value { justify-content: flex-start; }
 }
