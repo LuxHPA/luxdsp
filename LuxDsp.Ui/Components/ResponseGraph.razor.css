@@ -3,7 +3,9 @@
 .response-graph { display: grid; gap: var(--lux-space-8); min-width: 0; }
 .graph-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--lux-space-8) var(--lux-space-16); min-width: 0; }
 .zoom-menu { display: none; margin-inline-start: auto; }
-.graph-plot { position: relative; min-width: 0; container: graph-plot / inline-size; }
+/* A graph stretched by its parent gives the height to the drawing */
+.response-graph:has(> .graph-plot) { grid-template-rows: minmax(0, 1fr); }
+.graph-plot { position: relative; display: flex; flex-direction: column; min-width: 0; container: graph-plot / inline-size; }
 /* The toolbar spans the band above the plot and leaves under it the room of the magnitude unit */
 .graph-plot > .graph-toolbar { position: absolute; z-index: 1; inset-block-start: 0; inset-inline: 0; block-size: calc(var(--plot-top) - 20px); flex-wrap: nowrap; gap: var(--lux-space-12); }
 .graph-plot > .graph-toolbar .graph-heading, .graph-plot > .graph-toolbar ::deep .graph-views { flex: none; width: auto; }
@@ -14,7 +16,7 @@
 .graph-controls { gap: var(--lux-space-8) var(--lux-space-16); margin-inline-start: auto; }
 .graph-control-group > span { margin-inline-end: var(--lux-space-4); }
 /* One finger on the plot scrolls the page vertically, on a point it drags it; two fingers go to the graph script */
-.audio-graph { display: block; width: 100%; height: var(--lux-graph-height, 300px); min-height: 0; touch-action: pan-y; }
+.audio-graph { display: block; flex: 1 0 auto; width: 100%; height: var(--lux-graph-height, 300px); min-height: 0; touch-action: pan-y; }
 .audio-graph * { pointer-events: none; }
 .audio-graph.graph-probing { cursor: crosshair; }
 .graph-reading { min-height: 1lh; display: flex; flex-wrap: wrap; gap: var(--lux-space-4) var(--lux-space-16); align-items: baseline; font-variant-numeric: tabular-nums; }

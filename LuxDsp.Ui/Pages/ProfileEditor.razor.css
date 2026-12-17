@@ -37,12 +37,24 @@
 .inspector-row > .card-actions { margin-inline-start: auto; }
 .inspector-row ::deep .inspector-name { flex: 0 1 18rem; }
 .inspector ::deep .value-field { max-width: 20rem; }
-/* The response fills the height left in the window; its heading is for assistive technologies only. */
+/* The response's heading is for assistive technologies only. */
 .response-panel {
-  --lux-graph-height: max(240px, calc(100dvh - 20.5rem));
+  --lux-graph-height: 240px;
   display: grid;
   gap: var(--lux-space-4);
   padding-block-start: var(--lux-space-8);
+}
+/*
+    Beside the chain, an element with a graph reaches the bottom of the window, under the name of LuxDSP, the header and
+    above the margin of the page: the graph takes the height its settings leave.
+*/
+@media (min-width: 641px) {
+  .inspector:has(> .response-panel .graph-plot) {
+    display: flex;
+    flex-direction: column;
+    min-block-size: calc(100dvh - 2 * var(--lux-space-36) - var(--lux-app-bar) - var(--lux-space-24));
+  }
+  .inspector > .response-panel:has(.graph-plot) { flex: 1 1 auto; grid-template-rows: minmax(0, 1fr); }
 }
 /* The rate takes the width of its value. */
 .workspace ::deep .rate-field { flex: none; }
