@@ -1,5 +1,5 @@
 /* The log of the tab fills the window under the header: the filters on one line, then the lines with their own scroll. */
-.diagnostics { display: flex; flex-direction: column; height: calc(100dvh - var(--lux-space-24)); min-height: 30rem; }
+.diagnostics { display: flex; flex-direction: column; height: calc(100dvh - var(--lux-space-36)); min-height: 30rem; }
 .log-card { display: flex; flex: 1 1 0; flex-direction: column; gap: var(--lux-space-12); min-height: 0; }
 .log-card[hidden] { display: none; }
 .log-card > * { flex: none; }

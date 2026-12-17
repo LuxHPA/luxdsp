@@ -141,7 +141,11 @@
             {
                 <p class="field-error" role="alert">@_playerError</p>
             }
-            @if (!string.IsNullOrEmpty(_logPlayer))
+            @if (string.IsNullOrEmpty(_logPlayer))
+            {
+                <EmptyState Title="@L["diagnostics.choosePlayer"]" />
+            }
+            else
             {
                 <div class="log-viewport" tabindex="0" aria-label="@L["diagnostics.playerLines"]">
                     <table class="data-table log-table">
