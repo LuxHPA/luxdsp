@@ -6,7 +6,6 @@
 
 /* The wings run to the right edge of the card, through its padding; a narrow card has the narrow wings. */
 .player-strip { margin-inline-end: -22px; overflow: hidden; }
-.player-strip ::deep .lux-icon { width: var(--lux-icon-small); height: var(--lux-icon-small); }
 .player-strip ::deep .narrow-wings { display: none; }
 
 /* Source, profile and output side by side; the output at the end. */

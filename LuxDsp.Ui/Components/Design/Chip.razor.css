@@ -3,6 +3,7 @@
 .lux-chip ::deep .chip-shape { display: block; width: 100%; height: auto; overflow: visible; }
 .lux-chip ::deep .chip-body { stroke-width: var(--lux-stroke-control); vector-effect: non-scaling-stroke; }
 .lux-chip > ::deep :not(.chip-shape) { position: absolute; }
+.lux-chip > ::deep .lux-icon { width: var(--chip-icon); height: var(--chip-icon); }
 .on { color: var(--lux-on-accent); }
 .on ::deep .chip-shape { filter: var(--lux-glow); }
 .on ::deep :is(.chip-body, .chip-pin) { fill: var(--lux-accent); }
