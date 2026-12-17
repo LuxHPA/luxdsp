@@ -216,38 +216,18 @@
 
         double position = waveform.Position + (this.State == ChipState.On ? Stopwatch.GetElapsedTime(this._received).TotalSeconds : 0);
         double played = Math.Clamp(position / waveform.Duration, 0, 1);
-        double cursor = start + (end - start) * played;
         double step = waveform.Step / waveform.Duration;
-        Span<byte> left = stackalloc byte[Math.Max(0, (int)((end - start) / WaveformGeometry.Pitch))];
-        Span<byte> right = stackalloc byte[left.Length];
-        double? missing = start;
+        WaveformTrack left = WaveformTrack.Place([this._left], step, played, start, end, wings.TallestHalf, room: wings.TallestHalfAt);
+        WaveformTrack right = WaveformTrack.Place([this._right], step, played, start, end, wings.TallestHalf, room: wings.TallestHalfAt);
+        double cursor = left.Cursor;
 
-        WaveformBars.Raise(this._left, step, played, left);
-        WaveformBars.Raise(this._right, step, played, right);
-        for (int index = 0; index < left.Length; index++)
+        foreach ((WaveformTrack track, bool above) in (ReadOnlySpan<(WaveformTrack, bool)>)[(left, true), (right, false)])
         {
-            double x = start + index * WaveformGeometry.Pitch;
-            double room = wings.TallestHalfAt(x);
-
-            if (x >= cursor)
-                break;
-            if (left[index] == 0 && right[index] == 0)
-            {
-                missing ??= x - WaveformGeometry.Pitch + WaveformGeometry.BarWidth;
-                continue;
-            }
-            if (missing is double from && from < x)
-                this._played.Add(string.Create(CultureInfo.InvariantCulture, $"M{from} {axis}H{x}"));
-            missing = null;
-            foreach ((byte bar, bool above) in (ReadOnlySpan<(byte, bool)>)[(left[index], true), (right[index], false)])
-            {
-                double height = Math.Max(WaveformGeometry.ShortestHalf, Math.Min(WaveformBars.Height(bar, WaveformGeometry.ShortestHalf, wings.TallestHalf), room));
-                if (bar > 0)
-                    this._bars.Add(new Bar(x.ToString(CultureInfo.InvariantCulture), (above ? axis - WingsGeometry.BarGap - height : axis + WingsGeometry.BarGap).ToString(CultureInfo.InvariantCulture), height.ToString(CultureInfo.InvariantCulture)));
-            }
+            foreach (WaveformThread thread in track.Threads)
+                this._played.Add(string.Create(CultureInfo.InvariantCulture, $"M{thread.From} {axis}H{thread.To}"));
+            foreach (WaveformBar bar in track.Bars)
+                this._bars.Add(new Bar(bar.X.ToString(CultureInfo.InvariantCulture), (above ? axis - WingsGeometry.BarGap - bar.Half : axis + WingsGeometry.BarGap).ToString(CultureInfo.InvariantCulture), bar.Half.ToString(CultureInfo.InvariantCulture)));
         }
-        if (missing is double rest && rest < cursor)
-            this._played.Add(string.Create(CultureInfo.InvariantCulture, $"M{rest} {axis}H{cursor}"));
         this._ahead = string.Create(CultureInfo.InvariantCulture, $"M{cursor} {axis}H{mouth}");
         this._cursor = string.Create(CultureInfo.InvariantCulture, $"M{cursor} {WingsGeometry.CursorInset}V{wings.Height - WingsGeometry.CursorInset}");
     }
