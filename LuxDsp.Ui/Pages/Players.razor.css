@@ -2,13 +2,12 @@
 .card-grid ::deep .profile-label { display: flex; align-items: center; justify-content: space-between; gap: var(--lux-space-8); min-height: var(--lux-chip); }
 
 /*
-    The cards are tiles as wide as their wings need at least, as many to a row as fit, one in a narrow window; a tile
-    never grows to twice its width. The lists take the rows under the cards, their entries on the same tiles.
+    The cards are tiles as wide as their wings need at least; the tiles of a row share its width, and a tile that would
+    be narrower than that goes to the next row, alone in a narrow window. The lists follow, their entries on the same
+    tiles.
 */
-.player-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 34rem), 1fr)); }
-.player-grid > .page-section { grid-column: 1 / -1; margin-block-start: var(--lux-space-12); }
-.player-grid > .page-section:first-child { margin-block-start: 0; }
-.player-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 34rem), 1fr)); gap: var(--lux-space-24); margin: 0; padding: 0; list-style: none; }
+.player-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 34rem), 1fr)); }
+.player-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 34rem), 1fr)); gap: var(--lux-space-24); margin: 0; padding: 0; list-style: none; }
 .player-tiles > .list-row { border-top: 0; border-radius: var(--lux-radius-14); background: var(--lux-surface-1); }
 @media (max-width: 640px) {
   .player-tiles { gap: var(--lux-space-16); }
