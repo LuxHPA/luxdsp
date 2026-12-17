@@ -9,7 +9,8 @@
 .variant-list > .list-row { min-height: var(--lux-row-2); }
 .add-variant { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--lux-space-8) var(--lux-space-12); }
 .add-variant ::deep .text-rate { width: 14rem; }
-::deep .impulse-graph { --lux-graph-height: 320px; }
+/* The graph is as tall as a share of its width, within the window: its plot keeps its proportions on any screen */
+::deep .impulse-graph { --lux-graph-height: clamp(300px, 55cqi, calc(100dvh - 18rem)); }
 /* A narrow desktop: the list leaves at least three fifths of the row to the element. */
 @media (max-width: 1024px) and (min-width: 641px) {
   .library { grid-template-columns: minmax(min(16rem, 40%), min(20rem, 40%)) minmax(0, 1fr); }
@@ -24,5 +25,4 @@
   .detail-header { display: none; }
   .rename { display: flex; flex: 1 1 auto; min-width: 0; }
   .add-variant ::deep .text-rate { width: 100%; }
-  ::deep .impulse-graph { --lux-graph-height: 300px; }
 }
