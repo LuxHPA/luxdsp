@@ -5,3 +5,6 @@
 .player-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 30rem), 1fr)); }
 .player-grid ::deep .player-card.processing { grid-column: 1 / -1; }
 .player-grid > .page-section { align-content: start; margin-block-start: 0; }
+
+/* The dead chip of a player not connected, before its name. */
+.page-section ::deep .offline-chip { margin-inline-end: var(--lux-space-12); }

@@ -135,6 +135,7 @@ else
                     {
                         string name = NameOf(player.Name, player.Id);
                         <li @key="player.Id" class="list-row">
+                            <Chip Side="LuxChips.Row" State="ChipState.Dead" Class="offline-chip" />
                             <div class="list-text">
                                 <span class="list-headline">@name</span>
                                 <span class="list-supporting">@(player.Profile is string profile ? _profiles.FirstOrDefault(listing => listing.Id == profile)?.Document.Name ?? profile : L["players.noProfile"])</span>
