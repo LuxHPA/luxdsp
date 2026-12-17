@@ -16,6 +16,16 @@
     #region Fields
 
     /// <summary>
+    /// The id of the gradient of the ribbons
+    /// </summary>
+    private readonly string _ribbonId = LuxId.New();
+
+    /// <summary>
+    /// The id of the gradient of the veils
+    /// </summary>
+    private readonly string _veilId = LuxId.New();
+
+    /// <summary>
     /// The drawing of the ribbons, the veils and the thread, up to the mouth
     /// </summary>
     private MarkupString _drawing;
@@ -38,17 +48,15 @@
         double funnel = wings.FunnelStart;
         double side = wings.SideEnd;
         const double run = WingsGeometry.Edge + WingsGeometry.RunThickness;
-        string ribbonId = LuxId.New();
-        string veilId = LuxId.New();
         string ribbon = string.Create(CultureInfo.InvariantCulture, $"M0 {side}C0 {WingsGeometry.Edge + WingsGeometry.OuterCornerDrop} {WingsGeometry.OuterCornerPull} {WingsGeometry.Edge} {WingsGeometry.OuterCornerEnd} {WingsGeometry.Edge}H{funnel}C{funnel + WingsGeometry.OuterFunnelPull} {WingsGeometry.Edge} {mouth - WingsGeometry.OuterMouthPull} {axis - WingsGeometry.MouthOuter} {mouth} {axis - WingsGeometry.MouthOuter}V{axis - WingsGeometry.MouthInner}C{mouth - WingsGeometry.InnerMouthPull} {axis - WingsGeometry.MouthInner} {funnel + WingsGeometry.InnerFunnelPull} {run} {funnel - WingsGeometry.InnerFunnelStart} {run}H{WingsGeometry.InnerCornerEnd}C{WingsGeometry.InnerCornerPull} {run} {WingsGeometry.SideThickness} {run + WingsGeometry.RunThickness} {WingsGeometry.SideThickness} {side}Z");
         string veil = string.Create(CultureInfo.InvariantCulture, $"M{WingsGeometry.SideThickness} {side}C{WingsGeometry.SideThickness} {run + WingsGeometry.RunThickness} {WingsGeometry.InnerCornerPull} {run} {WingsGeometry.InnerCornerEnd} {run}H{funnel - WingsGeometry.InnerFunnelStart}C{funnel + WingsGeometry.InnerFunnelPull} {run} {mouth - WingsGeometry.InnerMouthPull} {axis - WingsGeometry.MouthInner} {mouth} {axis - WingsGeometry.MouthInner}V{axis - WingsGeometry.VeilGap}H{WingsGeometry.SideThickness}Z");
-        string half = $"<path class=\"wings-veil\" d=\"{veil}\" fill=\"url(#{veilId})\"/><path class=\"wings-ribbon\" d=\"{ribbon}\" fill=\"url(#{ribbonId})\"/>";
+        string half = $"<path class=\"wings-veil\" d=\"{veil}\" fill=\"url(#{this._veilId})\"/><path class=\"wings-ribbon\" d=\"{ribbon}\" fill=\"url(#{this._ribbonId})\"/>";
         StringBuilder svg = new StringBuilder();
 
         svg.Append(CultureInfo.InvariantCulture, $"<svg class=\"wings-shape\" width=\"{mouth}\" height=\"{wings.Height}\" viewBox=\"0 0 {mouth} {wings.Height}\" focusable=\"false\"><defs>");
-        svg.Append(CultureInfo.InvariantCulture, $"<linearGradient id=\"{ribbonId}\" gradientUnits=\"userSpaceOnUse\" x1=\"0\" y1=\"0\" x2=\"{mouth}\" y2=\"0\">");
+        svg.Append(CultureInfo.InvariantCulture, $"<linearGradient id=\"{this._ribbonId}\" gradientUnits=\"userSpaceOnUse\" x1=\"0\" y1=\"0\" x2=\"{mouth}\" y2=\"0\">");
         svg.Append(CultureInfo.InvariantCulture, $"<stop offset=\"0\" class=\"ribbon-start\"/><stop offset=\"{WingsGeometry.RibbonMiddle}\" class=\"ribbon-middle\"/><stop offset=\"1\" class=\"ribbon-end\"/></linearGradient>");
-        svg.Append(CultureInfo.InvariantCulture, $"<linearGradient id=\"{veilId}\" gradientUnits=\"userSpaceOnUse\" x1=\"{WingsGeometry.SideThickness}\" y1=\"0\" x2=\"{mouth}\" y2=\"0\">");
+        svg.Append(CultureInfo.InvariantCulture, $"<linearGradient id=\"{this._veilId}\" gradientUnits=\"userSpaceOnUse\" x1=\"{WingsGeometry.SideThickness}\" y1=\"0\" x2=\"{mouth}\" y2=\"0\">");
         svg.Append(CultureInfo.InvariantCulture, $"<stop offset=\"0\" class=\"veil\" stop-opacity=\"{WingsGeometry.VeilStart}\"/><stop offset=\"1\" class=\"veil\" stop-opacity=\"{WingsGeometry.VeilEnd}\"/></linearGradient></defs>");
         svg.Append(CultureInfo.InvariantCulture, $"{half}<g transform=\"translate(0 {wings.Height}) scale(1 -1)\">{half}</g>");
         if (this.State == ChipState.On)
