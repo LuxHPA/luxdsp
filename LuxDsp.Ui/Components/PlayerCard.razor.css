@@ -12,8 +12,8 @@
 
 /*
     The wings run to the right edge of the card, through its padding; a narrow card has the narrow wings. The wide wings
-    are drawn for a card 500 wide inside and grow with a wider one in proportion, wings, chip and light together; the
-    ratio of the widths is the tangent of the angle they make.
+    are drawn for a card 500 wide inside and grow with a wider one in proportion, wings, chip and light together, up to
+    the card 720 wide; the ratio of the widths is the tangent of the angle they make.
 */
 .player-strip { margin-inline-end: -22px; overflow: hidden; }
 .player-strip ::deep .narrow-wings { display: none; }

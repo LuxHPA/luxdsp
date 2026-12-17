@@ -22,92 +22,94 @@ else
     else
     {
         bool stale = Live.Stale;
-        <div class="card-grid player-grid">
-            @foreach (PlayerStatus player in snapshot.Players)
-            {
-                PlayerView card = this.Describe(player, stale);
-                <PlayerCard @key="player.Id"
-                            TitleId="@("player-" + player.Id)"
-                            Name="@card.Name"
-                            Processing="@(stale ? ChipState.Idle : card.Errors.Count > 0 || player.Suspended ? ChipState.Dead : card.State == PlaybackState.Playing ? ChipState.On : ChipState.Idle)"
-                            Lit="@(!stale && !player.Suspended && card.State == PlaybackState.Playing && card.Errors.Count == 0)"
-                            Waveform="@(stale || player.Suspended ? null : player.Playback?.Waveform)"
-                            SourceLabel="@L["players.source"]"
-                            OutputLabel="@L["players.output"]">
-                    <Mark>
-                        <Node Tone="@card.Health" Label="@(player.Source.Connected ? L["players.sourceConnected"] : L["players.sourceDisconnected"])" />
-                    </Mark>
-                    <State>
-                        @(stale ? "—" : player.Suspended ? L["players.suspended"] : L["players.states." + SnakeCaseEnumConverter<PlaybackState>.Name(card.State)])
-                        @if (!stale && !player.Suspended && player.CapacityWait)
-                        {
-                            <span class="muted"> · @L["players.capacityWait"]</span>
-                        }
-                    </State>
-                    <Actions>
-                        <IconButton Icon="@s_pathIcon" Label="@L["players.signalPath"]" AccessibleName="@L["players.signalPathOf", card.Name]" OnClick="@(() => _signalPath!.OpenAsync(player.Id))" />
-                        <IconButton Icon="@s_outputIcon" Label="@L["players.output"]" AccessibleName="@L["players.outputOf", card.Name]" OnClick="@(() => _outputDialog!.OpenAsync(player))" />
-                        <IconButton Icon="@s_infoIcon" Label="@L["players.info"]" AccessibleName="@L["players.infoOf", card.Name]" OnClick="@(() => _info!.OpenAsync(player.Id))" />
-                    </Actions>
-                    <Messages>
-                        @for (int index = 0; index < card.Errors.Count; index++)
-                        {
-                            string error = card.Errors[index];
-                            bool withAction = index == 0 && player.Conversion.Issues.Count > 0;
-                            <LuxMessageBar Kind="LuxMessageKind.Error" role="alert">
-                                <ChildContent>@error</ChildContent>
-                                <Actions>
-                                    @if (withAction)
-                                    {
-                                        <LuxButton Appearance="LuxButtonAppearance.GhostSmall" OnClick="@(() => _outputDialog!.OpenAsync(player))">@L["players.openOutput"]</LuxButton>
-                                    }
-                                </Actions>
-                            </LuxMessageBar>
-                        }
-                    </Messages>
-                    <SourceStream>@(card.Steps is not null && card.Steps.Count > 0 ? Formats.StreamLabel(card.Steps[0].Output) : "—")</SourceStream>
-                    <OutputStream>
-                        @(card.Output is not null ? Formats.StreamLabel(card.Output.Output) : "—")
-                        @if (!stale && player.Conversion.BitPerfect)
-                        {
-                            <Tag>@L["players.bitPerfect"]</Tag>
-                        }
-                    </OutputStream>
-                    <Profile>
-                        <div class="profile-label">
-                            <label class="leg-label" for="@("profile-" + player.Id)">@L["players.profile"]</label>
-                            @if (!stale && card.ProfileState is not null)
+        <div class="player-room">
+            <div class="card-grid player-grid">
+                @foreach (PlayerStatus player in snapshot.Players)
+                {
+                    PlayerView card = this.Describe(player, stale);
+                    <PlayerCard @key="player.Id"
+                                TitleId="@("player-" + player.Id)"
+                                Name="@card.Name"
+                                Processing="@(stale ? ChipState.Idle : card.Errors.Count > 0 || player.Suspended ? ChipState.Dead : card.State == PlaybackState.Playing ? ChipState.On : ChipState.Idle)"
+                                Lit="@(!stale && !player.Suspended && card.State == PlaybackState.Playing && card.Errors.Count == 0)"
+                                Waveform="@(stale || player.Suspended ? null : player.Playback?.Waveform)"
+                                SourceLabel="@L["players.source"]"
+                                OutputLabel="@L["players.output"]">
+                        <Mark>
+                            <Node Tone="@card.Health" Label="@(player.Source.Connected ? L["players.sourceConnected"] : L["players.sourceDisconnected"])" />
+                        </Mark>
+                        <State>
+                            @(stale ? "—" : player.Suspended ? L["players.suspended"] : L["players.states." + SnakeCaseEnumConverter<PlaybackState>.Name(card.State)])
+                            @if (!stale && !player.Suspended && player.CapacityWait)
                             {
-                                <Tag Dot Tone="@(card.ProfileState == "applied" ? LuxTone.Good : LuxTone.Warning)">@L["players.profileState." + card.ProfileState]</Tag>
+                                <span class="muted"> · @L["players.capacityWait"]</span>
                             }
-                        </div>
-                        <LuxSelect TOption="ProfileChoice"
-                                   TValue="string"
-                                   Id="@("profile-" + player.Id)"
-                                   Items="_profileChoices"
-                                   OptionValue="@(choice => choice.Id)"
-                                   OptionText="@(choice => choice.Name)"
-                                   AriaLabel="@L["players.profile"]"
-                                   Disabled="@(stale || player.Conversion.BitPerfect || _busy.Contains(player.Id))"
-                                   Value="@(_chosen.GetValueOrDefault(player.Id) ?? player.Profile ?? string.Empty)"
-                                   ValueChanged="@(choice => AssignAsync(player, choice ?? string.Empty))" />
-                        @if (_assignErrors.GetValueOrDefault(player.Id) is IReadOnlyList<string> refusal)
-                        {
-                            <LuxMessageBar Kind="LuxMessageKind.Error" Title="@L["players.assignFailed"]" role="alert">
-                                @foreach (string line in refusal)
+                        </State>
+                        <Actions>
+                            <IconButton Icon="@s_pathIcon" Label="@L["players.signalPath"]" AccessibleName="@L["players.signalPathOf", card.Name]" OnClick="@(() => _signalPath!.OpenAsync(player.Id))" />
+                            <IconButton Icon="@s_outputIcon" Label="@L["players.output"]" AccessibleName="@L["players.outputOf", card.Name]" OnClick="@(() => _outputDialog!.OpenAsync(player))" />
+                            <IconButton Icon="@s_infoIcon" Label="@L["players.info"]" AccessibleName="@L["players.infoOf", card.Name]" OnClick="@(() => _info!.OpenAsync(player.Id))" />
+                        </Actions>
+                        <Messages>
+                            @for (int index = 0; index < card.Errors.Count; index++)
+                            {
+                                string error = card.Errors[index];
+                                bool withAction = index == 0 && player.Conversion.Issues.Count > 0;
+                                <LuxMessageBar Kind="LuxMessageKind.Error" role="alert">
+                                    <ChildContent>@error</ChildContent>
+                                    <Actions>
+                                        @if (withAction)
+                                        {
+                                            <LuxButton Appearance="LuxButtonAppearance.GhostSmall" OnClick="@(() => _outputDialog!.OpenAsync(player))">@L["players.openOutput"]</LuxButton>
+                                        }
+                                    </Actions>
+                                </LuxMessageBar>
+                            }
+                        </Messages>
+                        <SourceStream>@(card.Steps is not null && card.Steps.Count > 0 ? Formats.StreamLabel(card.Steps[0].Output) : "—")</SourceStream>
+                        <OutputStream>
+                            @(card.Output is not null ? Formats.StreamLabel(card.Output.Output) : "—")
+                            @if (!stale && player.Conversion.BitPerfect)
+                            {
+                                <Tag>@L["players.bitPerfect"]</Tag>
+                            }
+                        </OutputStream>
+                        <Profile>
+                            <div class="profile-label">
+                                <label class="leg-label" for="@("profile-" + player.Id)">@L["players.profile"]</label>
+                                @if (!stale && card.ProfileState is not null)
                                 {
-                                    <div>@line</div>
+                                    <Tag Dot Tone="@(card.ProfileState == "applied" ? LuxTone.Good : LuxTone.Warning)">@L["players.profileState." + card.ProfileState]</Tag>
                                 }
-                            </LuxMessageBar>
-                        }
-                    </Profile>
-                </PlayerCard>
-            }
+                            </div>
+                            <LuxSelect TOption="ProfileChoice"
+                                       TValue="string"
+                                       Id="@("profile-" + player.Id)"
+                                       Items="_profileChoices"
+                                       OptionValue="@(choice => choice.Id)"
+                                       OptionText="@(choice => choice.Name)"
+                                       AriaLabel="@L["players.profile"]"
+                                       Disabled="@(stale || player.Conversion.BitPerfect || _busy.Contains(player.Id))"
+                                       Value="@(_chosen.GetValueOrDefault(player.Id) ?? player.Profile ?? string.Empty)"
+                                       ValueChanged="@(choice => AssignAsync(player, choice ?? string.Empty))" />
+                            @if (_assignErrors.GetValueOrDefault(player.Id) is IReadOnlyList<string> refusal)
+                            {
+                                <LuxMessageBar Kind="LuxMessageKind.Error" Title="@L["players.assignFailed"]" role="alert">
+                                    @foreach (string line in refusal)
+                                    {
+                                        <div>@line</div>
+                                    }
+                                </LuxMessageBar>
+                            }
+                        </Profile>
+                    </PlayerCard>
+                }
+            </div>
         </div>
     }
     @if (snapshot.RejectedPlayers.Count > 0)
     {
-        <section class="page-section" aria-labelledby="rejected-title">
+        <section class="page-section player-room" aria-labelledby="rejected-title">
             <h2 id="rejected-title" class="section-title">@L["players.rejected"]</h2>
             <ul class="player-tiles">
                 @foreach (RejectedPlayer player in snapshot.RejectedPlayers)
@@ -127,7 +129,7 @@ else
     List<RegisteredPlayer> offline = _registered.Where(player => !connected.Contains(player.Id)).ToList();
     @if (offline.Count > 0)
     {
-        <section class="page-section" aria-labelledby="offline-title">
+        <section class="page-section player-room" aria-labelledby="offline-title">
             <h2 id="offline-title" class="section-title">@L["players.offline"]</h2>
             <ul class="player-tiles">
                 @foreach (RegisteredPlayer player in offline)
