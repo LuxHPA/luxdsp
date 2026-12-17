@@ -1421,6 +1421,7 @@ internal sealed class Connection
     {
         this._pendingObservation = null;
         ulong? started = null;
+        (StreamMeters Meters, uint Milliseconds)? heard = null;
         if (this._current is CurrentTrack track && track.Epoch == observation.Epoch && track.Stream is StreamState state)
         {
             // The track time at the observed instant stays valid after the end of the epoch, for the notifications
@@ -1430,7 +1431,10 @@ internal sealed class Connection
             if (this._live is Live live && ElapsedAt(track, live, live.ObservedJiffies) is uint after)
                 elapsed = after;
             if (elapsed is uint milliseconds)
+            {
                 this._lastElapsed = milliseconds;
+                heard = (state.Handle.Meters, milliseconds);
+            }
 
             PlaybackReport report = this._report with { Epoch = observation.Epoch, Position = observation.Position };
             for (int index = observed.Events.Count - 1; index >= 0; index--)
@@ -1468,6 +1472,9 @@ internal sealed class Connection
                     playing.Signal.Presence(current.Epoch, playing.Compatibility.Output, meters));
             }
         }
+
+        // After the start, so that the time belongs to the track that started
+        heard?.Meters.Hear(heard.Value.Milliseconds, this._live?.Running == true);
     }
 
     /// <summary>

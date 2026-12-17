@@ -756,6 +756,11 @@ internal sealed class Feeder
     private readonly Timeline _timeline;
 
     /// <summary>
+    /// Where it measures the envelope of the tracks
+    /// </summary>
+    private readonly WaveformMeter _waveform;
+
+    /// <summary>
     /// What the stream asks of it
     /// </summary>
     private readonly ChannelReader<FeedCommand> _commands;
@@ -799,6 +804,7 @@ internal sealed class Feeder
     /// </summary>
     /// <param name="buffer">The front it feeds</param>
     /// <param name="timeline">Where it records the tracks</param>
+    /// <param name="waveform">Where it measures the envelope of the tracks</param>
     /// <param name="commands">What the stream asks of it</param>
     /// <param name="stream">The handle of the stream, whose feed the feeder closes when it ends</param>
     /// <param name="events">What it reports to the stream; the feeder completes it when it ends</param>
@@ -806,6 +812,7 @@ internal sealed class Feeder
     public Feeder(
         FrontBuffer buffer,
         Timeline timeline,
+        WaveformMeter waveform,
         ChannelReader<FeedCommand> commands,
         StreamHandle stream,
         ChannelWriter<StreamEvent> events,
@@ -813,6 +820,7 @@ internal sealed class Feeder
     {
         this._buffer = buffer;
         this._timeline = timeline;
+        this._waveform = waveform;
         this._commands = commands;
         this._stream = stream;
         this._events = events;
@@ -838,6 +846,7 @@ internal sealed class Feeder
         try
         {
             this._timeline.Start(first.TrackId, 0);
+            this._waveform.Start(first.TrackId);
             total = await this.FeedAsync();
         }
         catch (Exception error)
@@ -887,6 +896,7 @@ internal sealed class Feeder
             {
                 if (current.Units > 0)
                     this._timeline.Audio(current.Track.TrackId);
+                this._waveform.Measure(read.Data.Span);
                 await this._buffer.PushAsync(read.Data, this._cancel);
                 this._buffer.RecordSource(current.TransportBytes, front.Bytes(current.Units));
                 continue;
@@ -897,6 +907,7 @@ internal sealed class Feeder
             ulong sourceBytes = await current.FinishAsync();
             sourceTotal += sourceBytes;
             this._timeline.Complete(trackId, end);
+            this._waveform.Complete();
             // The end is marked before the next track is known, so the chain delivers the whole track at once
             this._buffer.Mark(end, Mark.End);
             await this.SendAsync(new StreamEvent.SourceComplete(trackId, sourceBytes));
@@ -924,6 +935,7 @@ internal sealed class Feeder
             this._next = null;
             frontier = end;
             this._timeline.Start(incoming.Track.TrackId, frontier);
+            this._waveform.Start(incoming.Track.TrackId);
             this._buffer.Mark(frontier, Mark.Start);
             await this.SendAsync(new StreamEvent.Promoted(incoming.Track.TrackId));
             this._finishRequested = false;

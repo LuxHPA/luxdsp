@@ -323,6 +323,11 @@ public sealed partial class PlayerRegistry
     /// </summary>
     private ulong _profilesRevision;
 
+    /// <summary>
+    /// The streams measure the envelope of their tracks
+    /// </summary>
+    private bool _waveforms;
+
     #endregion
 
     #region Constructor
@@ -534,6 +539,24 @@ public sealed partial class PlayerRegistry
             }
         }
         players.Sort((left, right) => string.CompareOrdinal(left.Id, right.Id));
+        return players;
+    }
+
+    /// <summary>
+    /// The active players with the envelope meter of the stream of their signal path
+    /// </summary>
+    /// <returns>The active players</returns>
+    public List<MeteredPlayer> Metered()
+    {
+        List<MeteredPlayer> players = new List<MeteredPlayer>();
+        lock (this._state)
+        {
+            foreach (Entry entry in this._byPlayer.Values)
+            {
+                if (entry.Active)
+                    players.Add(new MeteredPlayer(entry.Id, entry.SignalPath?.Meters?.Waveform, entry.Playback?.State == PlaybackState.Failed));
+            }
+        }
         return players;
     }
 
@@ -1600,6 +1623,15 @@ public sealed partial class PlayerRegistry
                 return this._profilesRevision;
             }
         }
+    }
+
+    /// <summary>
+    /// The streams measure the envelope of their tracks
+    /// </summary>
+    public bool Waveforms
+    {
+        get => Volatile.Read(ref this._waveforms);
+        set => Volatile.Write(ref this._waveforms, value);
     }
 
     /// <summary>

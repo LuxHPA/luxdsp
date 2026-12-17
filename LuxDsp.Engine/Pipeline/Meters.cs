@@ -129,10 +129,12 @@ internal sealed class StreamMeters
     /// </summary>
     /// <param name="buffer">The front of the stream</param>
     /// <param name="firstTrack">The track the stream starts with</param>
-    public StreamMeters(FrontBuffer buffer, ulong firstTrack)
+    /// <param name="waveforms">Whether the stream measures the envelope of its tracks</param>
+    public StreamMeters(FrontBuffer buffer, ulong firstTrack, Func<bool> waveforms)
     {
         this._buffer = buffer;
         this._playing = firstTrack;
+        this.Waveform = new WaveformMeter(buffer.Front, waveforms);
     }
 
     #endregion
@@ -144,6 +146,14 @@ internal sealed class StreamMeters
     /// </summary>
     /// <param name="trackId">The playing track</param>
     public void SetPlaying(ulong trackId) => Volatile.Write(ref this._playing, trackId);
+
+    /// <summary>
+    /// The player has played <paramref name="milliseconds"/> of the track it plays, and plays on when
+    /// <paramref name="running"/>
+    /// </summary>
+    /// <param name="milliseconds">The milliseconds played</param>
+    /// <param name="running">The output plays</param>
+    public void Hear(uint milliseconds, bool running) => this.Waveform.Hear(Volatile.Read(ref this._playing), milliseconds, running);
 
     /// <summary>
     /// The output the delivery holds, at <paramref name="rate"/> units per second
@@ -222,6 +232,15 @@ internal sealed class StreamMeters
             rate == 0 ? 0.0 : Volatile.Read(ref this._queuedUnits) * 1000.0 / rate,
             chain);
     }
+
+    #endregion
+
+    #region Properties
+
+    /// <summary>
+    /// The envelope of the tracks of the stream
+    /// </summary>
+    public WaveformMeter Waveform { get; }
 
     #endregion
 

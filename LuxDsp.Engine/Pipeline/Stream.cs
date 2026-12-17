@@ -375,6 +375,7 @@ internal sealed class Stream
     /// <param name="autoplay">Playback starts as soon as the first epoch is prepared</param>
     /// <param name="events">Where the events for the actor go</param>
     /// <param name="logger">The log of the player</param>
+    /// <param name="waveforms">Whether the stream measures the envelope of its tracks</param>
     /// <param name="cancel">Stops the stream</param>
     public Stream(
         Invocation sox,
@@ -385,6 +386,7 @@ internal sealed class Stream
         bool autoplay,
         ChannelWriter<StreamEvent> events,
         ILogger logger,
+        Func<bool> waveforms,
         CancellationToken cancel)
     {
         this._sox = sox;
@@ -397,7 +399,7 @@ internal sealed class Stream
         this._events = events;
         this._cancel = cancel;
         this._buffer = new FrontBuffer(plan.Front);
-        this._meters = new StreamMeters(this._buffer, first.TrackId);
+        this._meters = new StreamMeters(this._buffer, first.TrackId, waveforms);
         this.Handle = new StreamHandle(this._feed, this._swaps, this._timeline, this._buffer, this._meters);
     }
 
@@ -414,7 +416,7 @@ internal sealed class Stream
     {
         Channel<StreamEvent> feedEvents = Channel.CreateBounded<StreamEvent>(16);
         JoinHandle<ulong> feeder = JoinHandle<ulong>.Spawn(
-            token => new Feeder(this._buffer, this._timeline, this._feed.Reader, this.Handle, feedEvents.Writer, token).RunAsync(this._first),
+            token => new Feeder(this._buffer, this._timeline, this._meters.Waveform, this._feed.Reader, this.Handle, feedEvents.Writer, token).RunAsync(this._first),
             this._cancel);
         // Ends the waits on the channels that are pending when the stream ends
         using CancellationTokenSource waits = CancellationTokenSource.CreateLinkedTokenSource(this._cancel);

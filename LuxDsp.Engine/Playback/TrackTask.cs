@@ -282,7 +282,8 @@ internal static class TrackTask
         {
             Channel<StreamEvent> streamEvents = Channel.CreateBounded<StreamEvent>(StreamEvents);
             using CancellationTokenSource streamCancel = CancellationTokenSource.CreateLinkedTokenSource(cancel);
-            PipelineStream stream = new PipelineStream(sox, plan, track, active.Handle, epoch, start.Autoplay, streamEvents.Writer, actor.Logger, streamCancel.Token);
+            PipelineStream stream = new PipelineStream(
+                sox, plan, track, active.Handle, epoch, start.Autoplay, streamEvents.Writer, actor.Logger, () => actor.Registry.Waveforms, streamCancel.Token);
             StreamState state = new StreamState
             {
                 Handle = stream.Handle,

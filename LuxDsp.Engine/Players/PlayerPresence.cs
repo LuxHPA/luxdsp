@@ -41,6 +41,14 @@ public sealed record PlayerPresence(
     uint PlayerJiffies);
 
 /// <summary>
+/// An active player and the envelope meter of the stream of its signal path
+/// </summary>
+/// <param name="Id">The player id</param>
+/// <param name="Waveform">The meter; <see langword="null"/> without a stream</param>
+/// <param name="Failed">The last track failed</param>
+public sealed record MeteredPlayer(string Id, WaveformMeter? Waveform, bool Failed);
+
+/// <summary>
 /// The addresses the player's connections come from, as text
 /// </summary>
 /// <param name="Control">The address of the control connection</param>
