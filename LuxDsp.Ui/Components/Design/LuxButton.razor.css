@@ -48,6 +48,8 @@ body[data-theme="dark"] .primary:active:not(:disabled, .loading), body[data-them
 .loading .label { visibility: hidden; }
 .loading ::deep .wait { position: absolute; inset: 0; margin: auto; background: color-mix(in srgb, currentColor 30%, transparent); }
 .loading ::deep .wait .light { background: currentColor; }
-@media (width < 600px) {
+/* With the touch sizes the small ghost button is touched on 48 of height. */
+@media (width < 600px), (pointer: coarse) and (not (any-pointer: fine)) {
   .ghostsmall::after { content: ''; position: absolute; inset: -11px 0; }
 }
+body[data-embedded] .ghostsmall::after { content: ''; position: absolute; inset: -11px 0; }

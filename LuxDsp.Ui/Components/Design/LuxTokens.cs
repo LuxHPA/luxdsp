@@ -110,18 +110,22 @@ public sealed class LuxTokens : ComponentBase
         Variable(css, "motion-snackbar-offset", Px(LuxMotion.SnackbarOffset));
         css.Append('}');
 
+        // The touch sizes of the app: on a phone, on a touch screen with no mouse or trackpad, and inside LuxDroid
+        StringBuilder touch = new StringBuilder();
+        Variable(touch, "touch", Px(LuxSizes.TouchMin));
+        Variable(touch, "field", Px(LuxSizes.TouchMin));
+        Variable(touch, "row-1", Px(LuxSizes.RowMenu));
+        Variable(touch, "row-2", Px(LuxSizes.RowMedia));
+        Variable(touch, "row-menu", Px(LuxSizes.RowMenu));
+        Variable(touch, "chip-option", Px(LuxChips.Option));
+        css.Append($"@media (width<{Px(WindowClasses.TabletMinWidth)}),(pointer:coarse) and (not (any-pointer:fine)){{:root{{").Append(touch).Append("}}");
+
         // A touch screen with no mouse or trackpad takes the frame of the tablet at every width above the phone
         css.Append("@media (pointer:coarse) and (not (any-pointer:fine)){:root{");
         Frame(css, LuxFrame.Tablet, StemShoulder.Tablet, LuxType.Display);
         css.Append("}}");
 
         css.Append($"@media (width<{Px(WindowClasses.TabletMinWidth)}){{:root{{");
-        Variable(css, "touch", Px(LuxSizes.TouchMin));
-        Variable(css, "field", Px(LuxSizes.TouchMin));
-        Variable(css, "row-1", Px(LuxSizes.RowMenu));
-        Variable(css, "row-2", Px(LuxSizes.RowMedia));
-        Variable(css, "row-menu", Px(LuxSizes.RowMenu));
-        Variable(css, "chip-option", Px(LuxChips.Option));
         Frame(css, LuxFrame.Phone, StemShoulder.Phone, LuxType.DisplayMd);
         css.Append("}}");
 
@@ -131,7 +135,7 @@ public sealed class LuxTokens : ComponentBase
         css.Append("}}");
 
         // Inside LuxDroid the pages take the frame of the window class of the app around them
-        css.Append("body[data-embedded]{");
+        css.Append("body[data-embedded]{").Append(touch);
         Frame(css, LuxFrame.Phone, StemShoulder.Phone, LuxType.DisplayMd);
         css.Append('}');
         css.Append($"@media (min-width:{Px(WindowClasses.TabletMinWidth)}){{body[data-embedded]{{");
