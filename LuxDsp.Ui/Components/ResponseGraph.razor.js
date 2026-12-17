@@ -61,9 +61,12 @@ function throttle(send) {
 
 /**
  * Follows the size and the pointer gestures of the graph `element`, calling back `receiver`; returns an object whose
- * `disconnect()` stops both.
+ * `disconnect()` stops both, or null when the element is no longer on the page.
  */
 export function attachGraph(element, receiver) {
+  if (!(element instanceof Element) || !element.isConnected) {
+    return null;
+  }
   const call = (method, ...args) => receiver.invokeMethodAsync(method, ...args).catch(() => {});
 
   const observer = new ResizeObserver(([entry]) => {

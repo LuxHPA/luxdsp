@@ -593,21 +593,33 @@ public sealed partial class ResponseGraph : IAsyncDisposable
             await hit.FocusAsync();
         }
 
-        // The graph is marked before the first await, so a render during the import does not observe it twice
+        // The graph is marked before the first await, so a render during the import does not observe it twice; a render
+        // that removes or replaces the element meanwhile marks another one, and this attempt gives way to it
         if (this.Response is not null && this._observedGraphId != this._graph.Id)
         {
-            this._observedGraphId = this._graph.Id;
+            ElementReference graph = this._graph;
+            this._observedGraphId = graph.Id;
             await this.StopObservingAsync();
             IJSObjectReference script = await this.Module;
-
-            // A graph disposed during the import or the start of the observer leaves nothing behind
-            if (this._disposed)
+            if (this._disposed || this._observedGraphId != graph.Id)
                 return;
 
             this._receiver ??= DotNetObjectReference.Create(this);
-            this._graphWatcher = await script.InvokeAsync<IJSObjectReference>("attachGraph", this._graph, this._receiver);
-            if (this._disposed)
-                await this.StopObservingAsync();
+            IJSObjectReference? watcher = await script.InvokeAsync<IJSObjectReference?>("attachGraph", graph, this._receiver);
+            if (this._disposed || this._observedGraphId != graph.Id)
+            {
+                if (watcher is not null)
+                {
+                    await watcher.InvokeVoidAsync("disconnect");
+                    await watcher.DisposeAsync();
+                }
+                return;
+            }
+
+            // An element no longer on the page is not observed; the render that brings the graph back observes it
+            if (watcher is null)
+                this._observedGraphId = null;
+            this._graphWatcher = watcher;
         }
         else if (this.Response is null && this._observedGraphId is not null)
         {
