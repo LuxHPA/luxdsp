@@ -259,9 +259,10 @@
     private async Task MoveCursorAsync()
     {
         using PeriodicTimer timer = new PeriodicTimer(s_cursorTick);
+        CancellationToken closing = this._closing.Token;
         try
         {
-            while (await timer.WaitForNextTickAsync(this._closing.Token))
+            while (await timer.WaitForNextTickAsync(closing))
             {
                 if (this.State != ChipState.On || this._waveform is null)
                     continue;
