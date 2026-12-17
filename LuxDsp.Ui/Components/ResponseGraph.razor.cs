@@ -1067,13 +1067,16 @@ public sealed partial class ResponseGraph : IAsyncDisposable
     }
 
     /// <summary>
-    /// The position of a phase on the plot
+    /// The position of a phase on the plot: 0° stands on 0 dB, and ±180° on the nearer edge of the plot, so every phase
+    /// is in it; a 0 dB at an edge or out of the plot leaves 180° a quarter of the plot
     /// </summary>
     /// <param name="degrees">The phase in degrees</param>
     /// <returns>The y coordinate</returns>
     private double PhaseY(double degrees)
     {
-        return this.PlotBottom - this.PlotHeight * (degrees + 180) / 360;
+        double zero = this.Y(0);
+        double halfTurn = Math.Max(Math.Min(zero - PlotTop, this.PlotBottom - zero), this.PlotHeight / 4);
+        return zero - halfTurn * degrees / 180;
     }
 
     /// <summary>

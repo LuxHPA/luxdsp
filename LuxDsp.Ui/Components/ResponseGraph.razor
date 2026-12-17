@@ -83,7 +83,7 @@
                         <text x="@Svg(_plotLeft - 8)" y="@Svg(Y(value) + 4)" text-anchor="end">@Formats.NumberLabel(value, 2)</text>
                     </g>
                 }
-                @foreach (int value in s_phaseTicks)
+                @foreach (int value in s_phaseTicks.Where(value => PhaseY(value) >= PlotTop - 0.5 && PhaseY(value) <= PlotBottom + 0.5))
                 {
                     <g><text x="@Svg(PlotRight + 8)" y="@Svg(PhaseY(value) + 4)">@(value)°</text></g>
                 }
