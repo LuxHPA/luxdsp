@@ -915,6 +915,9 @@
   <data name="signalPath.label" xml:space="preserve">
     <value>Percorso del segnale di {0}</value>
   </data>
+  <data name="signalPath.sheetTitle" xml:space="preserve">
+    <value>Percorso del segnale</value>
+  </data>
   <data name="signalPath.title" xml:space="preserve">
     <value>Percorso del segnale · {0}</value>
   </data>

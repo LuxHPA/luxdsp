@@ -1,12 +1,30 @@
+@using LuxHPA.Design.Geometry
+@using System.Globalization
 @implements IDisposable
 @inject LiveState Live
+@inject Embedding Embedding
+@inject PageScript Script
 
-@* The steps the current track of a player goes through, with the live values of the stream; its route, from the format at the source to the one at the player, beside the title *@
-<LuxDialog @ref="_dialog" Width="720" Class="signal-path-dialog" Title="@L["signalPath.title", PlayerName]" AriaLabel="@L["signalPath.label", _player?.Name ?? string.Empty]" Closed="@(() => _open = false)">
+@* The steps the current track of a player goes through, with the live values of the stream; its route, from the format at the source to the one at the player, beside the title, or on a sheet under it after the name of the player *@
+<LuxDialog @ref="_dialog" Width="720" Class="signal-path-dialog" Title="@(_sheet ? L["signalPath.sheetTitle"] : L["signalPath.title", PlayerName])" AriaLabel="@L["signalPath.label", _player?.Name ?? string.Empty]" Closed="@(() => _open = false)">
     <HeaderContent>
-        @if (!Live.Stale && _player?.SignalPath is not null && _view!.Source.Length > 0)
+        @{ bool routed = !Live.Stale && _player?.SignalPath is not null && _view!.Source.Length > 0; }
+        @if (_sheet || routed)
         {
-            <span class="route">@_view.Source → <span class="route-output">@_view.Output</span></span>
+            <span class="route">
+                @if (_sheet)
+                {
+                    @PlayerName
+                }
+                @if (_sheet && routed)
+                {
+                    @(" · ")
+                }
+                @if (routed)
+                {
+                    @_view!.Source<text> → </text><span class="route-output">@_view.Output</span>
+                }
+            </span>
         }
         <IconButton Icon="LuxIcons.Clear" Label="@L["common.close"]" OnClick="@(() => _dialog!.HideAsync())" />
     </HeaderContent>
@@ -103,6 +121,12 @@
     private bool _open;
 
     /// <summary>
+    /// The dialog is drawn as a sheet, on a phone or inside LuxDroid: the name of the player goes under the title, beside
+    /// the route
+    /// </summary>
+    private bool _sheet;
+
+    /// <summary>
     /// The steps whose details are open
     /// </summary>
     private readonly HashSet<string> _expanded = [];
@@ -125,6 +149,8 @@
     public async Task OpenAsync(string id)
     {
         this._playerId = id;
+        this._sheet = this.Embedding.Embedded
+            || await this.Script.MatchesMediaAsync(string.Create(CultureInfo.InvariantCulture, $"(max-width: {WindowClasses.WebPhoneMaxWidth}px)"));
         this._expanded.Clear();
         this._open = true;
         this.LoadPlayer();
