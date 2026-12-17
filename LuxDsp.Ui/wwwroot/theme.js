@@ -1,6 +1,6 @@
 // The theme of the pages: the one of LuxDroid when the pages run inside it (data-embedded on the body), otherwise the
-// one the browser keeps, where the system theme is followed as it changes. The kept choice stays under the key it had
-// before the pages drew their own controls, so a choice made then still holds.
+// one the browser keeps, where the system theme is followed as it changes. KEY is the localStorage key of the kept
+// choice, read by App.razor as well before the first paint.
 
 const KEY = 'fluentui-blazor:theme-settings';
 const systemDark = matchMedia('(prefers-color-scheme: dark)');
