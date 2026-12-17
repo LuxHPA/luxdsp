@@ -59,11 +59,11 @@
 .stem-nav ::deep .nav-item:focus-visible { outline-offset: calc(-1 * var(--lux-stroke-light)); }
 
 /*
-    The content from content.left to content.right, at most content.max wide on a desktop. A page that is an empty state
-    under its header stacks its parts, so that the state takes the height left.
+    The content from content.left to content.right, at most content.max wide on a desktop. A page that is only an empty
+    state under its header, besides its dialogs, stacks its parts, so that the state takes the height left.
 */
 .frame-content { display: block; min-width: 0; min-height: 100dvh; padding-inline: var(--lux-content-left) var(--lux-page-margin); padding-block-end: var(--lux-space-36); }
-.frame-content:has(> .lux-empty-state) { display: flex; flex-direction: column; }
+.frame-content:has(> .lux-empty-state):not(:has(> .lux-empty-state ~ :not(dialog))) { display: flex; flex-direction: column; }
 /* A desktop wider than the content: the content keeps its width from content.left. */
 @media (min-width: 641px) {
   body:not([data-embedded]) .frame-content { max-width: calc(var(--lux-content-left) + var(--lux-content-max) + var(--lux-page-margin)); }
