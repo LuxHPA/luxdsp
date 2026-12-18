@@ -1,3 +1,8 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 /* A command: its icon on the ribbon and its current value under it, on the pitch of the destinations. */
 .stem-command {
   position: relative;

@@ -1,3 +1,8 @@
+@*
+SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
+SPDX-License-Identifier: GPL-3.0-or-later
+*@
+
 @* A button of the design system: primary or danger filled, ghost text over a hairline; while its action runs a loading thread takes the place of the label and the button does not react *@
 <button type="@Type" id="@Id" class="lux-button @Appearance.ToString().ToLowerInvariant() @(Loading ? "loading" : null) @Class" disabled="@Disabled" aria-busy="@(Loading ? "true" : null)" aria-disabled="@(Loading ? "true" : null)" data-danger="@(Appearance is LuxButtonAppearance.Danger or LuxButtonAppearance.GhostDanger ? string.Empty : null)" data-autofocus="@(Autofocus ? string.Empty : null)" @onclick="Click" @attributes="AdditionalAttributes">
     <span class="label">

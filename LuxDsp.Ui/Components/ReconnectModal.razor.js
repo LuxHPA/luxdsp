@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The reconnection of the pages to LuxDSP. The framework retries by itself while the dialog is up; when it gives up,
 // the pages retry as they come back to the foreground, as a phone wakes, or when the user asks. A server that no longer
 // has the pages, as after a restart, gets them started again: what was not saved is already lost, so leaving the page

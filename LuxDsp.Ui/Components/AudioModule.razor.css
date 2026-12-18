@@ -1,3 +1,8 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 /* The channels and the values of an element on one line, each with its label above. */
 .module-fields { container: module-fields / inline-size; display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--lux-space-12) var(--lux-space-16); min-width: 0; }
 .module-fields > ::deep .fir { flex: 1 0 100%; }

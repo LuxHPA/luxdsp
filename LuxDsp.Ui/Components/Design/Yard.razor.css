@@ -1,4 +1,9 @@
 /*
+ * SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+/*
     The options in a column, each row with its text and its node at the end; the ribbons stretch from the nodes to the
     chip, which sits in the middle of the rows.
 */

@@ -1,3 +1,8 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 /* As wide as its message, except as a sheet; the dialog itself takes the focus only so that the page under it is inert. */
 @media (width >= 600px) {
   body:not([data-embedded]) #components-reconnect-modal { width: fit-content; }

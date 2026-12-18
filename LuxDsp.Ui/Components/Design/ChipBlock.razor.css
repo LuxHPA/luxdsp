@@ -1,4 +1,9 @@
 /*
+ * SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+/*
     The outline and the pins are layers of their own, so that the glow of a lit block is around its outline and not
     around its content; the pins spread evenly between the insets of their side, a whole number of pitches stretched to fill it.
 */

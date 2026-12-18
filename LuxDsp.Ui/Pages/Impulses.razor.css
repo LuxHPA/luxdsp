@@ -1,3 +1,8 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 .page-error { margin-bottom: var(--lux-space-12); }
 /* The library beside the impulse open in it, as the profile editor; the bar of the open impulse exists only on a phone. */
 .workspace ::deep .detail-bar { display: none; }

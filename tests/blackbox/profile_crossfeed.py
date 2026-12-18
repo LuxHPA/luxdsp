@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+
+# SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """Crossfeed at runtime: an engine without the `crossfeed` effect refuses a
 profile that uses it before any audio; an engine with it plays the profile
 as the same SoX does on its own."""

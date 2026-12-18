@@ -1,4 +1,9 @@
 /*
+ * SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+/*
     The base of the pages: the elements, the layout primitives shared by the pages and the rules no component owns. Every
     value comes from the --lux-* tokens that LuxTokens writes in the head of the page.
 */

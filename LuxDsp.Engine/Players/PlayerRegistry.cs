@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging;
 using LuxDsp.Engine.Conversion;

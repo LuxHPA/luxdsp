@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # LuxDSP for linux/amd64, built from this repository and the library
 # repositories cloned next to it, with the sox_ng2 release for Linux x64. Build
 # from the folder that holds the clones:

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # LuxDSP on the host network: it reaches the music server, LMS or Roon, on this
 # host or on the local network, and players on the local network reach LuxDSP.
 services:

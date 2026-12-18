@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The keyboard, focus and placement of the controls of the design library. The controls render their state with
 // Blazor; this module moves the focus, opens and places their popups and turns a key into a click on the element that
 // Blazor already handles, so the choice itself always runs through the same handler as a click.

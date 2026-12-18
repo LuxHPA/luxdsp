@@ -1,3 +1,8 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 /* The label of the profile and the state of its assignment on one line. */
 .card-grid ::deep .profile-label { display: flex; align-items: center; justify-content: space-between; gap: var(--lux-space-8); min-height: var(--lux-chip); }
 

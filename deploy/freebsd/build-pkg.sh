@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+
+# SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # Builds the FreeBSD package of LuxDSP, luxdsp-freebsd-x86_64.pkg, with pkg create from luxdsp-freebsd-x86_64.zip
 # of deploy/package.sh in <release>, and writes it there. Runs on FreeBSD 15 with the dependencies of the package
 # installed, whose versions go into the manifest.

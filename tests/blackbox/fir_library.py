@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+
+# SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """Black-box FIR impulse library checks: import, peak offset, generation,
 deletion guards and persistence across a server restart."""
 

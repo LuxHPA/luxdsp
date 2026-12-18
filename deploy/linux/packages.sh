@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+
+# SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # Builds the deb and rpm packages of LuxDSP with nFPM from the two Linux archives of deploy/package.sh in <release>,
 # and writes them there: luxdsp-amd64.deb, luxdsp-arm64.deb, luxdsp-x86_64.rpm, luxdsp-aarch64.rpm.
 #

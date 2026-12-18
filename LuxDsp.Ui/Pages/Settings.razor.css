@@ -1,4 +1,9 @@
 /*
+ * SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+/*
     The cards flow in balanced columns at least 28rem wide, as many as fit up to one for each card, sharing the width;
     one in a narrow window. When every card has its column, each card ends its own.
 */

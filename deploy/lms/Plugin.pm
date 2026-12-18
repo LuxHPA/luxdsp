@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 package Plugins::LuxDSP::Plugin;
 
 # LMS loads custom-convert.conf from the folder of every enabled plugin, so the

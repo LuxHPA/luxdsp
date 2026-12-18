@@ -1,3 +1,8 @@
+@*
+SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
+SPDX-License-Identifier: GPL-3.0-or-later
+*@
+
 @* A menu anchored to the button whose id is Anchor, which carries aria-haspopup="menu": the arrows move among the items, Enter or Space runs one, Escape closes it and gives the focus back to the button *@
 <div class="lux-popup lux-menu @Class" popover="manual" role="menu" data-anchor="@Anchor" data-align="@(Beside ? "beside" : "end")" aria-labelledby="@Anchor" @attributes="AdditionalAttributes">
     @ChildContent

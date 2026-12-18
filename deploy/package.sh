@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+
+# SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # Builds the release files of LuxDSP in <release>:
 #   luxdsp-<platform>.zip   for each runtime identifier given, the server published self-contained with the version,
 #                           sox_ng2 of the same platform next to it, on FreeBSD the SQLite and libunwind libraries,

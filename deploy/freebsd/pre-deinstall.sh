@@ -1,4 +1,8 @@
 #!/bin/sh
+
+# SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # Removes the environment of the service when it still matches its sample, so that a changed environment stays
 # across upgrades and removals. On removal it also stops the running server. An upgrade leaves it running: pkg ends
 # every process its scripts start, so the server restarts with the new version at the next service restart. The data

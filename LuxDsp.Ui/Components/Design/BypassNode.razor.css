@@ -1,4 +1,9 @@
 /*
+ * SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+/*
     The column of the ribbon at the start of the row: the ribbon from the top to the bottom of the row, from the node
     only on the first row and up to it only on the last, which stays empty; the detour of a step that is off bends left around its node.
 */

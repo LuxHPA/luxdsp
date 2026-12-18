@@ -1,3 +1,8 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 /* The steps, one card each, one under the other; a step done or still to come shows only its title. */
 .setup-steps { display: grid; gap: var(--lux-space-24); margin: 0; padding: 0; list-style: none; }
 .setup-step.current { display: grid; gap: var(--lux-space-12); }

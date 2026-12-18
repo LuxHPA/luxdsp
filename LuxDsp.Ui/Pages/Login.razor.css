@@ -1,3 +1,8 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 /* The form in a column of 360 under the title: the password, the code and the sign in at its end. */
 .auth-page { max-width: 360px; }
 form { display: grid; gap: var(--lux-space-20); }

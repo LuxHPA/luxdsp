@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 using LuxHPA.Protocol.Framing;
 using LuxHPA.Protocol.Messages;
 using System.Buffers;

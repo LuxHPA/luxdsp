@@ -1,2 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 .boot-screen { display: grid; place-items: center; align-content: center; gap: var(--lux-space-24); min-height: 100dvh; }
 .boot-screen .brand-mark { display: block; width: 3.5rem; height: 3.5rem; }

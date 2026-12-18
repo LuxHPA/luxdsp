@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 package Plugins::LuxDSP::Server;
 
 # Installs LuxDSP from the GitHub releases and runs it as a child

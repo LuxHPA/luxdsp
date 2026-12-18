@@ -1,3 +1,8 @@
+@*
+SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
+SPDX-License-Identifier: GPL-3.0-or-later
+*@
+
 @* A message that stays on the page: on surface.1 with a stroke of 2 on the left and an icon in the colour of its kind; its actions at the end *@
 <div class="lux-message-bar @Kind.ToString().ToLowerInvariant() @Class" role="status" @attributes="AdditionalAttributes">
     <LuxIcon Icon="@(Kind switch { LuxMessageKind.Error => LuxIcons.Error, LuxMessageKind.Warning => LuxIcons.Warning, LuxMessageKind.Success => LuxIcons.Confirm, _ => LuxIcons.Info })" Class="message-icon" />

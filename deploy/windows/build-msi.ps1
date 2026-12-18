@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 #Requires -Version 7
 <#
   Builds the Windows installers of LuxDSP, luxdsp-windows-x86_64.msi and luxdsp-windows-arm64.msi, in <Release>.

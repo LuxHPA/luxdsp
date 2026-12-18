@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+
+# SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """Black-box profile and FIR impulse checks against the real server binary.
 
 The fixture uses the real SoX executable for compiler validation and goes

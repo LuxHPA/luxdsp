@@ -1,3 +1,8 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 .lux-snackbar-region { position: fixed; z-index: 30; left: var(--lux-content-left); right: var(--lux-page-margin); bottom: calc(var(--lux-space-12) + env(safe-area-inset-bottom)); display: flex; pointer-events: none; }
 .lux-snackbar {
   display: flex;

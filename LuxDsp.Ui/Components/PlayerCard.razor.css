@@ -1,3 +1,8 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 .player-card { container-type: inline-size; display: grid; align-content: start; gap: var(--lux-space-16); }
 /*
     The node, the name with its state and the actions on the first line, as tall as an action; the state follows the name

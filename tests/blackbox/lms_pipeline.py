@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+
+# SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """Loopback LMS -> HTTP/SoX -> middleware pipeline acceptance fixture."""
 
 from __future__ import annotations

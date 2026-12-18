@@ -1,3 +1,8 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 .lux-field { display: grid; grid-template-rows: auto auto; align-content: end; gap: var(--lux-space-4); min-width: 0; }
 .field-label { font: var(--lux-type-caption); color: var(--lux-text-2); }
 /* A field whose label stands beside its control, where a label above it has no room, as in the toolbar of a graph. */

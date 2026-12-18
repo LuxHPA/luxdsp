@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 using LuxDsp.Engine;
 using LuxDsp.Server.Security;
 using LuxHPA.Api.Json;

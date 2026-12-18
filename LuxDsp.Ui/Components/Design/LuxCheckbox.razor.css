@@ -1,3 +1,8 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 /* The native input lies over the whole label, which is its target; the box or the chip draws its state. */
 .lux-checkbox { position: relative; display: inline-flex; align-items: center; gap: var(--lux-space-12); min-height: var(--lux-touch); font: var(--lux-type-body); color: var(--lux-text-1); cursor: pointer; }
 .lux-checkbox input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }

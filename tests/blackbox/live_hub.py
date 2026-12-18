@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+
+# SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """Client of the live hub (/hubs/live) of the C# server, with the standard library only.
 
 It speaks the JSON protocol of SignalR over a WebSocket: negotiation, handshake and

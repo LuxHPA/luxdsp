@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The size of the response graph and its pointer gestures: the reading cursor, the drag of a point, the pinch and the
 // wheel. Every gesture is followed here; .NET gets at most one update per THROTTLE_MS of each kind and the final values.
 

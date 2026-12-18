@@ -1,3 +1,8 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 .page-error { margin-bottom: var(--lux-space-12); }
 /* Beyond a phone the profiles are a grid of cards, as many to a row as fit, each with its menu beside its name. */
 @media (width >= 600px) {

@@ -1,3 +1,8 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 /* The profile takes the line, its read stays at the end; the label stays on one line */
 .address-row { display: flex; align-items: flex-end; gap: var(--lux-space-20); }
 .address-row ::deep .lux-field { flex: 1 1 auto; min-width: 0; }

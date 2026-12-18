@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # nFPM configuration of the luxdsp deb and rpm packages; deploy/linux/packages.sh fills the variables in a copy.
 # The service listens on every interface, and starts at installation.
 name: luxdsp

@@ -1,3 +1,8 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 /* The title takes the row its content leaves; content that asks for a row of its own goes under it. */
 .lux-dialog-header { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: var(--lux-space-8); min-width: 0; }
 .lux-dialog-header ::deep .taper-title { flex: 1 1 0; }

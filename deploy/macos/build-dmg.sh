@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+
+# SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # Builds the macOS disk images of LuxDSP, luxdsp-macos-<arch>.dmg, in <release>: LuxDSP.app and a link to
 # Applications. The app holds the tray app in Contents/MacOS, the server of luxdsp-macos-<arch>.zip from <release>
 # in Contents/MacOS/server, and its doc/ in Contents/Resources/doc. Neither the app nor the image is signed: the

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // LuxDSP server
 //
 // LuxDSP sits between the music server, LMS or Roon, and LuxPlayer. An HTTP API, a live hub and the web UI configure

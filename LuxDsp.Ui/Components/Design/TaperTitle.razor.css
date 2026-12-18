@@ -1,4 +1,9 @@
 /*
+ * SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+/*
     One line in the size the fitting chose, the last weight on the line and on its ellipsis; the letters carry their own
     weights. Before the fitting runs the title takes the size of the window class.
 */

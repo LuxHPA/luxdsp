@@ -1,3 +1,8 @@
+@*
+SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
+SPDX-License-Identifier: GPL-3.0-or-later
+*@
+
 @* An empty list or a failed one: a thread that reaches an idle chip, with no light coming out of it, or a dead chip for an error; under it the text, the cause and the action *@
 <div class="lux-empty-state @(Error ? "error" : null) @Class" role="@(Error ? "alert" : null)">
     <span class="empty-mark" aria-hidden="true"><span class="thread"></span><Chip Side="LuxChips.State" State="@(Error ? ChipState.Dead : ChipState.Idle)" /></span>
