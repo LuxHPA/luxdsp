@@ -335,15 +335,32 @@ export function closeDialog(dialog) {
   }
 }
 
-/** A dialog that closes on a tap on its scrim: the tap lands on the dialog itself, outside its box. */
+/** The dialog whose scrim the press now down started on, outside any popup open at that moment. */
+let pressedScrim = null;
+
+/** Whether a point falls on the scrim of an open dialog that closes on it: on the dialog itself, outside its box. */
+function onScrim(dialog, event) {
+  if (!(dialog instanceof HTMLDialogElement) || !dialog.open || dialog.dataset.closeOnScrim === undefined) {
+    return false;
+  }
+  const box = dialog.getBoundingClientRect();
+  return event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom;
+}
+
+/**
+ * A press starts a tap on the scrim only on the scrim itself, and while no popup is open, which the same press closes
+ * alone; it runs before the popups close on it.
+ */
+addEventListener('pointerdown', (event) => {
+  pressedScrim = onScrim(event.target, event) && !document.querySelector(`[popover]${OPEN}`) ? event.target : null;
+}, true);
+
+/** A tap that starts and ends on the scrim cancels its dialog; a drag or a selection from inside the dialog does not. */
 document.addEventListener('click', (event) => {
-  const dialog = event.target;
-  if (dialog instanceof HTMLDialogElement && dialog.open && dialog.dataset.closeOnScrim !== undefined) {
-    const box = dialog.getBoundingClientRect();
-    const inside = event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom;
-    if (!inside) {
-      dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
-    }
+  const dialog = pressedScrim;
+  pressedScrim = null;
+  if (dialog && event.target === dialog && onScrim(dialog, event)) {
+    dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
   }
 });
 

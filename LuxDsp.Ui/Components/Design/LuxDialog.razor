@@ -1,12 +1,12 @@
 @inject PageScript Script
 
-@* A modal dialog: title, content that scrolls under it and actions at the bottom right; Escape cancels it, the scrim only when asked; the focus goes to its first field, or to its first action that destroys nothing, and back to what opened it *@
+@* A modal dialog: title, content that scrolls under it and actions at the bottom right; Escape and a tap on the scrim cancel it; the focus goes to its first field, or to its first action that destroys nothing, and back to what opened it *@
 <dialog @ref="_dialog"
         class="lux-dialog @Class"
         style="--dialog-width: @(Width)px"
         aria-labelledby="@(AriaLabel is null ? _titleId : null)"
         aria-label="@AriaLabel"
-        data-close-on-scrim="@(CloseOnScrim ? string.Empty : null)"
+        data-close-on-scrim
         @oncancel="CancelAsync"
         @oncancel:preventDefault
         @onclose="ClosedNativelyAsync"
@@ -170,13 +170,7 @@
     public int Width { get; set; } = 440;
 
     /// <summary>
-    /// A tap on the scrim cancels the dialog
-    /// </summary>
-    [Parameter]
-    public bool CloseOnScrim { get; set; }
-
-    /// <summary>
-    /// What Escape does; without it the dialog closes
+    /// What Escape and a tap on the scrim do; without it the dialog closes
     /// </summary>
     [Parameter]
     public EventCallback OnCancel { get; set; }
