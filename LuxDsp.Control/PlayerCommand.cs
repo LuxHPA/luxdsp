@@ -95,8 +95,8 @@ public abstract record PlayerCommand
     public sealed record RemoveFromQueue(int Index) : PlayerCommand;
 
     /// <summary>
-    /// Removes the items after the current item of the queue, all of them when the queue has no current item, with
-    /// <see cref="ControlCapabilities.EditableQueue"/>; the current item, the ones before it and the playback stay
+    /// Removes every item of the queue but the current one, all of them when the queue has no current item, with
+    /// <see cref="ControlCapabilities.EditableQueue"/>; the current item and the playback stay
     /// </summary>
     public sealed record ClearQueue : PlayerCommand;
 

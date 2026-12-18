@@ -334,7 +334,7 @@ public sealed partial class RoonPlayerControl : IPlayerControl
                     await zone.RemoveFromQueueAsync(remove.Index, token);
                     break;
                 case PlayerCommand.ClearQueue:
-                    await zone.RemoveUpcomingFromQueueAsync(token);
+                    await zone.RemoveOthersFromQueueAsync(token);
                     break;
                 case PlayerCommand.SaveQueue save:
                     await (await session.Service<Playlists>().CreatePlaylistFromZoneAsync(this._profileId, save.Name, zone.Zone, token)).DisposeAsync();

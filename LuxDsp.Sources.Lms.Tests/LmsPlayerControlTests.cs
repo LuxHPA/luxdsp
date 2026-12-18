@@ -209,16 +209,16 @@ public sealed class LmsPlayerControlTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// Clearing the queue deletes the tracks after the current one, from the last back, and keeps the current track and
-    /// the ones before it
+    /// Clearing the queue deletes the tracks after the current one and then the ones before it, from the last back, and
+    /// keeps the current track
     /// </summary>
     [Fact]
-    public async Task ClearingDeletesOnlyTheTracksAfterTheCurrentOne()
+    public async Task ClearingDeletesEveryTrackButTheCurrentOne()
     {
         await this._control.ExecuteAsync(Studio, new PlayerCommand.ClearQueue(), CancellationToken.None);
 
         Assert.Equal(
-            new string[][] { new string[] { "playlist", "delete", "2" } },
+            new string[][] { new string[] { "playlist", "delete", "2" }, new string[] { "playlist", "delete", "0" } },
             this._requests.Where(terms => terms[0] == "playlist"));
     }
 

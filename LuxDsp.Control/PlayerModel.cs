@@ -273,7 +273,7 @@ public sealed record QueueItem(
 /// <summary>
 /// What a control offers beyond the common player, from which the interface decides what to show
 /// </summary>
-/// <param name="EditableQueue">The queue can be reordered, its items removed and the items after the current one cleared</param>
+/// <param name="EditableQueue">The queue can be reordered, its items removed and every item but the current one cleared</param>
 /// <param name="ArtistImage">The current track has an image of the artist</param>
 /// <param name="ZoneName">The music server gives the player a name of its own</param>
 /// <param name="Sorts">The orders each list of the library takes</param>
