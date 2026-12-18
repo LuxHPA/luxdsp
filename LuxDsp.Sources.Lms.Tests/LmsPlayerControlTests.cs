@@ -205,6 +205,20 @@ public sealed class LmsPlayerControlTests : IAsyncLifetime
             this._requests.Where(terms => terms[0] is "playlist" or "playlistcontrol"));
     }
 
+    /// <summary>
+    /// Clearing the queue deletes the tracks after the current one, from the last back, and keeps the current track and
+    /// the ones before it
+    /// </summary>
+    [Fact]
+    public async Task ClearingDeletesOnlyTheTracksAfterTheCurrentOne()
+    {
+        await this._control.ExecuteAsync(Studio, new PlayerCommand.ClearQueue(), CancellationToken.None);
+
+        Assert.Equal(
+            new string[][] { new string[] { "playlist", "delete", "2" } },
+            this._requests.Where(terms => terms[0] == "playlist"));
+    }
+
     #endregion
 
     #region Private methods

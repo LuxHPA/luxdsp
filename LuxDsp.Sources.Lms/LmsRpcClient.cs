@@ -288,7 +288,7 @@ public sealed class LmsRpcClient
     }
 
     /// <summary>
-    /// Empties the queue: <c>playlist clear</c>
+    /// Empties the queue, the current track included: <c>playlist clear</c>
     /// </summary>
     /// <param name="playerId">The player</param>
     /// <param name="cancellationToken">Cancels the request</param>

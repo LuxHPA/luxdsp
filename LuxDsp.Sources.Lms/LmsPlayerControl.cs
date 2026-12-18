@@ -627,7 +627,22 @@ public sealed partial class LmsPlayerControl : IPlayerControl
                 await rpc.DeleteFromQueueAsync(playerId, remove.Index, cancellationToken);
                 break;
             case PlayerCommand.ClearQueue:
-                await rpc.ClearQueueAsync(playerId, cancellationToken);
+                // LMS deletes one track at a time: from the last one back, the indexes still to delete stay valid
+                LmsPlayerStatus queue = await rpc.GetStatusAsync(playerId, null, 1, cancellationToken);
+                int tracks = queue.PlaylistTracks ?? 0;
+                if (queue.PlaylistCurrentIndex is null && tracks > 0)
+                {
+                    await rpc.ClearQueueAsync(playerId, cancellationToken);
+                    break;
+                }
+                for (int index = tracks - 1; index > queue.PlaylistCurrentIndex; index--)
+                {
+                    // The track right after the current one stays if the current track moved on to it meanwhile
+                    if (index == queue.PlaylistCurrentIndex + 1
+                        && (await rpc.GetStatusAsync(playerId, null, 1, cancellationToken)).PlaylistCurrentIndex != queue.PlaylistCurrentIndex)
+                        break;
+                    await rpc.DeleteFromQueueAsync(playerId, index, cancellationToken);
+                }
                 break;
             case PlayerCommand.SaveQueue save:
                 await rpc.SaveQueueAsync(playerId, save.Name, cancellationToken);
