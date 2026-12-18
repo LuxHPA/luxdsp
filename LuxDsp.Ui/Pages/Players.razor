@@ -366,7 +366,8 @@ else
         }
         else
         {
-            health = LuxTone.Good;
+            // Green only while it plays; connected but stopped or paused stays grey
+            health = state == PlaybackState.Playing ? LuxTone.Good : LuxTone.Neutral;
         }
         return new PlayerView(NameOf(player.Name, player.Id), state, steps, output, profileState, errors, health);
     }
@@ -559,7 +560,7 @@ else
     /// <param name="Output">The step that hands the audio to the player; null without steps</param>
     /// <param name="ProfileState">Whether its profile is applied, being applied or waiting for the next track; null for none</param>
     /// <param name="Errors">What keeps it from playing, most important first</param>
-    /// <param name="Health">The colour of its node: neutral while its state is unknown or it waits to resume its session</param>
+    /// <param name="Health">The colour of its node: good only while it plays; neutral while it does not play, its state is unknown or it waits to resume its session</param>
     private sealed record PlayerView(string Name, PlaybackState State, IReadOnlyList<SignalStep>? Steps, SignalStep? Output, string? ProfileState, List<string> Errors, LuxTone Health);
 
     #endregion
