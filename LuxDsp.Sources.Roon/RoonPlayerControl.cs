@@ -27,7 +27,9 @@ namespace LuxDsp.Sources.Roon;
 /// zone, and a player that is not one fails with <see cref="ControlErrorKind.NotFound"/> before anything reaches the
 /// Core. After each change the Core pushes, the players and the snapshots of the followed players are read again from
 /// the objects of the session and published when they differ. The queue version is the count, the length and the
-/// current item of the queue.
+/// current item of the queue, and the moves the control made in it. A queue edit names items by their positions in the
+/// queue as the Core lists it when the command arrives; a position past its end fails with
+/// <see cref="ControlErrorKind.NotFound"/>.
 /// </remarks>
 public sealed partial class RoonPlayerControl : IPlayerControl
 {
@@ -71,7 +73,7 @@ public sealed partial class RoonPlayerControl : IPlayerControl
     /// What Roon offers
     /// </summary>
     private static readonly ControlCapabilities s_capabilities = new ControlCapabilities(
-        EditableQueue: false,
+        EditableQueue: true,
         ArtistImage: true,
         ZoneName: true,
         Sorts: new LibrarySorts(
@@ -224,6 +226,13 @@ public sealed partial class RoonPlayerControl : IPlayerControl
         return this.CallAsync(async (session, token) =>
         {
             RoonOwnedZone zone = session.OwnedZone(mac);
+            int moves;
+            // Read before the items: a move in between leaves an older version, which the next snapshot replaces
+            lock (this._gate)
+            {
+                moves = this._registered.GetValueOrDefault(playerId)?.QueueMoves ?? 0;
+            }
+
             await using RoonQuery<TransportItem> queue = await zone.OpenQueueAsync(token);
             IReadOnlyList<TransportItem> items = queue.Items;
             List<QueueItem> page = new List<QueueItem>();
@@ -245,7 +254,7 @@ public sealed partial class RoonPlayerControl : IPlayerControl
                     trackRef is not null));
             }
 
-            return new QueuePage(offset, items.Count, QueueVersion(zone.Zone), page);
+            return new QueuePage(offset, items.Count, QueueVersion(zone.Zone, moves), page);
         }, cancellationToken);
     }
 
@@ -306,6 +315,23 @@ public sealed partial class RoonPlayerControl : IPlayerControl
                         throw new ControlException(ControlErrorKind.NotFound, $"unknown queue item {from.ItemId}");
 
                     await zone.PlayFromQueueAsync(itemId, token);
+                    break;
+                case PlayerCommand.MoveInQueue move:
+                    await zone.MoveInQueueAsync(move.From, move.To, token);
+                    lock (this._gate)
+                    {
+                        Registration? registration = this._registered.GetValueOrDefault(playerId);
+                        if (registration is not null)
+                            registration.QueueMoves++;
+                    }
+
+                    this.Wake();
+                    break;
+                case PlayerCommand.RemoveFromQueue remove:
+                    await zone.RemoveFromQueueAsync(remove.Index, token);
+                    break;
+                case PlayerCommand.ClearQueue:
+                    await zone.ClearQueueAsync(token);
                     break;
                 case PlayerCommand.SaveQueue save:
                     await (await session.Service<Playlists>().CreatePlaylistFromZoneAsync(this._profileId, save.Name, zone.Zone, token)).DisposeAsync();
@@ -491,12 +517,14 @@ public sealed partial class RoonPlayerControl : IPlayerControl
         (item?.Tracks?.FirstOrDefault(track => track.IsCurrent == true) ?? item?.Tracks?.FirstOrDefault())?.Track;
 
     /// <summary>
-    /// The version of the queue of <paramref name="zone"/>: its count, its length and its current item
+    /// The version of the queue of <paramref name="zone"/>: its count, its length, its current item and the moves the
+    /// control made in it, which change none of the others
     /// </summary>
     /// <param name="zone">The zone</param>
+    /// <param name="moves">The moves the control made in the queue</param>
     /// <returns>The version</returns>
-    private static string QueueVersion(Zone zone) => string.Create(
-        CultureInfo.InvariantCulture, $"{zone.Queue?.Count}:{zone.Queue?.LengthSeconds}:{zone.NowPlaying?.TransportItemId}");
+    private static string QueueVersion(Zone zone, int moves) => string.Create(
+        CultureInfo.InvariantCulture, $"{zone.Queue?.Count}:{zone.Queue?.LengthSeconds}:{zone.NowPlaying?.TransportItemId}:{moves}");
 
     /// <summary>
     /// Who performed an album, its links to performers, <c>[[id|name]]</c>, as their names
@@ -535,8 +563,9 @@ public sealed partial class RoonPlayerControl : IPlayerControl
     /// <param name="name">The name of the player</param>
     /// <param name="zone">The zone of the player</param>
     /// <param name="endpoint">The endpoint of its device</param>
+    /// <param name="queueMoves">The moves the control made in the queue of the zone</param>
     /// <returns>The snapshot</returns>
-    private static PlayerSnapshot SnapshotOf(string playerId, string name, Zone zone, Endpoint endpoint)
+    private static PlayerSnapshot SnapshotOf(string playerId, string name, Zone zone, Endpoint endpoint, int queueMoves)
     {
         PlayState state = zone.State switch
         {
@@ -566,7 +595,7 @@ public sealed partial class RoonPlayerControl : IPlayerControl
         return new PlayerSnapshot(
             new ControlPlayer(playerId, name, state, commands, zone.Shuffle == true, repeat, radio, PlayerVolumeOf(endpoint)),
             NowPlayingOf(zone),
-            new QueueSummary(zone.Queue?.Count ?? 0, zone.Queue?.CurrentItemIndex, zone.Queue?.LengthSecondsRemaining, QueueVersion(zone)));
+            new QueueSummary(zone.Queue?.Count ?? 0, zone.Queue?.CurrentItemIndex, zone.Queue?.LengthSecondsRemaining, QueueVersion(zone, queueMoves)));
     }
 
     /// <summary>
@@ -966,7 +995,7 @@ public sealed partial class RoonPlayerControl : IPlayerControl
             name = endpoint.Name ?? playerId;
             players.Add(new PlayerEntry(playerId, name, zone.State == ZoneState.Playing, playerId));
             if (followed.Contains(playerId))
-                snapshots[playerId] = SnapshotOf(playerId, name, zone, endpoint);
+                snapshots[playerId] = SnapshotOf(playerId, name, zone, endpoint, registration.QueueMoves);
         }
 
         List<string> changed = this.ReplaceSnapshots(snapshots);
@@ -1245,6 +1274,11 @@ public sealed partial class RoonPlayerControl : IPlayerControl
         /// The links of the player still open
         /// </summary>
         public int Links { get; set; }
+
+        /// <summary>
+        /// The moves the control made in the queue of the player, part of its queue version
+        /// </summary>
+        public int QueueMoves { get; set; }
     }
 
     /// <summary>
