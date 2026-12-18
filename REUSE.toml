@@ -1,0 +1,39 @@
+version = 1
+
+[[annotations]]
+path = [
+    ".gitignore",
+    "Directory.Build.props",
+    "*.slnx",
+    "**/*.csproj",
+    "**/*.md",
+    ".env.example",
+    "**/*.json",
+    "**/*.resx",
+    "**/*.png",
+    "**/*.ico",
+    "**/*.icns",
+    "deploy/docker/Dockerfile.dockerignore",
+    "deploy/freebsd/luxdsp.display",
+    "deploy/freebsd/luxdsp.env",
+    "deploy/freebsd/manifest.ucl",
+    "deploy/linux/copyright",
+    "deploy/linux/lintian-overrides",
+    "deploy/linux/luxdsp.env",
+    "deploy/linux/luxdsp.rpmlintrc",
+    "deploy/linux/luxdsp.service",
+    "deploy/lms/**",
+    "deploy/macos/Info.plist",
+    "deploy/windows/LuxDsp.Installer.wixproj",
+    "deploy/windows/Package.wxs",
+    "docs/luxdsp.8",
+    "docs/luxdsp.pdf",
+]
+SPDX-FileCopyrightText = "2026 Simone Filippini <info@simonefilippini.it>"
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+[[annotations]]
+path = ".editorconfig"
+precedence = "override"
+SPDX-FileCopyrightText = "2026 Simone Filippini <info@simonefilippini.it>"
+SPDX-License-Identifier = "GPL-3.0-or-later"
