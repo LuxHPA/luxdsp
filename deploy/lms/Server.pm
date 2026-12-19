@@ -161,11 +161,13 @@ sub start {
 		local $ENV{DOTNET_BUNDLE_EXTRACT_BASE_DIR} = catdir(installDir(), 'extract');
 		local $ENV{LUXDSP_BIND} = $ENV{LUXDSP_BIND} || DEFAULT_BIND;
 
+		# On Windows a process started without handle options inherits none, and
+		# the options make Proc::Background save the handles of LMS first, which
+		# fails under the LMS service: it has no standard output.
 		$process = Proc::Background->new({
 			die_upon_destroy => 1,
 			cwd              => dataDir(),
-			stdout           => undef,
-			stderr           => undef,
+			main::ISWINDOWS ? () : (stdout => undef, stderr => undef),
 		}, $exe);
 	};
 	$error .= $@;
