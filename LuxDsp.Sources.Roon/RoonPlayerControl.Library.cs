@@ -828,6 +828,10 @@ public sealed partial class RoonPlayerControl
         if (play.Action == ItemAction.PlayShuffled && kind is not ("album" or "artist" or "genre" or "playlist"))
             throw new ControlException(ControlErrorKind.NotSupported, $"Roon does not shuffle {play.Ref}");
 
+        // Playing now replaces the queue, as LMS loads its playlist
+        if (play.Action is ItemAction.PlayNow or ItemAction.PlayShuffled && kind is "track" or "album" or "artist" or "genre" or "playlist" or "station")
+            await zone.RemoveAllFromQueueAsync(cancellationToken);
+
         switch (kind)
         {
             case "track":
