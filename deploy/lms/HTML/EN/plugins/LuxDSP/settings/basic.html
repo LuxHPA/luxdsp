@@ -4,6 +4,7 @@
 
 	[% WRAPPER setting title="PLUGIN_LUXDSP_RULES" desc="" %]
 		[% "PLUGIN_LUXDSP_RULES_ACTIVE" | string %]
+		&nbsp;<input name="restoreRules" type="submit" class="stdclick" value="[% "PLUGIN_LUXDSP_RESTORE_RULES" | string %]">
 	[% END %]
 
 [% ELSIF !platform %]
@@ -63,6 +64,14 @@
 			[% END %]
 		[% END %]
 
+	[% END %]
+
+[% END %]
+
+[% IF !docker %]
+
+	[% WRAPPER setting title="PLUGIN_LUXDSP_RULES" desc="" %]
+		<input name="restoreRules" type="submit" class="stdclick" value="[% "PLUGIN_LUXDSP_RESTORE_RULES" | string %]">
 	[% END %]
 
 [% END %]

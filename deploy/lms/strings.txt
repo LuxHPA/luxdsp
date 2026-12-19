@@ -14,6 +14,10 @@ PLUGIN_LUXDSP_RULES_ACTIVE
 	EN	The conversion rules for LuxPlayer are active.
 	IT	Le regole di conversione per LuxPlayer sono attive.
 
+PLUGIN_LUXDSP_RESTORE_RULES
+	EN	Restore
+	IT	Ripristina
+
 PLUGIN_LUXDSP_SERVER
 	EN	LuxDSP
 	IT	LuxDSP

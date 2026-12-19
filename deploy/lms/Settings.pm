@@ -9,7 +9,8 @@ use base qw(Slim::Web::Settings);
 
 use Slim::Utils::Prefs;
 
-my $prefs = preferences('plugin.luxdsp');
+my $prefs    = preferences('plugin.luxdsp');
+my $lmsPrefs = preferences('server');
 
 sub name { 'PLUGIN_LUXDSP' }
 
@@ -22,18 +23,25 @@ sub prefs {
 sub handler {
 	my ($class, $client, $params, @args) = @_;
 
+	# The settings form always posts saveSettings: an action button must not save
+	# the preferences as well, since the form does not show all of them in every state.
+	if (grep { $params->{$_} } qw(restoreRules installServer checkUpdate startServer stopServer)) {
+		delete $params->{saveSettings};
+	}
+
+	# Settings > Advanced > File Types keeps the rules it disables in disabledformats,
+	# as input-output-player-id with an index after a duplicate: enabling every rule
+	# of the luxplayer model again restores the conversion rules of the plugin.
+	if ($params->{restoreRules}) {
+		$lmsPrefs->set('disabledformats', [ grep { (split /-/)[2] ne 'luxplayer' } @{ $lmsPrefs->get('disabledformats') } ]);
+	}
+
 	if (Plugins::LuxDSP::Plugin::isDocker()) {
 		$params->{docker} = 1;
 		return $class->SUPER::handler($client, $params, @args);
 	}
 
 	my $server = 'Plugins::LuxDSP::Server';
-
-	# The settings form always posts saveSettings: an action button must not save
-	# the preferences as well, since the form does not show all of them in every state.
-	if (grep { $params->{$_} } qw(installServer checkUpdate startServer stopServer)) {
-		delete $params->{saveSettings};
-	}
 
 	# An unchecked box posts nothing, and an undefined preference returns to its default.
 	$params->{pref_autorun} ||= 0 if $params->{saveSettings};
