@@ -52,6 +52,11 @@ internal enum Container
     Opus,
 
     /// <summary>
+    /// FLAC in Ogg
+    /// </summary>
+    OggFlac,
+
+    /// <summary>
     /// WavPack
     /// </summary>
     WavPack,
@@ -119,6 +124,11 @@ internal static class ContainerDetection
     private static readonly string[] s_opusCodecs = ["opus"];
 
     /// <summary>
+    /// Codecs of the Ogg FLAC container, returned without copying
+    /// </summary>
+    private static readonly string[] s_oggFlacCodecs = ["flac"];
+
+    /// <summary>
     /// Codecs of the Monkey's Audio container, returned without copying
     /// </summary>
     private static readonly string[] s_apeCodecs = ["ape"];
@@ -147,6 +157,7 @@ internal static class ContainerDetection
         Container.Aac => "aac",
         Container.Vorbis => "vorbis",
         Container.Opus => "opus",
+        Container.OggFlac => "flac",
         Container.WavPack => "wavpack",
         Container.Ape => "ape",
         Container.Musepack => "musepack",
@@ -169,6 +180,7 @@ internal static class ContainerDetection
         Container.Aac => "aac",
         Container.Vorbis => "ogg",
         Container.Opus => "ogg",
+        Container.OggFlac => "ogg",
         Container.WavPack => "wv",
         Container.Ape => "ape",
         Container.Musepack => "mpc",
@@ -188,6 +200,7 @@ internal static class ContainerDetection
         Container.Mp3 => s_mp3Codecs,
         Container.Vorbis => s_vorbisCodecs,
         Container.Opus => s_opusCodecs,
+        Container.OggFlac => s_oggFlacCodecs,
         Container.Ape => s_apeCodecs,
         Container.Musepack => s_musepackCodecs,
         _ => [],
@@ -411,6 +424,10 @@ internal static class ContainerDetection
             ReadOnlySpan<byte> packet = bytes.Slice(27 + bytes[26], 8);
             if (packet.StartsWith("\u0001vorbis"u8))
                 return new Verdict(Outcome.Known, Container.Vorbis);
+
+            // The first packet of Ogg FLAC is 0x7F, "FLAC" and its mapping version
+            if (packet.StartsWith("\u007fFLAC"u8))
+                return new Verdict(Outcome.Known, Container.OggFlac);
 
             return packet.SequenceEqual("OpusHead"u8) ? new Verdict(Outcome.Known, Container.Opus) : new Verdict(Outcome.Unknown, default);
         }
