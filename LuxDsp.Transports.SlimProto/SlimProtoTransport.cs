@@ -164,16 +164,18 @@ public sealed class SlimProtoTransport
     #region Properties
 
     /// <summary>
-    /// HELO capabilities: the formats LMS passes untouched, then raw <c>pcm</c>. ALAC and AAC in MP4 arrive from LMS as
-    /// WAV decoded by faad, so <c>alc</c> is left out and <c>wav</c> precedes <c>aac</c>: <c>aac</c> stays for AAC
-    /// ADTS. LMS normally tries the file's own format first; with that preference turned off it takes the first
-    /// format in this list it has a rule for, so a format precedes every format its files can be transcoded to.
-    /// <c>aif</c> follows <c>flc</c>, because LMS can convert either one into the other and FLAC files are the more
-    /// common. <c>AccuratePlayPoints=1</c> tells LMS that the jiffies and elapsed of every STAT describe what the DAC
-    /// presents at that instant: LMS uses every play point as is, without averaging them. <c>HasDigitalOut=1</c>, as
-    /// in squeezelite-R2, makes the fixed output level available in LMS.
+    /// HELO capabilities: the formats LMS passes untouched, then raw <c>pcm</c>. <c>alc</c> and <c>mp4</c> are ALAC
+    /// and AAC in MP4 with the index before the audio; LMS types those with the index after the audio as
+    /// <c>alcx</c> and <c>mp4x</c>, which a pipe cannot read, and sends them as WAV decoded by faad, so <c>wav</c>
+    /// precedes <c>aac</c>, which stays for AAC ADTS. <c>ogf</c> is FLAC in Ogg. LMS normally tries the file's own
+    /// format first; with that preference turned off it takes the first format in this list it has a rule for, so a
+    /// format precedes every format its files can be transcoded to. <c>aif</c> follows <c>flc</c>, because LMS can
+    /// convert either one into the other and FLAC files are the more common. <c>AccuratePlayPoints=1</c> tells LMS
+    /// that the jiffies and elapsed of every STAT describe what the DAC presents at that instant: LMS uses every play
+    /// point as is, without averaging them. <c>HasDigitalOut=1</c>, as in squeezelite-R2, makes the fixed output level
+    /// available in LMS.
     /// </summary>
-    private static ReadOnlySpan<byte> Capabilities => "Model=luxplayer,ModelName=LuxPlayer,Firmware=0.1.0,AccuratePlayPoints=1,HasDigitalOut=1,MaxSampleRate=768000,wav,aac,ogg,ops,wvp,ape,mpc,dsf,dff,flc,aif,mp3,pcm"u8;
+    private static ReadOnlySpan<byte> Capabilities => "Model=luxplayer,ModelName=LuxPlayer,Firmware=0.1.0,AccuratePlayPoints=1,HasDigitalOut=1,MaxSampleRate=768000,alc,mp4,wav,aac,ogg,ops,ogf,wvp,ape,mpc,dsf,dff,flc,aif,mp3,pcm"u8;
 
     /// <summary>
     /// The transport as the sources declare it
