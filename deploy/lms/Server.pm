@@ -160,6 +160,9 @@ sub start {
 		# LuxDSP is writable by the user LMS runs as, which may have no home.
 		local $ENV{DOTNET_BUNDLE_EXTRACT_BASE_DIR} = catdir(installDir(), 'extract');
 		local $ENV{LUXDSP_BIND} = $ENV{LUXDSP_BIND} || DEFAULT_BIND;
+		# LMS points ICU_DATA to the ICU data of its SQLite collation, which the
+		# ICU of .NET cannot load: LuxDSP finds its own.
+		delete local $ENV{ICU_DATA};
 
 		# On Windows a process started without handle options inherits none, and
 		# the options make Proc::Background save the handles of LMS first, which
