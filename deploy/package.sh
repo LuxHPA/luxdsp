@@ -187,13 +187,13 @@ cat > "$release/repo.xml" <<EOF
 <?xml version="1.0" encoding="utf-8"?>
 <extensions>
 	<details>
-		<title lang="EN">LuxHPA</title>
+		<title lang="EN">Lux High Precision Audio</title>
 	</details>
 	<plugins>
 		<plugin name="LuxDSP" version="$version" minTarget="9.0" maxTarget="*">
 			<title lang="EN">LuxDSP</title>
 			<desc lang="EN">Conversion rules for LuxPlayer, and LuxDSP running alongside LMS.</desc>
-			<creator>LuxHPA</creator>
+			<creator>Lux High Precision Audio</creator>
 			<link>https://github.com/LuxHPA/luxdsp</link>
 			<url>$release_url/$version/luxdsp-lms-plugin.zip</url>
 			<sha>$sha1</sha>

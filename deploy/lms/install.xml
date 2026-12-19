@@ -4,7 +4,7 @@
 	<module>Plugins::LuxDSP::Plugin</module>
 	<version>0.1.0</version>
 	<description>PLUGIN_LUXDSP_DESC</description>
-	<creator>LuxHPA</creator>
+	<creator>Lux High Precision Audio</creator>
 	<homepageURL>https://github.com/LuxHPA/luxdsp</homepageURL>
 	<category>hardware</category>
 	<defaultState>enabled</defaultState>

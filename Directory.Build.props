@@ -9,7 +9,7 @@
     <InvariantGlobalization>true</InvariantGlobalization>
     <Version>0.1.0</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
-    <Authors>LuxHPA</Authors>
+    <Authors>Lux High Precision Audio</Authors>
     <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
   </PropertyGroup>
 </Project>

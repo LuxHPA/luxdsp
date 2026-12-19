@@ -5,7 +5,7 @@
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
      xmlns:fw="http://wixtoolset.org/schemas/v4/wxs/firewall">
-  <Package Name="LuxDSP" Manufacturer="LuxHPA" Version="$(var.Version)"
+  <Package Name="LuxDSP" Manufacturer="Lux High Precision Audio" Version="$(var.Version)"
            UpgradeCode="B913E55E-9DBB-4C5D-82F8-51A3E4872108" Scope="perMachine">
     <MajorUpgrade DowngradeErrorMessage="A newer version of LuxDSP is already installed." />
     <MediaTemplate EmbedCab="yes" />

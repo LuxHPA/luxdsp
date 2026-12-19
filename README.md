@@ -1,10 +1,10 @@
 # LuxDSP
 
-The server of [LuxHPA](https://luxhpa.github.io). It receives the tracks of Lyrion Music Server
+The server of [Lux High Precision Audio](https://luxhpa.github.io). It receives the tracks of Lyrion Music Server
 (LMS) or Roon, converts and filters them with sox_ng2 on the CPU or on a Vulkan device, and sends
 them, bit-perfect, to LuxPlayer and LuxDroid. Its web interface configures it.
 
-To download, install and use LuxHPA, see [luxhpa.github.io](https://luxhpa.github.io). How to run
+To download, install and use Lux, see [luxhpa.github.io](https://luxhpa.github.io). How to run
 `luxdsp` is in its manual page, [docs/luxdsp.8](docs/luxdsp.8) ([PDF](docs/luxdsp.pdf)).
 
 ## Build

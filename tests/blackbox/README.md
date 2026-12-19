@@ -3,7 +3,7 @@
 Python scripts that test the published `luxdsp` from outside. Each script starts the server
 itself, on `127.0.0.1` with free ports and a temporary data directory, drives it through its HTTP
 API, its live hub and the WebSocket routes of the players, and stops it with `SIGTERM` at the end. The music server and the players are fakes in the scripts: a SlimProto
-listener plays LMS, an HTTP server serves the tracks, and a client of the LuxHPA protocol plays the
+listener plays LMS, an HTTP server serves the tracks, and a client of the Lux protocol plays the
 player. The audio a fake player receives is compared with direct runs of sox_ng2.
 
 ## Requirements
