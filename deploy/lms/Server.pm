@@ -28,6 +28,7 @@ use Slim::Utils::Timers;
 
 use constant WATCHDOG_INTERVAL => 30;
 use constant DEFAULT_BIND      => '0.0.0.0:8790';
+use constant FIREWALL_RULE     => 'LuxDSP';
 
 my $log         = logger('plugin.luxdsp');
 my $prefs       = preferences('plugin.luxdsp');
@@ -48,6 +49,7 @@ my $health;
 my $latestVersion;
 my $task;
 my $lastError;
+my $firewallChecked;
 
 sub init {
 	my $class = shift;
@@ -141,6 +143,7 @@ sub start {
 	}
 
 	mkpath(dataDir()) unless -d dataDir();
+	_allowThroughFirewall($exe);
 
 	# LuxDSP writes its log to logFile() and rotates it; what it also writes
 	# to stdout and stderr goes to the null device. LMS ties STDERR to its log,
@@ -195,6 +198,29 @@ sub start {
 	Slim::Utils::Timers::setTimer($class, Time::HiRes::time() + WATCHDOG_INTERVAL, \&_watchdog);
 
 	return 1;
+}
+
+# On Windows the firewall lets in only the programs it has a rule for: the LMS
+# installer adds one for its Perl, the plugin adds one for LuxDSP, so the UI and
+# the players on the network reach it. Once per LMS run, before the first start.
+sub _allowThroughFirewall {
+	my $exe = shift;
+
+	return if $firewallChecked || !isWindows();
+	$firewallChecked = 1;
+
+	my $rule = FIREWALL_RULE;
+	my $shown = `netsh advfirewall firewall show rule name="$rule" dir=in verbose 2>&1`;
+	return if index(lc($shown), lc($exe)) >= 0;
+
+	`netsh advfirewall firewall delete rule name="$rule" dir=in 2>&1`;
+	my $added = `netsh advfirewall firewall add rule name="$rule" dir=in action=allow program="$exe" enable=yes profile=any 2>&1`;
+	if ($?) {
+		$log->warn("unable to add the firewall rule for $exe: $added");
+	}
+	else {
+		main::INFOLOG && $log->info("firewall rule added for $exe");
+	}
 }
 
 sub stop {
