@@ -24,7 +24,7 @@
 #   version  the release version, N.N.N, which is also its tag
 #   rid      linux-x64 linux-arm64 osx-x64 osx-arm64 win-x64 win-arm64 freebsd.15-x64
 # Environment:
-#   SOX_NG2_VERSION  the sox_ng2 release, 15.0.0 by default
+#   SOX_NG2_VERSION  the sox_ng2 release, the latest one published on Codeberg by default
 #   RELEASE_URL      where the releases are downloaded, https://github.com/LuxHPA/luxdsp/releases/download by default
 set -euo pipefail
 
@@ -55,7 +55,10 @@ for document in docs/luxdsp.8 docs/luxdsp.pdf LICENSE; do
   [ -f "$repo/$document" ] || { echo "missing: $repo/$document" >&2; exit 1; }
 done
 
-sox_version=${SOX_NG2_VERSION:-15.0.0}
+sox_version=${SOX_NG2_VERSION:-$(curl -fsSL https://codeberg.org/api/v1/repos/sox_ng/sox_ng2/releases/latest |
+  sed -n 's/.*"tag_name": *"sox_ng2-\([^"]*\)".*/\1/p')}
+[ -n "$sox_version" ] || { echo "missing: the latest sox_ng2 release on Codeberg" >&2; exit 1; }
+echo "sox_ng2 $sox_version"
 sox_release="https://codeberg.org/sox_ng/sox_ng2/releases/download/sox_ng2-$sox_version"
 release_url=${RELEASE_URL:-https://github.com/LuxHPA/luxdsp/releases/download}
 

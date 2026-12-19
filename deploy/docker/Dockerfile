@@ -8,7 +8,8 @@
 
 FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 
-ARG SOX_NG2_VERSION=15.0.0
+# Empty: the latest sox_ng2 release published on Codeberg.
+ARG SOX_NG2_VERSION=
 ARG VERSION=0.1.0
 
 WORKDIR /src
@@ -22,14 +23,18 @@ COPY luxdesign luxdesign
 # The symbols go inside the assemblies, so the stack traces keep their line numbers.
 RUN dotnet publish luxdsp/LuxDsp.Server/LuxDsp.Server.csproj -c Release -r linux-x64 --self-contained \
         -p:Version="$VERSION" -p:DebugType=embedded -o /out \
-    && release="https://codeberg.org/sox_ng/sox_ng2/releases/download/sox_ng2-$SOX_NG2_VERSION" \
-    && asset="sox_ng2-$SOX_NG2_VERSION-linux-x64.tar.gz" \
+    && sox_version="${SOX_NG2_VERSION:-$(curl -fsSL https://codeberg.org/api/v1/repos/sox_ng/sox_ng2/releases/latest \
+        | sed -n 's/.*"tag_name": *"sox_ng2-\([^"]*\)".*/\1/p')}" \
+    && test -n "$sox_version" \
+    && echo "$sox_version" > /sox-version \
+    && release="https://codeberg.org/sox_ng/sox_ng2/releases/download/sox_ng2-$sox_version" \
+    && asset="sox_ng2-$sox_version-linux-x64.tar.gz" \
     && mkdir /sox && cd /sox \
     && curl -fsSLO "$release/$asset" \
     && curl -fsSLO "$release/md5sum" \
     && grep " $asset\$" md5sum | md5sum -c - \
     && tar -xzf "$asset" \
-    && cp "sox_ng2-$SOX_NG2_VERSION-linux-x64/bin/sox_ng2" /out/sox_ng2
+    && cp "sox_ng2-$sox_version-linux-x64/bin/sox_ng2" /out/sox_ng2
 
 # The documentation of the release archives: the man page, its PDF and the licenses of LuxDSP, of the .NET runtime
 # inside the executable, of sox_ng2, of the Geist fonts and of the Lucide icons.
@@ -39,7 +44,7 @@ RUN mkdir -p /doc/licenses/luxdsp /doc/licenses/dotnet /doc/licenses/sox_ng2 /do
     && cp /src/luxdesign/LuxHPA.Design/Fonts/OFL.txt /doc/licenses/geist/ \
     && cp /src/luxdesign/LuxHPA.Design/Icons/lucide/LICENSE /doc/licenses/lucide/ \
     && cp /usr/share/dotnet/LICENSE.txt /usr/share/dotnet/ThirdPartyNotices.txt /doc/licenses/dotnet/ \
-    && sox_doc="/sox/sox_ng2-$SOX_NG2_VERSION-linux-x64/doc" \
+    && sox_doc="/sox/sox_ng2-$(cat /sox-version)-linux-x64/doc" \
     && cp "$sox_doc/COPYING" "$sox_doc/COPYING.LESSER" "$sox_doc/copyright" /doc/licenses/sox_ng2/ \
     && find /doc -type d -exec chmod 0755 {} + \
     && find /doc -type f -exec chmod 0644 {} +
