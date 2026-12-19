@@ -3,7 +3,31 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-.lux-snackbar-region { position: fixed; z-index: 30; left: var(--lux-content-left); right: var(--lux-page-margin); bottom: calc(var(--lux-space-12) + env(safe-area-inset-bottom)); display: flex; pointer-events: none; }
+/*
+ * The place of the toast: at the top right on a desktop, at the bottom on a phone and in LuxDroid. Inside a dialog the
+ * region is a popover of its own on the top layer, above the dialog and placed on the window whatever the dialog draws.
+ */
+.lux-snackbar-region {
+  position: fixed;
+  z-index: 30;
+  inset: calc(var(--lux-space-12) + env(safe-area-inset-top)) var(--lux-page-margin) auto var(--lux-content-left);
+  display: flex;
+  justify-content: flex-end;
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+  border: 0;
+  background: none;
+  color: inherit;
+  pointer-events: none;
+  --snackbar-from: calc(-1 * var(--lux-motion-snackbar-offset));
+}
+@media (width < 600px) {
+  .lux-snackbar-region { inset: auto var(--lux-page-margin) calc(var(--lux-space-12) + env(safe-area-inset-bottom)) var(--lux-content-left); justify-content: flex-start; --snackbar-from: var(--lux-motion-snackbar-offset); }
+}
+body[data-embedded] .lux-snackbar-region { inset: auto var(--lux-page-margin) calc(var(--lux-space-12) + env(safe-area-inset-bottom)) var(--lux-content-left); justify-content: flex-start; --snackbar-from: var(--lux-motion-snackbar-offset); }
 .lux-snackbar {
   display: flex;
   align-items: center;
@@ -22,4 +46,4 @@
 .body { font: var(--lux-type-caption); opacity: .8; overflow-wrap: anywhere; }
 .action { flex: none; min-height: 40px; margin-inline-start: auto; padding: 0 var(--lux-space-8); border: 0; border-radius: var(--lux-radius-12); background: none; color: inherit; font: var(--lux-type-body); font-weight: 650; cursor: pointer; }
 .action:active { background: color-mix(in srgb, currentColor 12%, transparent); }
-@keyframes rise { from { opacity: 0; transform: translateY(var(--lux-motion-snackbar-offset)); } }
+@keyframes rise { from { opacity: 0; transform: translateY(var(--snackbar-from)); } }

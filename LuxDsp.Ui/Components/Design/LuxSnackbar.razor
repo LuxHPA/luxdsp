@@ -6,14 +6,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
 @implements IDisposable
 @inject Toasts Toasts
 
-@* A host of the snackbar: the toast shown, on the ribbon gradient at the bottom, when this host is the last attached; errors interrupt the screen reader *@
-<div class="lux-snackbar-region" role="status" aria-live="polite">
+@* A host of the snackbar: the toast shown, on the ribbon gradient, when this host is the last attached; errors interrupt the screen reader *@
+<div class="lux-snackbar-region" role="status" aria-live="polite" popover="@Popover">
     @if (Toasts.Shows(this) && Toasts.Current is { Kind: not ToastKind.Error } outcome)
     {
         @Bar(outcome)
     }
 </div>
-<div class="lux-snackbar-region" role="alert" aria-live="assertive">
+<div class="lux-snackbar-region" role="alert" aria-live="assertive" popover="@Popover">
     @if (Toasts.Shows(this) && Toasts.Current is { Kind: ToastKind.Error } error)
     {
         @Bar(error)
@@ -21,6 +21,21 @@ SPDX-License-Identifier: GPL-3.0-or-later
 </div>
 
 @code {
+    #region Properties
+
+    /// <summary>
+    /// The host lies in a dialog: its regions are popovers the dialog shows on the top layer, above itself
+    /// </summary>
+    [Parameter]
+    public bool Layered { get; set; }
+
+    /// <summary>
+    /// The popover attribute of the regions; none outside a dialog
+    /// </summary>
+    private string? Popover => this.Layered ? "manual" : null;
+
+    #endregion
+
     #region Public methods
 
     /// <inheritdoc />

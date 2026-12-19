@@ -318,6 +318,8 @@ export function showDialog(dialog) {
   openers.set(dialog, document.activeElement);
   shown.splice(0, shown.length, ...shown.filter((other) => other.open && other.isConnected), dialog);
   dialog.showModal();
+  // The toasts of the dialog go on the top layer after it, above it and placed on the window
+  dialog.querySelectorAll('.lux-snackbar-region[popover]').forEach((region) => region.showPopover());
   resized.observe(dialog);
   const first = dialog.querySelector('input:not([type="hidden"]):not([type="file"]):not([disabled]), textarea:not([disabled]), [data-chooses-files]:not([disabled])')
     ?? dialog.querySelector('[data-autofocus]')
@@ -330,6 +332,7 @@ export function closeDialog(dialog) {
   if (!dialog || !dialog.open) {
     return;
   }
+  dialog.querySelectorAll('.lux-snackbar-region[popover]:popover-open').forEach((region) => region.hidePopover());
   dialog.close();
   resized.unobserve(dialog);
   const opener = openers.get(dialog);
