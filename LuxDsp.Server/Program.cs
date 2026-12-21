@@ -22,6 +22,7 @@ using LuxDsp.Server.Api;
 using LuxDsp.Server.Components;
 using LuxDsp.Server.Configuration;
 using LuxDsp.Server.Data;
+using LuxDsp.Server.Discovery;
 using LuxDsp.Server.Live;
 using LuxDsp.Server.Logging;
 using LuxDsp.Server.Security;
@@ -34,6 +35,7 @@ using LuxDsp.Transports.SlimProto;
 using LuxDsp.Ui;
 using LuxHPA.Api.Json;
 using LuxHPA.Common.Database;
+using LuxHPA.Protocol.Discovery;
 
 // The log starts before the rest of the configuration, so that a failed start reaches its file
 ServerLog serverLog = ServerLog.Install(Environment.GetEnvironmentVariable("LUXDSP_LOG_FILE"));
@@ -180,6 +182,8 @@ try
     builder.Services.AddHostedService(services => services.GetRequiredService<SourceHost>());
     builder.Services.AddSingleton<PlayerFeed>();
     builder.Services.AddHostedService(services => services.GetRequiredService<PlayerFeed>());
+    builder.Services.AddHostedService(_ =>
+        new DiscoveryResponder(config.Bind, DiscoverRequest.Port, serverLog.CreateLogger(typeof(DiscoveryResponder).FullName!)));
     builder.Services.AddSingleton<ImageCache>();
     builder.Services.AddAdmin(config);
     PlayerTransport transport = new PlayerTransport(
