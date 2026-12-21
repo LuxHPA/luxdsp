@@ -711,29 +711,35 @@ SPDX-License-Identifier: GPL-3.0-or-later
                 await this.ReadOutputAsync();
         }
         if (player?.State == PlayerState.Active && this._conversionStale)
+            await this.ReadConversionAsync();
+        this.StateHasChanged();
+    }
+
+    /// <summary>
+    /// Reads the conversion again, with the options the formats of the device of the player allow
+    /// </summary>
+    private async Task ReadConversionAsync()
+    {
+        this._conversionStale = false;
+        int current = ++this._request;
+        try
         {
-            this._conversionStale = false;
-            int current = ++this._request;
-            try
+            ConversionView read = await this.Api.GetConversionAsync(this._playerId);
+            if (current == this._request)
             {
-                ConversionView read = await this.Api.GetConversionAsync(this._playerId);
-                if (current == this._request)
-                {
-                    this._savedForm = JsonSerializer.Serialize(read.Conversion);
-                    this._saved = true;
-                    this._unsent.Clear();
-                    this.Apply(read, read.Conversion);
-                }
-            }
-            catch (Exception failure)
-            {
-                if (!failure.IsRequestFailure())
-                    throw;
-                if (current == this._request)
-                    await this.Toasts.ErrorAsync(this.L["output.readFailed"], this.L.ApiErrorMessage(failure, this.L["output.readFailed"]));
+                this._savedForm = JsonSerializer.Serialize(read.Conversion);
+                this._saved = true;
+                this._unsent.Clear();
+                this.Apply(read, read.Conversion);
             }
         }
-        this.StateHasChanged();
+        catch (Exception failure)
+        {
+            if (!failure.IsRequestFailure())
+                throw;
+            if (current == this._request)
+                await this.Toasts.ErrorAsync(this.L["output.readFailed"], this.L.ApiErrorMessage(failure, this.L["output.readFailed"]));
+        }
     }
 
     /// <summary>
@@ -1507,7 +1513,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         OutputConfig? saved = this._outputSaved;
         this._confirmations.Clear();
         PlaybackState? playback = this.LivePlayer?.Playback?.State;
-        if (this.ShownState == PlayerState.Active && playback is PlaybackState state && s_playing.Contains(state) && config != saved)
+        if (this.ShownState == PlayerState.Active && playback is PlaybackState state && s_playing.Contains(state) && JsonSerializer.Serialize(config) != JsonSerializer.Serialize(saved))
             this._confirmations.Add((this.L["output.confirmStop.title"], this.L["output.confirmStop.text", this._playerName]));
         bool fixedNow = config.Volume == VolumeControl.Fixed;
         bool fixedBefore = saved?.Volume == VolumeControl.Fixed;
@@ -1552,6 +1558,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         this._outputSaving = true;
         this._rejection = null;
         bool activating = this.ShownState == PlayerState.ToActivate;
+        bool changed = JsonSerializer.Serialize(this._outputConfig) != JsonSerializer.Serialize(this._outputSaved);
         string name = this._outputName.Trim();
         int current = ++this._outputRequest;
         try
@@ -1566,10 +1573,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
             this.TakeSavedOutput(saved);
             this._outputName = name;
             this._outputSavedForm = this.OutputForm;
-            // A changed device waits for the player to declare its formats before the conversion is read again
-            this._conversionStale = saved.State != PlayerState.Active || this._conversionStale;
             if (this.LivePlayer is PlayerStatus player && player.State != PlayerState.Applying)
                 this._shownState = player.State;
+            // A changed device declares other formats: the conversion is read again once the player is active
+            this._conversionStale = changed || this._conversionStale;
+            if (saved.State == PlayerState.Active && this._conversionStale)
+                await this.ReadConversionAsync();
         }
         catch (Exception failure)
         {
