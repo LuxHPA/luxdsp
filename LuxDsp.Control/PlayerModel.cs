@@ -597,15 +597,18 @@ public sealed record CatalogFolder(bool? Playable, bool? Queues, Page<CatalogIte
 public sealed record ArtistDetail(Artist Artist, Page<Album> Albums)
 {
     /// <summary>
-    /// The artist with the first of its albums but one
+    /// The artist with a page of its albums but one, from its albums read from the first: the total leaves the album out
+    /// once it is among those read
     /// </summary>
     /// <param name="albumRef">The <see cref="Album.Ref"/> of the album left out</param>
+    /// <param name="offset">The index of the first album of the page, among the others</param>
     /// <param name="count">Most albums kept</param>
-    /// <returns>The artist with the albums kept, all of them in the page</returns>
-    public ArtistDetail Without(string albumRef, int count)
+    /// <returns>The artist with the page of the albums kept</returns>
+    public ArtistDetail Without(string albumRef, int offset, int count)
     {
-        List<Album> others = [.. this.Albums.Items.Where(album => album.Ref != albumRef).Take(count)];
-        return this with { Albums = new Page<Album>(0, others.Count, others) };
+        List<Album> others = [.. this.Albums.Items.Where(album => album.Ref != albumRef)];
+        int total = others.Count < this.Albums.Items.Count ? this.Albums.Total - 1 : this.Albums.Total;
+        return this with { Albums = new Page<Album>(offset, total, [.. others.Skip(offset).Take(count)]) };
     }
 }
 

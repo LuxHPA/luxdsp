@@ -392,17 +392,17 @@ public sealed partial class LmsPlayerControl : IPlayerControl
     }
 
     /// <inheritdoc/>
-    public Task<ArtistDetail> GetArtistAlbumsAsync(string albumRef, int count, CancellationToken cancellationToken)
+    public Task<ArtistDetail> GetArtistAlbumsAsync(string albumRef, int offset, int count, CancellationToken cancellationToken)
     {
-        return this._library.GetArtistAlbumsAsync(albumRef, count, cancellationToken);
+        return this._library.GetArtistAlbumsAsync(albumRef, offset, count, cancellationToken);
     }
 
     /// <inheritdoc/>
     /// <remarks>LMS tells no similar albums: the page is empty</remarks>
-    public Task<Page<Album>> GetSimilarAlbumsAsync(string albumRef, int count, CancellationToken cancellationToken)
+    public Task<Page<Album>> GetSimilarAlbumsAsync(string albumRef, int offset, int count, CancellationToken cancellationToken)
     {
         LmsLibraryRef.Parse(albumRef, LmsLibraryRef.Album);
-        return Task.FromResult(new Page<Album>(0, 0, Array.Empty<Album>()));
+        return Task.FromResult(new Page<Album>(offset, 0, Array.Empty<Album>()));
     }
 
     /// <inheritdoc/>

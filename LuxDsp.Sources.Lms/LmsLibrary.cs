@@ -234,16 +234,17 @@ internal sealed class LmsLibrary
     }
 
     /// <summary>
-    /// The artist of an album with the first of its other albums, by title, those it is the album artist of and that are
-    /// not compilations. Without the unified list of artists LMS counts the artists of the tracks as album artists, and
-    /// the albums of Various Artists are the compilations.
+    /// The artist of an album with a page of its other albums, by title, those it is the album artist of and that are
+    /// not compilations, read from the first. Without the unified list of artists LMS counts the artists of the tracks as
+    /// album artists, and the albums of Various Artists are the compilations.
     /// </summary>
     /// <param name="albumRef">The reference of the album</param>
+    /// <param name="offset">The index of the first album of the page, among the others</param>
     /// <param name="count">The albums at most</param>
     /// <param name="cancellationToken">Stops the queries</param>
     /// <returns>The artist and its other albums</returns>
     /// <exception cref="ControlException">No such album, or an album without artist: <see cref="ControlErrorKind.NotFound"/></exception>
-    public async Task<ArtistDetail> GetArtistAlbumsAsync(string albumRef, int count, CancellationToken cancellationToken)
+    public async Task<ArtistDetail> GetArtistAlbumsAsync(string albumRef, int offset, int count, CancellationToken cancellationToken)
     {
         LmsLibraryRef album = LmsLibraryRef.Parse(albumRef, LmsLibraryRef.Album);
         LmsAlbumList found = await this._calls.CallAsync(token => this._calls.Rpc.GetAlbumsAsync(0, 1, new string[] { album.Term }, AlbumTags, token), cancellationToken);
@@ -251,8 +252,8 @@ internal sealed class LmsLibrary
         string artist = LmsLibraryRef.TermOf(LmsLibraryRef.Artist, first.ArtistId)
                         ?? throw new ControlException(ControlErrorKind.NotFound, $"album {albumRef} has no artist");
         ArtistDetail detail = await this.ArtistAsync(
-            artist, new string[] { artist, "role_id:ALBUMARTIST", "compilation:0", "sort:album" }, 0, count + 1, cancellationToken);
-        return detail.Without(album.Term, count);
+            artist, new string[] { artist, "role_id:ALBUMARTIST", "compilation:0", "sort:album" }, 0, offset + count + 1, cancellationToken);
+        return detail.Without(album.Term, offset, count);
     }
 
     /// <summary>

@@ -317,14 +317,14 @@ public static class PlayerControlEndpoints
                 (await Active(sources).GetAlbumAsync(@ref, Offset(offset), Count(count), http.RequestAborted)).ToModel(),
                 ApiJsonContext.Relaxed.AlbumDetail));
 
-        session.MapGetAndHead("/library/albums/{ref}/artist-albums", async (string @ref, int? count, SourceHost sources, HttpContext http) =>
+        session.MapGetAndHead("/library/albums/{ref}/artist-albums", async (string @ref, int? offset, int? count, SourceHost sources, HttpContext http) =>
             TypedResults.Json(
-                (await Active(sources).GetArtistAlbumsAsync(@ref, Count(count), http.RequestAborted)).ToModel(),
+                (await Active(sources).GetArtistAlbumsAsync(@ref, Offset(offset), Count(count), http.RequestAborted)).ToModel(),
                 ApiJsonContext.Relaxed.ArtistDetail));
 
-        session.MapGetAndHead("/library/albums/{ref}/similar", async (string @ref, int? count, SourceHost sources, HttpContext http) =>
+        session.MapGetAndHead("/library/albums/{ref}/similar", async (string @ref, int? offset, int? count, SourceHost sources, HttpContext http) =>
             TypedResults.Json(
-                (await Active(sources).GetSimilarAlbumsAsync(@ref, Count(count), http.RequestAborted)).ToModel(ControlModels.ToModel),
+                (await Active(sources).GetSimilarAlbumsAsync(@ref, Offset(offset), Count(count), http.RequestAborted)).ToModel(ControlModels.ToModel),
                 ApiJsonContext.Relaxed.PageAlbum));
 
         session.MapGetAndHead("/library/albums/{ref}/info", async (string @ref, SourceHost sources, HttpContext http) =>

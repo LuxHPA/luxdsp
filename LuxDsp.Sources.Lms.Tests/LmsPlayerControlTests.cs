@@ -200,10 +200,11 @@ public sealed class LmsPlayerControlTests : IAsyncLifetime
     [Fact]
     public async Task ArtistAlbumsLeaveOutAppearancesAndTheAlbum()
     {
-        ArtistDetail detail = await this._control.GetArtistAlbumsAsync("album_id:3", 20, CancellationToken.None);
+        ArtistDetail detail = await this._control.GetArtistAlbumsAsync("album_id:3", 0, 20, CancellationToken.None);
 
         Assert.Equal("artist_id:7", detail.Artist.Ref);
         Assert.Equal(new string[] { "album_id:4" }, detail.Albums.Items.Select(album => album.Ref));
+        Assert.Equal(1, detail.Albums.Total);
         Assert.Contains(new string[] { "albums", "0", "21", "artist_id:7", "role_id:ALBUMARTIST", "compilation:0", "sort:album", "tags:alyjKS" }, this._requests);
     }
 

@@ -239,7 +239,7 @@ public sealed partial class RoonPlayerControl
 
     /// <inheritdoc/>
     /// <remarks>The artist is the first main performer of the album, with its albums by title</remarks>
-    public async Task<ArtistDetail> GetArtistAlbumsAsync(string albumRef, int count, CancellationToken cancellationToken)
+    public async Task<ArtistDetail> GetArtistAlbumsAsync(string albumRef, int offset, int count, CancellationToken cancellationToken)
     {
         long id = IdOf(albumRef, "album");
         string artistRef = await this.CallAsync(async (session, token) =>
@@ -248,7 +248,7 @@ public sealed partial class RoonPlayerControl
             AlbumLite value = album.Value ?? throw new ControlException(ControlErrorKind.NotFound, $"unknown album {albumRef}");
             return ArtistRef(value) ?? throw new ControlException(ControlErrorKind.NotFound, $"album {albumRef} has no artist");
         }, cancellationToken);
-        return (await this.GetArtistAsync(artistRef, 0, count + 1, cancellationToken)).Without(albumRef, count);
+        return (await this.GetArtistAsync(artistRef, 0, offset + count + 1, cancellationToken)).Without(albumRef, offset, count);
     }
 
     /// <inheritdoc/>
@@ -256,7 +256,7 @@ public sealed partial class RoonPlayerControl
     /// The albums the Core finds similar for the profile, of the library and of the streaming services, as the Roon
     /// apps show them under an album, without those of its main performers
     /// </remarks>
-    public async Task<Page<Album>> GetSimilarAlbumsAsync(string albumRef, int count, CancellationToken cancellationToken)
+    public async Task<Page<Album>> GetSimilarAlbumsAsync(string albumRef, int offset, int count, CancellationToken cancellationToken)
     {
         long id = IdOf(albumRef, "album");
         List<Album> albums = await this.CallAsync(async (session, token) =>
@@ -269,11 +269,10 @@ public sealed partial class RoonPlayerControl
 
             return (similar.Value?.Albums ?? [])
                 .Where(other => !(other.MainPerformers ?? []).Any(performer => performers.Contains(performer.PerformerId)))
-                .Take(count)
                 .Select(AlbumOf)
                 .ToList();
         }, cancellationToken);
-        return new Page<Album>(0, albums.Count, albums);
+        return new Page<Album>(offset, albums.Count, [.. albums.Skip(offset).Take(count)]);
     }
 
     /// <inheritdoc/>
