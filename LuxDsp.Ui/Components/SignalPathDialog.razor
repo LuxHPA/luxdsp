@@ -287,7 +287,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     #region Properties
 
     /// <summary>
-    /// The name of the player in the title: its name, else its id, else that it is not connected
+    /// The name of the player in the title: its name, else its host name, else its id, else that it is not connected
     /// </summary>
     private string PlayerName
     {
@@ -295,7 +295,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
         {
             if (this._player is null)
                 return this.L["playerInfo.notConnectedName"];
-            return string.IsNullOrEmpty(this._player.Name) ? this._player.Id : this._player.Name;
+            string? name = string.IsNullOrEmpty(this._player.Name) ? this._player.HostName : this._player.Name;
+            return string.IsNullOrEmpty(name) ? this._player.Id : name;
         }
     }
 

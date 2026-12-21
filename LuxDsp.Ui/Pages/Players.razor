@@ -32,7 +32,10 @@ else
                 @foreach (PlayerStatus player in snapshot.Players)
                 {
                     PlayerView card = this.Describe(player, stale);
+                    PlayerState shown = this.ShownState(player);
+                    bool active = shown is PlayerState.Active or PlayerState.SelfConfigured;
                     <PlayerCard @key="player.Id"
+                                Active="active"
                                 TitleId="@("player-" + player.Id)"
                                 Name="@card.Name"
                                 Processing="@(stale ? ChipState.Idle : card.Errors.Count > 0 || player.Suspended ? ChipState.Dead : card.State == PlaybackState.Playing ? ChipState.On : ChipState.Idle)"
@@ -44,18 +47,30 @@ else
                             <Node Tone="@card.Health" Label="@(player.Source.Connected ? L["players.sourceConnected"] : L["players.sourceDisconnected"])" />
                         </Mark>
                         <State>
+                            @if (active)
+                            {
                             @(stale ? "—" : player.Suspended ? L["players.suspended"] : L["players.states." + SnakeCaseEnumConverter<PlaybackState>.Name(card.State)])
                             @if (!stale && !player.Suspended && player.CapacityWait)
                             {
                                 <span class="muted"> · @L["players.capacityWait"]</span>
                             }
+                            }
                         </State>
                         <Actions>
-                            <IconButton Icon="@s_pathIcon" Label="@L["players.signalPath"]" AccessibleName="@L["players.signalPathOf", card.Name]" OnClick="@(() => _signalPath!.OpenAsync(player.Id))" />
-                            <IconButton Icon="@s_outputIcon" Label="@L["players.output"]" AccessibleName="@L["players.outputOf", card.Name]" OnClick="@(() => _outputDialog!.OpenAsync(player))" />
+                            <IconButton Icon="@s_pathIcon" Label="@L["players.signalPath"]" AccessibleName="@L["players.signalPathOf", card.Name]" Disabled="@(!active)" OnClick="@(() => _signalPath!.OpenAsync(player.Id))" />
+                            <IconButton Icon="@s_outputIcon" Label="@L["players.output"]" AccessibleName="@L["players.outputOf", card.Name]" OnClick="@(() => _outputDialog!.OpenAsync(player.Id, card.Name))" />
                             <IconButton Icon="@s_infoIcon" Label="@L["players.info"]" AccessibleName="@L["players.infoOf", card.Name]" OnClick="@(() => _info!.OpenAsync(player.Id))" />
                         </Actions>
                         <Messages>
+                            @if (!active && !stale)
+                            {
+                                <LuxMessageBar Kind="LuxMessageKind.Warning">
+                                    <ChildContent>@StateText(shown, player.StateReason)</ChildContent>
+                                    <Actions>
+                                        <LuxButton Appearance="LuxButtonAppearance.GhostSmall" OnClick="@(() => _outputDialog!.OpenAsync(player.Id, card.Name))">@(shown == PlayerState.ToActivate ? L["output.activate"] : L["players.openOutput"])</LuxButton>
+                                    </Actions>
+                                </LuxMessageBar>
+                            }
                             @for (int index = 0; index < card.Errors.Count; index++)
                             {
                                 string error = card.Errors[index];
@@ -65,7 +80,7 @@ else
                                     <Actions>
                                         @if (withAction)
                                         {
-                                            <LuxButton Appearance="LuxButtonAppearance.GhostSmall" OnClick="@(() => _outputDialog!.OpenAsync(player))">@L["players.openOutput"]</LuxButton>
+                                            <LuxButton Appearance="LuxButtonAppearance.GhostSmall" OnClick="@(() => _outputDialog!.OpenAsync(player.Id, card.Name))">@L["players.openOutput"]</LuxButton>
                                         }
                                     </Actions>
                                 </LuxMessageBar>
@@ -144,8 +159,12 @@ else
                         <Chip Side="LuxChips.Row" State="ChipState.Dead" Class="offline-chip" />
                         <div class="list-text">
                             <span class="list-headline">@name</span>
-                            <span class="list-supporting">@(player.Profile is string profile ? _profiles.FirstOrDefault(listing => listing.Id == profile)?.Document.Name ?? profile : L["players.noProfile"])</span>
+                            <span class="list-supporting">@(player.State is PlayerState.ToActivate or PlayerState.ToConfigure ? L["players.playerStates." + SnakeCaseEnumConverter<PlayerState>.Name(player.State)] : player.Profile is string profile ? _profiles.FirstOrDefault(listing => listing.Id == profile)?.Document.Name ?? profile : L["players.noProfile"])</span>
                         </div>
+                        @if (!player.SelfConfigured)
+                        {
+                            <IconButton Icon="@s_outputIcon" Label="@L["players.output"]" AccessibleName="@L["players.outputOf", name]" OnClick="@(() => _outputDialog!.OpenAsync(player.Id, name))" />
+                        }
                         <IconButton Icon="@s_deleteIcon" Danger Label="@L["common.delete"]" AccessibleName="@L["players.deleteOf", name]" Disabled="@(_forgetting || Live.Stale)" OnClick="@(() => AskForgetAsync(player))" />
                     </li>
                 }
@@ -257,6 +276,11 @@ else
     private readonly Dictionary<string, IReadOnlyList<string>> _assignErrors = [];
 
     /// <summary>
+    /// The state of each player before it started applying a configuration, which its card keeps until the outcome
+    /// </summary>
+    private readonly Dictionary<string, PlayerState> _settled = [];
+
+    /// <summary>
     /// The registered player the deletion dialog asks about
     /// </summary>
     private RegisteredPlayer? _forgetTarget;
@@ -299,6 +323,29 @@ else
     /// <param name="id">The player id</param>
     /// <returns>The name, or the id when the name is empty</returns>
     private static string NameOf(string? name, string id) => string.IsNullOrEmpty(name) ? id : name;
+
+    /// <summary>
+    /// The state the card of a player shows: while the player applies a configuration, the one before
+    /// </summary>
+    /// <param name="player">The player</param>
+    /// <returns>The state</returns>
+    private PlayerState ShownState(PlayerStatus player) =>
+        player.State != PlayerState.Applying ? player.State : this._settled.GetValueOrDefault(player.Id, PlayerState.Active);
+
+    /// <summary>
+    /// The text of a state that keeps a player from playing
+    /// </summary>
+    /// <param name="state">The state</param>
+    /// <param name="reason">Why the player is to configure</param>
+    /// <returns>The text</returns>
+    private string StateText(PlayerState state, StateReason? reason)
+    {
+        if (state != PlayerState.ToConfigure || reason is null)
+            return this.L["players.playerStates." + SnakeCaseEnumConverter<PlayerState>.Name(state)];
+        return reason.Kind == StateReasonKind.DeviceNotFound || string.IsNullOrEmpty(reason.Message)
+            ? this.L["players.playerStates.deviceNotFound"]
+            : this.L["players.playerStates.rejected", reason.Message];
+    }
 
     /// <summary>
     /// What the card of a connected player shows
@@ -374,7 +421,7 @@ else
             // Green only while it plays; connected but stopped or paused stays grey
             health = state == PlaybackState.Playing ? LuxTone.Good : LuxTone.Neutral;
         }
-        return new PlayerView(NameOf(player.Name, player.Id), state, steps, output, profileState, errors, health);
+        return new PlayerView(NameOf(string.IsNullOrEmpty(player.Name) ? player.HostName : player.Name, player.Id), state, steps, output, profileState, errors, health);
     }
 
     /// <summary>
@@ -399,6 +446,11 @@ else
         if (snapshot is null)
             return;
 
+        foreach (PlayerStatus player in snapshot.Players)
+        {
+            if (player.State != PlayerState.Applying)
+                this._settled[player.Id] = player.State;
+        }
         foreach (KeyValuePair<string, string> choice in this._chosen)
         {
             PlayerStatus? player = snapshot.Players.Find(connected => connected.Id == choice.Key);

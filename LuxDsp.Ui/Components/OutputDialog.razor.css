@@ -6,3 +6,11 @@
 .output-form { display: grid; gap: var(--lux-space-24); min-width: 0; }
 .output-form p { margin: 0; }
 .output-issues { padding-inline-start: var(--lux-space-24); }
+/* The title of the conversion with its state after it. */
+.section-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--lux-space-8); }
+/* The rates of a player as filter chips, under a label like the one of a field. */
+.rate-list { display: grid; gap: var(--lux-space-8); min-width: 0; margin: 0; padding: 0; border: 0; }
+.rate-list legend { float: left; padding: 0; font: var(--lux-type-caption); color: var(--lux-text-2); }
+.rate-chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--lux-space-12) var(--lux-space-24); }
+/* A device buffer or period with its unit beside it. */
+.unit-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--lux-space-16); min-width: 0; }

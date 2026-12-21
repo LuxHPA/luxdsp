@@ -5,15 +5,17 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 @using LuxHPA.Api.Json
 @using System.Net
+@using System.Globalization
 @using System.Text.Json
 @inherits StaleAwareComponent
 @inject LuxDspApi Api
 @inject Toasts Toasts
 
 @*
-    Edits a player's output configuration. Each change is checked by the server, which returns the choices the player's
-    formats allow and the issues of the draft; a value the player no longer offers stays, marked with the reason, and
-    blocks the saving until the user chooses another
+    Edits a player's output: the device of a player LuxDSP configures, then the conversion. Each change is checked by
+    the server, which returns the choices the device or the player's formats allow and the issues of the draft; a value
+    the player no longer offers stays, marked with the reason, and blocks the saving until the user chooses another. The
+    conversion waits while the device is to activate, to configure or changed and not saved
 *@
 <LuxDialog @ref="_dialog" Width="560" Title="@L["output.title", _playerName]" AriaLabel="@L["output.label", _playerName]" OnCancel="LeaveAsync" Closed="Closed">
     <HeaderContent>
@@ -24,12 +26,204 @@ SPDX-License-Identifier: GPL-3.0-or-later
         {
             <LuxMessageBar Kind="LuxMessageKind.Error" role="alert">@_loadError</LuxMessageBar>
         }
-        @if (_draft is not null)
+        @if (_draft is not null || _output is not null)
         {
             <form class="output-form" @onsubmit:preventDefault>
-                @if (_view is not null && !_view.Connected)
+                @if (!PlayerConnected)
                 {
                     <LuxMessageBar Kind="LuxMessageKind.Warning">@L["output.disconnected"]</LuxMessageBar>
+                }
+                @if (ConfiguresOutput)
+                {
+                    @if (ShownState == PlayerState.ToActivate)
+                    {
+                        <LuxMessageBar Kind="LuxMessageKind.Warning">@L["players.playerStates.to_activate"]</LuxMessageBar>
+                    }
+                    else if (ShownState == PlayerState.ToConfigure && Reason is StateReason reason)
+                    {
+                        @if (reason.Kind == StateReasonKind.DeviceNotFound)
+                        {
+                            <LuxMessageBar Kind="LuxMessageKind.Warning">@L["output.deviceNotFound", SavedDeviceLabel]</LuxMessageBar>
+                        }
+                        else
+                        {
+                            <LuxMessageBar Kind="LuxMessageKind.Error" Title="@ConfigErrorText(reason.Code)">@reason.Message</LuxMessageBar>
+                        }
+                    }
+                    OutputConfigChoices? choices = _output!.Choices;
+                    OutputConfig? config = _outputConfig;
+                    bool disabled = !OutputEditable;
+                    OutputBackendKind? kind = config?.Device.Backend.Kind;
+                    IReadOnlyList<OutputConfigField> advanced = config is null ? [] : choices?.Advanced ?? SetFields(config);
+                    <section class="form-section" aria-labelledby="output-device-title">
+                        <h3 id="output-device-title" class="section-title">@L["output.device.title"]</h3>
+                        @if (_rejection is (string title, string message))
+                        {
+                            <LuxMessageBar Kind="LuxMessageKind.Error" Title="@title" role="alert">@message</LuxMessageBar>
+                        }
+                        <div class="form-grid">
+                            <LuxTextInput Label="@L["output.device.name"]"
+                                          Name="player-name"
+                                          Class="wide"
+                                          Immediate
+                                          MaxLength="128"
+                                          Disabled="@disabled"
+                                          Value="@_outputName"
+                                          ValueChanged="@(name => _outputName = name)" />
+                            @Select("device", L["output.device.device"], DeviceChoices(), config?.Device, OutputProblem(OutputConfigField.Device), disabled,
+                                device => ChangeOutputAsync(WithDevice(device!)), "wide")
+                            @if (config is not null)
+                            {
+                                @Select("volume", L["output.device.volume"], Listed(choices?.Volumes ?? [], config.Volume, volume => Named("playerInfo.volumeControl.", volume)), config.Volume,
+                                    OutputProblem(OutputConfigField.Volume), disabled,
+                                    volume => ChangeOutputAsync(config with
+                                    {
+                                        Volume = volume,
+                                        Mixer = volume == VolumeControl.Hardware ? config.Mixer : null,
+                                        Dsd = volume == VolumeControl.Software ? null : config.Dsd,
+                                    }))
+                                @if (config.Volume == VolumeControl.Hardware && kind is OutputBackendKind.Alsa or OutputBackendKind.Asio)
+                                {
+                                    @(Select<MixerChoice?>("mixer", L["output.device.mixer"], Listed<MixerChoice?>([.. choices?.Mixers ?? []], config.Mixer, MixerLabel), config.Mixer,
+                                        OutputProblem(OutputConfigField.Mixer), disabled, mixer => ChangeOutputAsync(config with { Mixer = mixer })))
+                                }
+                                @if (choices?.Dsd.Count > 0 || config.Dsd is not null)
+                                {
+                                    @(Select<DsdChoice?>("dsd", L["output.device.dsd"], Listed<DsdChoice?>([null, .. choices?.Dsd.Select(dsd => (DsdChoice?)dsd) ?? []], config.Dsd, DsdLabel), config.Dsd,
+                                        OutputProblem(OutputConfigField.Dsd), disabled || config.Volume == VolumeControl.Software, dsd => ChangeOutputAsync(config with { Dsd = dsd })))
+                                }
+                                @if (choices?.RatesHz.Count > 0 || config.MaxRateHz is not null)
+                                {
+                                    @(Select<uint?>("max-rate", L["output.device.maxRate"], Listed<uint?>([null, .. choices?.RatesHz.Select(rate => (uint?)rate) ?? []], config.MaxRateHz, MaxRateLabel), config.MaxRateHz,
+                                        OutputProblem(OutputConfigField.MaxRateHz), disabled || config.RatesHz is not null, rate => ChangeOutputAsync(config with { MaxRateHz = rate })))
+                                }
+                                @if (choices?.Exclusive == true || config.Access == DeviceAccess.Exclusive || OutputProblem(OutputConfigField.Access) is not null)
+                                {
+                                    <LuxSwitch Id="output-exclusive"
+                                               Name="exclusive"
+                                               Class="wide"
+                                               Label="@L["output.device.exclusive"]"
+                                               Disabled="@disabled"
+                                               Value="@(config.Access == DeviceAccess.Exclusive)"
+                                               ValueChanged="@(exclusive => ChangeOutputAsync(config with { Access = exclusive ? DeviceAccess.Exclusive : DeviceAccess.Shared }))" />
+                                    @if (OutputProblem(OutputConfigField.Access) is string accessProblem)
+                                    {
+                                        <p class="field-error wide" role="alert">@accessProblem</p>
+                                    }
+                                }
+                            }
+                        </div>
+                        @if (config is not null && advanced.Count > 0)
+                        {
+                            <LuxDisclosure Header="@L["output.advanced"]">
+                                <div class="form-grid">
+                                    @foreach (OutputConfigField field in advanced)
+                                    {
+                                        @switch (field)
+                                        {
+                                            case OutputConfigField.RatesHz when (choices?.RatesHz.Count > 0 || config.RatesHz is not null):
+                                                IReadOnlyList<uint> chosen = config.RatesHz ?? [];
+                                                List<uint> rates = [.. (choices?.RatesHz ?? []).Union(chosen).Order()];
+                                                <fieldset class="rate-list wide">
+                                                    <legend class="field-label">@L["output.device.rates"]</legend>
+                                                    <div class="rate-chips">
+                                                        @foreach (uint rate in rates)
+                                                        {
+                                                            <LuxCheckbox @key="rate"
+                                                                         Chip
+                                                                         Label="@Formats.RateLabel(rate)"
+                                                                         Disabled="@(disabled || config.MaxRateHz is not null || (!chosen.Contains(rate) && chosen.Count >= MaxRates))"
+                                                                         Value="@chosen.Contains(rate)"
+                                                                         ValueChanged="@(taken => ChangeOutputAsync(config with { RatesHz = WithRate(chosen, rate, taken) }))" />
+                                                        }
+                                                    </div>
+                                                    @if (OutputProblem(OutputConfigField.RatesHz) is string ratesProblem)
+                                                    {
+                                                        <p class="field-error" role="alert">@ratesProblem</p>
+                                                    }
+                                                </fieldset>
+                                                break;
+                                            case OutputConfigField.OutputBufferKib:
+                                                @Number("output-buffer", L["output.device.outputBuffer"], config.OutputBufferKib, "KiB", 1, null, DefaultOutputBufferKib.ToString(CultureInfo.CurrentCulture), disabled,
+                                                    value => ChangeOutputAsync(config with { OutputBufferKib = value }))
+                                                break;
+                                            case OutputConfigField.DeviceBuffer:
+                                                bool frames = config.DeviceBuffer?.Frames is not null;
+                                                uint? buffer = config.DeviceBuffer?.Frames ?? config.DeviceBuffer?.Milliseconds;
+                                                if (kind != OutputBackendKind.Alsa)
+                                                {
+                                                    @Number("device-buffer", L["output.device.deviceBuffer"], buffer, "ms", 1, null, L["output.device.deviceDefault"], disabled,
+                                                        value => ChangeOutputAsync(config with { DeviceBuffer = BufferOf(value, false) }))
+                                                }
+                                                else
+                                                {
+                                                    @Number("device-buffer", L["output.device.deviceBuffer"], buffer, null, 1, null, L["output.device.deviceDefault"], disabled,
+                                                        value => ChangeOutputAsync(config with { DeviceBuffer = BufferOf(value, frames) }))
+                                                    @Select("device-buffer-unit", L["output.device.unit"], Units("milliseconds", "frames"), frames ? "frames" : "milliseconds", null, disabled || buffer is null,
+                                                        unit => ChangeOutputAsync(config with { DeviceBuffer = BufferOf(buffer, unit == "frames") }))
+                                                }
+                                                break;
+                                            case OutputConfigField.DevicePeriod:
+                                                bool periodFrames = config.DevicePeriod?.Frames is not null;
+                                                uint? period = config.DevicePeriod?.Frames ?? config.DevicePeriod?.Count;
+                                                @Number("device-period", L["output.device.period"], period, null, 1, null, L["output.device.deviceDefault"], disabled,
+                                                    value => ChangeOutputAsync(config with { DevicePeriod = PeriodOf(value, periodFrames) }))
+                                                @Select("device-period-unit", L["output.device.unit"], Units("count", "frames"), periodFrames ? "frames" : "count", null, disabled || period is null,
+                                                    unit => ChangeOutputAsync(config with { DevicePeriod = PeriodOf(period, unit == "frames") }))
+                                                break;
+                                            case OutputConfigField.PcmSample:
+                                                DeviceSample[] samples = kind is OutputBackendKind backend ? s_samples.GetValueOrDefault(backend) ?? [] : [];
+                                                @(Select<DeviceSample?>("pcm-sample", L["output.device.pcmSample"],
+                                                    Listed<DeviceSample?>([null, .. samples.Select(sample => (DeviceSample?)sample)], config.PcmSample, SampleLabel),
+                                                    config.PcmSample, null, disabled, sample => ChangeOutputAsync(config with { PcmSample = sample })))
+                                                break;
+                                            case OutputConfigField.Io:
+                                                @(Select<OutputIo?>("io", L["output.device.io"], Listed<OutputIo?>([null, OutputIo.ReadWrite, OutputIo.MemoryMapped], config.Io, io => Named("playerInfo.ioMode.", io ?? OutputIo.Auto)),
+                                                    config.Io, null, disabled, io => ChangeOutputAsync(config with { Io = io })))
+                                                break;
+                                            case OutputConfigField.AlsaDoubleOpen:
+                                                <LuxSwitch Id="output-double-open" Name="double-open" Class="wide" Label="@L["output.device.doubleOpen"]" Disabled="@disabled"
+                                                           Value="@config.AlsaDoubleOpen" ValueChanged="@(on => ChangeOutputAsync(config with { AlsaDoubleOpen = on }))" />
+                                                break;
+                                            case OutputConfigField.AlsaPcmBridge:
+                                                <LuxSwitch Id="output-pcm-bridge" Name="pcm-bridge" Class="wide" Label="@L["output.device.pcmBridge"]" Disabled="@disabled"
+                                                           Value="@config.AlsaPcmBridge" ValueChanged="@(on => ChangeOutputAsync(config with { AlsaPcmBridge = on }))" />
+                                                break;
+                                            case OutputConfigField.RealtimePriority:
+                                                @Number("realtime-priority", L["output.device.priority"], config.RealtimePriority, null, 1, 99, L["output.device.off"], disabled,
+                                                    value => ChangeOutputAsync(config with { RealtimePriority = value }))
+                                                break;
+                                            case OutputConfigField.RateChangeDelayMs:
+                                                @Number("rate-delay", L["output.device.rateDelay"], config.RateChangeDelayMs, "ms", 0, null, null, disabled,
+                                                    value => ChangeOutputAsync(config with { RateChangeDelayMs = value ?? 0 }))
+                                                break;
+                                            case OutputConfigField.DsdSwitchDelayMs:
+                                                @Number("dsd-delay", L["output.device.dsdDelay"], config.DsdSwitchDelayMs, "ms", 0, null, null, disabled,
+                                                    value => ChangeOutputAsync(config with { DsdSwitchDelayMs = value ?? 0 }))
+                                                break;
+                                            case OutputConfigField.IdleCloseSeconds:
+                                                @Number("idle-close", L["output.device.idleClose"], config.IdleCloseSeconds, "s", 1, null, L["output.device.never"], disabled,
+                                                    value => ChangeOutputAsync(config with { IdleCloseSeconds = value }))
+                                                break;
+                                        }
+                                    }
+                                </div>
+                            </LuxDisclosure>
+                        }
+                    </section>
+                }
+                @if (_draft is not null)
+                {
+                <section class="form-section" aria-labelledby="output-conversion-title">
+                @if (ConfiguresOutput)
+                {
+                    <div class="section-head">
+                        <h3 id="output-conversion-title" class="section-title">@L["output.conversion"]</h3>
+                        @if (ConversionWaits)
+                        {
+                            <Tag>@L["output.inactive"]</Tag>
+                        }
+                    </div>
                 }
                 @if (_issues.Count > 0)
                 {
@@ -81,7 +275,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                             ConversionSection section = kind == SourceKind.Pcm ? perSource.Pcm : perSource.Dsd;
                             string name = SnakeCaseEnumConverter<SourceKind>.Name(kind);
                             <section @key="kind" class="form-section" aria-labelledby="@($"output-{name}-title")">
-                                <h3 id="@($"output-{name}-title")" class="section-title">@L["output.sections." + name]</h3>
+                                <h4 id="@($"output-{name}-title")" class="section-title">@L["output.sections." + name]</h4>
                                 <div class="form-grid">
                                     @Field($"{name}-format", L["output.outputFormat"], choice.Outputs, section is ConversionSection.Pcm ? "pcm" : "dsd", kind, IssueField.Output,
                                         output => ReplaceAsync(kind, (output == "pcm" ? Sections(kind).Defaults.Pcm : Sections(kind).Defaults.Dsd)!))
@@ -155,11 +349,21 @@ SPDX-License-Identifier: GPL-3.0-or-later
                         }
                     </div>
                 }
+                </section>
+                }
             </form>
         }
     </ChildContent>
     <Actions>
-        <LuxButton Appearance="LuxButtonAppearance.Primary" Disabled="@(!Dirty || !Editable || _busy || _issues.Count > 0 || _unsent.Count > 0 || Unoffered)" Loading="_saving" LoadingLabel="@L["common.saving"]" OnClick="SaveAsync">@L["common.save"]</LuxButton>
+        @if (SavesOutput)
+        {
+            bool activating = ShownState == PlayerState.ToActivate;
+            <LuxButton Appearance="LuxButtonAppearance.Primary" Disabled="@(!OutputSavable)" Loading="_outputSaving" LoadingLabel="@(activating ? L["output.activating"] : L["common.saving"])" OnClick="AskOutputAsync">@(activating ? L["output.activate"] : L["common.save"])</LuxButton>
+        }
+        else
+        {
+            <LuxButton Appearance="LuxButtonAppearance.Primary" Disabled="@(!Dirty || !Editable || _busy || _issues.Count > 0 || _unsent.Count > 0 || Unoffered)" Loading="_saving" LoadingLabel="@L["common.saving"]" OnClick="SaveAsync">@L["common.save"]</LuxButton>
+        }
     </Actions>
 </LuxDialog>
 
@@ -170,6 +374,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
                ConfirmLabel="@L["common.discard"]"
                Confirmed="DiscardAsync" />
 
+<ConfirmDialog @ref="_outputConfirm"
+               Title="@(_confirmations.Count > 0 ? _confirmations[0].Title : string.Empty)"
+               Text="@(_confirmations.Count > 0 ? _confirmations[0].Text : string.Empty)"
+               CancelLabel="@L["common.cancel"]"
+               ConfirmLabel="@(ShownState == PlayerState.ToActivate ? L["output.activate"] : L["common.save"])"
+               Confirmed="ConfirmOutputAsync"
+               Closed="@(() => _confirmations.Clear())" />
+
 @code {
     #region Constants
 
@@ -177,6 +389,16 @@ SPDX-License-Identifier: GPL-3.0-or-later
     /// The bit rate an Opus output starts from, when the player offers it
     /// </summary>
     private const uint DefaultOpusBitrateKbps = 192;
+
+    /// <summary>
+    /// The output buffer of a player without one set, in KiB
+    /// </summary>
+    private const uint DefaultOutputBufferKib = 4096;
+
+    /// <summary>
+    /// The most rates the list of a player holds
+    /// </summary>
+    private const int MaxRates = 20;
 
     #endregion
 
@@ -186,6 +408,38 @@ SPDX-License-Identifier: GPL-3.0-or-later
     /// The kinds of source that have a section, in the order they are shown
     /// </summary>
     private static readonly SourceKind[] s_kinds = [SourceKind.Pcm, SourceKind.Dsd];
+
+    /// <summary>
+    /// The playback states in which a change of the device stops what plays
+    /// </summary>
+    private static readonly PlaybackState[] s_playing =
+    [
+        PlaybackState.Playing, PlaybackState.Paused, PlaybackState.Buffering, PlaybackState.Scheduled, PlaybackState.Skipping,
+        PlaybackState.Draining,
+    ];
+
+    /// <summary>
+    /// The PCM samples each backend writes; the others take the first one the device supports
+    /// </summary>
+    private static readonly Dictionary<OutputBackendKind, DeviceSample[]> s_samples = new Dictionary<OutputBackendKind, DeviceSample[]>
+    {
+        [OutputBackendKind.Alsa] = [DeviceSample.S16Le, DeviceSample.S24In32Le, DeviceSample.S24PackedLe, DeviceSample.S32Le],
+        [OutputBackendKind.Oss] = [DeviceSample.S16Le, DeviceSample.S24PackedLe, DeviceSample.S32Le],
+        [OutputBackendKind.Wasapi] = [DeviceSample.S16Le, DeviceSample.S24PackedLe, DeviceSample.S32Le],
+    };
+
+    /// <summary>
+    /// The field of each issue of the device section
+    /// </summary>
+    private static readonly Dictionary<OutputConfigIssueCode, OutputConfigField> s_issueFields = new Dictionary<OutputConfigIssueCode, OutputConfigField>
+    {
+        [OutputConfigIssueCode.MixerMissing] = OutputConfigField.Mixer,
+        [OutputConfigIssueCode.DsdNeedsExclusive] = OutputConfigField.Access,
+        [OutputConfigIssueCode.HardwareVolumeUnavailable] = OutputConfigField.Volume,
+        [OutputConfigIssueCode.DeviceNotOffered] = OutputConfigField.Device,
+        [OutputConfigIssueCode.DsdWithSoftwareVolume] = OutputConfigField.Dsd,
+        [OutputConfigIssueCode.MaxRateWithRates] = OutputConfigField.RatesHz,
+    };
 
     #endregion
 
@@ -200,6 +454,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
     /// The question asked before leaving changes unsaved
     /// </summary>
     private ConfirmDialog? _confirmDialog;
+
+    /// <summary>
+    /// The confirmations asked before the device is sent to the player
+    /// </summary>
+    private ConfirmDialog? _outputConfirm;
 
     /// <summary>
     /// The player whose output is edited
@@ -281,19 +540,100 @@ SPDX-License-Identifier: GPL-3.0-or-later
     /// </summary>
     private readonly Dictionary<TrellisField, int> _unsent = [];
 
+    /// <summary>
+    /// The device section as the server last read or checked it: state, saved name and device, devices, choices
+    /// </summary>
+    private OutputConfigView? _output;
+
+    /// <summary>
+    /// The name of the draft of the device section
+    /// </summary>
+    private string _outputName = string.Empty;
+
+    /// <summary>
+    /// The configuration of the draft of the device section; <see langword="null"/> until a device is chosen
+    /// </summary>
+    private OutputConfig? _outputConfig;
+
+    /// <summary>
+    /// The saved name and configuration of the device section, in the form compared with the draft
+    /// </summary>
+    private string _outputSavedForm = string.Empty;
+
+    /// <summary>
+    /// The saved configuration of the device section
+    /// </summary>
+    private OutputConfig? _outputSaved;
+
+    /// <summary>
+    /// The issues of the draft of the device section
+    /// </summary>
+    private IReadOnlyList<OutputConfigIssue> _outputIssues = [];
+
+    /// <summary>
+    /// Why the player refused the last configuration sent: the text of its code and its message
+    /// </summary>
+    private (string Title, string Message)? _rejection;
+
+    /// <summary>
+    /// The state shown while the player applies a configuration: the last other one
+    /// </summary>
+    private PlayerState _shownState;
+
+    /// <summary>
+    /// The conversion was read while the player was not active: it is read again once it is
+    /// </summary>
+    private bool _conversionStale;
+
+    /// <summary>
+    /// A check or a save of the device section is in flight
+    /// </summary>
+    private bool _outputBusy;
+
+    /// <summary>
+    /// A save of the device section is in flight
+    /// </summary>
+    private bool _outputSaving;
+
+    /// <summary>
+    /// The request of the device section whose answer the dialog takes: an answer to an older one is dropped
+    /// </summary>
+    private int _outputRequest;
+
+    /// <summary>
+    /// The confirmations still to answer before the device is sent, first the one shown
+    /// </summary>
+    private readonly List<(string Title, string Text)> _confirmations = [];
+
+    /// <summary>
+    /// The state, the reason and the connection last drawn, to draw again only when they change
+    /// </summary>
+    private (PlayerState?, StateReason?, bool) _followed;
+
     #endregion
 
     #region Public methods
 
     /// <summary>
-    /// Shows the output configuration of a player, read again from the server
+    /// Shows the output of a player, read again from the server: its device, when LuxDSP configures it, then its
+    /// conversion
     /// </summary>
-    /// <param name="player">The player</param>
-    /// <returns>A task that completes when the configuration is read</returns>
-    public async Task OpenAsync(PlayerStatus player)
+    /// <param name="playerId">The player</param>
+    /// <param name="name">The name the player shows</param>
+    /// <returns>A task that completes when the output is read</returns>
+    public async Task OpenAsync(string playerId, string name)
     {
-        this._playerId = player.Id;
-        this._playerName = string.IsNullOrEmpty(player.Name) ? player.Id : player.Name;
+        this._playerId = playerId;
+        this._playerName = name;
+        this._output = null;
+        this._outputConfig = null;
+        this._outputSaved = null;
+        this._outputIssues = [];
+        this._rejection = null;
+        this._conversionStale = false;
+        this._outputBusy = false;
+        this._outputSaving = false;
+        this._confirmations.Clear();
         this._view = null;
         this._draft = null;
         this._savedForm = null;
@@ -307,10 +647,15 @@ SPDX-License-Identifier: GPL-3.0-or-later
         this._saving = false;
         this.StateHasChanged();
         await this._dialog!.ShowAsync();
+        int outputCurrent = ++this._outputRequest;
         int current = ++this._request;
         try
         {
-            ConversionView read = await this.Api.GetConversionAsync(player.Id);
+            OutputConfigView output = await this.Api.GetOutputConfigAsync(playerId);
+            if (outputCurrent != this._outputRequest)
+                return;
+            this.TakeSavedOutput(output);
+            ConversionView read = await this.Api.GetConversionAsync(playerId);
             if (current == this._request)
             {
                 this._savedForm = JsonSerializer.Serialize(read.Conversion);
@@ -337,6 +682,107 @@ SPDX-License-Identifier: GPL-3.0-or-later
     private void Closed()
     {
         this._request++;
+        this._outputRequest++;
+    }
+
+    /// <inheritdoc />
+    protected override void LiveChanged()
+    {
+        if (this._dialog?.Open != true || !this.ConfiguresOutput)
+            return;
+        _ = this.InvokeAsync(this.FollowPlayerAsync);
+    }
+
+    /// <summary>
+    /// Follows the state of the player: the state a configuration leaves replaces the one shown, and the conversion is
+    /// read again once the player is active
+    /// </summary>
+    private async Task FollowPlayerAsync()
+    {
+        PlayerStatus? player = this.LivePlayer;
+        (PlayerState?, StateReason?, bool) followed = (player?.State, player?.StateReason, this.PlayerConnected);
+        if (followed == this._followed)
+            return;
+        this._followed = followed;
+        if (player is not null && player.State != PlayerState.Applying)
+        {
+            this._shownState = player.State;
+            if (!this.OutputDirty && !this._outputBusy)
+                await this.ReadOutputAsync();
+        }
+        if (player?.State == PlayerState.Active && this._conversionStale)
+        {
+            this._conversionStale = false;
+            int current = ++this._request;
+            try
+            {
+                ConversionView read = await this.Api.GetConversionAsync(this._playerId);
+                if (current == this._request)
+                {
+                    this._savedForm = JsonSerializer.Serialize(read.Conversion);
+                    this._saved = true;
+                    this._unsent.Clear();
+                    this.Apply(read, read.Conversion);
+                }
+            }
+            catch (Exception failure)
+            {
+                if (!failure.IsRequestFailure())
+                    throw;
+                if (current == this._request)
+                    await this.Toasts.ErrorAsync(this.L["output.readFailed"], this.L.ApiErrorMessage(failure, this.L["output.readFailed"]));
+            }
+        }
+        this.StateHasChanged();
+    }
+
+    /// <summary>
+    /// Reads the device section again, after a configuration applied or refused out of the dialog
+    /// </summary>
+    private async Task ReadOutputAsync()
+    {
+        int current = ++this._outputRequest;
+        try
+        {
+            OutputConfigView output = await this.Api.GetOutputConfigAsync(this._playerId);
+            if (current == this._outputRequest && !this.OutputDirty)
+            {
+                bool stale = this._conversionStale;
+                this.TakeSavedOutput(output);
+                this._conversionStale = stale || this._conversionStale;
+            }
+        }
+        catch (Exception failure)
+        {
+            if (!failure.IsRequestFailure())
+                throw;
+            if (current == this._outputRequest)
+                await this.Toasts.ErrorAsync(this.L["output.readFailed"], this.L.ApiErrorMessage(failure, this.L["output.readFailed"]));
+        }
+    }
+
+    /// <summary>
+    /// Takes the device section as the server saved it
+    /// </summary>
+    /// <param name="output">What the server answered</param>
+    private void TakeSavedOutput(OutputConfigView output)
+    {
+        this._output = output;
+        this._outputName = output.Name ?? this.LivePlayer?.HostName ?? string.Empty;
+        this._outputConfig = output.Config;
+        this._outputSaved = output.Config;
+        this._outputIssues = output.Issues;
+        this._outputSavedForm = this.OutputForm;
+        if (output.State == PlayerState.Applying)
+        {
+            this._shownState = output.Config is null ? PlayerState.ToActivate : PlayerState.Active;
+        }
+        else
+        {
+            this._shownState = output.State;
+        }
+        this._conversionStale = output.State != PlayerState.Active && output.State != PlayerState.SelfConfigured;
+        this._followed = (this.LivePlayer?.State, this.LivePlayer?.StateReason, this.PlayerConnected);
     }
 
     /// <summary>
@@ -404,15 +850,34 @@ SPDX-License-Identifier: GPL-3.0-or-later
         {
             problem = this.L["output.notOffered"].Value;
         }
+        return Select(name, label, items, current, problem, !this.Editable, changed);
+    }
+
+    /// <summary>
+    /// A choice among <paramref name="items"/>, with the reason its value cannot be saved
+    /// </summary>
+    /// <typeparam name="T">The type of the values of the field</typeparam>
+    /// <param name="name">The name of the field</param>
+    /// <param name="label">The label of the field</param>
+    /// <param name="items">The choices</param>
+    /// <param name="current">The value of the draft; a value not among the choices shows none</param>
+    /// <param name="problem">Why the value cannot be saved; <see langword="null"/> when it can</param>
+    /// <param name="disabled">The field cannot be changed</param>
+    /// <param name="changed">Called with the value chosen</param>
+    /// <param name="cssClass">The class of the field</param>
+    /// <returns>The markup of the field</returns>
+    private RenderFragment Select<T>(string name, string label, List<Choice<T>> items, T current, string? problem, bool disabled, Func<T, Task> changed, string? cssClass = null)
+    {
         int selected = items.FindIndex(item => EqualityComparer<T>.Default.Equals(item.Value, current));
         return @<LuxSelect TOption="Choice<T>"
                            TValue="int"
                            Name="@name"
+                           Class="@cssClass"
                            Label="@label"
                            Items="items"
                            OptionValue="@(choice => choice.Index)"
                            OptionText="@(choice => choice.Label)"
-                           Disabled="@(!Editable)"
+                           Disabled="@disabled"
                            Value="selected"
                            ValueChanged="@(index => changed(items[index].Value))"
                            Message="@problem"
@@ -551,7 +1016,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     /// </summary>
     private Task LeaveAsync()
     {
-        return this.Dirty ? this._confirmDialog!.ShowAsync() : this._dialog!.HideAsync();
+        return this.Dirty || this.OutputDirty ? this._confirmDialog!.ShowAsync() : this._dialog!.HideAsync();
     }
 
     /// <summary>
@@ -761,6 +1226,383 @@ SPDX-License-Identifier: GPL-3.0-or-later
         return list;
     }
 
+    /// <summary>
+    /// A whole number of the device section; an empty field is no value
+    /// </summary>
+    /// <param name="name">The name of the field</param>
+    /// <param name="label">The label of the field</param>
+    /// <param name="value">The value of the draft</param>
+    /// <param name="unit">The unit after the value</param>
+    /// <param name="minimum">The smallest value</param>
+    /// <param name="maximum">The largest value; <see langword="null"/> for the largest the configuration holds</param>
+    /// <param name="empty">What an empty field stands for</param>
+    /// <param name="disabled">The field cannot be changed</param>
+    /// <param name="changed">Called with the value typed</param>
+    /// <returns>The markup of the field</returns>
+    private RenderFragment Number(string name, string label, uint? value, string? unit, uint minimum, uint? maximum, string? empty, bool disabled, Func<uint?, Task> changed)
+    {
+        return @<LuxNumberInput TValue="uint?"
+                                Name="@name"
+                                Label="@label"
+                                Unit="@unit"
+                                Min="minimum"
+                                Max="@(maximum ?? uint.MaxValue)"
+                                Placeholder="@empty"
+                                Disabled="@disabled"
+                                Value="value"
+                                ValueChanged="@(typed => typed is null || (typed >= minimum && typed <= (maximum ?? uint.MaxValue)) ? changed(typed) : Task.CompletedTask)" />;
+    }
+
+    /// <summary>
+    /// The choices of the unit of a device buffer or period
+    /// </summary>
+    /// <param name="first">The first unit</param>
+    /// <param name="second">The second unit</param>
+    /// <returns>The choices</returns>
+    private List<Choice<string>> Units(string first, string second) =>
+        [new Choice<string>(this.L["output.device.units." + first], first, true, 0), new Choice<string>(this.L["output.device.units." + second], second, true, 1)];
+
+    /// <summary>
+    /// A buffer requested from the device
+    /// </summary>
+    /// <param name="value">The size; <see langword="null"/> for the default of the device</param>
+    /// <param name="frames">The size is in frames, not in milliseconds</param>
+    /// <returns>The request</returns>
+    private static BufferRequest? BufferOf(uint? value, bool frames) =>
+        value is null ? null : frames ? new BufferRequest(Frames: value) : new BufferRequest(Milliseconds: value);
+
+    /// <summary>
+    /// A period requested from an ALSA device
+    /// </summary>
+    /// <param name="value">The size; <see langword="null"/> for the default of the device</param>
+    /// <param name="frames">The size is in frames, not a count per buffer</param>
+    /// <returns>The request</returns>
+    private static PeriodRequest? PeriodOf(uint? value, bool frames) =>
+        value is null ? null : frames ? new PeriodRequest(Frames: value) : new PeriodRequest(Count: value);
+
+    /// <summary>
+    /// The text of a PCM sample
+    /// </summary>
+    /// <param name="sample">The sample; <see langword="null"/> for the first one the device supports</param>
+    /// <returns>The text</returns>
+    private string SampleLabel(DeviceSample? sample) => sample is DeviceSample value ? this.Named("playerInfo.samples.", value) : this.L["playerInfo.firstSample"];
+
+    /// <summary>
+    /// The advanced fields a configuration sets, for a player that is not connected and gives no choices
+    /// </summary>
+    /// <param name="config">The configuration</param>
+    /// <returns>The fields</returns>
+    private static List<OutputConfigField> SetFields(OutputConfig config)
+    {
+        List<OutputConfigField> fields = new List<OutputConfigField>();
+        if (config.RatesHz is not null)
+            fields.Add(OutputConfigField.RatesHz);
+        if (config.OutputBufferKib is not null)
+            fields.Add(OutputConfigField.OutputBufferKib);
+        if (config.DeviceBuffer is not null)
+            fields.Add(OutputConfigField.DeviceBuffer);
+        if (config.DevicePeriod is not null)
+            fields.Add(OutputConfigField.DevicePeriod);
+        if (config.PcmSample is not null)
+            fields.Add(OutputConfigField.PcmSample);
+        if (config.Io is not null)
+            fields.Add(OutputConfigField.Io);
+        if (config.AlsaDoubleOpen)
+            fields.Add(OutputConfigField.AlsaDoubleOpen);
+        if (config.AlsaPcmBridge)
+            fields.Add(OutputConfigField.AlsaPcmBridge);
+        if (config.RealtimePriority is not null)
+            fields.Add(OutputConfigField.RealtimePriority);
+        if (config.RateChangeDelayMs > 0)
+            fields.Add(OutputConfigField.RateChangeDelayMs);
+        if (config.DsdSwitchDelayMs > 0)
+            fields.Add(OutputConfigField.DsdSwitchDelayMs);
+        if (config.IdleCloseSeconds is not null)
+            fields.Add(OutputConfigField.IdleCloseSeconds);
+        return fields;
+    }
+
+    /// <summary>
+    /// A list of rates with a rate taken or left; an empty list is none
+    /// </summary>
+    /// <param name="rates">The rates</param>
+    /// <param name="rate">The rate</param>
+    /// <param name="taken">The rate is taken</param>
+    /// <returns>The rates, ascending; <see langword="null"/> when none is left</returns>
+    private static IReadOnlyList<uint>? WithRate(IReadOnlyList<uint> rates, uint rate, bool taken)
+    {
+        List<uint> changed = [.. rates.Where(candidate => candidate != rate)];
+        if (taken)
+            changed.Add(rate);
+        return changed.Count == 0 ? null : [.. changed.Order()];
+    }
+
+    /// <summary>
+    /// The options of a field of the device section, with the value of the draft among them when the player does not
+    /// offer it: the issues of the server say whether it holds
+    /// </summary>
+    /// <typeparam name="T">The type of the values of the field</typeparam>
+    /// <param name="values">The values the player offers</param>
+    /// <param name="current">The value of the draft</param>
+    /// <param name="label">The text of an option</param>
+    /// <returns>The options</returns>
+    private static List<Choice<T>> Listed<T>(IEnumerable<T> values, T current, Func<T, string> label)
+    {
+        List<T> all = [.. values];
+        if (current is not null && !all.Contains(current))
+            all.Add(current);
+        return [.. all.Select((value, index) => new Choice<T>(label(value), value, true, index))];
+    }
+
+    /// <summary>
+    /// The choices of the device: the default device of the system of each backend, then the listed devices
+    /// </summary>
+    /// <returns>The choices</returns>
+    private List<Choice<DeviceRef?>> DeviceChoices() =>
+        Listed<DeviceRef?>([.. this._output!.Choices?.Devices ?? []], this._outputConfig?.Device, device => this.DeviceLabel(device!));
+
+    /// <summary>
+    /// The text of a device: the standard output, «System default · backend», or its name and its backend. A device the
+    /// player does not list takes the name it had when it was saved, else its id
+    /// </summary>
+    /// <param name="device">The device</param>
+    /// <returns>The text</returns>
+    private string DeviceLabel(DeviceRef device)
+    {
+        string backend = this.Formats.BackendLabel(device.Backend);
+        if (device.Backend.Kind == OutputBackendKind.Stdout)
+            return backend;
+        if (device.Id is null)
+            return this.L["output.device.systemDefault", backend];
+        ListedDevice? listed = this._output?.Devices?.FirstOrDefault(candidate => candidate.Backend == device.Backend && candidate.Id == device.Id);
+        string name;
+        if (listed is not null)
+        {
+            name = listed.Backend.Kind == OutputBackendKind.Alsa ? listed.Description ?? listed.Name : listed.Name;
+        }
+        else
+        {
+            name = device == this._outputSaved?.Device ? this._output?.DeviceName ?? device.Id : device.Id;
+        }
+        return this.L["output.device.named", name, backend];
+    }
+
+    /// <summary>
+    /// The text of a control of the hardware volume: its name, with the index of an ALSA control beyond the first
+    /// </summary>
+    /// <param name="mixer">The control</param>
+    /// <returns>The text</returns>
+    private static string MixerLabel(MixerChoice? mixer) => mixer is null ? string.Empty : mixer.Index > 0 ? $"{mixer.Name},{mixer.Index}" : mixer.Name;
+
+    /// <summary>
+    /// The text of a DSD output
+    /// </summary>
+    /// <param name="dsd">The DSD output; <see langword="null"/> for none</param>
+    /// <returns>The text</returns>
+    private string DsdLabel(DsdChoice? dsd) => dsd is DsdChoice choice ? Named("output.device.dsdChoices.", choice) : this.L["output.device.dsdOff"];
+
+    /// <summary>
+    /// The text of a highest rate
+    /// </summary>
+    /// <param name="rate">The rate; <see langword="null"/> for all the rates of the device</param>
+    /// <returns>The text</returns>
+    private string MaxRateLabel(uint? rate) => rate is uint hz ? this.Formats.RateLabel(hz) : this.L["output.device.allRates"];
+
+    /// <summary>
+    /// The text of an enum value, from its key under <paramref name="prefix"/>
+    /// </summary>
+    /// <typeparam name="T">The enum</typeparam>
+    /// <param name="prefix">The prefix of the keys</param>
+    /// <param name="value">The value</param>
+    /// <returns>The text</returns>
+    private string Named<T>(string prefix, T value) where T : struct, Enum => this.L[prefix + SnakeCaseEnumConverter<T>.Name(value)];
+
+    /// <summary>
+    /// The text of the code of a configuration the player refused
+    /// </summary>
+    /// <param name="code">The code; <see langword="null"/> when the player gave none</param>
+    /// <returns>The text</returns>
+    private string ConfigErrorText(ConfigError? code) => code is ConfigError error ? Named("output.configErrors.", error) : this.L["output.configErrors.invalid_value"];
+
+    /// <summary>
+    /// Why a field of the device section cannot be saved
+    /// </summary>
+    /// <param name="field">The field</param>
+    /// <returns>The text of its issue; <see langword="null"/> without one</returns>
+    private string? OutputProblem(OutputConfigField field)
+    {
+        OutputConfigIssue? issue = this._outputIssues.FirstOrDefault(candidate => s_issueFields[candidate.Code] == field);
+        return issue is null ? null : this.Named("output.deviceIssues.", issue.Code);
+    }
+
+    /// <summary>
+    /// The draft with another device: the volume, the output buffer, the delays and the idle time stay, the fields
+    /// that depend on the device start again
+    /// </summary>
+    /// <param name="device">The device</param>
+    /// <returns>The configuration</returns>
+    private OutputConfig WithDevice(DeviceRef device)
+    {
+        OutputConfig? config = this._outputConfig;
+        if (config is not null && config.Device == device)
+            return config;
+        return new OutputConfig(
+            device,
+            config?.Volume ?? VolumeControl.Software,
+            null,
+            null,
+            DeviceAccess.Shared,
+            null,
+            null,
+            config?.OutputBufferKib,
+            null,
+            null,
+            null,
+            null,
+            false,
+            false,
+            null,
+            config?.RateChangeDelayMs ?? 0,
+            config?.DsdSwitchDelayMs ?? 0,
+            config?.IdleCloseSeconds);
+    }
+
+    /// <summary>
+    /// Checks a draft of the device section the user changed
+    /// </summary>
+    /// <param name="config">The configuration of the draft</param>
+    private async Task ChangeOutputAsync(OutputConfig config)
+    {
+        this._outputConfig = config;
+        this._rejection = null;
+        this._outputBusy = true;
+        int current = ++this._outputRequest;
+        try
+        {
+            OutputConfigView checkedView = await this.Api.CheckOutputConfigAsync(this._playerId, new OutputConfigDraft(this._outputName, config));
+            if (current != this._outputRequest)
+                return;
+            this._outputBusy = false;
+            this._output = checkedView;
+            this._outputIssues = checkedView.Issues;
+        }
+        catch (Exception failure)
+        {
+            if (!failure.IsRequestFailure())
+                throw;
+            if (current != this._outputRequest)
+                return;
+            this._outputBusy = false;
+            await this.Toasts.ErrorAsync(this.L["output.checkFailed"], this.L.ApiErrorMessage(failure, this.L["output.checkFailed"]));
+        }
+    }
+
+    /// <summary>
+    /// Asks what the change of the device needs confirmed, then sends it: a player that plays stops, and a volume that
+    /// becomes fixed, or DSD that a fixed volume plays, goes to the DAC at full scale
+    /// </summary>
+    private async Task AskOutputAsync()
+    {
+        OutputConfig config = this._outputConfig!;
+        OutputConfig? saved = this._outputSaved;
+        this._confirmations.Clear();
+        PlaybackState? playback = this.LivePlayer?.Playback?.State;
+        if (this.ShownState == PlayerState.Active && playback is PlaybackState state && s_playing.Contains(state) && config != saved)
+            this._confirmations.Add((this.L["output.confirmStop.title"], this.L["output.confirmStop.text", this._playerName]));
+        bool fixedNow = config.Volume == VolumeControl.Fixed;
+        bool fixedBefore = saved?.Volume == VolumeControl.Fixed;
+        if (fixedNow && !fixedBefore)
+        {
+            this._confirmations.Add((this.L["output.confirmFullScale.title"], this.L["output.confirmFullScale.fixed"]));
+        }
+        else if (fixedNow && config.Dsd is not null && saved?.Dsd is null)
+        {
+            this._confirmations.Add((this.L["output.confirmFullScale.title"], this.L["output.confirmFullScale.dsd"]));
+        }
+        if (this._confirmations.Count > 0)
+        {
+            await this._outputConfirm!.ShowAsync();
+            return;
+        }
+        await this.SaveOutputAsync();
+    }
+
+    /// <summary>
+    /// Takes the answer to the confirmation shown: the next one replaces it, and the last one sends the device
+    /// </summary>
+    private async Task ConfirmOutputAsync()
+    {
+        this._confirmations.RemoveAt(0);
+        if (this._confirmations.Count > 0)
+            return;
+        await this._outputConfirm!.HideAsync();
+        await this.SaveOutputAsync();
+    }
+
+    /// <summary>
+    /// Sends the name and the device to the player, which applies them, and saves them; the dialog stays open on the
+    /// conversion, which the player enables once it is active
+    /// </summary>
+    private async Task SaveOutputAsync()
+    {
+        if (this._outputConfig is null || this._outputBusy)
+            return;
+
+        this._outputBusy = true;
+        this._outputSaving = true;
+        this._rejection = null;
+        bool activating = this.ShownState == PlayerState.ToActivate;
+        string name = this._outputName.Trim();
+        int current = ++this._outputRequest;
+        try
+        {
+            OutputConfigView saved = await this.Api.SaveOutputConfigAsync(this._playerId, new OutputConfigDraft(name, this._outputConfig));
+            await this.Toasts.SuccessAsync(activating ? this.L["output.activated", name] : this.L["output.saved", name]);
+            if (current != this._outputRequest)
+                return;
+            this._outputBusy = false;
+            this._outputSaving = false;
+            this._playerName = name;
+            this.TakeSavedOutput(saved);
+            this._outputName = name;
+            this._outputSavedForm = this.OutputForm;
+            // A changed device waits for the player to declare its formats before the conversion is read again
+            this._conversionStale = saved.State != PlayerState.Active || this._conversionStale;
+            if (this.LivePlayer is PlayerStatus player && player.State != PlayerState.Applying)
+                this._shownState = player.State;
+        }
+        catch (Exception failure)
+        {
+            if (!failure.IsRequestFailure())
+                throw;
+            if (current != this._outputRequest)
+                return;
+            this._outputBusy = false;
+            this._outputSaving = false;
+            ApiException? api = failure as ApiException;
+            IReadOnlyDictionary<string, string>? parameters = api?.Parameters;
+            if (api?.Code == "output_config_rejected" && parameters is not null)
+            {
+                ConfigError? code = Enum.TryParse(parameters.GetValueOrDefault("code")?.Replace("_", string.Empty, StringComparison.Ordinal), true, out ConfigError parsed) ? parsed : null;
+                this._rejection = (this.ConfigErrorText(code), parameters.GetValueOrDefault("message") ?? string.Empty);
+            }
+            else if (api?.Code == "invalid_output_config" && parameters?.GetValueOrDefault("issues") is string codes)
+            {
+                this._outputIssues =
+                [
+                    .. codes.Split(',', StringSplitOptions.RemoveEmptyEntries)
+                        .Select(code => Enum.TryParse(code.Replace("_", string.Empty, StringComparison.Ordinal), true, out OutputConfigIssueCode issue) ? (OutputConfigIssueCode?)issue : null)
+                        .OfType<OutputConfigIssueCode>()
+                        .Select(issue => new OutputConfigIssue(issue, s_issueFields[issue])),
+                ];
+            }
+            else
+            {
+                await this.Toasts.ErrorAsync(this.L["output.saveFailed"], this.L.ApiErrorMessage(failure, this.L["output.saveFailed"]));
+            }
+        }
+    }
+
     #endregion
 
     #region Properties
@@ -771,6 +1613,75 @@ SPDX-License-Identifier: GPL-3.0-or-later
     /// <inheritdoc />
     /// <remarks>Also while the player is suspended, waiting to resume its session</remarks>
     protected override bool Unavailable => base.Unavailable || this.Live.Snapshot?.Players.Find(player => player.Id == this._playerId)?.Suspended == true;
+
+    /// <summary>
+    /// The player as the live state shows it; <see langword="null"/> while it is not connected
+    /// </summary>
+    private PlayerStatus? LivePlayer => this.Live.Snapshot?.Players.Find(player => player.Id == this._playerId);
+
+    /// <summary>
+    /// The player is connected and its session is not suspended
+    /// </summary>
+    private bool PlayerConnected => this.LivePlayer is { Suspended: false };
+
+    /// <summary>
+    /// LuxDSP configures the device of the player: the dialog has the device section
+    /// </summary>
+    private bool ConfiguresOutput => this._output is not null && this._output.State != PlayerState.SelfConfigured;
+
+    /// <summary>
+    /// The state the dialog shows: while the player applies a configuration, the one before
+    /// </summary>
+    private PlayerState ShownState => this.LivePlayer?.State is PlayerState state && state != PlayerState.Applying ? state : this._shownState;
+
+    /// <summary>
+    /// Why the player is to configure
+    /// </summary>
+    private StateReason? Reason => this.LivePlayer is PlayerStatus player ? player.StateReason : this._output?.StateReason;
+
+    /// <summary>
+    /// The saved device as the banner of a device not found names it
+    /// </summary>
+    private string SavedDeviceLabel => this._outputSaved is OutputConfig saved ? this.DeviceLabel(saved.Device) : string.Empty;
+
+    /// <summary>
+    /// The conversion waits for the device: the player is not active, or its device section is changed and not saved
+    /// </summary>
+    private bool ConversionWaits => this.ConfiguresOutput && (this.ShownState != PlayerState.Active || this.OutputDirty);
+
+    /// <summary>
+    /// The conversion can be changed as far as the device goes: it does not wait for it and the player is not applying
+    /// a configuration
+    /// </summary>
+    private bool ConversionActive => !this.ConversionWaits && this.LivePlayer?.State != PlayerState.Applying;
+
+    /// <summary>
+    /// The fields of the device section can be changed: the player is connected and lists its devices, it is not
+    /// applying a configuration, no save is in flight and the live state is up
+    /// </summary>
+    private bool OutputEditable =>
+        this._output?.Choices is not null && this.PlayerConnected && this.LivePlayer?.State != PlayerState.Applying && !this._outputSaving && !this.Unavailable;
+
+    /// <summary>
+    /// The name and the configuration of the device section, in the form compared with the saved one
+    /// </summary>
+    private string OutputForm => this._outputName.Trim() + "\n" + JsonSerializer.Serialize(this._outputConfig);
+
+    /// <summary>
+    /// The device section differs from the saved one
+    /// </summary>
+    private bool OutputDirty => this.ConfiguresOutput && this.OutputForm != this._outputSavedForm;
+
+    /// <summary>
+    /// The button of the dialog sends the device section: a player to activate, or a device section changed
+    /// </summary>
+    private bool SavesOutput => this.ConfiguresOutput && (this.OutputDirty || this.ShownState == PlayerState.ToActivate);
+
+    /// <summary>
+    /// The device section can be sent: it has a device and a name, and no issue, and no check is in flight
+    /// </summary>
+    private bool OutputSavable =>
+        this.OutputEditable && !this._outputBusy && this._outputIssues.Count == 0 && this._outputConfig is not null && this._outputName.Trim().Length > 0;
 
     /// <summary>
     /// The value of the field of the conversion mode: none with bit-perfect output
@@ -796,9 +1707,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
     private bool ModeUnoffered => this._modes.Exists(choice => !choice.Offered);
 
     /// <summary>
-    /// The fields can be changed: the player is connected and not suspended, its options are known, no save is in flight and the live state is up
+    /// The fields can be changed: the player is connected and not suspended, its options are known, no save is in flight, the live state is up and the conversion is active
     /// </summary>
-    private bool Editable => this._view?.Connected == true && this._options is not null && !this._saving && !this.Unavailable;
+    private bool Editable => this._view?.Connected == true && this._options is not null && !this._saving && !this.Unavailable && this.ConversionActive;
 
     /// <summary>
     /// A field holds a value the player no longer offers

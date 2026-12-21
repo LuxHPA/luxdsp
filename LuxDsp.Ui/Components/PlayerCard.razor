@@ -7,7 +7,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
 @*
     A player: its node, its name and its state, under the name when they do not fit on one line, with its actions; its
     messages; its wings, which carry its stream into its chip, taller and lit while it plays, narrower in a narrow card
-    and larger in a wide one; then its profile, between its source and its output while the chip processes the stream
+    and larger in a wide one; then its profile, between its source and its output while the chip processes the stream.
+    A player whose device is not active shows only its header and its messages
 *@
 <article class="card player-card @(Processing == ChipState.On ? "processing" : null)" aria-labelledby="@TitleId">
     <header class="player-header">
@@ -19,6 +20,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
         <div class="card-actions">@Actions</div>
     </header>
     @Messages
+    @if (Active)
+    {
     <div class="player-strip">
         <Wings Class="wide-wings" Geometry="@(Processing == ChipState.On ? WingsGeometry.Card : WingsGeometry.CardIdle)" State="Processing" Lit="Lit" Waveform="Waveform"><LuxIcon Icon="LuxIcons.Dsp" /></Wings>
         <Wings Class="narrow-wings" Geometry="WingsGeometry.CardNarrow" State="Processing" Lit="Lit" Waveform="Waveform"><LuxIcon Icon="LuxIcons.Dsp" /></Wings>
@@ -40,6 +43,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
             </div>
         }
     </div>
+    }
 </article>
 
 @code {
@@ -80,6 +84,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
     /// </summary>
     [Parameter]
     public RenderFragment? Messages { get; set; }
+
+    /// <summary>
+    /// The device of the player is active: the card has its wings and its profile
+    /// </summary>
+    [Parameter]
+    public bool Active { get; set; } = true;
 
     /// <summary>
     /// The state of the chip, which processes the stream

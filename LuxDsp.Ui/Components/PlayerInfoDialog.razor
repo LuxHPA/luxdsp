@@ -64,7 +64,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                 @Fact(L["playerInfo.clock"], stale ? none : Formats.UptimeLabel(TimeSpan.FromMilliseconds(Live.PlayerClock(player.Id))))
             </dl>
 
-            @* A player LuxDSP configures declares its device, its options and its formats once its configuration applies *@
+            @* A player LuxDSP configures declares its device, its options and its formats once its configuration applies; until then its device has no value *@
             @if (device is not null && options is not null && player.Capabilities is Capabilities capabilities)
             {
                 <h3 id="info-device" class="data-rows-title">@L["playerInfo.device"]</h3>
@@ -138,6 +138,15 @@ SPDX-License-Identifier: GPL-3.0-or-later
                     @Fact(L["playerInfo.maxBlock"], L["playerInfo.bytes", Formats.NumberLabel(capabilities.MaxAudioPayload)])
                     @Fact(L["playerInfo.bufferedUnits"], stale || player.Playback is null ? none : Formats.NumberLabel(player.Playback.BufferedUnits.Value))
                     @Fact(L["playerInfo.deviceDelay"], stale ? none : DeviceDelayText(delay))
+                </dl>
+            }
+            else
+            {
+                <h3 id="info-device" class="data-rows-title">@L["playerInfo.device"]</h3>
+                <dl class="data-rows" aria-labelledby="info-device">
+                    @Fact(L["playerInfo.backend"], none)
+                    @Fact(L["playerInfo.deviceName"], none)
+                    @Fact(L["playerInfo.deviceId"], none)
                 </dl>
             }
 
@@ -498,7 +507,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     #region Properties
 
     /// <summary>
-    /// The name of the player in the title: its name, else its id, else that it is not connected
+    /// The name of the player in the title: its name, else its host name, else its id, else that it is not connected
     /// </summary>
     private string PlayerName
     {
@@ -506,7 +515,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
         {
             if (this._player is null)
                 return this.L["playerInfo.notConnectedName"];
-            return string.IsNullOrEmpty(this._player.Name) ? this._player.Id : this._player.Name;
+            string? name = string.IsNullOrEmpty(this._player.Name) ? this._player.HostName : this._player.Name;
+            return string.IsNullOrEmpty(name) ? this._player.Id : name;
         }
     }
 

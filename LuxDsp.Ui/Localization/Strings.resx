@@ -700,10 +700,10 @@
     <value>Software volume</value>
   </data>
   <data name="playerInfo.dsdCause.player_without_dsd.native" xml:space="preserve">
-    <value>Player started without -D · the device takes native DSD</value>
+    <value>DSD output of the player off · the device takes native DSD</value>
   </data>
   <data name="playerInfo.dsdCause.player_without_dsd.dop" xml:space="preserve">
-    <value>Player started without -D · the device takes DoP</value>
+    <value>DSD output of the player off · the device takes DoP</value>
   </data>
   <data name="playerInfo.sharedRate" xml:space="preserve">
     <value>Shared access: the device rate only</value>
@@ -1420,7 +1420,7 @@
     <value>{0}the device accepts neither native DSD nor the DoP PCM carrier. Choose the PCM output.</value>
   </data>
   <data name="issues.noDsdOutput.player_without_dsd" xml:space="preserve">
-    <value>{0}the player was started without -D; with DoP, DSD plays only if the DAC decodes it. Restart it with -D or choose the PCM output.</value>
+    <value>{0}the DSD output of the player is off; with DoP, DSD plays only if the DAC decodes it. Turn on DSD in the output of the player or choose the PCM output.</value>
   </data>
   <data name="issues.noDsdOutput.software_volume" xml:space="preserve">
     <value>{0}the player has software volume, which cannot attenuate DSD. Use the hardware volume of the DAC or choose the PCM output.</value>
@@ -2768,5 +2768,218 @@
   </data>
   <data name="controls.decrease" xml:space="preserve">
     <value>Decrease</value>
+  </data>
+  <data name="output.activate" xml:space="preserve">
+    <value>Activate</value>
+  </data>
+  <data name="output.activating" xml:space="preserve">
+    <value>Activating…</value>
+  </data>
+  <data name="output.activated" xml:space="preserve">
+    <value>{0} activated</value>
+  </data>
+  <data name="output.inactive" xml:space="preserve">
+    <value>Inactive</value>
+  </data>
+  <data name="output.deviceNotFound" xml:space="preserve">
+    <value>Device not found: {0}</value>
+  </data>
+  <data name="output.device.title" xml:space="preserve">
+    <value>Device</value>
+  </data>
+  <data name="output.device.name" xml:space="preserve">
+    <value>Name</value>
+  </data>
+  <data name="output.device.device" xml:space="preserve">
+    <value>Device</value>
+  </data>
+  <data name="output.device.systemDefault" xml:space="preserve">
+    <value>System default · {0}</value>
+  </data>
+  <data name="output.device.named" xml:space="preserve">
+    <value>{0} · {1}</value>
+  </data>
+  <data name="output.device.volume" xml:space="preserve">
+    <value>Volume</value>
+  </data>
+  <data name="output.device.mixer" xml:space="preserve">
+    <value>Volume control</value>
+  </data>
+  <data name="output.device.dsd" xml:space="preserve">
+    <value>DSD</value>
+  </data>
+  <data name="output.device.dsdOff" xml:space="preserve">
+    <value>Off</value>
+  </data>
+  <data name="output.device.dsdChoices.dop" xml:space="preserve">
+    <value>DoP</value>
+  </data>
+  <data name="output.device.dsdChoices.dop24" xml:space="preserve">
+    <value>DoP 24 bit</value>
+  </data>
+  <data name="output.device.dsdChoices.dop24_3" xml:space="preserve">
+    <value>DoP 24 bit packed</value>
+  </data>
+  <data name="output.device.dsdChoices.native" xml:space="preserve">
+    <value>Native</value>
+  </data>
+  <data name="output.device.dsdChoices.u8" xml:space="preserve">
+    <value>Native, 8 bit</value>
+  </data>
+  <data name="output.device.dsdChoices.u16le" xml:space="preserve">
+    <value>Native, 16 bit LE</value>
+  </data>
+  <data name="output.device.dsdChoices.u16be" xml:space="preserve">
+    <value>Native, 16 bit BE</value>
+  </data>
+  <data name="output.device.dsdChoices.u32le" xml:space="preserve">
+    <value>Native, 32 bit LE</value>
+  </data>
+  <data name="output.device.dsdChoices.u32be" xml:space="preserve">
+    <value>Native, 32 bit BE</value>
+  </data>
+  <data name="output.device.exclusive" xml:space="preserve">
+    <value>Exclusive access</value>
+  </data>
+  <data name="output.device.maxRate" xml:space="preserve">
+    <value>Highest rate</value>
+  </data>
+  <data name="output.device.allRates" xml:space="preserve">
+    <value>All of the device</value>
+  </data>
+  <data name="output.device.rates" xml:space="preserve">
+    <value>Rates</value>
+  </data>
+  <data name="output.device.outputBuffer" xml:space="preserve">
+    <value>Player buffer</value>
+  </data>
+  <data name="output.device.deviceBuffer" xml:space="preserve">
+    <value>Device buffer</value>
+  </data>
+  <data name="output.device.period" xml:space="preserve">
+    <value>Period</value>
+  </data>
+  <data name="output.device.unit" xml:space="preserve">
+    <value>Unit</value>
+  </data>
+  <data name="output.device.units.milliseconds" xml:space="preserve">
+    <value>Milliseconds</value>
+  </data>
+  <data name="output.device.units.frames" xml:space="preserve">
+    <value>Frames</value>
+  </data>
+  <data name="output.device.units.count" xml:space="preserve">
+    <value>Per buffer</value>
+  </data>
+  <data name="output.device.deviceDefault" xml:space="preserve">
+    <value>Of the device</value>
+  </data>
+  <data name="output.device.pcmSample" xml:space="preserve">
+    <value>PCM sample</value>
+  </data>
+  <data name="output.device.io" xml:space="preserve">
+    <value>Transfer</value>
+  </data>
+  <data name="output.device.doubleOpen" xml:space="preserve">
+    <value>Open the device twice</value>
+  </data>
+  <data name="output.device.pcmBridge" xml:space="preserve">
+    <value>PCM at 44.1 kHz before native DSD</value>
+  </data>
+  <data name="output.device.priority" xml:space="preserve">
+    <value>Real-time priority</value>
+  </data>
+  <data name="output.device.off" xml:space="preserve">
+    <value>Off</value>
+  </data>
+  <data name="output.device.rateDelay" xml:space="preserve">
+    <value>Pause on rate change</value>
+  </data>
+  <data name="output.device.dsdDelay" xml:space="preserve">
+    <value>Pause on PCM/DSD switch</value>
+  </data>
+  <data name="output.device.idleClose" xml:space="preserve">
+    <value>Close the device when idle after</value>
+  </data>
+  <data name="output.device.never" xml:space="preserve">
+    <value>Never</value>
+  </data>
+  <data name="output.deviceIssues.mixer_missing" xml:space="preserve">
+    <value>Choose the volume control.</value>
+  </data>
+  <data name="output.deviceIssues.dsd_needs_exclusive" xml:space="preserve">
+    <value>DSD on WASAPI needs exclusive access.</value>
+  </data>
+  <data name="output.deviceIssues.hardware_volume_unavailable" xml:space="preserve">
+    <value>The device has no hardware volume.</value>
+  </data>
+  <data name="output.deviceIssues.device_not_offered" xml:space="preserve">
+    <value>The player does not list this device.</value>
+  </data>
+  <data name="output.deviceIssues.dsd_with_software_volume" xml:space="preserve">
+    <value>DSD needs hardware or fixed volume.</value>
+  </data>
+  <data name="output.deviceIssues.max_rate_with_rates" xml:space="preserve">
+    <value>Choose the highest rate or the list of rates, not both.</value>
+  </data>
+  <data name="output.configErrors.invalid_value" xml:space="preserve">
+    <value>The player refused a value</value>
+  </data>
+  <data name="output.configErrors.backend_unavailable" xml:space="preserve">
+    <value>The player does not have this output</value>
+  </data>
+  <data name="output.configErrors.mixer_absent" xml:space="preserve">
+    <value>The volume control is missing</value>
+  </data>
+  <data name="output.configErrors.device_unreadable" xml:space="preserve">
+    <value>The device cannot be read</value>
+  </data>
+  <data name="output.configErrors.no_formats" xml:space="preserve">
+    <value>The device gives no format</value>
+  </data>
+  <data name="output.configErrors.not_configurable" xml:space="preserve">
+    <value>The player configures itself</value>
+  </data>
+  <data name="output.confirmStop.title" xml:space="preserve">
+    <value>Stop the playback?</value>
+  </data>
+  <data name="output.confirmStop.text" xml:space="preserve">
+    <value>{0} is playing: the playback stops while the player applies the output.</value>
+  </data>
+  <data name="output.confirmFullScale.title" xml:space="preserve">
+    <value>Full-scale output?</value>
+  </data>
+  <data name="output.confirmFullScale.fixed" xml:space="preserve">
+    <value>With fixed volume the signal reaches the DAC at full scale: set the volume on the amplifier.</value>
+  </data>
+  <data name="output.confirmFullScale.dsd" xml:space="preserve">
+    <value>DSD with fixed volume reaches the DAC at full scale: set the volume on the amplifier.</value>
+  </data>
+  <data name="players.playerStates.to_activate" xml:space="preserve">
+    <value>To activate</value>
+  </data>
+  <data name="players.playerStates.to_configure" xml:space="preserve">
+    <value>To configure</value>
+  </data>
+  <data name="players.playerStates.deviceNotFound" xml:space="preserve">
+    <value>To configure · device not found</value>
+  </data>
+  <data name="players.playerStates.rejected" xml:space="preserve">
+    <value>To configure · {0}</value>
+  </data>
+  <data name="errors.codes.player_disconnected" xml:space="preserve">
+    <value>The player is not connected.</value>
+  </data>
+  <data name="errors.codes.player_not_answering" xml:space="preserve">
+    <value>The player did not answer.</value>
+  </data>
+  <data name="errors.codes.not_configurable" xml:space="preserve">
+    <value>The player configures its output itself.</value>
+  </data>
+  <data name="errors.codes.invalid_output_config" xml:space="preserve">
+    <value>The output has values to correct.</value>
+  </data>
+  <data name="errors.codes.output_config_rejected" xml:space="preserve">
+    <value>The player refused the output.</value>
   </data>
 </root>

@@ -321,6 +321,36 @@ public sealed class LuxDspApi
             cancellationToken);
 
     /// <summary>
+    /// The state, the name and the saved output configuration of a player, with the devices it lists and the choices
+    /// of the configuration while it is connected
+    /// </summary>
+    /// <param name="playerId">The player</param>
+    /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>The output configuration</returns>
+    public Task<OutputConfigView> GetOutputConfigAsync(string playerId, CancellationToken cancellationToken = default) =>
+        this.SendAsync<OutputConfigView>(HttpMethod.Get, $"api/players/{Uri.EscapeDataString(playerId)}/output-config", null, cancellationToken);
+
+    /// <summary>
+    /// Checks a name and an output configuration against the player without saving them
+    /// </summary>
+    /// <param name="playerId">The player</param>
+    /// <param name="draft">The name and the configuration</param>
+    /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>The configuration with its choices and its issues</returns>
+    public Task<OutputConfigView> CheckOutputConfigAsync(string playerId, OutputConfigDraft draft, CancellationToken cancellationToken = default) =>
+        this.SendAsync<OutputConfigView>(HttpMethod.Post, $"api/players/{Uri.EscapeDataString(playerId)}/output-config/check", Json(draft), cancellationToken);
+
+    /// <summary>
+    /// Sends a name and an output configuration to the player, which applies them, and saves them
+    /// </summary>
+    /// <param name="playerId">The player</param>
+    /// <param name="draft">The name and the configuration</param>
+    /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>The saved configuration, with the state the answer of the player left</returns>
+    public Task<OutputConfigView> SaveOutputConfigAsync(string playerId, OutputConfigDraft draft, CancellationToken cancellationToken = default) =>
+        this.SendAsync<OutputConfigView>(HttpMethod.Put, $"api/players/{Uri.EscapeDataString(playerId)}/output-config", Json(draft), cancellationToken);
+
+    /// <summary>
     /// The saved conversion of a player and its options
     /// </summary>
     /// <param name="playerId">The player</param>

@@ -700,10 +700,10 @@
     <value>Volume software</value>
   </data>
   <data name="playerInfo.dsdCause.player_without_dsd.native" xml:space="preserve">
-    <value>Player avviato senza -D · il dispositivo accetta il DSD nativo</value>
+    <value>Uscita DSD del player spenta · il dispositivo accetta il DSD nativo</value>
   </data>
   <data name="playerInfo.dsdCause.player_without_dsd.dop" xml:space="preserve">
-    <value>Player avviato senza -D · il dispositivo accetta il DoP</value>
+    <value>Uscita DSD del player spenta · il dispositivo accetta il DoP</value>
   </data>
   <data name="playerInfo.sharedRate" xml:space="preserve">
     <value>Accesso condiviso: solo la frequenza del dispositivo</value>
@@ -1420,7 +1420,7 @@
     <value>{0}il dispositivo non accetta né il DSD nativo né la portante PCM del DoP. Scegli l'uscita PCM.</value>
   </data>
   <data name="issues.noDsdOutput.player_without_dsd" xml:space="preserve">
-    <value>{0}il player è stato avviato senza -D; col DoP il DSD si sente solo se il DAC decodifica il DoP. Riavvialo con -D o scegli l'uscita PCM.</value>
+    <value>{0}l'uscita DSD del player è spenta; col DoP il DSD si sente solo se il DAC decodifica il DoP. Accendi il DSD nell'uscita del player o scegli l'uscita PCM.</value>
   </data>
   <data name="issues.noDsdOutput.software_volume" xml:space="preserve">
     <value>{0}il player ha il volume software, che non può attenuare il DSD. Usa il volume hardware del DAC oppure scegli l'uscita PCM.</value>
@@ -2768,5 +2768,218 @@
   </data>
   <data name="controls.decrease" xml:space="preserve">
     <value>Diminuisci</value>
+  </data>
+  <data name="output.activate" xml:space="preserve">
+    <value>Attiva</value>
+  </data>
+  <data name="output.activating" xml:space="preserve">
+    <value>Attivazione…</value>
+  </data>
+  <data name="output.activated" xml:space="preserve">
+    <value>{0} attivato</value>
+  </data>
+  <data name="output.inactive" xml:space="preserve">
+    <value>Inattiva</value>
+  </data>
+  <data name="output.deviceNotFound" xml:space="preserve">
+    <value>Dispositivo non trovato: {0}</value>
+  </data>
+  <data name="output.device.title" xml:space="preserve">
+    <value>Dispositivo</value>
+  </data>
+  <data name="output.device.name" xml:space="preserve">
+    <value>Nome</value>
+  </data>
+  <data name="output.device.device" xml:space="preserve">
+    <value>Dispositivo</value>
+  </data>
+  <data name="output.device.systemDefault" xml:space="preserve">
+    <value>Predefinito di sistema · {0}</value>
+  </data>
+  <data name="output.device.named" xml:space="preserve">
+    <value>{0} · {1}</value>
+  </data>
+  <data name="output.device.volume" xml:space="preserve">
+    <value>Volume</value>
+  </data>
+  <data name="output.device.mixer" xml:space="preserve">
+    <value>Controllo del volume</value>
+  </data>
+  <data name="output.device.dsd" xml:space="preserve">
+    <value>DSD</value>
+  </data>
+  <data name="output.device.dsdOff" xml:space="preserve">
+    <value>Spento</value>
+  </data>
+  <data name="output.device.dsdChoices.dop" xml:space="preserve">
+    <value>DoP</value>
+  </data>
+  <data name="output.device.dsdChoices.dop24" xml:space="preserve">
+    <value>DoP 24 bit</value>
+  </data>
+  <data name="output.device.dsdChoices.dop24_3" xml:space="preserve">
+    <value>DoP 24 bit compatto</value>
+  </data>
+  <data name="output.device.dsdChoices.native" xml:space="preserve">
+    <value>Nativo</value>
+  </data>
+  <data name="output.device.dsdChoices.u8" xml:space="preserve">
+    <value>Nativo, 8 bit</value>
+  </data>
+  <data name="output.device.dsdChoices.u16le" xml:space="preserve">
+    <value>Nativo, 16 bit LE</value>
+  </data>
+  <data name="output.device.dsdChoices.u16be" xml:space="preserve">
+    <value>Nativo, 16 bit BE</value>
+  </data>
+  <data name="output.device.dsdChoices.u32le" xml:space="preserve">
+    <value>Nativo, 32 bit LE</value>
+  </data>
+  <data name="output.device.dsdChoices.u32be" xml:space="preserve">
+    <value>Nativo, 32 bit BE</value>
+  </data>
+  <data name="output.device.exclusive" xml:space="preserve">
+    <value>Accesso esclusivo</value>
+  </data>
+  <data name="output.device.maxRate" xml:space="preserve">
+    <value>Frequenza massima</value>
+  </data>
+  <data name="output.device.allRates" xml:space="preserve">
+    <value>Tutte quelle del dispositivo</value>
+  </data>
+  <data name="output.device.rates" xml:space="preserve">
+    <value>Frequenze</value>
+  </data>
+  <data name="output.device.outputBuffer" xml:space="preserve">
+    <value>Buffer del player</value>
+  </data>
+  <data name="output.device.deviceBuffer" xml:space="preserve">
+    <value>Buffer del dispositivo</value>
+  </data>
+  <data name="output.device.period" xml:space="preserve">
+    <value>Periodo</value>
+  </data>
+  <data name="output.device.unit" xml:space="preserve">
+    <value>Unità</value>
+  </data>
+  <data name="output.device.units.milliseconds" xml:space="preserve">
+    <value>Millisecondi</value>
+  </data>
+  <data name="output.device.units.frames" xml:space="preserve">
+    <value>Frame</value>
+  </data>
+  <data name="output.device.units.count" xml:space="preserve">
+    <value>Per buffer</value>
+  </data>
+  <data name="output.device.deviceDefault" xml:space="preserve">
+    <value>Del dispositivo</value>
+  </data>
+  <data name="output.device.pcmSample" xml:space="preserve">
+    <value>Campione PCM</value>
+  </data>
+  <data name="output.device.io" xml:space="preserve">
+    <value>Trasferimento</value>
+  </data>
+  <data name="output.device.doubleOpen" xml:space="preserve">
+    <value>Apri il dispositivo due volte</value>
+  </data>
+  <data name="output.device.pcmBridge" xml:space="preserve">
+    <value>PCM a 44,1 kHz prima del DSD nativo</value>
+  </data>
+  <data name="output.device.priority" xml:space="preserve">
+    <value>Priorità real-time</value>
+  </data>
+  <data name="output.device.off" xml:space="preserve">
+    <value>Spenta</value>
+  </data>
+  <data name="output.device.rateDelay" xml:space="preserve">
+    <value>Pausa al cambio di frequenza</value>
+  </data>
+  <data name="output.device.dsdDelay" xml:space="preserve">
+    <value>Pausa al passaggio PCM/DSD</value>
+  </data>
+  <data name="output.device.idleClose" xml:space="preserve">
+    <value>Chiudi il dispositivo inattivo dopo</value>
+  </data>
+  <data name="output.device.never" xml:space="preserve">
+    <value>Mai</value>
+  </data>
+  <data name="output.deviceIssues.mixer_missing" xml:space="preserve">
+    <value>Scegli il controllo del volume.</value>
+  </data>
+  <data name="output.deviceIssues.dsd_needs_exclusive" xml:space="preserve">
+    <value>Il DSD su WASAPI richiede l'accesso esclusivo.</value>
+  </data>
+  <data name="output.deviceIssues.hardware_volume_unavailable" xml:space="preserve">
+    <value>Il dispositivo non ha un volume hardware.</value>
+  </data>
+  <data name="output.deviceIssues.device_not_offered" xml:space="preserve">
+    <value>Il player non elenca questo dispositivo.</value>
+  </data>
+  <data name="output.deviceIssues.dsd_with_software_volume" xml:space="preserve">
+    <value>Il DSD richiede il volume hardware o fisso.</value>
+  </data>
+  <data name="output.deviceIssues.max_rate_with_rates" xml:space="preserve">
+    <value>Scegli la frequenza massima o l'elenco delle frequenze, non entrambi.</value>
+  </data>
+  <data name="output.configErrors.invalid_value" xml:space="preserve">
+    <value>Il player ha rifiutato un valore</value>
+  </data>
+  <data name="output.configErrors.backend_unavailable" xml:space="preserve">
+    <value>Il player non ha questa uscita</value>
+  </data>
+  <data name="output.configErrors.mixer_absent" xml:space="preserve">
+    <value>Manca il controllo del volume</value>
+  </data>
+  <data name="output.configErrors.device_unreadable" xml:space="preserve">
+    <value>Il dispositivo non si legge</value>
+  </data>
+  <data name="output.configErrors.no_formats" xml:space="preserve">
+    <value>Il dispositivo non dà nessun formato</value>
+  </data>
+  <data name="output.configErrors.not_configurable" xml:space="preserve">
+    <value>Il player si configura da sé</value>
+  </data>
+  <data name="output.confirmStop.title" xml:space="preserve">
+    <value>Interrompere la riproduzione?</value>
+  </data>
+  <data name="output.confirmStop.text" xml:space="preserve">
+    <value>{0} sta suonando: la riproduzione si interrompe mentre il player applica l'uscita.</value>
+  </data>
+  <data name="output.confirmFullScale.title" xml:space="preserve">
+    <value>Uscita a piena scala?</value>
+  </data>
+  <data name="output.confirmFullScale.fixed" xml:space="preserve">
+    <value>Col volume fisso il segnale arriva al DAC a piena scala: il volume si regola sull'amplificatore.</value>
+  </data>
+  <data name="output.confirmFullScale.dsd" xml:space="preserve">
+    <value>Il DSD col volume fisso arriva al DAC a piena scala: il volume si regola sull'amplificatore.</value>
+  </data>
+  <data name="players.playerStates.to_activate" xml:space="preserve">
+    <value>Da attivare</value>
+  </data>
+  <data name="players.playerStates.to_configure" xml:space="preserve">
+    <value>Da configurare</value>
+  </data>
+  <data name="players.playerStates.deviceNotFound" xml:space="preserve">
+    <value>Da configurare · dispositivo non trovato</value>
+  </data>
+  <data name="players.playerStates.rejected" xml:space="preserve">
+    <value>Da configurare · {0}</value>
+  </data>
+  <data name="errors.codes.player_disconnected" xml:space="preserve">
+    <value>Il player non è connesso.</value>
+  </data>
+  <data name="errors.codes.player_not_answering" xml:space="preserve">
+    <value>Il player non ha risposto.</value>
+  </data>
+  <data name="errors.codes.not_configurable" xml:space="preserve">
+    <value>Il player configura da sé la sua uscita.</value>
+  </data>
+  <data name="errors.codes.invalid_output_config" xml:space="preserve">
+    <value>L'uscita ha valori da correggere.</value>
+  </data>
+  <data name="errors.codes.output_config_rejected" xml:space="preserve">
+    <value>Il player ha rifiutato l'uscita.</value>
   </data>
 </root>

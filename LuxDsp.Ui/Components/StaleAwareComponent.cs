@@ -40,15 +40,25 @@ public abstract class StaleAwareComponent : ComponentBase, IDisposable
         this.Live.Changed += this.OnLiveChanged;
     }
 
+    /// <summary>
+    /// Follows a change of the live state, on the thread that raised it, before the component draws again for its
+    /// controls
+    /// </summary>
+    protected virtual void LiveChanged()
+    {
+    }
+
     #endregion
 
     #region Private methods
 
     /// <summary>
-    /// Draws the component again when its controls turned off or back on
+    /// Passes a change of the live state to <see cref="LiveChanged"/>, and draws the component again when its controls
+    /// turned off or back on
     /// </summary>
     private void OnLiveChanged()
     {
+        this.LiveChanged();
         bool unavailable = this.Unavailable;
         if (unavailable == this._unavailable)
             return;
