@@ -620,6 +620,9 @@ public sealed class EngineSchema : DatabaseSchema
             SELECT id, player_key, mac, display_name, profile_id, pending_volume_left, pending_volume_right,
                 bit_perfect, conversion_mode_id, opus_bitrate_kbps, log_level_id, 0
             FROM registered_players",
+            // The rebuilt table takes the counter of the old one, so the ids of deleted players are never given again
+            "DELETE FROM sqlite_sequence WHERE name = 'registered_players_rebuilt'",
+            "INSERT INTO sqlite_sequence (name, seq) SELECT 'registered_players_rebuilt', seq FROM sqlite_sequence WHERE name = 'registered_players'",
             "DROP TABLE registered_players",
             "ALTER TABLE registered_players_rebuilt RENAME TO registered_players",
             @"CREATE TABLE IF NOT EXISTS player_output_rates (
