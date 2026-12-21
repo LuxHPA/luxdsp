@@ -349,6 +349,39 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
     }
 
     /// <summary>
+    /// The check of a draft on another device keeps the name of the saved device, which the player no longer lists
+    /// </summary>
+    [Fact]
+    public async Task ADraftOnAnotherDeviceKeepsTheNameOfTheSavedDevice()
+    {
+        DeviceRef dac = new DeviceRef { Backend = OutputBackend.CoreAudio, Id = "dac" };
+        DeviceRef speakers = new DeviceRef { Backend = OutputBackend.CoreAudio, Id = "speakers" };
+        string cookie = await this.LoginAsync();
+        await using Session player = await this.OpenAsync(ServerHello("player-moved"), cookie);
+        Assert.IsType<ControlMessage.SetLogLevel>(await player.Control.ReadAsync());
+        Assert.True(await new PlayerStore(this._database).SaveOutputConfigAsync(
+            "player-moved", "Desk", new SavedOutput(StdoutOutput with { Device = dac }, "USB DAC"), CancellationToken.None));
+
+        Task<OutputView> check = new OutputConfigChecks(this._registry, NullLogger.Instance)
+            .CheckAsync("player-moved", "Desk", StdoutOutput with { Device = speakers }, CancellationToken.None);
+        ControlMessage.ListDevices list = Assert.IsType<ControlMessage.ListDevices>(await player.Control.ReadAsync());
+        await player.Control.SendAsync(new ControlMessage.Devices
+        {
+            Session = list.Session,
+            RequestId = list.RequestId,
+            Backends = [OutputBackend.CoreAudio],
+            Listed = [new ListedDevice { Backend = OutputBackend.CoreAudio, Id = "speakers", Name = "Speakers", Mixers = [] }],
+        });
+        ControlMessage.QueryDevice query = Assert.IsType<ControlMessage.QueryDevice>(await player.Control.ReadAsync());
+        await player.Control.SendAsync(new ControlMessage.DeviceQueried
+        {
+            Session = query.Session, RequestId = query.RequestId, Device = speakers, HardwareVolume = false, Error = "unread",
+        });
+
+        Assert.Equal("USB DAC", (await check).DeviceName);
+    }
+
+    /// <summary>
     /// A player LuxDSP configures reaches the music servers once it applied its configuration and declared its formats
     /// and its information; a missing device takes it away until the player declares it again, and a configuration it
     /// rejects at the start of a session leaves it to configure with the code of the player

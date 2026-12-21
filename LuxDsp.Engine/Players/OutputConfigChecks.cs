@@ -20,8 +20,8 @@ namespace LuxDsp.Engine.Players;
 /// <param name="Name">The name LuxDSP gave the player, or the one of the draft</param>
 /// <param name="Config">The saved configuration, or the draft</param>
 /// <param name="DeviceName">
-/// The name the device of <paramref name="Config"/> had when it was saved, which names it while the player does not
-/// list it; <see langword="null"/> for the default device of the system and for a device other than the saved one
+/// The name the saved device had when it was saved, which names it while the player does not list it, whatever device
+/// the draft chooses; <see langword="null"/> for the default device of the system
 /// </param>
 /// <param name="Connected">The list, the choices and the checks need the player connected</param>
 /// <param name="Devices">The devices the player lists; <see langword="null"/> when it is not connected or configures itself</param>
@@ -540,8 +540,7 @@ public sealed partial class OutputConfigChecks
             if (config.MaxRateHz is not null && config.RatesHz is not null)
                 issues.Add(new OutputIssue(OutputIssueCode.MaxRateWithRates, OutputField.RatesHz));
         }
-        string? deviceName = context.Output is SavedOutput saved && saved.Config.Device == config?.Device ? saved.DeviceName : null;
-        return new OutputView(playerId, context.State, context.Reason, name, config, deviceName, true, devices.Listed, choices, issues);
+        return new OutputView(playerId, context.State, context.Reason, name, config, context.Output?.DeviceName, true, devices.Listed, choices, issues);
     }
 
     /// <summary>
