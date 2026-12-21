@@ -4,6 +4,7 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging.Abstractions;
 using LuxDsp.Control;
+using LuxDsp.Sources;
 using System.Collections.Concurrent;
 using System.Text.Json;
 
@@ -21,6 +22,11 @@ public sealed class LmsPlayerControlTests : IAsyncLifetime
     /// The player Studio of the fixtures
     /// </summary>
     private const string Studio = "02:00:00:00:00:01";
+
+    /// <summary>
+    /// The LuxDSP player that is Studio
+    /// </summary>
+    private const string StudioPlayer = "studio";
 
     #endregion
 
@@ -60,12 +66,17 @@ public sealed class LmsPlayerControlTests : IAsyncLifetime
     /// </summary>
     private LmsPlayerControl _control = null!;
 
+    /// <summary>
+    /// The link of the LuxDSP player that is Studio
+    /// </summary>
+    private IPlayerLink _studio = null!;
+
     #endregion
 
     #region Public methods
 
     /// <summary>
-    /// Starts the fake server and the control, and waits until the control lists the two players
+    /// Starts the fake server and the control with Studio as a LuxDSP player, and waits until the control lists it
     /// </summary>
     public async Task InitializeAsync()
     {
@@ -80,7 +91,8 @@ public sealed class LmsPlayerControlTests : IAsyncLifetime
             await context.Response.WriteAsync(Answer(terms));
         };
         this._control = new LmsPlayerControl(this._lms.Server, this._radioSources, NullLogger.Instance);
-        await UntilAsync(() => this._control.Players.Current.Value.Count == 2);
+        this._studio = this._control.Attach(new PlayerIdentity(StudioPlayer, "Studio", new MacAddress([0x02, 0, 0, 0, 0, 0x01])));
+        await UntilAsync(() => this._control.Players.Current.Value.Count == 1);
     }
 
     /// <summary>
@@ -88,20 +100,19 @@ public sealed class LmsPlayerControlTests : IAsyncLifetime
     /// </summary>
     public async Task DisposeAsync()
     {
+        this._studio.Dispose();
         await this._control.DisposeAsync();
         await this._lms.DisposeAsync();
     }
 
     /// <summary>
-    /// The players and the state of the connection come from the server status
+    /// The players and the state of the connection come from the server status, which lists only the LuxDSP players
     /// </summary>
     [Fact]
     public void PlayersAndStateComeFromTheServerStatus()
     {
         Assert.Equal(ControlState.Connected, this._control.State.Current.Value);
-        Assert.Equal(
-            new PlayerEntry[] { new PlayerEntry("02:00:00:00:00:02", "Cucina", false), new PlayerEntry(Studio, "Studio", true) },
-            this._control.Players.Current.Value);
+        Assert.Equal(new PlayerEntry[] { new PlayerEntry(Studio, "Studio", true, StudioPlayer) }, this._control.Players.Current.Value);
     }
 
     /// <summary>

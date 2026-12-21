@@ -24,7 +24,7 @@ public interface IPlayerControl : IAsyncDisposable
     Watch<ControlState> State { get; }
 
     /// <summary>
-    /// The players of the music server, published at each change
+    /// The LuxDSP players the music server lists, published at each change
     /// </summary>
     Watch<IReadOnlyList<PlayerEntry>> Players { get; }
 

@@ -144,11 +144,8 @@ public sealed class WaveformFeed : BackgroundService
         Dictionary<string, string> byControl = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (PlayerEntry entry in control.Players.Current.Value)
         {
-            if (entry.LuxDspPlayerId is string playerId)
-            {
-                byPlayer[playerId] = entry.Id;
-                byControl[entry.Id] = playerId;
-            }
+            byPlayer[entry.LuxDspPlayerId] = entry.Id;
+            byControl[entry.Id] = entry.LuxDspPlayerId;
         }
         this._byControl = byControl;
 

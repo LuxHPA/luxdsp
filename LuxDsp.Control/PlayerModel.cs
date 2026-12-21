@@ -4,16 +4,14 @@
 namespace LuxDsp.Control;
 
 /// <summary>
-/// A player of the music server: an LMS player, or the Roon zone of a LuxDSP player
+/// A LuxDSP player as the music server lists it: an LMS player, or the Roon zone of a LuxDSP player
 /// </summary>
 /// <param name="Id">The id of the player on the music server</param>
 /// <param name="Name">The name of the player</param>
 /// <param name="Playing">Whether the player plays</param>
-/// <param name="LuxDspPlayerId">
-/// The id of the LuxDSP player this player of the music server is, as LuxDSP lists its players; <see langword="null"/>
-/// for the other players of the music server
-/// </param>
-public sealed record PlayerEntry(string Id, string Name, bool Playing, string? LuxDspPlayerId = null);
+/// <param name="LuxDspPlayerId">The id of the LuxDSP player this player of the music server is, as LuxDSP lists its
+/// players</param>
+public sealed record PlayerEntry(string Id, string Name, bool Playing, string LuxDspPlayerId);
 
 /// <summary>
 /// What the followed player shows: its state, the current track and the summary of its queue

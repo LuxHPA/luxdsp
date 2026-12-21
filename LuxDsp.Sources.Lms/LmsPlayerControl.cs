@@ -878,21 +878,23 @@ public sealed partial class LmsPlayerControl : IPlayerControl
     }
 
     /// <summary>
-    /// Publishes the players connected to LMS in its last status, each with whether it plays and the LuxDSP
-    /// player it is, when they differ from the published ones; called under <see cref="_playersGate"/>
+    /// Publishes the players connected to LMS in its last status that are LuxDSP players, each with whether it plays
+    /// and the LuxDSP player it is, when they differ from the published ones; called under
+    /// <see cref="_playersGate"/>
     /// </summary>
     private void PublishPlayers()
     {
         List<PlayerEntry> players = new List<PlayerEntry>(this._musicServerPlayers.Count);
         foreach (LmsPlayer player in this._musicServerPlayers)
         {
-            if (player.PlayerId is not null && player.Connected != false)
+            if (player.PlayerId is not null && player.Connected != false
+                && this._luxDspPlayers.GetValueOrDefault(player.PlayerId) is LuxDspPlayer luxDsp)
             {
                 players.Add(new PlayerEntry(
                     player.PlayerId,
                     player.Name ?? player.PlayerId,
                     this._playing.GetValueOrDefault(player.PlayerId),
-                    this._luxDspPlayers.GetValueOrDefault(player.PlayerId)?.Id));
+                    luxDsp.Id));
             }
         }
         if (!players.SequenceEqual(this.Players.Current.Value))
