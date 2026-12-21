@@ -2964,6 +2964,24 @@
   <data name="players.playerStates.deviceNotFound" xml:space="preserve">
     <value>Da configurare · dispositivo non trovato</value>
   </data>
+  <data name="players.playerStates.rejectedCodes.invalid_value" xml:space="preserve">
+    <value>Da configurare · il player ha rifiutato un valore</value>
+  </data>
+  <data name="players.playerStates.rejectedCodes.backend_unavailable" xml:space="preserve">
+    <value>Da configurare · il player non ha questa uscita</value>
+  </data>
+  <data name="players.playerStates.rejectedCodes.mixer_absent" xml:space="preserve">
+    <value>Da configurare · manca il controllo del volume</value>
+  </data>
+  <data name="players.playerStates.rejectedCodes.device_unreadable" xml:space="preserve">
+    <value>Da configurare · il dispositivo non si legge</value>
+  </data>
+  <data name="players.playerStates.rejectedCodes.no_formats" xml:space="preserve">
+    <value>Da configurare · il dispositivo non dà nessun formato</value>
+  </data>
+  <data name="players.playerStates.rejectedCodes.not_configurable" xml:space="preserve">
+    <value>Da configurare · il player si configura da sé</value>
+  </data>
   <data name="players.playerStates.rejected" xml:space="preserve">
     <value>Da configurare · {0}</value>
   </data>

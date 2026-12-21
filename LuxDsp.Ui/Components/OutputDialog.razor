@@ -47,7 +47,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                         }
                         else
                         {
-                            <LuxMessageBar Kind="LuxMessageKind.Error" Title="@ConfigErrorText(reason.Code)">@reason.Message</LuxMessageBar>
+                            <LuxMessageBar Kind="LuxMessageKind.Error">@RejectionText(reason.Code, reason.Message)</LuxMessageBar>
                         }
                     }
                     OutputConfigChoices? choices = _output!.Choices;
@@ -57,9 +57,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
                     IReadOnlyList<OutputConfigField> advanced = config is null ? [] : choices?.Advanced ?? SetFields(config);
                     <section class="form-section" aria-labelledby="output-device-title">
                         <h3 id="output-device-title" class="section-title">@L["output.device.title"]</h3>
-                        @if (_rejection is (string title, string message))
+                        @* A refusal the banner of the state already shows stays there only *@
+                        @if (_rejection is string rejection
+                             && !(ShownState == PlayerState.ToConfigure && Reason is { Kind: StateReasonKind.Rejected } shown && RejectionText(shown.Code, shown.Message) == rejection))
                         {
-                            <LuxMessageBar Kind="LuxMessageKind.Error" Title="@title" role="alert">@message</LuxMessageBar>
+                            <LuxMessageBar Kind="LuxMessageKind.Error" role="alert">@rejection</LuxMessageBar>
                         }
                         <div class="form-grid">
                             <LuxTextInput Label="@L["output.device.name"]"
@@ -81,21 +83,21 @@ SPDX-License-Identifier: GPL-3.0-or-later
                                         Volume = volume,
                                         Mixer = volume == VolumeControl.Hardware ? config.Mixer : null,
                                         Dsd = volume == VolumeControl.Software ? null : config.Dsd,
-                                    }))
+                                    }), "wide")
                                 @if (config.Volume == VolumeControl.Hardware && kind is OutputBackendKind.Alsa or OutputBackendKind.Asio)
                                 {
                                     @(Select<MixerChoice?>("mixer", L["output.device.mixer"], Listed<MixerChoice?>([.. choices?.Mixers ?? []], config.Mixer, MixerLabel), config.Mixer,
-                                        OutputProblem(OutputConfigField.Mixer), disabled, mixer => ChangeOutputAsync(config with { Mixer = mixer })))
+                                        OutputProblem(OutputConfigField.Mixer), disabled, mixer => ChangeOutputAsync(config with { Mixer = mixer }), "wide"))
                                 }
                                 @if (choices?.Dsd.Count > 0 || config.Dsd is not null)
                                 {
                                     @(Select<DsdChoice?>("dsd", L["output.device.dsd"], Listed<DsdChoice?>([null, .. choices?.Dsd.Select(dsd => (DsdChoice?)dsd) ?? []], config.Dsd, DsdLabel), config.Dsd,
-                                        OutputProblem(OutputConfigField.Dsd), disabled || config.Volume == VolumeControl.Software, dsd => ChangeOutputAsync(config with { Dsd = dsd })))
+                                        OutputProblem(OutputConfigField.Dsd), disabled || config.Volume == VolumeControl.Software, dsd => ChangeOutputAsync(config with { Dsd = dsd }), "wide"))
                                 }
                                 @if (choices?.RatesHz.Count > 0 || config.MaxRateHz is not null)
                                 {
                                     @(Select<uint?>("max-rate", L["output.device.maxRate"], Listed<uint?>([null, .. choices?.RatesHz.Select(rate => (uint?)rate) ?? []], config.MaxRateHz, MaxRateLabel), config.MaxRateHz,
-                                        OutputProblem(OutputConfigField.MaxRateHz), disabled || config.RatesHz is not null, rate => ChangeOutputAsync(config with { MaxRateHz = rate })))
+                                        OutputProblem(OutputConfigField.MaxRateHz), disabled || config.RatesHz is not null, rate => ChangeOutputAsync(config with { MaxRateHz = rate }), "wide"))
                                 }
                                 @if (choices?.Exclusive == true || config.Access == DeviceAccess.Exclusive || OutputProblem(OutputConfigField.Access) is not null)
                                 {
@@ -157,29 +159,33 @@ SPDX-License-Identifier: GPL-3.0-or-later
                                                 }
                                                 else
                                                 {
-                                                    @Number("device-buffer", L["output.device.deviceBuffer"], buffer, null, 1, null, L["output.device.deviceDefault"], disabled,
-                                                        value => ChangeOutputAsync(config with { DeviceBuffer = BufferOf(value, frames) }))
-                                                    @Select("device-buffer-unit", L["output.device.unit"], Units("milliseconds", "frames"), frames ? "frames" : "milliseconds", null, disabled || buffer is null,
-                                                        unit => ChangeOutputAsync(config with { DeviceBuffer = BufferOf(buffer, unit == "frames") }))
+                                                    <div class="unit-pair wide">
+                                                        @Number("device-buffer", L["output.device.deviceBuffer"], buffer, null, 1, null, L["output.device.deviceDefault"], disabled,
+                                                            value => ChangeOutputAsync(config with { DeviceBuffer = BufferOf(value, frames) }))
+                                                        @Select("device-buffer-unit", L["output.device.unit"], Units("milliseconds", "frames"), frames ? "frames" : "milliseconds", null, disabled || buffer is null,
+                                                            unit => ChangeOutputAsync(config with { DeviceBuffer = BufferOf(buffer, unit == "frames") }))
+                                                    </div>
                                                 }
                                                 break;
                                             case OutputConfigField.DevicePeriod:
                                                 bool periodFrames = config.DevicePeriod?.Frames is not null;
                                                 uint? period = config.DevicePeriod?.Frames ?? config.DevicePeriod?.Count;
-                                                @Number("device-period", L["output.device.period"], period, null, 1, null, L["output.device.deviceDefault"], disabled,
-                                                    value => ChangeOutputAsync(config with { DevicePeriod = PeriodOf(value, periodFrames) }))
-                                                @Select("device-period-unit", L["output.device.unit"], Units("count", "frames"), periodFrames ? "frames" : "count", null, disabled || period is null,
-                                                    unit => ChangeOutputAsync(config with { DevicePeriod = PeriodOf(period, unit == "frames") }))
+                                                <div class="unit-pair wide">
+                                                    @Number("device-period", L["output.device.period"], period, null, 1, null, L["output.device.deviceDefault"], disabled,
+                                                        value => ChangeOutputAsync(config with { DevicePeriod = PeriodOf(value, periodFrames) }))
+                                                    @Select("device-period-unit", L["output.device.unit"], Units("count", "frames"), periodFrames ? "frames" : "count", null, disabled || period is null,
+                                                        unit => ChangeOutputAsync(config with { DevicePeriod = PeriodOf(period, unit == "frames") }))
+                                                </div>
                                                 break;
                                             case OutputConfigField.PcmSample:
                                                 DeviceSample[] samples = kind is OutputBackendKind backend ? s_samples.GetValueOrDefault(backend) ?? [] : [];
                                                 @(Select<DeviceSample?>("pcm-sample", L["output.device.pcmSample"],
                                                     Listed<DeviceSample?>([null, .. samples.Select(sample => (DeviceSample?)sample)], config.PcmSample, SampleLabel),
-                                                    config.PcmSample, null, disabled, sample => ChangeOutputAsync(config with { PcmSample = sample })))
+                                                    config.PcmSample, null, disabled, sample => ChangeOutputAsync(config with { PcmSample = sample }), "wide"))
                                                 break;
                                             case OutputConfigField.Io:
                                                 @(Select<OutputIo?>("io", L["output.device.io"], Listed<OutputIo?>([null, OutputIo.ReadWrite, OutputIo.MemoryMapped], config.Io, io => Named("playerInfo.ioMode.", io ?? OutputIo.Auto)),
-                                                    config.Io, null, disabled, io => ChangeOutputAsync(config with { Io = io })))
+                                                    config.Io, null, disabled, io => ChangeOutputAsync(config with { Io = io }), "wide"))
                                                 break;
                                             case OutputConfigField.AlsaDoubleOpen:
                                                 <LuxSwitch Id="output-double-open" Name="double-open" Class="wide" Label="@L["output.device.doubleOpen"]" Disabled="@disabled"
@@ -571,9 +577,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
     private IReadOnlyList<OutputConfigIssue> _outputIssues = [];
 
     /// <summary>
-    /// Why the player refused the last configuration sent: the text of its code and its message
+    /// Why the player refused the last configuration sent
     /// </summary>
-    private (string Title, string Message)? _rejection;
+    private string? _rejection;
 
     /// <summary>
     /// The state shown while the player applies a configuration: the last other one
@@ -1249,6 +1255,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     {
         return @<LuxNumberInput TValue="uint?"
                                 Name="@name"
+                                Class="wide"
                                 Label="@label"
                                 Unit="@unit"
                                 Min="minimum"
@@ -1424,11 +1431,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
     private string Named<T>(string prefix, T value) where T : struct, Enum => this.L[prefix + SnakeCaseEnumConverter<T>.Name(value)];
 
     /// <summary>
-    /// The text of the code of a configuration the player refused
+    /// Why the player refused a configuration: the text of its code, else the message of the player
     /// </summary>
     /// <param name="code">The code; <see langword="null"/> when the player gave none</param>
+    /// <param name="message">The message of the player</param>
     /// <returns>The text</returns>
-    private string ConfigErrorText(ConfigError? code) => code is ConfigError error ? Named("output.configErrors.", error) : this.L["output.configErrors.invalid_value"];
+    private string RejectionText(ConfigError? code, string? message) =>
+        code is ConfigError error ? this.Named("output.configErrors.", error) : message ?? this.L["output.configErrors.invalid_value"];
 
     /// <summary>
     /// Why a field of the device section cannot be saved
@@ -1438,7 +1447,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
     private string? OutputProblem(OutputConfigField field)
     {
         OutputConfigIssue? issue = this._outputIssues.FirstOrDefault(candidate => s_issueFields[candidate.Code] == field);
-        return issue is null ? null : this.Named("output.deviceIssues.", issue.Code);
+        // The banner of a device not found already names the saved device the player does not list
+        bool named = issue?.Code == OutputConfigIssueCode.DeviceNotOffered
+                     && this.ShownState == PlayerState.ToConfigure
+                     && this.Reason?.Kind == StateReasonKind.DeviceNotFound
+                     && this._outputConfig?.Device == this._outputSaved?.Device;
+        return issue is null || named ? null : this.Named("output.deviceIssues.", issue.Code);
     }
 
     /// <summary>
@@ -1593,7 +1607,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
             if (api?.Code == "output_config_rejected" && parameters is not null)
             {
                 ConfigError? code = Enum.TryParse(parameters.GetValueOrDefault("code")?.Replace("_", string.Empty, StringComparison.Ordinal), true, out ConfigError parsed) ? parsed : null;
-                this._rejection = (this.ConfigErrorText(code), parameters.GetValueOrDefault("message") ?? string.Empty);
+                this._rejection = this.RejectionText(code, parameters.GetValueOrDefault("message"));
             }
             else if (api?.Code == "invalid_output_config" && parameters?.GetValueOrDefault("issues") is string codes)
             {

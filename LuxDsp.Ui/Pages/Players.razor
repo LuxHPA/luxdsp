@@ -342,8 +342,12 @@ else
     {
         if (state != PlayerState.ToConfigure || reason is null)
             return this.L["players.playerStates." + SnakeCaseEnumConverter<PlayerState>.Name(state)];
-        return reason.Kind == StateReasonKind.DeviceNotFound || string.IsNullOrEmpty(reason.Message)
-            ? this.L["players.playerStates.deviceNotFound"]
+        if (reason.Kind == StateReasonKind.DeviceNotFound)
+            return this.L["players.playerStates.deviceNotFound"];
+        if (reason.Code is ConfigError code)
+            return this.L["players.playerStates.rejectedCodes." + SnakeCaseEnumConverter<ConfigError>.Name(code)];
+        return string.IsNullOrEmpty(reason.Message)
+            ? this.L["players.playerStates.to_configure"]
             : this.L["players.playerStates.rejected", reason.Message];
     }
 
