@@ -2922,6 +2922,9 @@
   <data name="output.deviceIssues.max_rate_with_rates" xml:space="preserve">
     <value>Scegli la frequenza massima o l'elenco delle frequenze, non entrambi.</value>
   </data>
+  <data name="output.deviceIssues.device_unreadable" xml:space="preserve">
+    <value>Il player non riesce ad aprire questo dispositivo.</value>
+  </data>
   <data name="output.configErrors.invalid_value" xml:space="preserve">
     <value>Il player ha rifiutato un valore</value>
   </data>

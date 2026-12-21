@@ -2922,6 +2922,9 @@
   <data name="output.deviceIssues.max_rate_with_rates" xml:space="preserve">
     <value>Choose the highest rate or the list of rates, not both.</value>
   </data>
+  <data name="output.deviceIssues.device_unreadable" xml:space="preserve">
+    <value>The player cannot open this device.</value>
+  </data>
   <data name="output.configErrors.invalid_value" xml:space="preserve">
     <value>The player refused a value</value>
   </data>

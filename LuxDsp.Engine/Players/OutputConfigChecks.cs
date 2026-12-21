@@ -100,6 +100,11 @@ public enum OutputIssueCode
     /// A highest rate and a list of rates together
     /// </summary>
     MaxRateWithRates,
+
+    /// <summary>
+    /// The player could not open the device to read it
+    /// </summary>
+    DeviceUnreadable,
 }
 
 /// <summary>
@@ -513,6 +518,8 @@ public sealed partial class OutputConfigChecks
                     advanced.Add(OutputField.RealtimePriority);
                 if ((config.Device.Id is null && !refs.Contains(config.Device)) || (config.Device.Id is not null && listed is null))
                     issues.Add(new OutputIssue(OutputIssueCode.DeviceNotOffered, OutputField.Device));
+                else if (read?.Error is not null)
+                    issues.Add(new OutputIssue(OutputIssueCode.DeviceUnreadable, OutputField.Device));
             }
             choices = new OutputChoices(
                 refs,

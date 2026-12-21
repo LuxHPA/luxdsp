@@ -317,6 +317,38 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
     }
 
     /// <summary>
+    /// A device the player lists but cannot read is an issue of the device, with no choices from it
+    /// </summary>
+    [Fact]
+    public async Task ADeviceThePlayerCannotReadIsAnIssue()
+    {
+        string cookie = await this.LoginAsync();
+        await using Session player = await this.OpenAsync(ServerHello("player-unreadable"), cookie);
+        Assert.IsType<ControlMessage.SetLogLevel>(await player.Control.ReadAsync());
+        DeviceRef speakers = new DeviceRef { Backend = OutputBackend.CoreAudio, Id = "speakers" };
+
+        Task<OutputView> check = new OutputConfigChecks(this._registry, NullLogger.Instance)
+            .CheckAsync("player-unreadable", "Desk", StdoutOutput with { Device = speakers, RatesHz = null }, CancellationToken.None);
+        ControlMessage.ListDevices list = Assert.IsType<ControlMessage.ListDevices>(await player.Control.ReadAsync());
+        await player.Control.SendAsync(new ControlMessage.Devices
+        {
+            Session = list.Session,
+            RequestId = list.RequestId,
+            Backends = [OutputBackend.CoreAudio],
+            Listed = [new ListedDevice { Backend = OutputBackend.CoreAudio, Id = "speakers", Name = "Speakers", Mixers = [] }],
+        });
+        ControlMessage.QueryDevice query = Assert.IsType<ControlMessage.QueryDevice>(await player.Control.ReadAsync());
+        await player.Control.SendAsync(new ControlMessage.DeviceQueried
+        {
+            Session = query.Session, RequestId = query.RequestId, Device = speakers, HardwareVolume = false, Error = "CoreAudio: OSStatus -1",
+        });
+
+        OutputView view = await check;
+        Assert.Equal([new OutputIssue(OutputIssueCode.DeviceUnreadable, OutputField.Device)], view.Issues);
+        Assert.Empty(view.Choices!.RatesHz);
+    }
+
+    /// <summary>
     /// A player LuxDSP configures reaches the music servers once it applied its configuration and declared its formats
     /// and its information; a missing device takes it away until the player declares it again, and a configuration it
     /// rejects at the start of a session leaves it to configure with the code of the player
