@@ -2776,7 +2776,7 @@
     <value>Activating…</value>
   </data>
   <data name="output.activated" xml:space="preserve">
-    <value>{0} activated</value>
+    <value>Output of {0} activated</value>
   </data>
   <data name="output.inactive" xml:space="preserve">
     <value>Inactive</value>
