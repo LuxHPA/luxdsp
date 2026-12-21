@@ -2889,9 +2889,6 @@
   <data name="output.device.priority" xml:space="preserve">
     <value>Real-time priority</value>
   </data>
-  <data name="output.device.off" xml:space="preserve">
-    <value>Off</value>
-  </data>
   <data name="output.device.rateDelay" xml:space="preserve">
     <value>Pause on rate change</value>
   </data>

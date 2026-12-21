@@ -146,7 +146,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                                                 </fieldset>
                                                 break;
                                             case OutputConfigField.OutputBufferKib:
-                                                @Number("output-buffer", L["output.device.outputBuffer"], config.OutputBufferKib, "KiB", 1, null, DefaultOutputBufferKib.ToString(CultureInfo.CurrentCulture), disabled,
+                                                @Number("output-buffer", L["output.device.outputBuffer"], config.OutputBufferKib, "KiB", 1, null, LuxHPA.Protocol.OutputDefaults.OutputBufferKib.ToString(CultureInfo.CurrentCulture), disabled,
                                                     value => ChangeOutputAsync(config with { OutputBufferKib = value }))
                                                 break;
                                             case OutputConfigField.DeviceBuffer:
@@ -154,13 +154,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
                                                 uint? buffer = config.DeviceBuffer?.Frames ?? config.DeviceBuffer?.Milliseconds;
                                                 if (kind != OutputBackendKind.Alsa)
                                                 {
-                                                    @Number("device-buffer", L["output.device.deviceBuffer"], buffer, "ms", 1, null, L["output.device.deviceDefault"], disabled,
+                                                    @Number("device-buffer", L["output.device.deviceBuffer"], buffer, "ms", 1, null, kind == OutputBackendKind.Oss ? LuxHPA.Protocol.OutputDefaults.OssBufferMs.ToString(CultureInfo.CurrentCulture) : L["output.device.deviceDefault"], disabled,
                                                         value => ChangeOutputAsync(config with { DeviceBuffer = BufferOf(value, false) }))
                                                 }
                                                 else
                                                 {
                                                     <div class="unit-pair wide">
-                                                        @Number("device-buffer", L["output.device.deviceBuffer"], buffer, null, 1, null, L["output.device.deviceDefault"], disabled,
+                                                        @Number("device-buffer", L["output.device.deviceBuffer"], buffer, null, 1, null, LuxHPA.Protocol.OutputDefaults.AlsaBufferMs.ToString(CultureInfo.CurrentCulture), disabled,
                                                             value => ChangeOutputAsync(config with { DeviceBuffer = BufferOf(value, frames) }))
                                                         @Select("device-buffer-unit", L["output.device.unit"], Units("milliseconds", "frames"), frames ? "frames" : "milliseconds", null, disabled || buffer is null,
                                                             unit => ChangeOutputAsync(config with { DeviceBuffer = BufferOf(buffer, unit == "frames") }))
@@ -171,7 +171,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                                                 bool periodFrames = config.DevicePeriod?.Frames is not null;
                                                 uint? period = config.DevicePeriod?.Frames ?? config.DevicePeriod?.Count;
                                                 <div class="unit-pair wide">
-                                                    @Number("device-period", L["output.device.period"], period, null, 1, null, L["output.device.deviceDefault"], disabled,
+                                                    @Number("device-period", L["output.device.period"], period, null, 1, null, LuxHPA.Protocol.OutputDefaults.AlsaPeriods.ToString(CultureInfo.CurrentCulture), disabled,
                                                         value => ChangeOutputAsync(config with { DevicePeriod = PeriodOf(value, periodFrames) }))
                                                     @Select("device-period-unit", L["output.device.unit"], Units("count", "frames"), periodFrames ? "frames" : "count", null, disabled || period is null,
                                                         unit => ChangeOutputAsync(config with { DevicePeriod = PeriodOf(period, unit == "frames") }))
@@ -196,7 +196,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                                                            Value="@config.AlsaPcmBridge" ValueChanged="@(on => ChangeOutputAsync(config with { AlsaPcmBridge = on }))" />
                                                 break;
                                             case OutputConfigField.RealtimePriority:
-                                                @Number("realtime-priority", L["output.device.priority"], config.RealtimePriority, null, 1, 99, L["output.device.off"], disabled,
+                                                @Number("realtime-priority", L["output.device.priority"], config.RealtimePriority, null, 1, 99, LuxHPA.Protocol.OutputDefaults.RealtimePriority.ToString(CultureInfo.CurrentCulture), disabled,
                                                     value => ChangeOutputAsync(config with { RealtimePriority = value }))
                                                 break;
                                             case OutputConfigField.RateChangeDelayMs:
@@ -395,11 +395,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
     /// The bit rate an Opus output starts from, when the player offers it
     /// </summary>
     private const uint DefaultOpusBitrateKbps = 192;
-
-    /// <summary>
-    /// The output buffer of a player without one set, in KiB
-    /// </summary>
-    private const uint DefaultOutputBufferKib = 4096;
 
     /// <summary>
     /// The most rates the list of a player holds
