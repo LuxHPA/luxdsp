@@ -460,7 +460,8 @@ public sealed partial class OutputConfigChecks
         }
         List<DeviceRef> refs =
         [
-            .. devices.Backends.Select(backend => new DeviceRef { Backend = backend }),
+            // An ASIO driver is a device of its own: the backend has no default device of the system
+            .. devices.Backends.Where(backend => backend.Kind != OutputBackendKind.Asio).Select(backend => new DeviceRef { Backend = backend }),
             .. devices.Listed.Select(device => new DeviceRef { Backend = device.Backend, Id = device.Id }),
         ];
         OutputChoices choices;
@@ -505,7 +506,7 @@ public sealed partial class OutputConfigChecks
                 advanced = [.. s_commonAdvanced, .. s_backendAdvanced[kind]];
                 if (kind == OutputBackendKind.Alsa && context.Os == "linux")
                     advanced.Add(OutputField.RealtimePriority);
-                if ((config.Device.Id is null && !devices.Backends.Contains(config.Device.Backend)) || (config.Device.Id is not null && listed is null))
+                if ((config.Device.Id is null && !refs.Contains(config.Device)) || (config.Device.Id is not null && listed is null))
                     issues.Add(new OutputIssue(OutputIssueCode.DeviceNotOffered, OutputField.Device));
             }
             choices = new OutputChoices(
