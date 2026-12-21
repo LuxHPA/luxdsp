@@ -419,7 +419,7 @@ public sealed partial class OutputConfigChecks
 
     /// <summary>
     /// The view of <paramref name="config"/> on a connected player: the devices it lists, the read of the device of
-    /// the configuration, the choices and the issues. The standard output of the tests is neither listed nor read
+    /// the configuration, the choices and the issues. The standard output of the tests skips the list and the read
     /// </summary>
     /// <param name="playerId">The player</param>
     /// <param name="context">The saved configuration of the player and the state of its session</param>

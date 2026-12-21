@@ -75,7 +75,7 @@ in
 .TP
 .B to_activate
 A new player, connected, without an output.
-The music servers do not see it.
+It stays out of the music servers.
 Its window sets its name and its output; the server sends the output to the
 player and saves both once the player applies it.
 .TP
@@ -92,9 +92,9 @@ The device of the output is missing on the player, or the player refused the
 output at the start of a connection, with its reason.
 The player looks for a missing device every 5 seconds and turns
 .B active
-again when it returns; a refused output stays until it is changed in the
-window.
-The music servers do not see the player meanwhile.
+again when it returns; a refused output gets another try at the next
+connection of the player, or when it is changed in the window.
+The player stays out of the music servers meanwhile.
 .TP
 .B self_configured
 LuxDroid, and any player that sets its own output: it keeps the name it
@@ -102,8 +102,9 @@ declares, and its window has the conversion only.
 .PP
 A changed output reaches the player at once: the player opens it again, and the
 music servers see the player again once it declares its formats.
-A changed name alone is saved without reaching the player: LMS takes it at the
-next connection of the player, Roon when it enables a zone without a name.
+A changed name alone stays in the server until the music servers ask for it:
+LMS takes it at the next connection of the player, Roon when it enables a zone
+without a name.
 A forgotten player connects again as
 .BR to_activate .
 .SH ENVIRONMENT
@@ -122,8 +123,7 @@ the address and the port of
 .BR LUXDSP_BIND .
 With
 .B 0.0.0.0
-the answer has no address, and the player connects to the one the answer
-comes from.
+the player connects to the address the answer comes from.
 .TP
 .B LUXDSP_TRUSTED_PROXIES
 The reverse proxies that reach the server from outside the home: IP addresses

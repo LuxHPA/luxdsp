@@ -12,7 +12,7 @@ namespace LuxDsp.Server.Discovery;
 /// The answer to the players that look for LuxDSP on the network: a <c>discover</c> datagram on UDP, broadcast or not,
 /// gets the name of the host, the protocol version and the address and port the players connect to, in unicast to its
 /// sender. The socket listens on every IPv4 address whatever the server listens on, since a socket bound to one address
-/// does not receive the broadcasts on Linux; a server that listens on loopback only answers nothing
+/// receives only the datagrams sent to that address on Linux; a server that listens on loopback only keeps the port closed
 /// </summary>
 public sealed partial class DiscoveryResponder : BackgroundService
 {
