@@ -461,7 +461,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         if (same)
             return false;
 
-        this._players = live.Select(player => new PlayerName(player.Id, player.Name)).ToList();
+        this._players = live.Select(player => new PlayerName(player.Id, player.Name ?? player.Id)).ToList();
         this._stale = this.Live.Stale;
         return true;
     }

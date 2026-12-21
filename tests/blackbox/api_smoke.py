@@ -292,7 +292,7 @@ def main() -> None:
             oversized = b'{"password":"' + (b"x" * (64 * 1024)) + b'"}'
             status, _, body = server.request("POST", "/api/auth/login", oversized)
             check(status == 413 and error_code(body) == "invalid_request", f"oversized JSON response: {status}, {body!r}")
-            for endpoint in ("/api/auth/session", "/api/profiles", "/api/players"):
+            for endpoint in ("/api/auth/session", "/api/profiles", "/api/players", "/api/players/smoke/output-config"):
                 status, _, body = server.request("GET", endpoint)
                 check(status == 401 and error_code(body) == "unauthorized", f"{endpoint} leaked without auth")
 
@@ -323,6 +323,39 @@ def main() -> None:
                 ],
                 f"sources mismatch: {sources!r}",
             )
+
+            # The output configuration of a player the server does not know
+            output = {
+                "name": "Living room",
+                "config": {
+                    "device": {"backend": "stdout", "id": None},
+                    "volume": "software",
+                    "mixer": None,
+                    "dsd": None,
+                    "access": "shared",
+                    "max_rate_hz": None,
+                    "rates_hz": [48000],
+                    "output_buffer_kib": None,
+                    "device_buffer": None,
+                    "device_period": None,
+                    "pcm_sample": None,
+                    "io": None,
+                    "alsa_double_open": False,
+                    "alsa_pcm_bridge": False,
+                    "realtime_priority": None,
+                    "rate_change_delay_ms": 0,
+                    "dsd_switch_delay_ms": 0,
+                    "idle_close_seconds": None,
+                },
+            }
+            status, _, body = server.request("GET", "/api/players/smoke/output-config", cookie=cookie)
+            check(status == 404 and error_code(body) == "not_found", f"output configuration of an unknown player: {status}, {body!r}")
+            for method, path in (("POST", "/api/players/smoke/output-config/check"), ("PUT", "/api/players/smoke/output-config")):
+                status, _, body = server.request(method, path, output, cookie=cookie, csrf=csrf)
+                check(status == 404 and error_code(body) == "not_found", f"{method} {path} of an unknown player: {status}, {body!r}")
+            both_units = {**output, "config": {**output["config"], "device_buffer": {"milliseconds": 50, "frames": 2048}}}
+            status, _, body = server.request("PUT", "/api/players/smoke/output-config", both_units, cookie=cookie, csrf=csrf)
+            check(status == 400 and error_code(body) == "invalid_request", f"device buffer in two units: {status}, {body!r}")
 
             status, _, body = server.request("GET", "/api/profiles", cookie=cookie)
             initial_profiles = json_body(body)

@@ -6,9 +6,13 @@ using Microsoft.Extensions.Logging;
 using LuxDsp.Engine.Conversion;
 using LuxDsp.Engine.SignalPath;
 using LuxDsp.Sources;
+using LuxHPA.Common.BaseModels;
 using LuxHPA.Common.Database;
+using LuxHPA.Protocol;
+using LuxHPA.Protocol.Framing;
 using LuxHPA.Protocol.Identity;
 using LuxHPA.Protocol.Messages;
+using System.Buffers;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
@@ -225,6 +229,34 @@ internal enum InboundDisposition
 internal sealed record ReportedUnderruns(ulong Epoch, ulong Count);
 
 /// <summary>
+/// The name and the output configuration a request to a player carries, which the player takes once it applies them
+/// </summary>
+/// <param name="Name">The name of the player</param>
+/// <param name="Output">The output configuration</param>
+internal sealed record OutputDraft(string Name, SavedOutput Output);
+
+/// <summary>
+/// The output configuration of a registered player with what its session knows of it
+/// </summary>
+/// <param name="Name">The name of the player; <see langword="null"/> for a player LuxDSP has not named yet</param>
+/// <param name="State">Who configures the player and where its configuration stands</param>
+/// <param name="Reason">Why the player is <see cref="PlayerState.ToConfigure"/></param>
+/// <param name="Output">The saved output configuration; <see langword="null"/> until LuxDSP configures the player</param>
+/// <param name="Connected">The player is connected and its session is not suspended</param>
+/// <param name="Os">The operating system the connected player runs on</param>
+/// <param name="Devices">The last device list of the session</param>
+/// <param name="Read">The last device read of the session</param>
+public sealed record OutputContext(
+    string? Name,
+    PlayerState State,
+    StateReason? Reason,
+    SavedOutput? Output,
+    bool Connected,
+    string? Os,
+    ControlMessage.Devices? Devices,
+    ControlMessage.DeviceQueried? Read);
+
+/// <summary>
 /// The registry of the connected players: their registration, the state the API shows, and the outbound flow of each
 /// session. Their identity and settings live in <see cref="PlayerStore"/>.
 /// </summary>
@@ -251,6 +283,25 @@ public sealed partial class PlayerRegistry
     /// Players refused for their protocol version that the registry keeps, the most recent ones
     /// </summary>
     private const int MaxRejected = 32;
+
+    /// <summary>
+    /// The code of a request to a player that is not connected, or that left before it answered
+    /// </summary>
+    private const string PlayerDisconnected = "player_disconnected";
+
+    #endregion
+
+    #region Static fields
+
+    /// <summary>
+    /// How long a request waits for the answer of the player, as long as the player waits for its handshake
+    /// </summary>
+    private static readonly TimeSpan s_requestTimeout = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// The formats of the flow of a player that declared none yet
+    /// </summary>
+    private static readonly Capabilities s_noFormats = new Capabilities { Formats = ValueList.Create<AudioFormat>([]), MaxAudioPayload = 0 };
 
     #endregion
 
@@ -313,9 +364,9 @@ public sealed partial class PlayerRegistry
     private ulong _nextGeneration = 1;
 
     /// <summary>
-    /// The request id of the last <c>SetLogLevel</c> sent to a player
+    /// The request id of the last request sent to a player
     /// </summary>
-    private ulong _lastLevelRequest;
+    private ulong _lastRequest;
 
     /// <summary>
     /// The revision of the set of active players
@@ -493,7 +544,113 @@ public sealed partial class PlayerRegistry
     /// <param name="cancellation">Cancels the read</param>
     /// <returns>The registered players, by name</returns>
     /// <exception cref="SqliteException">The database failed</exception>
-    public Task<List<RegisteredPlayer>> RegisteredAsync(CancellationToken cancellation) => this._store.ListAsync(cancellation);
+    public async Task<List<RegisteredPlayer>> RegisteredAsync(CancellationToken cancellation)
+    {
+        List<RegisteredPlayer> players = await this._store.ListAsync(cancellation);
+        lock (this._state)
+        {
+            for (int index = 0; index < players.Count; index++)
+            {
+                if (this._byPlayer.TryGetValue(players[index].Id, out Entry? entry) && entry.Active)
+                    players[index] = players[index] with { State = entry.State };
+            }
+        }
+        return players;
+    }
+
+    /// <summary>
+    /// The name and the output configuration of a registered player, with the state of its session when it is
+    /// connected; <see langword="null"/> when the player is not registered
+    /// </summary>
+    /// <param name="playerId">The player</param>
+    /// <param name="cancellation">Cancels the read</param>
+    /// <returns>The output configuration and the state; <see langword="null"/> when the player is not registered</returns>
+    /// <exception cref="SqliteException">The database failed</exception>
+    public async Task<OutputContext?> OutputContextAsync(string playerId, CancellationToken cancellation)
+    {
+        StoredOutput? stored = await this._store.OutputConfigAsync(playerId, cancellation);
+        if (stored is null)
+            return null;
+        lock (this._state)
+        {
+            if (this._byPlayer.TryGetValue(playerId, out Entry? entry) && entry.Active)
+                return new OutputContext(stored.Name, entry.State, entry.Reason, stored.Output, entry.Expiry is null, entry.Info.Platform.Os, entry.Devices, entry.Read);
+        }
+        PlayerState state = PlayerState.SelfConfigured;
+        if (!stored.SelfConfigured)
+            state = stored.Output is null ? PlayerState.ToActivate : PlayerState.Active;
+        return new OutputContext(stored.Name, state, null, stored.Output, false, null, null, null);
+    }
+
+    /// <summary>
+    /// Sends a request to a connected player and waits for its answer, for at most 10 s
+    /// </summary>
+    /// <typeparam name="TAnswer">The message that answers the request</typeparam>
+    /// <param name="playerId">The player</param>
+    /// <param name="request">The request, from the session and the request id</param>
+    /// <param name="cancellation">Cancels the wait</param>
+    /// <returns>The answer</returns>
+    /// <exception cref="EngineError">
+    /// <c>player_disconnected</c> when the player is not connected or leaves first, <c>player_not_answering</c> when the
+    /// answer does not come in time, <c>invalid_request</c> when the request breaks the protocol
+    /// </exception>
+    public Task<TAnswer> RequestAsync<TAnswer>(string playerId, Func<SessionId, WireU64, ControlMessage> request, CancellationToken cancellation)
+        where TAnswer : ControlMessage =>
+        this.RequestAsync<TAnswer>(playerId, request, null, cancellation);
+
+    /// <summary>
+    /// Sends an output configuration to a connected player and waits for its answer. A configuration the player applies,
+    /// or keeps while its device is missing, is saved with the name; a reconnection of the player reads it only once it
+    /// is saved
+    /// </summary>
+    /// <param name="playerId">The player</param>
+    /// <param name="name">The name of the player</param>
+    /// <param name="output">The output configuration</param>
+    /// <param name="cancellation">Cancels the wait for the answer</param>
+    /// <returns>The answer of the player</returns>
+    /// <exception cref="EngineError">As <see cref="RequestAsync{TAnswer}(string, Func{SessionId, WireU64, ControlMessage}, CancellationToken)"/></exception>
+    /// <exception cref="SqliteException">The database failed</exception>
+    /// <exception cref="InvalidOperationException">The player is not registered</exception>
+    public async Task<ControlMessage.OutputConfigApplied> ApplyOutputAsync(string playerId, string name, SavedOutput output, CancellationToken cancellation)
+    {
+        await this._registration.WaitAsync(cancellation);
+        try
+        {
+            ControlMessage.OutputConfigApplied answer = await this.RequestAsync<ControlMessage.OutputConfigApplied>(
+                playerId,
+                (session, request) => new ControlMessage.SetOutputConfig { Session = session, RequestId = request, Config = output.Config },
+                new OutputDraft(name, output),
+                cancellation);
+            if (answer.Result != ConfigResult.Rejected && !await this._store.SaveOutputConfigAsync(playerId, name, output, CancellationToken.None))
+                throw new InvalidOperationException("player not found");
+            return answer;
+        }
+        finally
+        {
+            this._registration.Release();
+        }
+    }
+
+    /// <summary>
+    /// Saves the name of a player LuxDSP configures, with its saved configuration; the music servers take it at the
+    /// next session of the player
+    /// </summary>
+    /// <param name="playerId">The player</param>
+    /// <param name="name">The name</param>
+    /// <param name="output">The saved output configuration</param>
+    /// <param name="cancellation">Cancels the save</param>
+    /// <exception cref="SqliteException">The database failed</exception>
+    /// <exception cref="InvalidOperationException">The player is not registered</exception>
+    public async Task RenameAsync(string playerId, string name, SavedOutput output, CancellationToken cancellation)
+    {
+        if (!await this._store.SaveOutputConfigAsync(playerId, name, output, cancellation))
+            throw new InvalidOperationException("player not found");
+        lock (this._state)
+        {
+            if (this._byPlayer.TryGetValue(playerId, out Entry? entry))
+                entry.Name = name;
+        }
+    }
 
     /// <summary>
     /// Removes a player that is not connected, with its identity and its settings: it registers again as new when it
@@ -789,10 +946,15 @@ public sealed partial class PlayerRegistry
                         {
                             if (existing.Flow.AcceptsResume(hello.Resume!))
                             {
-                                // What the player declares may have changed while its link was down
-                                existing.Flow.Capabilities = hello.Capabilities;
-                                existing.Capabilities = hello.Capabilities;
-                                existing.Info = hello.Info;
+                                // What the player declares may have changed while its link was down; a player LuxDSP
+                                // configures declares nothing until its configuration applies, and keeps what it had
+                                if (hello.Capabilities is Capabilities declared)
+                                {
+                                    existing.Flow.Capabilities = declared;
+                                    existing.Capabilities = declared;
+                                }
+                                if (hello.Info.Device is not null)
+                                    existing.Info = hello.Info;
                                 existing.Flow.Suspended = true;
                                 lost = existing.Link;
                                 resumed = this.Resume(existing, hello.Resume!);
@@ -913,6 +1075,15 @@ public sealed partial class PlayerRegistry
             audio.Write(new AudioOutbound(new ControlMessage.AudioAttached { Session = session }, default, null, 0));
             if (!link.Control.Writer.TryWrite(new ControlMessage.SessionReady { Session = session }))
                 return false;
+            // A player LuxDSP configures takes its saved configuration first, at every new session; a resumed session
+            // keeps the one it plays with
+            if (entry.Handle is null && entry.State == PlayerState.Applying)
+            {
+                ulong request = ++this._lastRequest;
+                entry.Requests.Add(request, new PendingRequest(new TaskCompletionSource<ControlMessage>(), null));
+                if (!link.Control.Writer.TryWrite(new ControlMessage.SetOutputConfig { Session = session, RequestId = new WireU64(request), Config = entry.Output!.Config }))
+                    return false;
+            }
             // The player takes its saved level once its session is ready
             if (!link.Control.Writer.TryWrite(this.LevelRequest(entry)))
                 return false;
@@ -1193,7 +1364,7 @@ public sealed partial class PlayerRegistry
         if (this._nextGeneration == ulong.MaxValue)
             throw RegistrationException.GenerationExhausted();
         ulong generation = this._nextGeneration++;
-        SendFlow flow = new SendFlow(assigned, hello.Capabilities, new PlayerClock(hello.PlayerJiffies))
+        SendFlow flow = new SendFlow(assigned, hello.Capabilities ?? s_noFormats, new PlayerClock(hello.PlayerJiffies))
         {
             PendingVolume = stored.PendingVolume,
             VolumeCurve = this._volumeCurve(),
@@ -1205,7 +1376,12 @@ public sealed partial class PlayerRegistry
             ResumeToken = new ResumeToken(Random128()),
             Client = hello.Client,
             Link = this.NewLink(cancel, 0),
-            Identity = new PlayerIdentity(hello.PlayerId, hello.Name, new MacAddress(mac)),
+            Id = hello.PlayerId,
+            Mac = new MacAddress(mac),
+            // LuxDSP names the players it configures
+            Name = hello.Name ?? stored.Name,
+            SelfConfigured = hello.ConfigSource == ConfigSource.Player,
+            Output = stored.Output,
             Info = hello.Info,
             Capabilities = hello.Capabilities,
             ControlAddress = hello.ControlAddress,
@@ -1217,6 +1393,8 @@ public sealed partial class PlayerRegistry
             Events = new EventBroadcast(cancel.Token),
             Flow = flow,
         };
+        if (!entry.SelfConfigured)
+            entry.Enter(stored.Output is null ? PlayerState.ToActivate : PlayerState.Applying, null);
         this._bySession.Add(assigned, hello.PlayerId);
         this._byPlayer.Add(hello.PlayerId, entry);
         return entry.Lease(resumed: false);
@@ -1269,6 +1447,26 @@ public sealed partial class PlayerRegistry
             // The level is saved and sent again at every connection: its confirmation changes nothing
             if (message is ControlMessage.LogLevelApplied)
                 return InboundDisposition.Keep;
+            switch (message)
+            {
+                case ControlMessage.Devices devices:
+                    entry.Devices = devices;
+                    Answer(entry, devices.RequestId, message);
+                    return InboundDisposition.Keep;
+                case ControlMessage.DeviceQueried queried:
+                    entry.Read = queried;
+                    Answer(entry, queried.RequestId, message);
+                    return InboundDisposition.Keep;
+                case ControlMessage.OutputConfigApplied applied:
+                    this.ConfigAnswered(entry, applied);
+                    return InboundDisposition.Keep;
+                case ControlMessage.DeviceAbsent when !entry.SelfConfigured:
+                    entry.Enter(PlayerState.ToConfigure, new StateReason(StateReasonKind.DeviceNotFound, null, null));
+                    this.PublishLifecycle();
+                    return InboundDisposition.Keep;
+                case ControlMessage.DeviceAbsent:
+                    return InboundDisposition.Keep;
+            }
 
             InboundDisposition? refused = ApplyToSession(entry, message);
             if (refused.HasValue)
@@ -1306,9 +1504,13 @@ public sealed partial class PlayerRegistry
                 {
                     flow.Capabilities = changed.Capabilities;
                 }
+                entry.CapabilitiesDeclared = true;
+                entry.Promote();
                 return null;
             case ControlMessage.PlayerInfoChanged changed:
                 entry.Info = changed.Info;
+                entry.InfoDeclared = true;
+                entry.Promote();
                 return null;
             case ControlMessage.Credit credit:
                 lock (flow.Gate)
@@ -1417,6 +1619,124 @@ public sealed partial class PlayerRegistry
     }
 
     /// <summary>
+    /// Sends a request to a connected player and waits for its answer, for at most <see cref="s_requestTimeout"/>.
+    /// The request is checked against the protocol before it is queued, so a request that breaks it never reaches the
+    /// connection
+    /// </summary>
+    /// <typeparam name="TAnswer">The message that answers the request</typeparam>
+    /// <param name="playerId">The player</param>
+    /// <param name="request">The request, from the session and the request id</param>
+    /// <param name="draft">The name and the configuration a <c>SetOutputConfig</c> carries</param>
+    /// <param name="cancellation">Cancels the wait</param>
+    /// <returns>The answer</returns>
+    /// <exception cref="EngineError">
+    /// <c>player_disconnected</c>, <c>player_not_answering</c> or <c>invalid_request</c>
+    /// </exception>
+    private async Task<TAnswer> RequestAsync<TAnswer>(
+        string playerId,
+        Func<SessionId, WireU64, ControlMessage> request,
+        OutputDraft? draft,
+        CancellationToken cancellation)
+        where TAnswer : ControlMessage
+    {
+        TaskCompletionSource<ControlMessage> answer = new TaskCompletionSource<ControlMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+        ulong id;
+        Entry? entry;
+        CancellationToken lost;
+        lock (this._state)
+        {
+            if (!this._byPlayer.TryGetValue(playerId, out entry) || !entry.Active || entry.Expiry is not null)
+                throw EngineError.Conflict(PlayerDisconnected);
+            id = ++this._lastRequest;
+            ControlMessage message = request(entry.Session, new WireU64(id));
+            try
+            {
+                new FrameWriter().WriteControl(message, new ArrayBufferWriter<byte>());
+            }
+            catch (ProtocolException)
+            {
+                throw EngineError.BadRequest(new ErrorParameter("field", "config"));
+            }
+            entry.Requests.Add(id, new PendingRequest(answer, draft));
+            if (!entry.Link.Control.Writer.TryWrite(message))
+            {
+                entry.Requests.Remove(id);
+                throw EngineError.Conflict(PlayerDisconnected);
+            }
+            lost = entry.Link.Cancel.Token;
+        }
+        using CancellationTokenSource wait = CancellationTokenSource.CreateLinkedTokenSource(cancellation, lost);
+        try
+        {
+            return (TAnswer)await answer.Task.WaitAsync(s_requestTimeout, wait.Token);
+        }
+        catch (TimeoutException)
+        {
+            throw EngineError.Conflict("player_not_answering");
+        }
+        catch (OperationCanceledException) when (!cancellation.IsCancellationRequested)
+        {
+            throw EngineError.Conflict(PlayerDisconnected);
+        }
+        finally
+        {
+            lock (this._state)
+            {
+                entry.Requests.Remove(id);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Completes the request <paramref name="requestId"/> of the entry with <paramref name="message"/>; an answer to no
+    /// open request is dropped. Under the lock
+    /// </summary>
+    /// <param name="entry">The entry of the player that answered</param>
+    /// <param name="requestId">The request the answer names</param>
+    /// <param name="message">The answer</param>
+    private static void Answer(Entry entry, WireU64 requestId, ControlMessage message)
+    {
+        if (entry.Requests.Remove(requestId.Value, out PendingRequest? pending))
+            pending.Answer.TrySetResult(message);
+    }
+
+    /// <summary>
+    /// Applies the answer of the player to a <c>SetOutputConfig</c>: a configuration applied waits for the
+    /// declaration of the player, and one whose device is missing makes the player to configure. A rejection at the
+    /// start of the session makes the player to configure too; a rejected change leaves the player as it was. Under the
+    /// lock
+    /// </summary>
+    /// <param name="entry">The entry of the player that answered</param>
+    /// <param name="applied">The answer</param>
+    private void ConfigAnswered(Entry entry, ControlMessage.OutputConfigApplied applied)
+    {
+        if (!entry.Requests.Remove(applied.RequestId.Value, out PendingRequest? pending))
+            return;
+        OutputDraft? draft = pending.Draft;
+        if (draft is not null && applied.Result != ConfigResult.Rejected)
+        {
+            entry.Name = draft.Name;
+            entry.Output = draft.Output;
+        }
+        switch (applied.Result)
+        {
+            case ConfigResult.Applied:
+                entry.Enter(PlayerState.Applying, null);
+                entry.ConfigApplied = true;
+                break;
+            case ConfigResult.DeviceAbsent:
+                entry.Enter(PlayerState.ToConfigure, new StateReason(StateReasonKind.DeviceNotFound, null, null));
+                break;
+            default:
+                if (draft is null)
+                    entry.Enter(PlayerState.ToConfigure, new StateReason(StateReasonKind.Rejected, applied.Code, applied.Message));
+                break;
+        }
+        pending.Answer.TrySetResult(applied);
+        this.PublishLifecycle();
+    }
+
+    /// <summary>
     /// The lines of <paramref name="batch"/> timed on the wall clock of the server: the player clock and the wall clock
     /// are read at its arrival, and a line is as old as the player clock says. A line up to a second ahead of the
     /// estimate of the player clock counts as the arrival. Under the lock
@@ -1449,7 +1769,7 @@ public sealed partial class PlayerRegistry
     /// <param name="entry">The entry of the player</param>
     /// <returns>The message</returns>
     private ControlMessage.SetLogLevel LevelRequest(Entry entry) =>
-        new ControlMessage.SetLogLevel { Session = entry.Session, RequestId = new WireU64(++this._lastLevelRequest), Level = entry.LogLevel };
+        new ControlMessage.SetLogLevel { Session = entry.Session, RequestId = new WireU64(++this._lastRequest), Level = entry.LogLevel };
 
     /// <summary>
     /// An active player as the API shows it; under the lock
@@ -1460,7 +1780,7 @@ public sealed partial class PlayerRegistry
     private static PlayerPresence PresenceOf(Entry entry, ChainBackend chainBackend)
     {
         DsdCause? dsdCause = Conversions.DsdCauseOf(entry.Info, entry.Capabilities);
-        List<Issue> issues = Conversions.Validate(entry.Conversion, entry.Capabilities, chainBackend);
+        List<Issue> issues = entry.Capabilities is Capabilities capabilities ? Conversions.Validate(entry.Conversion, capabilities, chainBackend) : [];
         Issue.ExplainDsd(issues, dsdCause);
 
         // The output belongs to the path only when the player opened it for the epoch of the path
@@ -1468,10 +1788,10 @@ public sealed partial class PlayerRegistry
         OutputDevice? output = null;
         if (path is not null)
         {
-            if (entry.OutputDevice is not null && entry.OutputDevice.Epoch == path.Epoch)
+            if (entry.OutputDevice is not null && entry.OutputDevice.Epoch == path.Epoch && entry.Info.Device is DeviceInfo device)
             {
                 output = entry.OutputDevice.Device;
-                path = path with { Steps = [.. path.Steps, .. SignalPaths.PlayerSteps(entry.Info.Device, output, entry.Volume, path.Output)] };
+                path = path with { Steps = [.. path.Steps, .. SignalPaths.PlayerSteps(device, output, entry.Volume, path.Output)] };
             }
             path = path with { Live = path.LiveOf(path.Steps) };
         }
@@ -1482,6 +1802,8 @@ public sealed partial class PlayerRegistry
         return new PlayerPresence(
             entry.Id,
             entry.Name,
+            entry.State,
+            entry.Reason,
             entry.Profile?.Id,
             new ConversionPresence(entry.Conversion.BitPerfect, issues),
             entry.Info,
@@ -1508,9 +1830,10 @@ public sealed partial class PlayerRegistry
         if (this._profilesRevision != ulong.MaxValue)
             this._profilesRevision++;
         List<ActivePlayer> players = new List<ActivePlayer>();
+        // The music servers take a player that configures itself, or one LuxDSP configured once it declares its formats
         foreach (Entry entry in this._byPlayer.Values)
         {
-            if (entry.Handle is not null)
+            if (entry.Handle is not null && (entry.SelfConfigured || entry.State == PlayerState.Active))
                 players.Add(new ActivePlayer(entry.Identity, entry.Generation, entry.Handle));
         }
         players.Sort((left, right) => string.CompareOrdinal(left.Id, right.Id));
@@ -1677,11 +2000,45 @@ public sealed partial class PlayerRegistry
     private sealed record OpenedOutput(ulong Epoch, OutputDevice Device);
 
     /// <summary>
+    /// A request sent to a player that waits for its answer
+    /// </summary>
+    /// <param name="Answer">Completes with the answer</param>
+    /// <param name="Draft">The name and the configuration a <c>SetOutputConfig</c> from the API carries</param>
+    private sealed record PendingRequest(TaskCompletionSource<ControlMessage> Answer, OutputDraft? Draft);
+
+    /// <summary>
     /// A registered connection and what the API shows of it
     /// </summary>
     private sealed class Entry
     {
         #region Public methods
+
+        /// <summary>
+        /// Moves the player to <paramref name="state"/>: the answer and the declaration of the player count again from
+        /// there
+        /// </summary>
+        /// <param name="state">The new state</param>
+        /// <param name="reason">Why the player is <see cref="PlayerState.ToConfigure"/></param>
+        public void Enter(PlayerState state, StateReason? reason)
+        {
+            this.State = state;
+            this.Reason = reason;
+            this.ConfigApplied = false;
+            this.CapabilitiesDeclared = false;
+            this.InfoDeclared = false;
+        }
+
+        /// <summary>
+        /// Makes the player active once it declared its formats and its information after applying its configuration,
+        /// or while it is to configure: a player declares only the configuration it plays with, so its missing device
+        /// came back
+        /// </summary>
+        public void Promote()
+        {
+            if (((this.State == PlayerState.Applying && this.ConfigApplied) || this.State == PlayerState.ToConfigure)
+                && this.CapabilitiesDeclared && this.InfoDeclared)
+                this.Enter(PlayerState.Active, null);
+        }
 
         /// <summary>
         /// Ends the connections and the waits on them; outside the registry lock
@@ -1752,19 +2109,76 @@ public sealed partial class PlayerRegistry
         public CancellationTokenSource? Expiry { get; set; }
 
         /// <summary>
-        /// The player as the sources know it, with the MAC address derived from its id
+        /// The player as the sources know it, with the MAC address derived from its id; only a named player reaches
+        /// them
         /// </summary>
-        public required PlayerIdentity Identity { get; init; }
+        public PlayerIdentity Identity => new PlayerIdentity(this.Id, this.Name!, this.Mac);
 
         /// <summary>
         /// The player id
         /// </summary>
-        public string Id => this.Identity.Id;
+        public required string Id { get; init; }
 
         /// <summary>
-        /// The name the player declared
+        /// The MAC address derived from the player id
         /// </summary>
-        public string Name => this.Identity.Name;
+        public required MacAddress Mac { get; init; }
+
+        /// <summary>
+        /// The name the player declared when it configures itself, the one LuxDSP gave it otherwise;
+        /// <see langword="null"/> until LuxDSP gives one
+        /// </summary>
+        public string? Name { get; set; }
+
+        /// <summary>
+        /// The player configures its output itself
+        /// </summary>
+        public required bool SelfConfigured { get; init; }
+
+        /// <summary>
+        /// The saved output configuration of a player LuxDSP configures, or the one it took in the session
+        /// </summary>
+        public SavedOutput? Output { get; set; }
+
+        /// <summary>
+        /// Who configures the player and where its configuration stands
+        /// </summary>
+        public PlayerState State { get; private set; } = PlayerState.SelfConfigured;
+
+        /// <summary>
+        /// Why the player is <see cref="PlayerState.ToConfigure"/>
+        /// </summary>
+        public StateReason? Reason { get; private set; }
+
+        /// <summary>
+        /// The player applied the configuration of <see cref="PlayerState.Applying"/>
+        /// </summary>
+        public bool ConfigApplied { get; set; }
+
+        /// <summary>
+        /// The player declared its formats since the last change of <see cref="State"/>
+        /// </summary>
+        public bool CapabilitiesDeclared { get; set; }
+
+        /// <summary>
+        /// The player declared its information since the last change of <see cref="State"/>
+        /// </summary>
+        public bool InfoDeclared { get; set; }
+
+        /// <summary>
+        /// The requests sent to the player that wait for its answer, by request id
+        /// </summary>
+        public Dictionary<ulong, PendingRequest> Requests { get; } = [];
+
+        /// <summary>
+        /// The last device list the player gave in the session
+        /// </summary>
+        public ControlMessage.Devices? Devices { get; set; }
+
+        /// <summary>
+        /// The last device read the player gave in the session
+        /// </summary>
+        public ControlMessage.DeviceQueried? Read { get; set; }
 
         /// <summary>
         /// The player information of its <c>Hello</c>, or of its last <c>PlayerInfoChanged</c>
@@ -1772,9 +2186,9 @@ public sealed partial class PlayerRegistry
         public required PlayerInfo Info { get; set; }
 
         /// <summary>
-        /// The formats the player accepts now
+        /// The formats the player accepts now; <see langword="null"/> until it declares them
         /// </summary>
-        public required Capabilities Capabilities { get; set; }
+        public required Capabilities? Capabilities { get; set; }
 
         /// <summary>
         /// The address of the control connection, as text

@@ -298,7 +298,7 @@ else
     /// <param name="name">The name the player declares</param>
     /// <param name="id">The player id</param>
     /// <returns>The name, or the id when the name is empty</returns>
-    private static string NameOf(string name, string id) => string.IsNullOrEmpty(name) ? id : name;
+    private static string NameOf(string? name, string id) => string.IsNullOrEmpty(name) ? id : name;
 
     /// <summary>
     /// What the card of a connected player shows

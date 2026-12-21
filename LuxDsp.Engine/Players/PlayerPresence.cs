@@ -12,12 +12,17 @@ namespace LuxDsp.Engine.Players;
 /// A connected player as the API shows it
 /// </summary>
 /// <param name="Id">The player id</param>
-/// <param name="Name">The name the player declares</param>
+/// <param name="Name">
+/// The name the player declares when it configures itself, the one LuxDSP gave it otherwise; <see langword="null"/>
+/// until LuxDSP gives one
+/// </param>
+/// <param name="State">Who configures the player and where its configuration stands</param>
+/// <param name="Reason">Why the player is <see cref="PlayerState.ToConfigure"/></param>
 /// <param name="Profile">The id of the assigned profile</param>
 /// <param name="Conversion">The saved conversion and what keeps it from playing</param>
 /// <param name="Info">The player information of its <c>Hello</c>, or of its last <c>PlayerInfoChanged</c></param>
 /// <param name="Addresses">Where its connections come from</param>
-/// <param name="Capabilities">The formats the player accepts now</param>
+/// <param name="Capabilities">The formats the player accepts now; <see langword="null"/> until it declares them</param>
 /// <param name="DsdCause">Why the player takes no DSD, when it takes none and the cause is known</param>
 /// <param name="Output">The output the player opened for the playing epoch</param>
 /// <param name="Playback">The last playback status</param>
@@ -29,12 +34,14 @@ namespace LuxDsp.Engine.Players;
 /// <param name="Suspended">The player lost its connections and its session waits for it to resume</param>
 public sealed record PlayerPresence(
     string Id,
-    string Name,
+    string? Name,
+    PlayerState State,
+    StateReason? Reason,
     string? Profile,
     ConversionPresence Conversion,
     PlayerInfo Info,
     PlayerAddresses Addresses,
-    Capabilities Capabilities,
+    Capabilities? Capabilities,
     DsdCause? DsdCause,
     OutputDevice? Output,
     PlaybackPresence? Playback,
@@ -44,6 +51,62 @@ public sealed record PlayerPresence(
     bool CapacityWait,
     uint PlayerJiffies,
     bool Suspended);
+
+/// <summary>
+/// Who configures a player and where its configuration stands
+/// </summary>
+public enum PlayerState
+{
+    /// <summary>
+    /// The player configures itself
+    /// </summary>
+    SelfConfigured,
+
+    /// <summary>
+    /// LuxDSP configures the player, and it has no saved configuration yet
+    /// </summary>
+    ToActivate,
+
+    /// <summary>
+    /// The player received its configuration and has not answered it, or not declared its formats yet
+    /// </summary>
+    Applying,
+
+    /// <summary>
+    /// The player applied its configuration and declared its formats in the session
+    /// </summary>
+    Active,
+
+    /// <summary>
+    /// The device of the configuration is missing on the player, or the player rejected the configuration at the start
+    /// of the session
+    /// </summary>
+    ToConfigure,
+}
+
+/// <summary>
+/// Why a player is <see cref="PlayerState.ToConfigure"/>
+/// </summary>
+/// <param name="Kind">What happened</param>
+/// <param name="Code">Why the player rejected the configuration, with <see cref="StateReasonKind.Rejected"/></param>
+/// <param name="Message">The detail the player gave, with <see cref="StateReasonKind.Rejected"/></param>
+public sealed record StateReason(StateReasonKind Kind, ConfigError? Code, string? Message);
+
+/// <summary>
+/// What keeps the configuration of a player from playing
+/// </summary>
+public enum StateReasonKind
+{
+    /// <summary>
+    /// The device of the configuration is missing on the player
+    /// </summary>
+    DeviceNotFound,
+
+    /// <summary>
+    /// The player rejected the configuration
+    /// </summary>
+    Rejected,
+}
 
 /// <summary>
 /// An active player and the envelope meter of the stream of its signal path
@@ -311,9 +374,12 @@ public sealed record ConversionContext(PlayerConversion Conversion, string? Prof
 /// LuxDSP gives one
 /// </param>
 /// <param name="Profile">The id of the assigned profile</param>
+/// <param name="State">
+/// Who configures the player and where its configuration stands: the state of its session when it is connected;
+/// otherwise <see cref="PlayerState.Active"/> once LuxDSP saved its configuration
+/// </param>
 /// <param name="SelfConfigured">The player configures its output itself</param>
-/// <param name="Configured">LuxDSP saved an output configuration for the player</param>
-public sealed record RegisteredPlayer(string Id, string? Name, string? Profile, bool SelfConfigured, bool Configured);
+public sealed record RegisteredPlayer(string Id, string? Name, string? Profile, PlayerState State, bool SelfConfigured);
 
 /// <summary>
 /// The log lines a player sent in one batch

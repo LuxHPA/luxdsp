@@ -26,11 +26,14 @@ public static class PlayerModels
         new M.PlayerStatus(
             player.Id,
             player.Name,
+            player.Info.Platform.HostName,
+            player.State.ToModel(),
+            player.Reason?.ToModel(),
             player.Profile,
             new M.ConversionPresence(player.Conversion.BitPerfect, player.Conversion.Issues.ToModels()),
             player.Info.ToModel(),
             new M.PlayerAddresses(player.Addresses.Control, player.Addresses.Audio),
-            player.Capabilities.ToModel(),
+            player.Capabilities?.ToModel(),
             player.DsdCause is DsdCause cause ? EnumModels.Map<DsdCause, M.DsdCause>(cause) : null,
             player.Output?.ToModel(),
             player.Playback is PlaybackPresence playback
@@ -95,7 +98,8 @@ public static class PlayerModels
     /// </summary>
     /// <param name="player">The value to map</param>
     /// <returns>The API model</returns>
-    public static M.RegisteredPlayer ToModel(this RegisteredPlayer player) => new M.RegisteredPlayer(player.Id, player.Name, player.Profile);
+    public static M.RegisteredPlayer ToModel(this RegisteredPlayer player) => 
+        new M.RegisteredPlayer(player.Id, player.Name, player.Profile, player.State.ToModel(), player.SelfConfigured);
 
     /// <summary>
     /// Maps <paramref name="player"/> to its API model

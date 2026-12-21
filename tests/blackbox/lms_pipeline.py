@@ -33,7 +33,7 @@ MAGIC = b"LUXH"
 CONTROL = 1
 AUDIO = 2
 # The protocol version of the server under test.
-PROTOCOL_VERSION = 2
+PROTOCOL_VERSION = 3
 CONTROL_PATH = "/player/control"
 AUDIO_PATH = "/player/audio"
 HEADER = struct.Struct(">4sHI")
@@ -173,6 +173,7 @@ def hello(player_id: str, formats: list[dict[str, Any]]) -> bytes:
         {
             "type": "hello",
             "player_id": player_id,
+            "config_source": "player",
             "name": "Fake player",
             "info": {
                 "version": {"version": "0.1.0"},
@@ -570,7 +571,7 @@ class PartialHttpFixture:
 
 
 class FakePlayer:
-    """A player that behaves like LuxPlayer in middleware mode.
+    """A player that configures itself and otherwise behaves like LuxPlayer in middleware mode.
 
     Its output plays the accepted units at the epoch rate in real time. From
     `Start` it reports `PlaybackStatus` at every heartbeat interval, and at once
@@ -1056,8 +1057,8 @@ def run_sox(sox: Path, args: list[str], body: bytes) -> bytes:
 def assign_profile(server: Server, player_id: str, profile_id: str) -> None:
     with sqlite3.connect(server.data_dir / "luxdsp.sqlite3") as connection:
         connection.execute(
-            "INSERT INTO registered_players(player_key,mac,display_name,profile_id,bit_perfect,conversion_mode_id,log_level_id) "
-            "VALUES(?,?,?,(SELECT id FROM profiles WHERE profile_key=?),0,(SELECT id FROM conversion_modes WHERE name='automatic'),(SELECT id FROM player_log_levels WHERE name='info')) "
+            "INSERT INTO registered_players(player_key,mac,display_name,profile_id,bit_perfect,conversion_mode_id,log_level_id,self_configured) "
+            "VALUES(?,?,?,(SELECT id FROM profiles WHERE profile_key=?),0,(SELECT id FROM conversion_modes WHERE name='automatic'),(SELECT id FROM player_log_levels WHERE name='info'),1) "
             "ON CONFLICT(player_key) DO UPDATE SET profile_id=excluded.profile_id",
             (player_id, lms_mac(player_id), player_id, profile_id),
         )
@@ -1070,8 +1071,8 @@ def set_conversion(server: Server, player_id: str, conversion: dict[str, Any]) -
     with sqlite3.connect(server.data_dir / "luxdsp.sqlite3") as connection:
         connection.execute("PRAGMA foreign_keys = ON")
         connection.execute(
-            "INSERT INTO registered_players(player_key,mac,display_name,bit_perfect,conversion_mode_id,opus_bitrate_kbps,log_level_id) "
-            "VALUES(?,?,?,?,(SELECT id FROM conversion_modes WHERE name=?),?,(SELECT id FROM player_log_levels WHERE name='info')) "
+            "INSERT INTO registered_players(player_key,mac,display_name,bit_perfect,conversion_mode_id,opus_bitrate_kbps,log_level_id,self_configured) "
+            "VALUES(?,?,?,?,(SELECT id FROM conversion_modes WHERE name=?),?,(SELECT id FROM player_log_levels WHERE name='info'),1) "
             "ON CONFLICT(player_key) DO UPDATE SET bit_perfect=excluded.bit_perfect,"
             "conversion_mode_id=excluded.conversion_mode_id,opus_bitrate_kbps=excluded.opus_bitrate_kbps",
             (player_id, lms_mac(player_id), player_id, int(conversion["bit_perfect"]), mode["kind"], mode.get("bitrate_kbps")),

@@ -422,12 +422,16 @@ internal sealed class PlayerStore : SqliteStore
         List<RegisteredPlayer> players = new List<RegisteredPlayer>();
         while (await reader.ReadAsync(cancellation))
         {
+            bool selfConfigured = reader.GetInt64(3) != 0;
+            PlayerState state = PlayerState.SelfConfigured;
+            if (!selfConfigured)
+                state = reader.GetInt64(4) != 0 ? PlayerState.Active : PlayerState.ToActivate;
             players.Add(new RegisteredPlayer(
                 reader.GetString(0),
                 reader.IsDBNull(1) ? null : reader.GetString(1),
                 reader.IsDBNull(2) ? null : reader.GetString(2),
-                reader.GetInt64(3) != 0,
-                reader.GetInt64(4) != 0));
+                state,
+                selfConfigured));
         }
         return players;
     }

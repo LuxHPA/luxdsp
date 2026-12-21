@@ -28,10 +28,10 @@ from lms_pipeline import (  # noqa: E402
     audg,
     check,
     create_impulse,
-    create_runtime_profile,
     fir_element,
     lms_mac,
     read_client,
+    runtime_document,
     strm_quit,
     strm_start,
     wait_until,
@@ -67,22 +67,58 @@ class OutputCapture:
             return self.length
 
 
-def spawn_player(binary: Path, port: int, player_id: str) -> subprocess.Popen[bytes]:
-    """Starts LuxPlayer in middleware mode on the HTTP port of the server, with PCM on stdout."""
-    argv = [
-        str(binary),
-        "--middleware",
-        f"127.0.0.1:{port}",
-        "--player-id",
-        player_id,
-        "--output",
-        "-",
-        "--volume",
-        "software",
-        "--rates",
-        "48000",
-    ]
-    return subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+def spawn_player(binary: Path, port: int, state: Path) -> subprocess.Popen[bytes]:
+    """Starts LuxPlayer in middleware mode on the HTTP port of the server, with PCM on stdout once the
+    server configures it, and a state directory of its own: its id lives under XDG_STATE_HOME on
+    Linux and FreeBSD, and under HOME on macOS."""
+    state.mkdir()
+    environment = dict(os.environ, HOME=str(state), XDG_STATE_HOME=str(state))
+    argv = [str(binary), "--middleware", f"127.0.0.1:{port}", "--stdout"]
+    return subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=environment)
+
+
+def output_config(rates_hz: list[int]) -> dict[str, object]:
+    """The output configuration of the player: stdout with software volume at `rates_hz`."""
+    return {
+        "device": {"backend": "stdout", "id": None},
+        "volume": "software",
+        "mixer": None,
+        "dsd": None,
+        "access": "shared",
+        "max_rate_hz": None,
+        "rates_hz": rates_hz,
+        "output_buffer_kib": None,
+        "device_buffer": None,
+        "device_period": None,
+        "pcm_sample": None,
+        "io": None,
+        "alsa_double_open": False,
+        "alsa_pcm_bridge": False,
+        "realtime_priority": None,
+        "rate_change_delay_ms": 0,
+        "dsd_switch_delay_ms": 0,
+        "idle_close_seconds": None,
+    }
+
+
+def configure_player(server: Server, player_id: str, rates_hz: list[int]) -> float:
+    """Saves the output configuration of the player and waits for it to be active: returns the
+    seconds from the request to the active state."""
+    started = time.monotonic()
+    status, body, _ = server.request(
+        "PUT",
+        f"/api/players/{player_id}/output-config",
+        {"name": "E2E player", "config": output_config(rates_hz)},
+    )
+    check(status == 200, (status, body))
+    view = json.loads(body)
+    check(view["name"] == "E2E player" and view["config"]["rates_hz"] == rates_hz and view["issues"] == [], view)
+
+    def active() -> bool:
+        return {item["id"]: item for item in server.players()}[player_id]["state"] == "active"
+
+    wait_until(active, 10, "player did not become active after its configuration")
+    return time.monotonic() - started
 
 
 def stop_player(player: subprocess.Popen[bytes], stdout_thread: threading.Thread | None) -> None:
@@ -161,13 +197,11 @@ def player_logs(server: Server, player_id: str, after: int) -> list[dict[str, ob
 
 
 def run_case(root: Path, server_binary: Path, player_binary: Path, sox: Path) -> None:
-    player_id = "server-player-e2e"
     source = source_pcm()
     expected = golden_pcm()
     lms_listener = socket.socket()
     lms_listener.bind(("127.0.0.1", 0))
     lms_listener.listen(1)
-    lms_listener.settimeout(10)
     lms_port = int(lms_listener.getsockname()[1])
     server: Server | None = None
     player = None
@@ -182,18 +216,35 @@ def run_case(root: Path, server_binary: Path, player_binary: Path, sox: Path) ->
     with tempfile.TemporaryDirectory(prefix="luxdsp-server-player-e2e-") as temporary:
         try:
             server = Server(root, server_binary, Path(temporary), lms_port, sox)
+            player = spawn_player(player_binary, server.http_port, Path(temporary) / "player")
+            stdout_thread = drain_stdout_until_golden(player, output, len(expected), golden_ready)
+            listed = server.wait_players(1)[0]
+            player_id = str(listed["id"])
+            check(listed["state"] == "to_activate" and listed["name"] is None and listed["capabilities"] is None, listed)
+            # A player LuxDSP has not configured stays away from the music server
+            lms_listener.settimeout(1)
+            try:
+                lms_listener.accept()
+                raise AssertionError("the music server got a player to activate")
+            except socket.timeout:
+                pass
+            activation = configure_player(server, player_id, [48_000])
+            print(f"activation took {activation:.2f} s")
+            lms_listener.settimeout(10)
+            lms, _ = lms_listener.accept()
             # A one-tap unit FIR runs the real FIR bank without changing the
             # constant golden frame that the stdout check relies on.
             impulse = create_impulse(server, "server-unit", 48_000, b"1\n")
-            create_runtime_profile(
-                server,
-                player_id,
+            document = runtime_document(
                 [fir_element(impulse["id"]), {"type": "gain", "channels": "all", "gain_db": -6.020599913279624}],
+                "Server player",
             )
-            player = spawn_player(player_binary, server.http_port, player_id)
-            stdout_thread = drain_stdout_until_golden(player, output, len(expected), golden_ready)
-            server.wait_players(1)
-            lms, _ = lms_listener.accept()
+            status, body, _ = server.request("POST", "/api/profiles", document)
+            check(status == 201, (status, body))
+            status, body, _ = server.request(
+                "PUT", f"/api/players/{player_id}/profile", {"profile_id": json.loads(body)["id"]}
+            )
+            check(status in (200, 204), (status, body))
             lms.settimeout(5)
             opcode, payload = read_client(lms)
             check(opcode == b"HELO", (opcode, payload[:32]))
@@ -291,6 +342,10 @@ def run_case(root: Path, server_binary: Path, player_binary: Path, sox: Path) ->
                 final_lines,
             )
             check(time.monotonic() - quit_started < 10, "server Stop exceeded bound")
+            # A changed configuration takes the player away from the music server until it applies it
+            reconfiguration = configure_player(server, player_id, [48_000, 96_000])
+            print(f"reconfiguration took {reconfiguration:.2f} s")
+            check(reconfiguration < 10, f"reconfiguration took {reconfiguration:.2f} s")
             stop_player(player, stdout_thread)
             player_closed = True
             check(stdout_thread is None or not stdout_thread.is_alive(), "stdout reader did not join")

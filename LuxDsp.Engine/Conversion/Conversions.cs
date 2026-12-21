@@ -273,19 +273,19 @@ internal static partial class Conversions
     /// declares none and the cause is one of the known ones
     /// </summary>
     /// <param name="info">The information the player declares</param>
-    /// <param name="capabilities">The capabilities the player declares</param>
-    /// <returns>The cause; <see langword="null"/> when the player declares DSD or the cause is not a known one</returns>
-    public static DsdCause? DsdCauseOf(PlayerInfo info, Capabilities capabilities)
+    /// <param name="capabilities">The capabilities the player declares; <see langword="null"/> until it declares them</param>
+    /// <returns>The cause; <see langword="null"/> when the player declares DSD or none, or the cause is not a known one</returns>
+    public static DsdCause? DsdCauseOf(PlayerInfo info, Capabilities? capabilities)
     {
-        if (capabilities.Formats.Any(format => format is AudioFormat.Dsd))
+        if (capabilities is null || capabilities.Formats.Any(format => format is AudioFormat.Dsd))
             return null;
-        if (info.Device.Capabilities is not DeviceCapabilities device)
+        if (info.Device?.Capabilities is not DeviceCapabilities device)
             return null;
         if (!device.HasDsd())
             return DsdCause.DeviceWithoutDsd;
-        if (info.Options.Dsd is not null)
+        if (info.Options is not StartOptions options || options.Dsd is not null)
             return null;
-        return info.Options.Volume == VolumeControl.Software ? DsdCause.SoftwareVolume : DsdCause.PlayerWithoutDsd;
+        return options.Volume == VolumeControl.Software ? DsdCause.SoftwareVolume : DsdCause.PlayerWithoutDsd;
     }
 
     #endregion

@@ -246,6 +246,104 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
     }
 
     /// <summary>
+    /// A player LuxDSP configures reaches the music servers once it applied its configuration and declared its formats
+    /// and its information; a missing device takes it away until the player declares it again, and a configuration it
+    /// rejects at the start of a session leaves it to configure with the code of the player
+    /// </summary>
+    [Fact]
+    public async Task AConfiguredPlayerPlaysOnceItAppliesItsConfiguration()
+    {
+        string cookie = await this.LoginAsync();
+        await using Session first = await this.OpenAsync(ServerHello("player-server"), cookie);
+        Assert.IsType<ControlMessage.SetLogLevel>(await first.Control.ReadAsync());
+        Assert.Equal(PlayerState.ToActivate, (await this._registry.OutputContextAsync("player-server", CancellationToken.None))!.State);
+        Assert.Null(this.Active("player-server"));
+
+        Task<ControlMessage.OutputConfigApplied> apply =
+            this._registry.ApplyOutputAsync("player-server", "Living room", new SavedOutput(StdoutOutput, null), CancellationToken.None);
+        ControlMessage.SetOutputConfig sent = Assert.IsType<ControlMessage.SetOutputConfig>(await first.Control.ReadAsync());
+        Assert.Equal(StdoutOutput, sent.Config);
+        await first.Control.SendAsync(Applied(sent, ConfigResult.Applied));
+        Assert.Equal(ConfigResult.Applied, (await apply).Result);
+        await first.Control.SendAsync(new ControlMessage.CapabilitiesChanged { Session = sent.Session, Capabilities = Hello("formats").Capabilities! });
+        Assert.Null(this.Active("player-server"));
+        await first.Control.SendAsync(new ControlMessage.PlayerInfoChanged { Session = sent.Session, Info = Hello("info").Info });
+        await WaitForAsync(() => Task.FromResult(this.Active("player-server") is not null));
+        Assert.Equal("Living room", this.Active("player-server")!.Identity.Name);
+
+        await first.Control.SendAsync(new ControlMessage.DeviceAbsent { Session = sent.Session, Device = new DeviceRef { Backend = OutputBackend.Alsa } });
+        await WaitForAsync(() => Task.FromResult(this.Active("player-server") is null));
+        OutputContext absent = (await this._registry.OutputContextAsync("player-server", CancellationToken.None))!;
+        Assert.Equal(PlayerState.ToConfigure, absent.State);
+        Assert.Equal(StateReasonKind.DeviceNotFound, absent.Reason?.Kind);
+        await first.Control.SendAsync(new ControlMessage.CapabilitiesChanged { Session = sent.Session, Capabilities = Hello("formats").Capabilities! });
+        await first.Control.SendAsync(new ControlMessage.PlayerInfoChanged { Session = sent.Session, Info = Hello("info").Info });
+        await WaitForAsync(() => Task.FromResult(this.Active("player-server") is not null));
+
+        // A new session gets the saved configuration before its log level
+        await using Session second = await this.OpenAsync(ServerHello("player-server"), cookie);
+        ControlMessage.SetOutputConfig saved = Assert.IsType<ControlMessage.SetOutputConfig>(await second.Control.ReadAsync());
+        Assert.Equal(StdoutOutput, saved.Config);
+        Assert.IsType<ControlMessage.SetLogLevel>(await second.Control.ReadAsync());
+        await second.Control.SendAsync(Applied(saved, ConfigResult.Rejected) with { Code = ConfigError.NoFormats, Message = "no formats" });
+        await WaitForAsync(async () => (await this._registry.OutputContextAsync("player-server", CancellationToken.None))!.State == PlayerState.ToConfigure);
+        Assert.Equal(
+            new StateReason(StateReasonKind.Rejected, ConfigError.NoFormats, "no formats"),
+            (await this._registry.OutputContextAsync("player-server", CancellationToken.None))!.Reason);
+        Assert.Null(this.Active("player-server"));
+    }
+
+    /// <summary>
+    /// A player LuxDSP configures resumes its session without declaring its formats again: it keeps those it declared
+    /// and plays on
+    /// </summary>
+    [Fact]
+    public async Task AResumedConfiguredPlayerKeepsItsFormats()
+    {
+        string cookie = await this.LoginAsync();
+        await using (Session first = await this.OpenAsync(ServerHello("player-kept"), cookie))
+        {
+            Assert.IsType<ControlMessage.SetLogLevel>(await first.Control.ReadAsync());
+            Task<ControlMessage.OutputConfigApplied> apply =
+                this._registry.ApplyOutputAsync("player-kept", "Study", new SavedOutput(StdoutOutput, null), CancellationToken.None);
+            ControlMessage.SetOutputConfig sent = Assert.IsType<ControlMessage.SetOutputConfig>(await first.Control.ReadAsync());
+            await first.Control.SendAsync(Applied(sent, ConfigResult.Applied));
+            await apply;
+            await first.Control.SendAsync(new ControlMessage.CapabilitiesChanged { Session = sent.Session, Capabilities = Hello("formats").Capabilities! });
+            await first.Control.SendAsync(new ControlMessage.PlayerInfoChanged { Session = sent.Session, Info = Hello("info").Info });
+            await WaitForAsync(() => Task.FromResult(this.Active("player-kept") is not null));
+            SessionResume resume = new SessionResume { Token = first.Welcome.ResumeToken, Epoch = null, NextSequence = 0, TotalGrantedBytes = 0 };
+
+            await using Session resumed = await this.OpenAsync(ServerHello("player-kept") with { Resume = resume }, cookie);
+            Assert.True(resumed.Welcome.Resumed);
+            Assert.IsType<ControlMessage.SetLogLevel>(await resumed.Control.ReadAsync());
+            ActivePlayer active = this.Active("player-kept")!;
+            await PrepareAsync(resumed, active.Handle, new WireU64(1));
+        }
+    }
+
+    /// <summary>
+    /// A request to a player that leaves before it answers fails at once, without waiting for its timeout
+    /// </summary>
+    [Fact]
+    public async Task ARequestFailsWhenThePlayerLeaves()
+    {
+        string cookie = await this.LoginAsync();
+        Session player = await this.OpenAsync(ServerHello("player-leaving"), cookie);
+        Assert.IsType<ControlMessage.SetLogLevel>(await player.Control.ReadAsync());
+
+        Task<ControlMessage.Devices> request = this._registry.RequestAsync<ControlMessage.Devices>(
+            "player-leaving",
+            (session, id) => new ControlMessage.ListDevices { Session = session, RequestId = id },
+            CancellationToken.None);
+        Assert.IsType<ControlMessage.ListDevices>(await player.Control.ReadAsync());
+        await player.DisposeAsync();
+
+        EngineError error = await Assert.ThrowsAsync<EngineError>(() => request.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Equal("player_disconnected", error.Code);
+    }
+
+    /// <summary>
     /// A player that loses its connections keeps its session for the grace, and loses it once the grace is over
     /// </summary>
     [Fact]
@@ -432,15 +530,38 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
     /// <returns>The connections and the <c>Welcome</c></returns>
     private async Task<Session> ConnectAsync(string id, string cookie, SessionResume? resume)
     {
+        Session session = await this.OpenAsync(Hello(id) with { Resume = resume }, cookie);
+        Assert.IsType<ControlMessage.SetLogLevel>(await session.Control.ReadAsync());
+        return session;
+    }
+
+    /// <summary>
+    /// Connects a player with <paramref name="hello"/> and attaches its audio, up to <c>SessionReady</c>
+    /// </summary>
+    /// <param name="hello">The <c>Hello</c> of the player</param>
+    /// <param name="cookie">The session cookie</param>
+    /// <returns>The connections of the player</returns>
+    private async Task<Session> OpenAsync(ControlMessage.Hello hello, string cookie)
+    {
         PlayerConnection control = await PlayerConnection.OpenAsync(this._proxied, PlayerPaths.Control, true, cookie);
-        await control.SendAsync(Hello(id) with { Resume = resume });
+        await control.SendAsync(hello);
         ControlMessage.Welcome welcome = Assert.IsType<ControlMessage.Welcome>(await control.ReadAsync());
         PlayerConnection audio = await PlayerConnection.OpenAsync(this._proxied, PlayerPaths.Audio, false, cookie);
         await audio.SendAsync(new ControlMessage.AttachAudio { Session = welcome.Session, AudioToken = welcome.AudioToken });
         Assert.IsType<ControlMessage.AudioAttached>((await audio.ReadFrameAsync())?.Control);
         Assert.IsType<ControlMessage.SessionReady>(await control.ReadAsync());
-        Assert.IsType<ControlMessage.SetLogLevel>(await control.ReadAsync());
         return new Session(control, audio, welcome);
+    }
+
+    /// <summary>
+    /// Waits for <paramref name="condition"/>, for at most 5 s
+    /// </summary>
+    /// <param name="condition">What the registry reaches once it handled the messages of the player</param>
+    private static async Task WaitForAsync(Func<Task<bool>> condition)
+    {
+        using CancellationTokenSource timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        while (!await condition())
+            await Task.Delay(10, timeout.Token);
     }
 
     /// <summary>
@@ -460,7 +581,7 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
     /// <returns>The <c>Prepared</c> of the player</returns>
     private static async Task<ControlMessage.Prepared> PrepareAsync(Session player, PlayerHandle handle, WireU64 epoch)
     {
-        AudioFormat format = Hello("format").Capabilities.Formats[0];
+        AudioFormat format = Hello("format").Capabilities!.Formats[0];
         PlayerEvents events = handle.Prepare(epoch, format, new WireU64(0), new WireU64(0), new WireU64(0));
         ControlMessage.Prepare prepare = Assert.IsType<ControlMessage.Prepare>(await player.Control.ReadAsync());
         ControlMessage.Prepared prepared = new ControlMessage.Prepared
@@ -498,6 +619,29 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
             new Notify(),
             CancellationToken.None);
     }
+
+    /// <summary>
+    /// The answer of a player to <paramref name="config"/>
+    /// </summary>
+    /// <param name="config">The configuration sent to the player</param>
+    /// <param name="result">What the player did with it</param>
+    /// <returns>The answer</returns>
+    private static ControlMessage.OutputConfigApplied Applied(ControlMessage.SetOutputConfig config, ConfigResult result) =>
+        new ControlMessage.OutputConfigApplied { Session = config.Session, RequestId = config.RequestId, Result = result };
+
+    /// <summary>
+    /// The <c>Hello</c> of the player <paramref name="id"/> that LuxDSP configures: without name, options, device and
+    /// formats
+    /// </summary>
+    /// <param name="id">The player id</param>
+    /// <returns>The <c>Hello</c></returns>
+    private static ControlMessage.Hello ServerHello(string id) => Hello(id) with
+    {
+        ConfigSource = ConfigSource.Server,
+        Name = null,
+        Info = Hello(id).Info with { Options = null, Device = null },
+        Capabilities = null,
+    };
 
     /// <summary>
     /// The <c>Hello</c> of player <paramref name="id"/>, which writes stereo 32-bit PCM at 48 kHz to stdout

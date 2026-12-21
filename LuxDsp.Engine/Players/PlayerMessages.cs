@@ -54,6 +54,13 @@ internal static class PlayerMessages
         ControlMessage.LogLines lines => lines.Session,
         ControlMessage.SetLogLevel level => level.Session,
         ControlMessage.LogLevelApplied applied => applied.Session,
+        ControlMessage.ListDevices list => list.Session,
+        ControlMessage.Devices devices => devices.Session,
+        ControlMessage.QueryDevice query => query.Session,
+        ControlMessage.DeviceQueried queried => queried.Session,
+        ControlMessage.SetOutputConfig config => config.Session,
+        ControlMessage.OutputConfigApplied applied => applied.Session,
+        ControlMessage.DeviceAbsent absent => absent.Session,
         _ => null,
     };
 
@@ -79,7 +86,11 @@ internal static class PlayerMessages
         || message is ControlMessage.Heartbeat
         || message is ControlMessage.Error
         || message is ControlMessage.LogLines
-        || message is ControlMessage.LogLevelApplied;
+        || message is ControlMessage.LogLevelApplied
+        || message is ControlMessage.Devices
+        || message is ControlMessage.DeviceQueried
+        || message is ControlMessage.OutputConfigApplied
+        || message is ControlMessage.DeviceAbsent;
 
     /// <summary>
     /// The wire name of a message, for the logs
@@ -123,6 +134,13 @@ internal static class PlayerMessages
         ControlMessage.Error => "error",
         ControlMessage.LogLines => "log_lines",
         ControlMessage.SetLogLevel => "set_log_level",
+        ControlMessage.ListDevices => "list_devices",
+        ControlMessage.Devices => "devices",
+        ControlMessage.QueryDevice => "query_device",
+        ControlMessage.DeviceQueried => "device_queried",
+        ControlMessage.SetOutputConfig => "set_output_config",
+        ControlMessage.OutputConfigApplied => "output_config_applied",
+        ControlMessage.DeviceAbsent => "device_absent",
         _ => "log_level_applied",
     };
 

@@ -67,10 +67,20 @@ public static class ProtocolModels
     /// </summary>
     /// <param name="info">The value to map</param>
     /// <returns>The API model</returns>
-    public static M.PlayerInfo ToModel(this PlayerInfo info)
+    public static M.PlayerInfo ToModel(this PlayerInfo info) =>
+        new M.PlayerInfo(
+            new M.PlayerVersion(info.Version.Version),
+            new M.PlayerPlatform(info.Platform.Os, info.Platform.OsVersion, info.Platform.Arch, info.Platform.HostName),
+            info.Options?.ToModel(),
+            info.Device?.ToModel());
+
+    /// <summary>
+    /// Maps <paramref name="options"/> to its API model
+    /// </summary>
+    /// <param name="options">The value to map</param>
+    /// <returns>The API model</returns>
+    public static M.StartOptions ToModel(this StartOptions options)
     {
-        StartOptions options = info.Options;
-        DeviceInfo device = info.Device;
         M.BufferRequest? buffer = null;
         M.PeriodRequest? period = null;
 
@@ -97,51 +107,55 @@ public static class ProtocolModels
             }
         }
 
-        return new M.PlayerInfo(
-            new M.PlayerVersion(info.Version.Version),
-            new M.PlayerPlatform(info.Platform.Os, info.Platform.OsVersion, info.Platform.Arch, info.Platform.HostName),
-            new M.StartOptions(
-                options.Dsd switch
-                {
-                    DsdOutput.Native native => new M.DsdOutput.Native(EnumModels.Map<DsdWord, M.DsdWord>(native.Word)),
-                    DsdOutput.Dop dop => new M.DsdOutput.Dop(dop.Carrier?.ToModel()),
-                    _ => null,
-                },
-                options.RatesHz is ValueList<uint> rates ? [.. rates] : null,
-                options.PcmSample?.ToModel(),
-                options.Access.ToModel(),
-                EnumModels.Map<VolumeControl, M.VolumeControl>(options.Volume),
-                options.FollowsMusicServer,
-                options.Mixer,
-                options.OutputBufferBytes,
-                buffer,
-                period,
-                options.Io is OutputIo io ? EnumModels.Map<OutputIo, M.OutputIo>(io) : null,
-                options.RealtimePriority,
-                options.RateChangeDelayMs,
-                options.DsdSwitchDelayMs),
-            new M.DeviceInfo(
-                new M.OutputBackend(EnumModels.Map<OutputBackendKind, M.OutputBackendKind>(device.Backend.Kind), device.Backend.Provider),
-                device.Id,
-                device.Name,
-                device.Capabilities is DeviceCapabilities capabilities
-                    ? new M.DeviceCapabilities(
-                        [.. capabilities.Pcm.Select(pcm => new M.PcmSupport(
-                            pcm.Sample.ToModel(),
-                            pcm.Access?.ToModel(),
-                            [.. pcm.RatesHz],
-                            pcm.Range is RateRange range ? new M.RateRange(range.MinHz, range.MaxHz) : null))],
-                        [.. capabilities.NativeDsd.Select(dsd => new M.NativeDsdSupport(
-                            EnumModels.Map<DsdWord, M.DsdWord>(dsd.Word),
-                            dsd.Access?.ToModel(),
-                            [.. dsd.BitRatesHz]))],
-                        [.. capabilities.Dop.Select(dop => new M.DopSupport(dop.Carrier.ToModel(), dop.Access?.ToModel(), [.. dop.BitRatesHz]))])
-                    : null,
-                device.QueryError,
-                device.Applied is AppliedBuffer applied
-                    ? new M.AppliedBuffer(applied.SampleRateHz, applied.BufferFrames, applied.PeriodFrames, applied.DelayUs)
-                    : null));
+        return new M.StartOptions(
+            options.Dsd switch
+            {
+                DsdOutput.Native native => new M.DsdOutput.Native(EnumModels.Map<DsdWord, M.DsdWord>(native.Word)),
+                DsdOutput.Dop dop => new M.DsdOutput.Dop(dop.Carrier?.ToModel()),
+                _ => null,
+            },
+            options.RatesHz is ValueList<uint> rates ? [.. rates] : null,
+            options.PcmSample?.ToModel(),
+            options.Access.ToModel(),
+            EnumModels.Map<VolumeControl, M.VolumeControl>(options.Volume),
+            options.FollowsMusicServer,
+            options.Mixer,
+            options.OutputBufferBytes,
+            buffer,
+            period,
+            options.Io is OutputIo io ? EnumModels.Map<OutputIo, M.OutputIo>(io) : null,
+            options.RealtimePriority,
+            options.RateChangeDelayMs,
+            options.DsdSwitchDelayMs);
     }
+
+    /// <summary>
+    /// Maps <paramref name="device"/> to its API model
+    /// </summary>
+    /// <param name="device">The value to map</param>
+    /// <returns>The API model</returns>
+    public static M.DeviceInfo ToModel(this DeviceInfo device) =>
+        new M.DeviceInfo(
+            device.Backend.ToModel(),
+            device.Id,
+            device.Name,
+            device.Capabilities is DeviceCapabilities capabilities
+                ? new M.DeviceCapabilities(
+                    [.. capabilities.Pcm.Select(pcm => new M.PcmSupport(
+                        pcm.Sample.ToModel(),
+                        pcm.Access?.ToModel(),
+                        [.. pcm.RatesHz],
+                        pcm.Range is RateRange range ? new M.RateRange(range.MinHz, range.MaxHz) : null))],
+                    [.. capabilities.NativeDsd.Select(dsd => new M.NativeDsdSupport(
+                        EnumModels.Map<DsdWord, M.DsdWord>(dsd.Word),
+                        dsd.Access?.ToModel(),
+                        [.. dsd.BitRatesHz]))],
+                    [.. capabilities.Dop.Select(dop => new M.DopSupport(dop.Carrier.ToModel(), dop.Access?.ToModel(), [.. dop.BitRatesHz]))])
+                : null,
+            device.QueryError,
+            device.Applied is AppliedBuffer applied
+                ? new M.AppliedBuffer(applied.SampleRateHz, applied.BufferFrames, applied.PeriodFrames, applied.DelayUs)
+                : null);
 
     /// <summary>
     /// Maps <paramref name="sample"/> to its API model

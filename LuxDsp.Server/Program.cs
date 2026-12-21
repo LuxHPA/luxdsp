@@ -156,6 +156,7 @@ try
     builder.Services.AddSingleton(players);
     builder.Services.AddSingleton(
         new ConversionChecks(players, profiles, vulkan, serverLog.CreateLogger(typeof(ConversionChecks).FullName!)));
+    builder.Services.AddSingleton(new OutputConfigChecks(players, serverLog.CreateLogger(typeof(OutputConfigChecks).FullName!)));
     builder.Services.AddSingleton(
         await AuthService.CreateAsync(sessions, remoteAccess, serverLog.CreateLogger(typeof(AuthService).FullName!)));
     builder.Services.AddSingleton<CircuitSecret>();
@@ -227,6 +228,7 @@ try
     PlayerEndpoints.Map(session);
     PlayerControlEndpoints.Map(session);
     ConversionEndpoints.Map(session);
+    OutputConfigEndpoints.Map(session);
     ProfileEndpoints.Map(api, session);
     ResponseEndpoints.Map(session);
     FirEndpoints.Map(session);
