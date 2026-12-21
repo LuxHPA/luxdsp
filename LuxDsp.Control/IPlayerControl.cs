@@ -284,7 +284,7 @@ public interface IPlayerControl : IAsyncDisposable
     Task<ArtistDetail> GetArtistAlbumsAsync(string albumRef, int count, CancellationToken cancellationToken);
 
     /// <summary>
-    /// The albums similar to an album, the closest first; the page is empty where the music server tells none
+    /// The albums similar to an album, other than those of its artist; the page is empty where the music server tells none
     /// </summary>
     /// <param name="albumRef">The <see cref="Album.Ref"/></param>
     /// <param name="count">Most albums returned</param>

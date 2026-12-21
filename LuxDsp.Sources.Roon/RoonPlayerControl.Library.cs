@@ -253,12 +253,27 @@ public sealed partial class RoonPlayerControl
 
     /// <inheritdoc/>
     /// <remarks>
-    /// The Core finds the albums similar to an album without an order of closeness, so the page is empty
+    /// The albums the Core finds similar for the profile, of the library and of the streaming services, as the Roon
+    /// apps show them under an album, without those of its main performers
     /// </remarks>
-    public Task<Page<Album>> GetSimilarAlbumsAsync(string albumRef, int count, CancellationToken cancellationToken)
+    public async Task<Page<Album>> GetSimilarAlbumsAsync(string albumRef, int count, CancellationToken cancellationToken)
     {
-        IdOf(albumRef, "album");
-        return Task.FromResult(new Page<Album>(0, 0, []));
+        long id = IdOf(albumRef, "album");
+        List<Album> albums = await this.CallAsync(async (session, token) =>
+        {
+            Library library = session.Service<Library>();
+            await using RoonResult<AlbumLite> album = await library.GetAlbumLiteAsync(id, token);
+            AlbumLite value = album.Value ?? throw new ControlException(ControlErrorKind.NotFound, $"unknown album {albumRef}");
+            HashSet<long?> performers = [.. (value.MainPerformers ?? []).Select(performer => performer.PerformerId)];
+            await using RoonResult<OneBoxSimilarAlbums> similar = await library.GetOneBoxSimilarAlbumsAsync(value, this._profileId, token);
+
+            return (similar.Value?.Albums ?? [])
+                .Where(other => !(other.MainPerformers ?? []).Any(performer => performers.Contains(performer.PerformerId)))
+                .Take(count)
+                .Select(AlbumOf)
+                .ToList();
+        }, cancellationToken);
+        return new Page<Album>(0, albums.Count, albums);
     }
 
     /// <inheritdoc/>
