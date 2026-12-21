@@ -26,6 +26,7 @@ public static class OutputConfigModels
             view.Reason?.ToModel(),
             view.Name,
             view.Config?.ToModel(),
+            view.DeviceName,
             view.Connected,
             view.Devices is IReadOnlyList<ListedDevice> devices
                 ? [.. devices.Select(device => new M.ListedDevice(

@@ -246,6 +246,25 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
     }
 
     /// <summary>
+    /// The view of a player that is not connected names its saved device by the name it had when it was saved
+    /// </summary>
+    [Fact]
+    public async Task TheViewNamesTheSavedDevice()
+    {
+        PlayerStore store = new PlayerStore(this._database);
+        byte[] mac = new byte[6];
+        Assert.Null(LuxHPA.Protocol.Identity.PlayerId.DerivePlayerMac("player-dac", mac));
+        OutputConfig alsa = StdoutOutput with { Device = new DeviceRef { Backend = OutputBackend.Alsa, Id = "hw:CARD=DAC,DEV=0" } };
+
+        await store.RegisterAsync("player-dac", null, false, mac, CancellationToken.None);
+        Assert.True(await store.SaveOutputConfigAsync("player-dac", "Studio", new SavedOutput(alsa, "USB DAC"), CancellationToken.None));
+        OutputView view = await new OutputConfigChecks(this._registry, NullLogger.Instance).ViewAsync("player-dac", CancellationToken.None);
+
+        Assert.False(view.Connected);
+        Assert.Equal("USB DAC", view.DeviceName);
+    }
+
+    /// <summary>
     /// A player LuxDSP configures reaches the music servers once it applied its configuration and declared its formats
     /// and its information; a missing device takes it away until the player declares it again, and a configuration it
     /// rejects at the start of a session leaves it to configure with the code of the player

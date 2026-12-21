@@ -19,6 +19,10 @@ namespace LuxDsp.Engine.Players;
 /// <param name="Reason">Why the player is <see cref="PlayerState.ToConfigure"/></param>
 /// <param name="Name">The name LuxDSP gave the player, or the one of the draft</param>
 /// <param name="Config">The saved configuration, or the draft</param>
+/// <param name="DeviceName">
+/// The name the device of <paramref name="Config"/> had when it was saved, which names it while the player does not
+/// list it; <see langword="null"/> for the default device of the system and for a device other than the saved one
+/// </param>
 /// <param name="Connected">The list, the choices and the checks need the player connected</param>
 /// <param name="Devices">The devices the player lists; <see langword="null"/> when it is not connected or configures itself</param>
 /// <param name="Choices">What the configuration can be set to; <see langword="null"/> as <paramref name="Devices"/></param>
@@ -29,6 +33,7 @@ public sealed record OutputView(
     StateReason? Reason,
     string? Name,
     OutputConfig? Config,
+    string? DeviceName,
     bool Connected,
     IReadOnlyList<ListedDevice>? Devices,
     OutputChoices? Choices,
@@ -293,9 +298,9 @@ public sealed partial class OutputConfigChecks
         OutputContext context = await this.ContextAsync(playerId, cancellation);
         // A player that configures itself shows only its state; its conversion is the one of the conversion routes
         if (context.State == PlayerState.SelfConfigured)
-            return new OutputView(playerId, context.State, null, null, null, context.Connected, null, null, []);
+            return new OutputView(playerId, context.State, null, null, null, null, context.Connected, null, null, []);
         if (!context.Connected)
-            return new OutputView(playerId, context.State, context.Reason, context.Name, context.Output?.Config, false, null, null, []);
+            return new OutputView(playerId, context.State, context.Reason, context.Name, context.Output?.Config, context.Output?.DeviceName, false, null, null, []);
         return await this.EvaluateAsync(playerId, context, context.Name, context.Output?.Config, true, cancellation);
     }
 
@@ -371,7 +376,7 @@ public sealed partial class OutputConfigChecks
         // The player may be opening its output on a new session: the view is the one of the draft, with the state the
         // answer left
         OutputContext applied = await this.ContextAsync(playerId, cancellation);
-        return draft with { State = applied.State, Reason = applied.Reason };
+        return draft with { State = applied.State, Reason = applied.Reason, DeviceName = applied.Output?.DeviceName };
     }
 
     #endregion
@@ -522,7 +527,8 @@ public sealed partial class OutputConfigChecks
             if (config.MaxRateHz is not null && config.RatesHz is not null)
                 issues.Add(new OutputIssue(OutputIssueCode.MaxRateWithRates, OutputField.RatesHz));
         }
-        return new OutputView(playerId, context.State, context.Reason, name, config, true, devices.Listed, choices, issues);
+        string? deviceName = context.Output is SavedOutput saved && saved.Config.Device == config?.Device ? saved.DeviceName : null;
+        return new OutputView(playerId, context.State, context.Reason, name, config, deviceName, true, devices.Listed, choices, issues);
     }
 
     /// <summary>
