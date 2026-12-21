@@ -57,6 +57,11 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
     private AuthService _auth = null!;
 
     /// <summary>
+    /// The database of the server
+    /// </summary>
+    private SqliteDatabase _database = null!;
+
+    /// <summary>
     /// The registry of the players
     /// </summary>
     private PlayerRegistry _registry = null!;
@@ -105,6 +110,7 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
         SqliteDatabase database = new SqliteDatabase(Path.Combine(this._directory, "luxdsp.sqlite3"));
         await new EngineSchema().ApplyAsync(database);
         await new ServerSchema().ApplyAsync(database);
+        this._database = database;
         this._registry = new PlayerRegistry(database, () => null, NullLogger.Instance, _ => { });
         PlayerTransport transport = new PlayerTransport(this._registry, TimeSpan.FromMilliseconds(250), TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), NullLogger.Instance);
         SessionStore sessions = await SessionStore.LoadAsync(database);
@@ -215,6 +221,29 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
         Assert.Equal(LogLevel.Debug, await this._registry.LogLevelAsync("player-level", CancellationToken.None));
     }
 
+
+    /// <summary>
+    /// A player LuxDSP configures keeps the name LuxDSP gave it at every registration; a player that configures itself
+    /// takes the name it declares
+    /// </summary>
+    [Fact]
+    public async Task OnlyAPlayerThatConfiguresItselfNamesItself()
+    {
+        PlayerStore store = new PlayerStore(this._database);
+        byte[] configured = new byte[6];
+        byte[] self = new byte[6];
+        Assert.Null(LuxHPA.Protocol.Identity.PlayerId.DerivePlayerMac("player-configured", configured));
+        Assert.Null(LuxHPA.Protocol.Identity.PlayerId.DerivePlayerMac("player-self", self));
+
+        Assert.Null((await store.RegisterAsync("player-configured", null, false, configured, CancellationToken.None))!.Name);
+        Assert.True(await store.SaveOutputConfigAsync("player-configured", "Living room", new SavedOutput(StdoutOutput, null), CancellationToken.None));
+        StoredPlayer named = (await store.RegisterAsync("player-configured", null, false, configured, CancellationToken.None))!;
+        Assert.Equal("Living room", named.Name);
+        Assert.Equal(StdoutOutput, named.Output?.Config);
+
+        await store.RegisterAsync("player-self", "Phone", true, self, CancellationToken.None);
+        Assert.Equal("Tablet", (await store.RegisterAsync("player-self", "Tablet", true, self, CancellationToken.None))!.Name);
+    }
 
     /// <summary>
     /// A player that loses its connections keeps its session for the grace, and loses it once the grace is over
@@ -359,6 +388,21 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
     #region Private methods
 
     /// <summary>
+    /// The output configuration of a player that writes to stdout with a software volume
+    /// </summary>
+    private static readonly OutputConfig StdoutOutput = new OutputConfig
+    {
+        Device = new DeviceRef { Backend = OutputBackend.Stdout },
+        Volume = VolumeControl.Software,
+        Access = DeviceAccess.Shared,
+        RatesHz = ValueList.Create<uint>([48_000]),
+        AlsaDoubleOpen = false,
+        AlsaPcmBridge = false,
+        RateChangeDelayMs = 0,
+        DsdSwitchDelayMs = 0,
+    };
+
+    /// <summary>
     /// The window the test players grant: 64 KiB
     /// </summary>
     private const ulong Window = 64 * 1024;
@@ -463,6 +507,7 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
     private static ControlMessage.Hello Hello(string id) => new ControlMessage.Hello
     {
         PlayerId = id,
+        ConfigSource = ConfigSource.Player,
         Name = id,
         Info = new PlayerInfo
         {

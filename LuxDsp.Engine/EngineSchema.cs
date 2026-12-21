@@ -96,6 +96,52 @@ public sealed class EngineSchema : DatabaseSchema
     public const string CrossfeedPresets = "crossfeed_presets";
 
     /// <summary>
+    /// The domain table of the backends of an output configuration
+    /// </summary>
+    public const string OutputBackends = "output_backends";
+
+    /// <summary>
+    /// The domain table of <see cref="LuxHPA.Protocol.Messages.VolumeControl"/>
+    /// </summary>
+    public const string VolumeControls = "volume_controls";
+
+    /// <summary>
+    /// The domain table of <see cref="LuxHPA.Protocol.Messages.DsdChoice"/>
+    /// </summary>
+    public const string DsdChoices = "dsd_choices";
+
+    /// <summary>
+    /// The domain table of <see cref="LuxHPA.Protocol.Messages.DeviceSample"/>
+    /// </summary>
+    public const string DeviceSamples = "device_samples";
+
+    /// <summary>
+    /// The domain table of <see cref="LuxHPA.Protocol.Messages.BufferRequestUnit"/>
+    /// </summary>
+    public const string BufferUnits = "buffer_units";
+
+    /// <summary>
+    /// The domain table of <see cref="LuxHPA.Protocol.Messages.PeriodRequestUnit"/>
+    /// </summary>
+    public const string PeriodUnits = "period_units";
+
+    /// <summary>
+    /// The domain table of the transfers of an output configuration that name one, of
+    /// <see cref="LuxHPA.Protocol.Messages.OutputIo"/>
+    /// </summary>
+    public const string OutputIos = "output_ios";
+
+    /// <summary>
+    /// The transfer of <see cref="LuxHPA.Protocol.Messages.OutputIo.ReadWrite"/>
+    /// </summary>
+    public const string IoReadWrite = "read_write";
+
+    /// <summary>
+    /// The transfer of <see cref="LuxHPA.Protocol.Messages.OutputIo.MemoryMapped"/>
+    /// </summary>
+    public const string IoMemoryMapped = "memory_mapped";
+
+    /// <summary>
     /// The mode of <see cref="Conversion.Mode.Automatic"/>
     /// </summary>
     public const string ModeAutomatic = "automatic";
@@ -229,6 +275,25 @@ public sealed class EngineSchema : DatabaseSchema
     /// The type of <see cref="Profiles.BiquadElement"/>
     /// </summary>
     public const string ElementBiquad = "biquad";
+
+    #endregion
+
+    #region Static fields
+
+    /// <summary>
+    /// The name of each backend an output configuration names, in <see cref="OutputBackends"/>: the native backends and
+    /// the standard output of the tests
+    /// </summary>
+    public static readonly IReadOnlyDictionary<LuxHPA.Protocol.Messages.OutputBackend, string> BackendNames =
+        new Dictionary<LuxHPA.Protocol.Messages.OutputBackend, string>
+        {
+            [LuxHPA.Protocol.Messages.OutputBackend.Alsa] = "alsa",
+            [LuxHPA.Protocol.Messages.OutputBackend.Oss] = "oss",
+            [LuxHPA.Protocol.Messages.OutputBackend.CoreAudio] = "coreaudio",
+            [LuxHPA.Protocol.Messages.OutputBackend.Wasapi] = "wasapi",
+            [LuxHPA.Protocol.Messages.OutputBackend.Asio] = "asio",
+            [LuxHPA.Protocol.Messages.OutputBackend.Stdout] = "stdout",
+        };
 
     #endregion
 
@@ -474,6 +539,96 @@ public sealed class EngineSchema : DatabaseSchema
                 a2 REAL NOT NULL
             ) STRICT",
         ]),
+        // The output configuration LuxDSP gives the players it configures: the player row is rebuilt, with its id
+        // kept for the tables that refer to it, to take a name that a player to activate does not have yet
+        new SchemaStep(
+        [
+            @"CREATE TABLE IF NOT EXISTS output_backends (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL UNIQUE
+            ) STRICT",
+            "INSERT INTO output_backends (name) VALUES ('alsa'), ('oss'), ('coreaudio'), ('wasapi'), ('asio'), ('stdout')",
+            @"CREATE TABLE IF NOT EXISTS volume_controls (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL UNIQUE
+            ) STRICT",
+            "INSERT INTO volume_controls (name) VALUES ('software'), ('hardware'), ('fixed')",
+            @"CREATE TABLE IF NOT EXISTS dsd_choices (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL UNIQUE
+            ) STRICT",
+            "INSERT INTO dsd_choices (name) VALUES ('dop'), ('dop24'), ('dop24_3'), ('native'), ('u8'), ('u16le'), ('u16be'), ('u32le'), ('u32be')",
+            @"CREATE TABLE IF NOT EXISTS device_samples (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL UNIQUE
+            ) STRICT",
+            "INSERT INTO device_samples (name) VALUES ('s16_le'), ('s16_be'), ('s24_packed_le'), ('s24_packed_be'), ('s24_in32_le'), ('s32_le'), ('s32_be'), ('f32_le')",
+            @"CREATE TABLE IF NOT EXISTS buffer_units (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL UNIQUE
+            ) STRICT",
+            "INSERT INTO buffer_units (name) VALUES ('milliseconds'), ('frames')",
+            @"CREATE TABLE IF NOT EXISTS period_units (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL UNIQUE
+            ) STRICT",
+            "INSERT INTO period_units (name) VALUES ('count'), ('frames')",
+            @"CREATE TABLE IF NOT EXISTS output_ios (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL UNIQUE
+            ) STRICT",
+            "INSERT INTO output_ios (name) VALUES ('read_write'), ('memory_mapped')",
+            @"CREATE TABLE registered_players_rebuilt (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                player_key TEXT NOT NULL UNIQUE,
+                mac BLOB NOT NULL UNIQUE,
+                display_name TEXT,
+                profile_id INTEGER REFERENCES profiles(id),
+                pending_volume_left INTEGER,
+                pending_volume_right INTEGER,
+                bit_perfect INTEGER NOT NULL,
+                conversion_mode_id INTEGER NOT NULL REFERENCES conversion_modes(id),
+                opus_bitrate_kbps INTEGER,
+                log_level_id INTEGER NOT NULL REFERENCES player_log_levels(id),
+                self_configured INTEGER NOT NULL,
+                output_backend_id INTEGER REFERENCES output_backends(id),
+                device_key TEXT,
+                device_name TEXT,
+                volume_control_id INTEGER REFERENCES volume_controls(id),
+                mixer_name TEXT,
+                mixer_index INTEGER,
+                mixer_key TEXT,
+                dsd_choice_id INTEGER REFERENCES dsd_choices(id),
+                exclusive INTEGER,
+                max_rate_hz INTEGER,
+                output_buffer_kib INTEGER,
+                device_buffer INTEGER,
+                device_buffer_unit_id INTEGER REFERENCES buffer_units(id),
+                device_period INTEGER,
+                device_period_unit_id INTEGER REFERENCES period_units(id),
+                device_sample_id INTEGER REFERENCES device_samples(id),
+                output_io_id INTEGER REFERENCES output_ios(id),
+                alsa_double_open INTEGER,
+                alsa_pcm_bridge INTEGER,
+                realtime_priority INTEGER,
+                rate_change_delay_ms INTEGER,
+                dsd_switch_delay_ms INTEGER,
+                idle_close_seconds INTEGER
+            ) STRICT",
+            @"INSERT INTO registered_players_rebuilt (id, player_key, mac, display_name, profile_id, pending_volume_left, pending_volume_right,
+                bit_perfect, conversion_mode_id, opus_bitrate_kbps, log_level_id, self_configured)
+            SELECT id, player_key, mac, display_name, profile_id, pending_volume_left, pending_volume_right,
+                bit_perfect, conversion_mode_id, opus_bitrate_kbps, log_level_id, 0
+            FROM registered_players",
+            "DROP TABLE registered_players",
+            "ALTER TABLE registered_players_rebuilt RENAME TO registered_players",
+            @"CREATE TABLE IF NOT EXISTS player_output_rates (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                player_id INTEGER NOT NULL REFERENCES registered_players(id) ON DELETE CASCADE,
+                rate_hz INTEGER NOT NULL,
+                UNIQUE (player_id, rate_hz)
+            ) STRICT",
+        ]),
     ];
 
     /// <inheritdoc/>
@@ -495,6 +650,13 @@ public sealed class EngineSchema : DatabaseSchema
         new DomainTable(ElementTypes, [ElementEq, ElementFir, ElementGain, ElementDelay, ElementCrossfeed, ElementFirfit, ElementBiquad]),
         DomainTable.Of<EqShape>(EqShapes),
         DomainTable.Of<CrossfeedPreset>(CrossfeedPresets),
+        new DomainTable(OutputBackends, [.. BackendNames.Values]),
+        DomainTable.Of<LuxHPA.Protocol.Messages.VolumeControl>(VolumeControls),
+        DomainTable.Of<LuxHPA.Protocol.Messages.DsdChoice>(DsdChoices),
+        DomainTable.Of<LuxHPA.Protocol.Messages.DeviceSample>(DeviceSamples),
+        DomainTable.Of<LuxHPA.Protocol.Messages.BufferRequestUnit>(BufferUnits),
+        DomainTable.Of<LuxHPA.Protocol.Messages.PeriodRequestUnit>(PeriodUnits),
+        new DomainTable(OutputIos, [IoReadWrite, IoMemoryMapped]),
     ];
 
     #endregion

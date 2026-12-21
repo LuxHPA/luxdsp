@@ -10,14 +10,30 @@ using LuxHPA.Protocol.Messages;
 namespace LuxDsp.Engine.Players;
 
 /// <summary>
-/// The saved settings of a player that registers: its profile id, its conversion, the device gains the source
-/// did not hold when it left, and its log level
+/// The saved settings of a player that registers: its name, its profile id, its conversion, the device gains the
+/// source did not hold when it left, its log level and the output LuxDSP configures for it
 /// </summary>
+/// <param name="Name">The name of the player; <see langword="null"/> for a player LuxDSP has not named yet</param>
 /// <param name="ProfileId">The id of the assigned profile</param>
 /// <param name="Conversion">The saved conversion</param>
 /// <param name="PendingVolume">The stored device gains, without a neutral volume</param>
 /// <param name="LogLevel">The log level the player runs at</param>
-internal sealed record StoredPlayer(string? ProfileId, PlayerConversion Conversion, PendingVolume? PendingVolume, LogLevel LogLevel);
+/// <param name="Output">The saved output configuration; <see langword="null"/> until LuxDSP configures the player</param>
+internal sealed record StoredPlayer(
+    string? Name,
+    string? ProfileId,
+    PlayerConversion Conversion,
+    PendingVolume? PendingVolume,
+    LogLevel LogLevel,
+    SavedOutput? Output);
+
+/// <summary>
+/// The name and the output configuration of a registered player
+/// </summary>
+/// <param name="Name">The name of the player; <see langword="null"/> for a player LuxDSP has not named yet</param>
+/// <param name="SelfConfigured">The player configures its output itself</param>
+/// <param name="Output">The saved output configuration; <see langword="null"/> until LuxDSP configures the player</param>
+internal sealed record StoredOutput(string? Name, bool SelfConfigured, SavedOutput? Output);
 
 /// <summary>
 /// The saved settings of a registered player that the API edits
@@ -35,7 +51,8 @@ internal sealed record StoredAssignment(ProfileAssignment? Profile, AssignmentEr
 
 /// <summary>
 /// The <c>registered_players</c> table with the conversion of each player, in its columns and in the sections of
-/// <c>player_conversion_sections</c>, and the revisions of the <c>profiles</c> it refers to
+/// <c>player_conversion_sections</c>, the output configuration of each player LuxDSP configures, in its columns and in
+/// the rates of <c>player_output_rates</c>, and the revisions of the <c>profiles</c> it refers to
 /// </summary>
 internal sealed class PlayerStore : SqliteStore
 {
@@ -55,16 +72,18 @@ internal sealed class PlayerStore : SqliteStore
     #region Public methods
 
     /// <summary>
-    /// Inserts the player's row, or renames it, and returns its saved settings; <see langword="null"/> when the MAC
-    /// belongs to another id
+    /// Inserts the player's row, or updates who configures it, and returns its saved settings; <see langword="null"/>
+    /// when the MAC belongs to another id. A player that configures itself renames its row with the name it declares;
+    /// LuxDSP names the players it configures
     /// </summary>
     /// <param name="playerId">The player id</param>
-    /// <param name="name">The name the player declared</param>
+    /// <param name="name">The name the player declared; <see langword="null"/> for a player LuxDSP configures</param>
+    /// <param name="selfConfigured">The player configures its output itself</param>
     /// <param name="mac">The MAC derived from the player id</param>
     /// <param name="cancellation">Cancels the registration</param>
     /// <returns>The saved settings of the player; <see langword="null"/> when the MAC belongs to another id</returns>
     /// <exception cref="SqliteException">The database failed</exception>
-    public async Task<StoredPlayer?> RegisterAsync(string playerId, string name, byte[] mac, CancellationToken cancellation)
+    public async Task<StoredPlayer?> RegisterAsync(string playerId, string? name, bool selfConfigured, byte[] mac, CancellationToken cancellation)
     {
         await using SqliteConnection connection = await this.OpenAsync();
         await using SqliteTransaction transaction = connection.BeginTransaction();
@@ -80,14 +99,17 @@ internal sealed class PlayerStore : SqliteStore
         await using SqliteCommand upsert = Command(
             connection,
             transaction,
-            @"INSERT INTO registered_players (player_key, mac, display_name, bit_perfect, conversion_mode_id, log_level_id)
-                VALUES ($player, $mac, $name, $bitPerfect, $mode, $level)
-            ON CONFLICT(player_key) DO UPDATE SET display_name = excluded.display_name
+            @"INSERT INTO registered_players (player_key, mac, display_name, bit_perfect, conversion_mode_id, log_level_id, self_configured)
+                VALUES ($player, $mac, $name, $bitPerfect, $mode, $level, $selfConfigured)
+            ON CONFLICT(player_key) DO UPDATE SET
+                display_name = COALESCE(excluded.display_name, registered_players.display_name),
+                self_configured = excluded.self_configured
             RETURNING id, mac, (SELECT profile_key FROM profiles WHERE id = profile_id), pending_volume_left, pending_volume_right,
-                bit_perfect, conversion_mode_id, opus_bitrate_kbps, log_level_id",
+                bit_perfect, conversion_mode_id, opus_bitrate_kbps, log_level_id, display_name",
             new CommandParameter("$player", playerId),
             new CommandParameter("$mac", mac),
             new CommandParameter("$name", name),
+            new CommandParameter("$selfConfigured", selfConfigured),
             new CommandParameter("$bitPerfect", PlayerConversion.Default.BitPerfect),
             new CommandParameter("$mode", this.Domains.Id(EngineSchema.ConversionModes, EngineSchema.ModeAutomatic)),
             new CommandParameter("$level", this.Domains.Id(EngineSchema.PlayerLogLevels, LogLevel.Info)));
@@ -96,6 +118,7 @@ internal sealed class PlayerStore : SqliteStore
         PendingVolume? pendingVolume = null;
         ConversionRow conversion;
         LogLevel logLevel;
+        string? displayName;
         await using (SqliteDataReader row = await upsert.ExecuteReaderAsync(cancellation))
         {
             await row.ReadAsync(cancellation);
@@ -111,9 +134,15 @@ internal sealed class PlayerStore : SqliteStore
                 pendingVolume = new PendingVolume(row.GetInt32(3), row.GetInt32(4), null);
             conversion = new ConversionRow(row.GetInt64(5) != 0, row.GetInt64(6), row.IsDBNull(7) ? null : row.GetInt64(7));
             logLevel = this.Domains.Value<LogLevel>(EngineSchema.PlayerLogLevels, row.GetInt64(8));
+            displayName = row.IsDBNull(9) ? null : row.GetString(9);
         }
         StoredPlayer stored = new StoredPlayer(
-            profileId, await this.ReadConversionAsync(connection, transaction, rowId, conversion, cancellation), pendingVolume, logLevel);
+            displayName,
+            profileId,
+            await this.ReadConversionAsync(connection, transaction, rowId, conversion, cancellation),
+            pendingVolume,
+            logLevel,
+            await this.ReadOutputAsync(connection, transaction, rowId, cancellation));
         await transaction.CommitAsync(cancellation);
         return stored;
     }
@@ -270,6 +299,112 @@ internal sealed class PlayerStore : SqliteStore
     }
 
     /// <summary>
+    /// The name and the output configuration of a player; <see langword="null"/> when it is not registered
+    /// </summary>
+    /// <param name="playerId">The player</param>
+    /// <param name="cancellation">Cancels the read</param>
+    /// <returns>The name and the output configuration; <see langword="null"/> when the player is not registered</returns>
+    /// <exception cref="SqliteException">The database failed</exception>
+    public async Task<StoredOutput?> OutputConfigAsync(string playerId, CancellationToken cancellation)
+    {
+        await using SqliteConnection connection = await this.OpenAsync();
+        // One read transaction: the columns and the rates of the configuration are of the same moment
+        await using SqliteTransaction transaction = connection.BeginTransaction(deferred: true);
+        long id;
+        string? name;
+        bool selfConfigured;
+        await using (SqliteCommand read = Command(
+            connection,
+            transaction,
+            "SELECT id, display_name, self_configured FROM registered_players WHERE player_key = $player",
+            new CommandParameter("$player", playerId)))
+        await using (SqliteDataReader reader = await read.ExecuteReaderAsync(cancellation))
+        {
+            if (!await reader.ReadAsync(cancellation))
+                return null;
+            id = reader.GetInt64(0);
+            name = reader.IsDBNull(1) ? null : reader.GetString(1);
+            selfConfigured = reader.GetInt64(2) != 0;
+        }
+        return new StoredOutput(name, selfConfigured, await this.ReadOutputAsync(connection, transaction, id, cancellation));
+    }
+
+    /// <summary>
+    /// Saves the name and the output configuration of a player, the rates of the configuration in place of the stored
+    /// ones; returns whether the player is registered
+    /// </summary>
+    /// <param name="playerId">The player</param>
+    /// <param name="name">The name of the player</param>
+    /// <param name="output">The output configuration</param>
+    /// <param name="cancellation">Cancels the save</param>
+    /// <returns>Whether the player is registered</returns>
+    /// <exception cref="SqliteException">The database failed</exception>
+    public async Task<bool> SaveOutputConfigAsync(string playerId, string name, SavedOutput output, CancellationToken cancellation)
+    {
+        OutputConfig config = output.Config;
+        await using SqliteConnection connection = await this.OpenAsync();
+        await using SqliteTransaction transaction = connection.BeginTransaction();
+        long id;
+        await using (SqliteCommand update = Command(
+            connection,
+            transaction,
+            @"UPDATE registered_players SET display_name = $name, output_backend_id = $backend, device_key = $device,
+                device_name = $deviceName, volume_control_id = $volume, mixer_name = $mixerName, mixer_index = $mixerIndex,
+                mixer_key = $mixerKey, dsd_choice_id = $dsd, exclusive = $exclusive, max_rate_hz = $maxRate,
+                output_buffer_kib = $outputBuffer, device_buffer = $deviceBuffer, device_buffer_unit_id = $deviceBufferUnit,
+                device_period = $devicePeriod, device_period_unit_id = $devicePeriodUnit, device_sample_id = $sample,
+                output_io_id = $io, alsa_double_open = $doubleOpen, alsa_pcm_bridge = $pcmBridge,
+                realtime_priority = $priority, rate_change_delay_ms = $rateDelay, dsd_switch_delay_ms = $dsdDelay,
+                idle_close_seconds = $idleClose
+            WHERE player_key = $player RETURNING id",
+            new CommandParameter("$name", name),
+            new CommandParameter("$backend", this.Domains.Id(EngineSchema.OutputBackends, EngineSchema.BackendNames[config.Device.Backend])),
+            new CommandParameter("$device", config.Device.Id),
+            new CommandParameter("$deviceName", output.DeviceName),
+            new CommandParameter("$volume", this.Domains.Id(EngineSchema.VolumeControls, config.Volume)),
+            new CommandParameter("$mixerName", config.Mixer?.Name),
+            new CommandParameter("$mixerIndex", config.Mixer?.Index),
+            new CommandParameter("$mixerKey", config.Mixer?.Id),
+            new CommandParameter("$dsd", config.Dsd is DsdChoice dsd ? this.Domains.Id(EngineSchema.DsdChoices, dsd) : null),
+            new CommandParameter("$exclusive", config.Access == DeviceAccess.Exclusive),
+            new CommandParameter("$maxRate", config.MaxRateHz),
+            new CommandParameter("$outputBuffer", config.OutputBufferKib),
+            new CommandParameter("$deviceBuffer", config.DeviceBuffer?.Value),
+            new CommandParameter("$deviceBufferUnit", config.DeviceBuffer is BufferRequest buffer ? this.Domains.Id(EngineSchema.BufferUnits, buffer.Unit) : null),
+            new CommandParameter("$devicePeriod", config.DevicePeriod?.Value),
+            new CommandParameter("$devicePeriodUnit", config.DevicePeriod is PeriodRequest period ? this.Domains.Id(EngineSchema.PeriodUnits, period.Unit) : null),
+            new CommandParameter("$sample", config.PcmSample is DeviceSample sample ? this.Domains.Id(EngineSchema.DeviceSamples, sample) : null),
+            // The transfer the device chooses is the absence of one
+            new CommandParameter("$io", config.Io is OutputIo io && io != OutputIo.Auto ? this.Domains.Id(EngineSchema.OutputIos, io) : null),
+            new CommandParameter("$doubleOpen", config.AlsaDoubleOpen),
+            new CommandParameter("$pcmBridge", config.AlsaPcmBridge),
+            new CommandParameter("$priority", config.RealtimePriority),
+            new CommandParameter("$rateDelay", config.RateChangeDelayMs),
+            new CommandParameter("$dsdDelay", config.DsdSwitchDelayMs),
+            new CommandParameter("$idleClose", config.IdleCloseSeconds),
+            new CommandParameter("$player", playerId)))
+        {
+            if (await update.ExecuteScalarAsync(cancellation) is not long row)
+                return false;
+            id = row;
+        }
+        await using (SqliteCommand delete = Command(connection, transaction, "DELETE FROM player_output_rates WHERE player_id = $player", new CommandParameter("$player", id)))
+            await delete.ExecuteNonQueryAsync(cancellation);
+        foreach (uint rate in (IEnumerable<uint>?)config.RatesHz ?? [])
+        {
+            await using SqliteCommand insert = Command(
+                connection,
+                transaction,
+                "INSERT INTO player_output_rates (player_id, rate_hz) VALUES ($player, $rate)",
+                new CommandParameter("$player", id),
+                new CommandParameter("$rate", rate));
+            await insert.ExecuteNonQueryAsync(cancellation);
+        }
+        await transaction.CommitAsync(cancellation);
+        return true;
+    }
+
+    /// <summary>
     /// Every registered player, by name
     /// </summary>
     /// <param name="cancellation">Cancels the read</param>
@@ -281,11 +416,19 @@ internal sealed class PlayerStore : SqliteStore
         await using SqliteCommand read = Command(
             connection,
             null,
-            "SELECT player_key, display_name, (SELECT profile_key FROM profiles WHERE id = profile_id) FROM registered_players ORDER BY display_name COLLATE NOCASE, player_key");
+            @"SELECT player_key, display_name, (SELECT profile_key FROM profiles WHERE id = profile_id), self_configured, output_backend_id IS NOT NULL
+            FROM registered_players ORDER BY COALESCE(display_name, player_key) COLLATE NOCASE, player_key");
         await using SqliteDataReader reader = await read.ExecuteReaderAsync(cancellation);
         List<RegisteredPlayer> players = new List<RegisteredPlayer>();
         while (await reader.ReadAsync(cancellation))
-            players.Add(new RegisteredPlayer(reader.GetString(0), reader.GetString(1), reader.IsDBNull(2) ? null : reader.GetString(2)));
+        {
+            players.Add(new RegisteredPlayer(
+                reader.GetString(0),
+                reader.IsDBNull(1) ? null : reader.GetString(1),
+                reader.IsDBNull(2) ? null : reader.GetString(2),
+                reader.GetInt64(3) != 0,
+                reader.GetInt64(4) != 0));
+        }
         return players;
     }
 
@@ -557,6 +700,80 @@ internal sealed class PlayerStore : SqliteStore
                 await output.ExecuteNonQueryAsync(cancellation);
         }
         return true;
+    }
+
+    /// <summary>
+    /// The saved output configuration of the player <paramref name="playerId"/>, from the columns of its row and the
+    /// rates of <c>player_output_rates</c>; <see langword="null"/> until LuxDSP configures the player
+    /// </summary>
+    /// <param name="connection">The open connection</param>
+    /// <param name="transaction">The transaction of the read</param>
+    /// <param name="playerId">The id of the row of the player</param>
+    /// <param name="cancellation">Cancels the read</param>
+    /// <returns>The output configuration; <see langword="null"/> until LuxDSP configures the player</returns>
+    private async Task<SavedOutput?> ReadOutputAsync(SqliteConnection connection, SqliteTransaction transaction, long playerId, CancellationToken cancellation)
+    {
+        List<uint> rates = new List<uint>();
+        await using (SqliteCommand read = Command(
+            connection,
+            transaction,
+            "SELECT rate_hz FROM player_output_rates WHERE player_id = $player ORDER BY rate_hz",
+            new CommandParameter("$player", playerId)))
+        await using (SqliteDataReader reader = await read.ExecuteReaderAsync(cancellation))
+        {
+            while (await reader.ReadAsync(cancellation))
+                rates.Add(checked((uint)reader.GetInt64(0)));
+        }
+        await using SqliteCommand columns = Command(
+            connection,
+            transaction,
+            @"SELECT output_backend_id, device_key, device_name, volume_control_id, mixer_name, mixer_index, mixer_key, dsd_choice_id,
+                exclusive, max_rate_hz, output_buffer_kib, device_buffer, device_buffer_unit_id, device_period, device_period_unit_id,
+                device_sample_id, output_io_id, alsa_double_open, alsa_pcm_bridge, realtime_priority, rate_change_delay_ms,
+                dsd_switch_delay_ms, idle_close_seconds
+            FROM registered_players WHERE id = $player AND output_backend_id IS NOT NULL",
+            new CommandParameter("$player", playerId));
+        await using SqliteDataReader row = await columns.ExecuteReaderAsync(cancellation);
+        if (!await row.ReadAsync(cancellation))
+            return null;
+        string backend = this.Domains.Name(EngineSchema.OutputBackends, row.GetInt64(0));
+        OutputConfig config = new OutputConfig
+        {
+            Device = new DeviceRef
+            {
+                Backend = EngineSchema.BackendNames.First(pair => pair.Value == backend).Key,
+                Id = row.IsDBNull(1) ? null : row.GetString(1),
+            },
+            Volume = this.Domains.Value<VolumeControl>(EngineSchema.VolumeControls, row.GetInt64(3)),
+            Mixer = row.IsDBNull(4)
+                ? null
+                : new MixerChoice
+                {
+                    Name = row.GetString(4),
+                    Index = row.IsDBNull(5) ? null : checked((uint)row.GetInt64(5)),
+                    Id = row.IsDBNull(6) ? null : row.GetString(6),
+                },
+            Dsd = row.IsDBNull(7) ? null : this.Domains.Value<DsdChoice>(EngineSchema.DsdChoices, row.GetInt64(7)),
+            Access = row.GetInt64(8) != 0 ? DeviceAccess.Exclusive : DeviceAccess.Shared,
+            MaxRateHz = row.IsDBNull(9) ? null : checked((uint)row.GetInt64(9)),
+            RatesHz = rates.Count == 0 ? null : ValueList.Create<uint>([.. rates]),
+            OutputBufferKib = row.IsDBNull(10) ? null : checked((uint)row.GetInt64(10)),
+            DeviceBuffer = row.IsDBNull(11)
+                ? null
+                : new BufferRequest(this.Domains.Value<BufferRequestUnit>(EngineSchema.BufferUnits, row.GetInt64(12)), checked((uint)row.GetInt64(11))),
+            DevicePeriod = row.IsDBNull(13)
+                ? null
+                : new PeriodRequest(this.Domains.Value<PeriodRequestUnit>(EngineSchema.PeriodUnits, row.GetInt64(14)), checked((uint)row.GetInt64(13))),
+            PcmSample = row.IsDBNull(15) ? null : this.Domains.Value<DeviceSample>(EngineSchema.DeviceSamples, row.GetInt64(15)),
+            Io = row.IsDBNull(16) ? null : this.Domains.Value<OutputIo>(EngineSchema.OutputIos, row.GetInt64(16)),
+            AlsaDoubleOpen = row.GetInt64(17) != 0,
+            AlsaPcmBridge = row.GetInt64(18) != 0,
+            RealtimePriority = row.IsDBNull(19) ? null : checked((uint)row.GetInt64(19)),
+            RateChangeDelayMs = checked((uint)row.GetInt64(20)),
+            DsdSwitchDelayMs = checked((uint)row.GetInt64(21)),
+            IdleCloseSeconds = row.IsDBNull(22) ? null : checked((uint)row.GetInt64(22)),
+        };
+        return new SavedOutput(config, row.IsDBNull(2) ? null : row.GetString(2));
     }
 
     /// <summary>

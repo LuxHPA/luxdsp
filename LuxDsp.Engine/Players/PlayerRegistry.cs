@@ -21,18 +21,20 @@ namespace LuxDsp.Engine.Players;
 /// What a player declares in its <c>Hello</c>, and where it connects from
 /// </summary>
 /// <param name="PlayerId">The player id</param>
-/// <param name="Name">The player name</param>
+/// <param name="ConfigSource">Who configures the output of the player</param>
+/// <param name="Name">The player name; <see langword="null"/> for a player LuxDSP configures</param>
 /// <param name="Info">The player information</param>
-/// <param name="Capabilities">The formats it accepts</param>
+/// <param name="Capabilities">The formats it accepts; <see langword="null"/> until a player LuxDSP configures declares them</param>
 /// <param name="PlayerJiffies">Its clock when it sent <c>Hello</c></param>
 /// <param name="ControlAddress">The address of the control connection, as text</param>
 /// <param name="Client">Who connects: the home network, or a device logged in through the proxy</param>
 /// <param name="Resume">The session the player resumes, if any</param>
 internal sealed record HelloData(
     string PlayerId,
-    string Name,
+    ConfigSource ConfigSource,
+    string? Name,
     PlayerInfo Info,
-    Capabilities Capabilities,
+    Capabilities? Capabilities,
     uint PlayerJiffies,
     string ControlAddress,
     string Client,
@@ -1146,7 +1148,7 @@ public sealed partial class PlayerRegistry
     {
         try
         {
-            StoredPlayer? stored = await this._store.RegisterAsync(hello.PlayerId, hello.Name, mac, cancellation);
+            StoredPlayer? stored = await this._store.RegisterAsync(hello.PlayerId, hello.Name, hello.ConfigSource == ConfigSource.Player, mac, cancellation);
             if (stored is null)
                 throw RegistrationException.Collision();
             ProfileAssignment? profile = null;
@@ -1156,7 +1158,7 @@ public sealed partial class PlayerRegistry
                 if (profile is null)
                     throw RegistrationException.Storage(new InvalidOperationException("the assigned profile does not exist"));
             }
-            return new StoredRegistration(profile, stored.Conversion, stored.PendingVolume, stored.LogLevel);
+            return new StoredRegistration(stored.Name, profile, stored.Conversion, stored.PendingVolume, stored.LogLevel, stored.Output);
         }
         catch (SqliteException error)
         {
@@ -1653,11 +1655,19 @@ public sealed partial class PlayerRegistry
     /// <summary>
     /// The saved settings a registering player starts from
     /// </summary>
+    /// <param name="Name">The name of the player; <see langword="null"/> for a player LuxDSP has not named yet</param>
     /// <param name="Profile">The assigned profile, at its current revision</param>
     /// <param name="Conversion">The saved conversion</param>
     /// <param name="PendingVolume">The device gains the source did not hold when the player left</param>
     /// <param name="LogLevel">The log level the player runs at</param>
-    private sealed record StoredRegistration(ProfileAssignment? Profile, PlayerConversion Conversion, PendingVolume? PendingVolume, LogLevel LogLevel);
+    /// <param name="Output">The saved output configuration; <see langword="null"/> until LuxDSP configures the player</param>
+    private sealed record StoredRegistration(
+        string? Name,
+        ProfileAssignment? Profile,
+        PlayerConversion Conversion,
+        PendingVolume? PendingVolume,
+        LogLevel LogLevel,
+        SavedOutput? Output);
 
     /// <summary>
     /// The output a player opened for an epoch

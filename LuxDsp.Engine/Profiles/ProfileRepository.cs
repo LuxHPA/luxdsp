@@ -90,7 +90,7 @@ public sealed class ProfileRepository : SqliteStore
         await using (SqliteCommand command = Command(
             connection,
             transaction,
-            "SELECT r.player_key, r.display_name, p.profile_key FROM registered_players AS r JOIN profiles AS p ON p.id = r.profile_id ORDER BY r.display_name COLLATE NOCASE, r.player_key"))
+            "SELECT r.player_key, COALESCE(r.display_name, r.player_key), p.profile_key FROM registered_players AS r JOIN profiles AS p ON p.id = r.profile_id ORDER BY COALESCE(r.display_name, r.player_key) COLLATE NOCASE, r.player_key"))
         await using (SqliteDataReader reader = await command.ExecuteReaderAsync())
         {
             while (await reader.ReadAsync())

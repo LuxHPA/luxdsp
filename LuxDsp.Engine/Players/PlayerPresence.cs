@@ -306,9 +306,14 @@ public sealed record ConversionContext(PlayerConversion Conversion, string? Prof
 /// A player the server keeps the identity and the settings of
 /// </summary>
 /// <param name="Id">The player id</param>
-/// <param name="Name">The name it declared last</param>
+/// <param name="Name">
+/// The name it declared last when it configures itself, the one LuxDSP gave it otherwise; <see langword="null"/> until
+/// LuxDSP gives one
+/// </param>
 /// <param name="Profile">The id of the assigned profile</param>
-public sealed record RegisteredPlayer(string Id, string Name, string? Profile);
+/// <param name="SelfConfigured">The player configures its output itself</param>
+/// <param name="Configured">LuxDSP saved an output configuration for the player</param>
+public sealed record RegisteredPlayer(string Id, string? Name, string? Profile, bool SelfConfigured, bool Configured);
 
 /// <summary>
 /// The log lines a player sent in one batch

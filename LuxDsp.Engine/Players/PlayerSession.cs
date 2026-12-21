@@ -236,7 +236,7 @@ internal sealed partial class PlayerSession
             try
             {
                 lease = await this._registry.ReserveControlAsync(
-                    new HelloData(hello.PlayerId, hello.Name, hello.Info, hello.Capabilities, hello.PlayerJiffies, address, client, hello.Resume),
+                    new HelloData(hello.PlayerId, hello.ConfigSource, hello.Name, hello.Info, hello.Capabilities, hello.PlayerJiffies, address, client, hello.Resume),
                     shutdown);
             }
             catch (RegistrationException error)
@@ -892,7 +892,7 @@ internal sealed partial class PlayerSession
     /// <param name="address">The address of the player</param>
     /// <param name="version">The version of the player</param>
     [LoggerMessage(Level = Microsoft.Extensions.Logging.LogLevel.Information, Message = "player connected player_id={PlayerId} name={Name} address={Address} version={Version}")]
-    private static partial void LogPlayerConnected(ILogger logger, string playerId, string name, string address, string version);
+    private static partial void LogPlayerConnected(ILogger logger, string playerId, string? name, string address, string version);
 
     /// <summary>
     /// Logs the end of the control connection of a player
