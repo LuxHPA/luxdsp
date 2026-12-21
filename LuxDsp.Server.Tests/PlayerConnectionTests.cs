@@ -323,6 +323,26 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
     }
 
     /// <summary>
+    /// Another player registers while a change of output waits for the answer of its player
+    /// </summary>
+    [Fact]
+    public async Task AnotherPlayerRegistersWhileAChangeWaits()
+    {
+        string cookie = await this.LoginAsync();
+        await using Session slow = await this.OpenAsync(ServerHello("player-slow"), cookie);
+        Assert.IsType<ControlMessage.SetLogLevel>(await slow.Control.ReadAsync());
+        Task<ControlMessage.OutputConfigApplied> apply =
+            this._registry.ApplyOutputAsync("player-slow", "Garage", new SavedOutput(StdoutOutput, null), CancellationToken.None);
+        ControlMessage.SetOutputConfig sent = Assert.IsType<ControlMessage.SetOutputConfig>(await slow.Control.ReadAsync());
+
+        await using Session other = await this.ConnectAsync("player-other", cookie, null).WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.False(apply.IsCompleted);
+
+        await slow.Control.SendAsync(Applied(sent, ConfigResult.Applied));
+        Assert.Equal(ConfigResult.Applied, (await apply).Result);
+    }
+
+    /// <summary>
     /// A request to a player that leaves before it answers fails at once, without waiting for its timeout
     /// </summary>
     [Fact]

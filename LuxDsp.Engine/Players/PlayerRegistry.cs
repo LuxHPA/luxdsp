@@ -333,6 +333,12 @@ public sealed partial class PlayerRegistry
     private readonly SemaphoreSlim _registration = new SemaphoreSlim(1, 1);
 
     /// <summary>
+    /// The gate of each player that a registration or a change of its output holds, by player id: a registration of
+    /// the player reads its configuration once a change of it is saved, while the other players register meanwhile
+    /// </summary>
+    private readonly Dictionary<string, PlayerGate> _gates = new Dictionary<string, PlayerGate>(StringComparer.Ordinal);
+
+    /// <summary>
     /// The lock of the state below; a flow lock is taken only inside it
     /// </summary>
     private readonly Lock _state = new Lock();
@@ -613,7 +619,7 @@ public sealed partial class PlayerRegistry
     /// <exception cref="InvalidOperationException">The player is not registered</exception>
     public async Task<ControlMessage.OutputConfigApplied> ApplyOutputAsync(string playerId, string name, SavedOutput output, CancellationToken cancellation)
     {
-        await this._registration.WaitAsync(cancellation);
+        PlayerGate gate = await this.EnterAsync(playerId, cancellation);
         try
         {
             ControlMessage.OutputConfigApplied answer = await this.RequestAsync<ControlMessage.OutputConfigApplied>(
@@ -627,7 +633,7 @@ public sealed partial class PlayerRegistry
         }
         finally
         {
-            this._registration.Release();
+            this.Leave(playerId, gate);
         }
     }
 
@@ -643,12 +649,20 @@ public sealed partial class PlayerRegistry
     /// <exception cref="InvalidOperationException">The player is not registered</exception>
     public async Task RenameAsync(string playerId, string name, SavedOutput output, CancellationToken cancellation)
     {
-        if (!await this._store.SaveOutputConfigAsync(playerId, name, output, cancellation))
-            throw new InvalidOperationException("player not found");
-        lock (this._state)
+        PlayerGate gate = await this.EnterAsync(playerId, cancellation);
+        try
         {
-            if (this._byPlayer.TryGetValue(playerId, out Entry? entry))
-                entry.Name = name;
+            if (!await this._store.SaveOutputConfigAsync(playerId, name, output, cancellation))
+                throw new InvalidOperationException("player not found");
+            lock (this._state)
+            {
+                if (this._byPlayer.TryGetValue(playerId, out Entry? entry))
+                    entry.Name = name;
+            }
+        }
+        finally
+        {
+            this.Leave(playerId, gate);
         }
     }
 
@@ -929,7 +943,17 @@ public sealed partial class PlayerRegistry
     /// <exception cref="RegistrationException">The player cannot register</exception>
     internal async Task<ControlLease> ReserveControlAsync(HelloData hello, CancellationToken cancellation)
     {
-        await this._registration.WaitAsync(cancellation);
+        // The gate of the player first: a change of its output may hold it while the player answers
+        PlayerGate gate = await this.EnterAsync(hello.PlayerId, cancellation);
+        try
+        {
+            await this._registration.WaitAsync(cancellation);
+        }
+        catch (OperationCanceledException)
+        {
+            this.Leave(hello.PlayerId, gate);
+            throw;
+        }
         try
         {
             Entry? replaced = null;
@@ -1011,6 +1035,57 @@ public sealed partial class PlayerRegistry
         finally
         {
             this._registration.Release();
+            this.Leave(hello.PlayerId, gate);
+        }
+    }
+
+    /// <summary>
+    /// Takes the gate of <paramref name="playerId"/>, waiting for the registration or the change that holds it
+    /// </summary>
+    /// <param name="playerId">The player</param>
+    /// <param name="cancellation">Cancels the wait</param>
+    /// <returns>The gate, to give back with <see cref="Leave"/></returns>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellation"/> fired</exception>
+    private async Task<PlayerGate> EnterAsync(string playerId, CancellationToken cancellation)
+    {
+        PlayerGate? gate;
+        lock (this._gates)
+        {
+            if (!this._gates.TryGetValue(playerId, out gate))
+            {
+                gate = new PlayerGate();
+                this._gates.Add(playerId, gate);
+            }
+            gate.Users++;
+        }
+        try
+        {
+            await gate.Semaphore.WaitAsync(cancellation);
+        }
+        catch (OperationCanceledException)
+        {
+            lock (this._gates)
+            {
+                if (--gate.Users == 0)
+                    this._gates.Remove(playerId);
+            }
+            throw;
+        }
+        return gate;
+    }
+
+    /// <summary>
+    /// Gives back the gate of <paramref name="playerId"/>; the last user removes it
+    /// </summary>
+    /// <param name="playerId">The player</param>
+    /// <param name="gate">The gate taken with <see cref="EnterAsync"/></param>
+    private void Leave(string playerId, PlayerGate gate)
+    {
+        gate.Semaphore.Release();
+        lock (this._gates)
+        {
+            if (--gate.Users == 0)
+                this._gates.Remove(playerId);
         }
     }
 
@@ -1998,6 +2073,22 @@ public sealed partial class PlayerRegistry
     /// <param name="Epoch">The epoch</param>
     /// <param name="Device">The output</param>
     private sealed record OpenedOutput(ulong Epoch, OutputDevice Device);
+
+    /// <summary>
+    /// The gate of one player, with the registrations and changes that hold it or wait for it
+    /// </summary>
+    private sealed class PlayerGate
+    {
+        /// <summary>
+        /// One holder at a time
+        /// </summary>
+        public SemaphoreSlim Semaphore { get; } = new SemaphoreSlim(1, 1);
+
+        /// <summary>
+        /// The holder and the waiters, under the lock of the gates
+        /// </summary>
+        public int Users { get; set; }
+    }
 
     /// <summary>
     /// A request sent to a player that waits for its answer
