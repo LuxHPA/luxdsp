@@ -1,4 +1,4 @@
-.TH LUXDSP 8 "December 14, 2026" "Lux High Precision Audio" "Lux High Precision Audio Manual"
+.TH LUXDSP 8 "December 21, 2026" "Lux High Precision Audio" "Lux High Precision Audio Manual"
 .SH NAME
 luxdsp \- audio server of Lux High Precision Audio
 .SH SYNOPSIS
@@ -64,6 +64,48 @@ which connects from its bridge, such as 172.17.0.1.
 At start the server checks sox_ng2.
 When the check fails it keeps running with the audio disabled, and the web
 interface shows the reason.
+.SH PLAYERS
+LuxPlayer takes its output from the server: the device, the volume, DSD, the
+rates and the buffers are set in the window of the player, in the web
+interface, and the server sends them to the player at every connection.
+The page of the players shows each one in a state, the same as
+.B state
+in
+.BR /api/players :
+.TP
+.B to_activate
+A new player, connected, without an output.
+The music servers do not see it.
+Its window sets its name and its output; the server sends the output to the
+player and saves both once the player applies it.
+.TP
+.B applying
+The player has the output and has not answered, or has not declared the
+formats it plays yet: a moment, at every connection and at every change.
+.TP
+.B active
+The player applied its output and declared its formats.
+LMS and Roon see it under the name of its window.
+.TP
+.B to_configure
+The device of the output is missing on the player, or the player refused the
+output at the start of a connection, with its reason.
+The player looks for a missing device every 5 seconds and turns
+.B active
+again when it returns; a refused output stays until it is changed in the
+window.
+The music servers do not see the player meanwhile.
+.TP
+.B self_configured
+LuxDroid, and any player that sets its own output: it keeps the name it
+declares, and its window has the conversion only.
+.PP
+A changed output reaches the player at once: the player opens it again, and the
+music servers see the player again once it declares its formats.
+A changed name alone is saved without reaching the player: LMS takes it at the
+next connection of the player, Roon when it enables a zone without a name.
+A forgotten player connects again as
+.BR to_activate .
 .SH ENVIRONMENT
 .TP
 .B LUXDSP_BIND
@@ -73,6 +115,15 @@ or
 .RI [ ipv6 ]: port .
 Default
 .BR 127.0.0.1:8790 .
+A server that listens on an address other than loopback also answers the
+players that look for it on the network, on UDP port 8790 of every IPv4
+address: the answer carries the name of the host, the protocol version, and
+the address and the port of
+.BR LUXDSP_BIND .
+With
+.B 0.0.0.0
+the answer has no address, and the player connects to the one the answer
+comes from.
 .TP
 .B LUXDSP_TRUSTED_PROXIES
 The reverse proxies that reach the server from outside the home: IP addresses
