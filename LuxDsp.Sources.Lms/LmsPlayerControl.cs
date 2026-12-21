@@ -392,6 +392,20 @@ public sealed partial class LmsPlayerControl : IPlayerControl
     }
 
     /// <inheritdoc/>
+    public Task<ArtistDetail> GetArtistAlbumsAsync(string albumRef, int count, CancellationToken cancellationToken)
+    {
+        return this._library.GetArtistAlbumsAsync(albumRef, count, cancellationToken);
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>LMS tells no similar albums: the page is empty</remarks>
+    public Task<Page<Album>> GetSimilarAlbumsAsync(string albumRef, int count, CancellationToken cancellationToken)
+    {
+        LmsLibraryRef.Parse(albumRef, LmsLibraryRef.Album);
+        return Task.FromResult(new Page<Album>(0, 0, Array.Empty<Album>()));
+    }
+
+    /// <inheritdoc/>
     /// <remarks>
     /// The year comes with the album; the rest is gathered from all its tracks. Their format is the album's when they
     /// share codec, sample rate and bits, mixed otherwise; the album was added when its first track was; the folder is the

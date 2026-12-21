@@ -227,12 +227,32 @@ internal sealed class LmsLibrary
     /// <param name="cancellationToken">Stops the queries</param>
     /// <returns>The artist and its albums</returns>
     /// <exception cref="ControlException">No such artist: <see cref="ControlErrorKind.NotFound"/></exception>
-    public async Task<ArtistDetail> GetArtistAsync(string artistRef, int offset, int count, CancellationToken cancellationToken)
+    public Task<ArtistDetail> GetArtistAsync(string artistRef, int offset, int count, CancellationToken cancellationToken)
     {
         LmsLibraryRef artist = LmsLibraryRef.Parse(artistRef, LmsLibraryRef.Artist);
-        LmsArtistList found = await this._calls.CallAsync(token => this._calls.Rpc.GetArtistsAsync(0, 1, new string[] { artist.Term }, token), cancellationToken);
-        LmsArtist first = found.Artists?.FirstOrDefault() ?? throw new ControlException(ControlErrorKind.NotFound, $"unknown artist {artistRef}");
-        return new ArtistDetail(ArtistOf(first), await this.AlbumsAsync(new string[] { artist.Term }, offset, count, cancellationToken));
+        return this.ArtistAsync(artist.Term, new string[] { artist.Term }, offset, count, cancellationToken);
+    }
+
+    /// <summary>
+    /// The artist of an album with the first of its other albums, by title, those it is the album artist of and that are
+    /// not compilations. Without the unified list of artists LMS counts the artists of the tracks as album artists, and
+    /// the albums of Various Artists are the compilations.
+    /// </summary>
+    /// <param name="albumRef">The reference of the album</param>
+    /// <param name="count">The albums at most</param>
+    /// <param name="cancellationToken">Stops the queries</param>
+    /// <returns>The artist and its other albums</returns>
+    /// <exception cref="ControlException">No such album, or an album without artist: <see cref="ControlErrorKind.NotFound"/></exception>
+    public async Task<ArtistDetail> GetArtistAlbumsAsync(string albumRef, int count, CancellationToken cancellationToken)
+    {
+        LmsLibraryRef album = LmsLibraryRef.Parse(albumRef, LmsLibraryRef.Album);
+        LmsAlbumList found = await this._calls.CallAsync(token => this._calls.Rpc.GetAlbumsAsync(0, 1, new string[] { album.Term }, AlbumTags, token), cancellationToken);
+        LmsAlbum first = found.Albums?.FirstOrDefault() ?? throw new ControlException(ControlErrorKind.NotFound, $"unknown album {albumRef}");
+        string artist = LmsLibraryRef.TermOf(LmsLibraryRef.Artist, first.ArtistId)
+                        ?? throw new ControlException(ControlErrorKind.NotFound, $"album {albumRef} has no artist");
+        ArtistDetail detail = await this.ArtistAsync(
+            artist, new string[] { artist, "role_id:ALBUMARTIST", "compilation:0", "sort:album" }, 0, count + 1, cancellationToken);
+        return detail.Without(album.Term, count);
     }
 
     /// <summary>
@@ -543,6 +563,23 @@ internal sealed class LmsLibrary
     #endregion
 
     #region Private methods
+
+    /// <summary>
+    /// An artist with a page of the albums <paramref name="filters"/> select
+    /// </summary>
+    /// <param name="artist">The term of the artist</param>
+    /// <param name="filters">The filters of the albums</param>
+    /// <param name="offset">The index of the first album of the page</param>
+    /// <param name="count">The albums of the page at most</param>
+    /// <param name="cancellationToken">Stops the queries</param>
+    /// <returns>The artist and its albums</returns>
+    /// <exception cref="ControlException">No such artist: <see cref="ControlErrorKind.NotFound"/></exception>
+    private async Task<ArtistDetail> ArtistAsync(string artist, IReadOnlyList<string> filters, int offset, int count, CancellationToken cancellationToken)
+    {
+        LmsArtistList found = await this._calls.CallAsync(token => this._calls.Rpc.GetArtistsAsync(0, 1, new string[] { artist }, token), cancellationToken);
+        LmsArtist first = found.Artists?.FirstOrDefault() ?? throw new ControlException(ControlErrorKind.NotFound, $"unknown artist {artist}");
+        return new ArtistDetail(ArtistOf(first), await this.AlbumsAsync(filters, offset, count, cancellationToken));
+    }
 
     /// <summary>
     /// Where each initial letter starts in the list of <paramref name="command"/> that <paramref name="filters"/>

@@ -274,6 +274,25 @@ public interface IPlayerControl : IAsyncDisposable
     Task<AlbumDetail> GetAlbumAsync(string albumRef, int offset, int count, CancellationToken cancellationToken);
 
     /// <summary>
+    /// The artist of an album with the first of its other albums, those where it is a main performer, in the order of the
+    /// page of the artist
+    /// </summary>
+    /// <param name="albumRef">The <see cref="Album.Ref"/>, of an album with an <see cref="Album.ArtistRef"/></param>
+    /// <param name="count">Most albums returned</param>
+    /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>The artist and its other albums</returns>
+    Task<ArtistDetail> GetArtistAlbumsAsync(string albumRef, int count, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The albums similar to an album, the closest first; the page is empty where the music server tells none
+    /// </summary>
+    /// <param name="albumRef">The <see cref="Album.Ref"/></param>
+    /// <param name="count">Most albums returned</param>
+    /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>The albums</returns>
+    Task<Page<Album>> GetSimilarAlbumsAsync(string albumRef, int count, CancellationToken cancellationToken);
+
+    /// <summary>
     /// What the music server knows of an album of the library, for its sheet of information
     /// </summary>
     /// <param name="albumRef">The <see cref="Album.Ref"/>, of an album not <c>FromService</c></param>

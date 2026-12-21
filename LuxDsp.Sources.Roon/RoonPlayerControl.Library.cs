@@ -238,6 +238,30 @@ public sealed partial class RoonPlayerControl
     }
 
     /// <inheritdoc/>
+    /// <remarks>The artist is the first main performer of the album, with its albums by title</remarks>
+    public async Task<ArtistDetail> GetArtistAlbumsAsync(string albumRef, int count, CancellationToken cancellationToken)
+    {
+        long id = IdOf(albumRef, "album");
+        string artistRef = await this.CallAsync(async (session, token) =>
+        {
+            await using RoonResult<AlbumLite> album = await session.Service<Library>().GetAlbumLiteAsync(id, token);
+            AlbumLite value = album.Value ?? throw new ControlException(ControlErrorKind.NotFound, $"unknown album {albumRef}");
+            return ArtistRef(value) ?? throw new ControlException(ControlErrorKind.NotFound, $"album {albumRef} has no artist");
+        }, cancellationToken);
+        return (await this.GetArtistAsync(artistRef, 0, count + 1, cancellationToken)).Without(albumRef, count);
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The Core finds the albums similar to an album without an order of closeness, so the page is empty
+    /// </remarks>
+    public Task<Page<Album>> GetSimilarAlbumsAsync(string albumRef, int count, CancellationToken cancellationToken)
+    {
+        IdOf(albumRef, "album");
+        return Task.FromResult(new Page<Album>(0, 0, []));
+    }
+
+    /// <inheritdoc/>
     /// <remarks>
     /// The album gives its year, the original release before the release, its format, its date of import and its
     /// loudness range, which the Core has only for an album of the library it analysed. Its discs give the tracks and

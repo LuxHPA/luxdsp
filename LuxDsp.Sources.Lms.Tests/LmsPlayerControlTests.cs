@@ -12,7 +12,7 @@ namespace LuxDsp.Sources.Lms.Tests;
 
 /// <summary>
 /// The control of LMS players against a fake server that answers with the captures of LMS: the players and the state of
-/// a followed player, the format of the albums and their shuffled playing
+/// a followed player, the format of the albums, the other albums of an artist and the shuffled playing of an album
 /// </summary>
 public sealed class LmsPlayerControlTests : IAsyncLifetime
 {
@@ -194,6 +194,20 @@ public sealed class LmsPlayerControlTests : IAsyncLifetime
     }
 
     /// <summary>
+    /// The other albums of the artist of an album are those it is the album artist of, compilations out, by title, and
+    /// leave the album out
+    /// </summary>
+    [Fact]
+    public async Task ArtistAlbumsLeaveOutAppearancesAndTheAlbum()
+    {
+        ArtistDetail detail = await this._control.GetArtistAlbumsAsync("album_id:3", 20, CancellationToken.None);
+
+        Assert.Equal("artist_id:7", detail.Artist.Ref);
+        Assert.Equal(new string[] { "album_id:4" }, detail.Albums.Items.Select(album => album.Ref));
+        Assert.Contains(new string[] { "albums", "0", "21", "artist_id:7", "role_id:ALBUMARTIST", "compilation:0", "sort:album", "tags:alyjKS" }, this._requests);
+    }
+
+    /// <summary>
     /// A favorite that stands for an album of the library finds it without reading any format
     /// </summary>
     [Fact]
@@ -238,8 +252,9 @@ public sealed class LmsPlayerControlTests : IAsyncLifetime
     #region Private methods
 
     /// <summary>
-    /// The answer of the fake server to a request: the captured status for a status, two albums for the albums and
-    /// their first tracks, a favorite of the first album, an empty result otherwise
+    /// The answer of the fake server to a request: the captured status for a status, the first album with its artist,
+    /// two albums for the other albums and their first tracks, the artist, a favorite of the first album, an empty
+    /// result otherwise
     /// </summary>
     /// <param name="terms">The terms of the request</param>
     /// <returns>The answer as JSON</returns>
@@ -248,9 +263,11 @@ public sealed class LmsPlayerControlTests : IAsyncLifetime
         return terms.FirstOrDefault() switch
         {
             "status" => Fixture.Text("JsonRpc/status.json"),
+            "albums" when terms.Contains("album_id:3") => @"{""result"":{""count"":1,""albums_loop"":[{""id"":3,""album"":""Porto"",""artist_id"":7}]}}",
             "albums" => @"{""result"":{""count"":2,""albums_loop"":[{""id"":3,""album"":""Porto""},{""id"":4,""album"":""Porto vecchio""}]}}",
             "tracks" when terms.Contains("album_id:3") => @"{""result"":{""count"":9,""titles_loop"":[{""id"":5,""title"":""Mareggiata"",""type"":""flc"",""samplerate"":""96000"",""samplesize"":""24""}]}}",
             "tracks" => @"{""result"":{""count"":7,""titles_loop"":[{""id"":8,""title"":""Molo"",""type"":""mp3"",""samplerate"":""44100""}]}}",
+            "artists" => @"{""result"":{""count"":1,""artists_loop"":[{""id"":7,""artist"":""Mareggiata""}]}}",
             "favorites" => @"{""result"":{""count"":1,""loop_loop"":[{""id"":""0"",""name"":""Porto"",""isaudio"":1,""url"":""db:album.title=Porto""}]}}",
             _ => @"{""result"":{}}",
         };
