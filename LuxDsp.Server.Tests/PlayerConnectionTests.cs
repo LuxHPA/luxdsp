@@ -265,6 +265,58 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
     }
 
     /// <summary>
+    /// The choices of a draft follow its access: shared access offers the rates and the DoP of shared access, exclusive
+    /// access those of both
+    /// </summary>
+    [Fact]
+    public async Task TheChoicesFollowTheAccessOfTheDraft()
+    {
+        string cookie = await this.LoginAsync();
+        await using Session player = await this.OpenAsync(ServerHello("player-access"), cookie);
+        Assert.IsType<ControlMessage.SetLogLevel>(await player.Control.ReadAsync());
+        DeviceRef speakers = new DeviceRef { Backend = OutputBackend.CoreAudio, Id = "speakers" };
+        OutputConfig shared = StdoutOutput with { Device = speakers, RatesHz = null };
+        OutputConfigChecks checks = new OutputConfigChecks(this._registry, NullLogger.Instance);
+
+        Task<OutputView> check = checks.CheckAsync("player-access", "Desk", shared, CancellationToken.None);
+        ControlMessage.ListDevices list = Assert.IsType<ControlMessage.ListDevices>(await player.Control.ReadAsync());
+        await player.Control.SendAsync(new ControlMessage.Devices
+        {
+            Session = list.Session,
+            RequestId = list.RequestId,
+            Backends = [OutputBackend.CoreAudio],
+            Listed = [new ListedDevice { Backend = OutputBackend.CoreAudio, Id = "speakers", Name = "Speakers", Mixers = [] }],
+        });
+        ControlMessage.QueryDevice query = Assert.IsType<ControlMessage.QueryDevice>(await player.Control.ReadAsync());
+        await player.Control.SendAsync(new ControlMessage.DeviceQueried
+        {
+            Session = query.Session,
+            RequestId = query.RequestId,
+            Device = speakers,
+            HardwareVolume = false,
+            Capabilities = new DeviceCapabilities
+            {
+                Pcm =
+                [
+                    new PcmSupport { Sample = DeviceSample.S32Le, Access = DeviceAccess.Shared, RatesHz = [48_000] },
+                    new PcmSupport { Sample = DeviceSample.S32Le, Access = DeviceAccess.Exclusive, RatesHz = [44_100, 48_000, 176_400] },
+                ],
+                NativeDsd = [],
+                Dop = [new DopSupport { Carrier = DeviceSample.S32Le, Access = DeviceAccess.Exclusive, BitRatesHz = [2_822_400] }],
+            },
+        });
+
+        OutputChoices sharedChoices = (await check).Choices!;
+        Assert.Equal([48_000u], sharedChoices.RatesHz);
+        Assert.Empty(sharedChoices.Dsd);
+        Assert.True(sharedChoices.Exclusive);
+        OutputChoices exclusiveChoices = (await checks.CheckAsync(
+            "player-access", "Desk", shared with { Access = DeviceAccess.Exclusive }, CancellationToken.None)).Choices!;
+        Assert.Equal([44_100u, 48_000u, 176_400u], exclusiveChoices.RatesHz);
+        Assert.Equal([DsdChoice.Dop], exclusiveChoices.Dsd);
+    }
+
+    /// <summary>
     /// A player LuxDSP configures reaches the music servers once it applied its configuration and declared its formats
     /// and its information; a missing device takes it away until the player declares it again, and a configuration it
     /// rejects at the start of a session leaves it to configure with the code of the player

@@ -491,17 +491,22 @@ public sealed partial class OutputConfigChecks
             {
                 if (device is not null)
                 {
+                    // Shared access takes the entries of shared access and those of any access; exclusive takes all
+                    bool exclusiveDraft = config.Access == DeviceAccess.Exclusive;
+                    PcmSupport[] pcmFit = [.. device.Pcm.Where(pcm => exclusiveDraft || pcm.Access != DeviceAccess.Exclusive)];
+                    NativeDsdSupport[] nativeFit = [.. device.NativeDsd.Where(native => exclusiveDraft || native.Access != DeviceAccess.Exclusive)];
+                    bool dopFits = device.Dop.Any(dop => exclusiveDraft || dop.Access != DeviceAccess.Exclusive);
                     dsd = [.. s_backendDsd[kind].Where(choice => choice switch
                     {
-                        DsdChoice.Dop or DsdChoice.Dop24 or DsdChoice.Dop24_3 => device.Dop.Count > 0,
-                        DsdChoice.Native => device.NativeDsd.Count > 0,
-                        _ => device.NativeDsd.Any(native => native.Word == s_dsdWords[choice]),
+                        DsdChoice.Dop or DsdChoice.Dop24 or DsdChoice.Dop24_3 => dopFits,
+                        DsdChoice.Native => nativeFit.Length > 0,
+                        _ => nativeFit.Any(native => native.Word == s_dsdWords[choice]),
                     })];
                     exclusive = kind != OutputBackendKind.Asio
                                 && (device.Pcm.Any(pcm => pcm.Access == DeviceAccess.Exclusive)
                                     || device.NativeDsd.Any(native => native.Access == DeviceAccess.Exclusive)
                                     || device.Dop.Any(dop => dop.Access == DeviceAccess.Exclusive));
-                    rates = [.. device.Pcm.SelectMany(pcm => pcm.RatesHz).Distinct().Order()];
+                    rates = [.. pcmFit.SelectMany(pcm => pcm.RatesHz).Distinct().Order()];
                 }
                 advanced = [.. s_commonAdvanced, .. s_backendAdvanced[kind]];
                 if (kind == OutputBackendKind.Alsa && context.Os == "linux")
