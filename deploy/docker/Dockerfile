@@ -60,12 +60,15 @@ LABEL org.opencontainers.image.title="LuxDSP" \
 
 # sox_ng2 links ALSA dynamically and loads the Vulkan loader at runtime; the
 # self-contained .NET server needs OpenSSL, the CA certificates and ICU, with
-# which it formats the pages of the interface. The image
-# carries no GPU driver: the Vulkan engine finds a device when the container
-# receives the host's GPU and its Vulkan driver, and the server runs on the CPU
-# engine otherwise.
+# which it formats the pages of the interface. The Mesa Vulkan drivers drive
+# the Intel and AMD GPUs of /dev/dri; an NVIDIA GPU comes with its driver from
+# the host through the NVIDIA Container Toolkit. The image keeps only hardware
+# drivers, without Mesa's lavapipe CPU device, so the Vulkan engine finds a
+# device only when the container receives the host's GPU, and the server runs
+# on the CPU engine otherwise.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends libasound2t64 libvulkan1 libssl3t64 libicu76 ca-certificates \
+    && apt-get install -y --no-install-recommends libasound2t64 libvulkan1 mesa-vulkan-drivers libssl3t64 libicu76 ca-certificates \
+    && rm /usr/share/vulkan/icd.d/lvp_icd.json \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=build /out/ /opt/luxdsp/
