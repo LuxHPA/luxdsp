@@ -28,12 +28,7 @@ public sealed class ImpulseLibrary : SqliteStore
     public const int MaxUploadBytes = 32 * 1024 * 1024;
 
     /// <summary>
-    /// Most taps per channel of an uploaded file
-    /// </summary>
-    internal const int MaxUploadTaps = 262_144;
-
-    /// <summary>
-    /// Bound for every stored variant, generated ones included: a long impulse resampled to a much higher rate
+    /// Most taps per channel of a variant, uploaded or generated: a long impulse resampled to a much higher rate
     /// grows in proportion
     /// </summary>
     internal const int MaxVariantTaps = 1 << 23;
@@ -682,24 +677,23 @@ public sealed class ImpulseLibrary : SqliteStore
         DecodedImpulse decoded = await ImpulseDecoder.DecodeAsync(this._engine, this.Storage, upload.Format, upload.SampleRateHz, body, cancellation);
         if (!ProfileDocument.ValidPcmRate(decoded.SampleRateHz))
             throw Invalid("sample_rate", new ErrorParameter("min", 8000), new ErrorParameter("max", 768000));
-        ValidateCoefficients(decoded.Channels, MaxUploadTaps);
+        ValidateCoefficients(decoded.Channels);
         return decoded;
     }
 
     /// <summary>
-    /// Checks that the channels hold 1 to <paramref name="maxTaps"/> finite coefficients each, all of the same length
+    /// Checks that the channels hold 1 to <see cref="MaxVariantTaps"/> finite coefficients each, all of the same length
     /// </summary>
     /// <param name="channels">The coefficients of each channel</param>
-    /// <param name="maxTaps">The most taps per channel</param>
     /// <exception cref="EngineError">The coefficients are invalid</exception>
-    private static void ValidateCoefficients(double[][] channels, int maxTaps)
+    private static void ValidateCoefficients(double[][] channels)
     {
         if (channels.Length == 0
             || channels[0].Length == 0
-            || channels[0].Length > maxTaps
+            || channels[0].Length > MaxVariantTaps
             || channels.Any(channel => channel.Length != channels[0].Length))
         {
-            throw Invalid("taps", new ErrorParameter("max", maxTaps));
+            throw Invalid("taps", new ErrorParameter("max", MaxVariantTaps));
         }
         if (channels.Any(channel => channel.Any(value => !double.IsFinite(value) || Math.Abs(value) > MaxCoefficientAbs)))
             throw Invalid("coefficients", new ErrorParameter("max", MaxCoefficientAbs));
@@ -727,7 +721,7 @@ public sealed class ImpulseLibrary : SqliteStore
     /// <returns>The files written, with their identity and the offset of the main peak</returns>
     private async Task<StoredVariant> WriteVariantAsync(string impulseId, double[][] channels)
     {
-        ValidateCoefficients(channels, MaxVariantTaps);
+        ValidateCoefficients(channels);
         this.Storage.EnsurePrivateDirectory(this.Storage.ImpulseDirectory(impulseId));
         string fileStem = Guid.NewGuid().ToString();
         StringBuilder identity = new StringBuilder();

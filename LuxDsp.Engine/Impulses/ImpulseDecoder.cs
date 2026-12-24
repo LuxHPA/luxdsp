@@ -163,8 +163,8 @@ internal static class ImpulseDecoder
                     throw ImpulseLibrary.Invalid("text_not_numeric", new ErrorParameter("line", lineNumber));
                 output[channel].Add(value);
             }
-            if (output[0].Count > ImpulseLibrary.MaxUploadTaps)
-                throw ImpulseLibrary.Invalid("too_many_taps", new ErrorParameter("max", ImpulseLibrary.MaxUploadTaps));
+            if (output[0].Count > ImpulseLibrary.MaxVariantTaps)
+                throw ImpulseLibrary.Invalid("too_many_taps", new ErrorParameter("max", ImpulseLibrary.MaxVariantTaps));
         }
         if (output.Length == 0)
             throw ImpulseLibrary.Invalid("no_coefficients");
@@ -197,7 +197,7 @@ internal static class ImpulseDecoder
         SoxRun run = await storage.RunSoxAsync(
             engine.Path,
             ["-t", "wav", temporary, "-t", "f64", "-e", "floating-point", "-b", "64", "-L", "-"],
-            ImpulseLibrary.MaxUploadTaps * channels * 8,
+            ImpulseLibrary.MaxVariantTaps * channels * 8,
             s_decodeTimeout,
             cancellation);
         byte[] raw;
@@ -209,7 +209,7 @@ internal static class ImpulseDecoder
             case SoxRun.Rejected:
                 throw ImpulseLibrary.Invalid("wav_unreadable");
             case SoxRun.TooLarge:
-                throw ImpulseLibrary.Invalid("too_many_taps", new ErrorParameter("max", ImpulseLibrary.MaxUploadTaps));
+                throw ImpulseLibrary.Invalid("too_many_taps", new ErrorParameter("max", ImpulseLibrary.MaxVariantTaps));
             default:
                 throw ImpulseLibrary.Invalid("wav_timeout");
         }
