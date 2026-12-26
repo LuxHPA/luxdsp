@@ -217,10 +217,8 @@ public sealed class AuthState
                 this._logger.LogWarning(error, "Session unavailable");
             }
         }
-        catch (Exception error)
+        catch (HttpRequestException error)
         {
-            if (!(error is HttpRequestException || error is JsonException))
-                throw;
             this._logger.LogWarning(error, "Session unavailable");
         }
         finally

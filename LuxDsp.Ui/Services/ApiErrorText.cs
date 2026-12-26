@@ -6,7 +6,6 @@ using LuxDsp.Ui.Localization;
 using LuxHPA.Api.Client;
 using System.Globalization;
 using System.Net;
-using System.Text.Json;
 
 namespace LuxDsp.Ui.Services;
 
@@ -90,7 +89,7 @@ public static class ApiErrorText
     /// </summary>
     /// <param name="error">What the request threw</param>
     /// <returns><see langword="true"/> for a failed request</returns>
-    public static bool IsRequestFailure(this Exception error) => error is ApiException || error is JsonException || error is HttpRequestException;
+    public static bool IsRequestFailure(this Exception error) => error is ApiException || error is HttpRequestException;
 
     /// <summary>
     /// Whether the same request can succeed when sent again: the network or the server failed, not the request
