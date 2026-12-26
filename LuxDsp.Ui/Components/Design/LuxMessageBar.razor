@@ -9,9 +9,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
     <div class="message-text">
         @if (!string.IsNullOrEmpty(Title))
         {
-            <strong class="message-title">@Title</strong>
+            <strong class="message-title" data-marquee><span class="marquee-text">@Title</span></strong>
         }
-        @ChildContent
+        <div data-marquee><div class="marquee-text">@ChildContent</div></div>
     </div>
     @if (Actions is not null)
     {

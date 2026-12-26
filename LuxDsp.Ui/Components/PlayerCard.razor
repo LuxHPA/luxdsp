@@ -14,8 +14,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
     <header class="player-header">
         <span class="player-mark">@Mark</span>
         <div class="player-title">
-            <h2 id="@TitleId">@Name</h2>
-            <span class="player-state">@State</span>
+            <h2 id="@TitleId" data-marquee><span class="marquee-text">@Name</span></h2>
+            <span class="player-state" data-marquee><span class="marquee-text">@State</span></span>
         </div>
         <div class="card-actions">@Actions</div>
     </header>
@@ -30,16 +30,16 @@ SPDX-License-Identifier: GPL-3.0-or-later
         @if (Processing == ChipState.On)
         {
             <div class="leg">
-                <span class="leg-label">@SourceLabel</span>
-                <span class="leg-value numeric">@SourceStream</span>
+                <span class="leg-label" data-marquee><span class="marquee-text">@SourceLabel</span></span>
+                <span class="leg-value numeric" data-marquee><span class="marquee-text">@SourceStream</span></span>
             </div>
         }
         <div class="leg profile-leg">@Profile</div>
         @if (Processing == ChipState.On)
         {
             <div class="leg output-leg">
-                <span class="leg-label">@OutputLabel</span>
-                <span class="leg-value numeric">@OutputStream</span>
+                <span class="leg-label" data-marquee><span class="marquee-text">@OutputLabel</span></span>
+                <span class="leg-value numeric" data-marquee><span class="marquee-text">@OutputStream</span></span>
             </div>
         }
     </div>

@@ -70,10 +70,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
                                 aria-pressed="@(isSelected ? "true" : "false")"
                                 @onclick="@(async () => { _detailOpen = true; await SelectAsync(impulse, true); })">
                             <span class="list-text">
-                                <span class="list-headline">@impulse.Name</span>
-                                <span class="list-supporting numeric">
-                                    @Formats.RateListLabel(impulse.Variants.Select(variant => variant.SampleRateHz)) · @L["formats.channelCount", impulse.Channels] · @TapsLabel(impulse)
-                                </span>
+                                <span class="list-headline" data-marquee><span class="marquee-text">@impulse.Name</span></span>
+                                <span class="list-supporting numeric" data-marquee><span class="marquee-text">@Formats.RateListLabel(impulse.Variants.Select(variant => variant.SampleRateHz)) · @L["formats.channelCount", impulse.Channels] · @TapsLabel(impulse)</span></span>
                             </span>
                         </button>
                     </li>
@@ -95,7 +93,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                     </form>
                     @if (!string.IsNullOrEmpty(_detailError))
                     {
-                        <p class="field-error" role="alert">@_detailError</p>
+                        <p class="field-error" role="alert" data-marquee><span class="marquee-text">@_detailError</span></p>
                     }
 
                     <ResponseGraph class="impulse-graph" Response="_graphResponse" ByPath>
@@ -112,7 +110,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                     </ResponseGraph>
                     @if (!string.IsNullOrEmpty(_graphError))
                     {
-                        <p class="field-error" role="alert">@_graphError</p>
+                        <p class="field-error" role="alert" data-marquee><span class="marquee-text">@_graphError</span></p>
                     }
                     else if (_graphResponse is null)
                     {
@@ -120,39 +118,31 @@ SPDX-License-Identifier: GPL-3.0-or-later
                     }
 
                     <dl class="data-rows">
-                        <div><dt>@L["impulses.imported"]</dt><dd>@Formats.DateTimeLabel(selected.CreatedAt)</dd></div>
-                        <div><dt>@L["impulses.fileChannels"]</dt><dd>@selected.Channels</dd></div>
-                        <div>
-                            <dt>@L["impulses.channelMap"]</dt>
-                            <dd>@string.Join(" · ", selected.ChannelMap.Select((role, index) => $"{index + 1}: {ImpulseImport.RoleLabel(L, role)}"))</dd>
-                        </div>
-                        <div>
-                            <dt>@L["impulses.usedByProfiles"]</dt>
-                            <dd>
-                                @if (usedBy.Count == 0)
-                                {
-                                    @L["impulses.none"]
-                                }
-                                @for (int index = 0; index < usedBy.Count; index++)
-                                {
-                                    ProfileListing profile = usedBy[index];
-                                    <a href="@($"profiles/{Uri.EscapeDataString(profile.Id)}")">@profile.Document.Name</a>@(index < usedBy.Count - 1 ? ", " : null)
-                                }
-                            </dd>
-                        </div>
+                        <KeyValue Key="@L["impulses.imported"]">@Formats.DateTimeLabel(selected.CreatedAt)</KeyValue>
+                        <KeyValue Key="@L["impulses.fileChannels"]">@selected.Channels</KeyValue>
+                        <KeyValue Key="@L["impulses.channelMap"]">@string.Join(" · ", selected.ChannelMap.Select((role, index) => $"{index + 1}: {ImpulseImport.RoleLabel(L, role)}"))</KeyValue>
+                        <KeyValue Key="@L["impulses.usedByProfiles"]">
+                            @if (usedBy.Count == 0)
+                            {
+                                @L["impulses.none"]
+                            }
+                            @for (int index = 0; index < usedBy.Count; index++)
+                            {
+                                ProfileListing profile = usedBy[index];
+                                <a href="@($"profiles/{Uri.EscapeDataString(profile.Id)}")">@profile.Document.Name</a>@(index < usedBy.Count - 1 ? ", " : null)
+                            }
+                        </KeyValue>
                     </dl>
 
-                    <h3 class="data-rows-title">@L["impulses.variants"]</h3>
+                    <h3 class="data-rows-title" data-marquee><span class="marquee-text">@L["impulses.variants"]</span></h3>
                     <ul class="list variant-list">
                         @foreach (FirVariant variant in selected.Variants)
                         {
                             bool last = selected.Variants.Count == 1;
                             <li @key="variant.SampleRateHz" class="list-row">
                                 <span class="list-text">
-                                    <span class="list-headline numeric">@Formats.RateLabel(variant.SampleRateHz)</span>
-                                    <span class="list-supporting numeric">
-                                        @L["impulses.taps", Formats.NumberLabel(variant.Taps)] · @OriginLabel(variant.Origin) · @L["impulses.peak"] @L["impulses.peakValue", Formats.NumberLabel(variant.PeakOffsetSamples), Formats.NumberLabel(variant.PeakOffsetSeconds * 1000, 3)]
-                                    </span>
+                                    <span class="list-headline numeric" data-marquee><span class="marquee-text">@Formats.RateLabel(variant.SampleRateHz)</span></span>
+                                    <span class="list-supporting numeric" data-marquee><span class="marquee-text">@L["impulses.taps", Formats.NumberLabel(variant.Taps)] · @OriginLabel(variant.Origin) · @L["impulses.peak"] @L["impulses.peakValue", Formats.NumberLabel(variant.PeakOffsetSamples), Formats.NumberLabel(variant.PeakOffsetSeconds * 1000, 3)]</span></span>
                                 </span>
                                 <IconButton Icon="@s_deleteIcon"
                                             Danger
@@ -201,7 +191,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
             }
             @if (!string.IsNullOrEmpty(_importError))
             {
-                <p class="field-error" role="alert">@_importError</p>
+                <p class="field-error" role="alert" data-marquee><span class="marquee-text">@_importError</span></p>
             }
         </form>
     </ChildContent>

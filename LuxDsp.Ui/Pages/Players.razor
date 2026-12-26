@@ -96,7 +96,7 @@ else
                         </OutputStream>
                         <Profile>
                             <div class="profile-label">
-                                <label class="leg-label" for="@("profile-" + player.Id)">@L["players.profile"]</label>
+                                <label class="leg-label" for="@("profile-" + player.Id)" data-marquee><span class="marquee-text">@L["players.profile"]</span></label>
                                 @if (!stale && card.ProfileState is not null)
                                 {
                                     <Tag Dot Tone="@(card.ProfileState == "applied" ? LuxTone.Good : LuxTone.Warning)">@L["players.profileState." + card.ProfileState]</Tag>
@@ -130,14 +130,14 @@ else
     @if (snapshot.RejectedPlayers.Count > 0)
     {
         <section class="page-section player-room" aria-labelledby="rejected-title">
-            <h2 id="rejected-title" class="section-title">@L["players.rejected"]</h2>
+            <h2 id="rejected-title" class="section-title" data-marquee><span class="marquee-text">@L["players.rejected"]</span></h2>
             <ul class="player-tiles">
                 @foreach (RejectedPlayer player in snapshot.RejectedPlayers)
                 {
                     <li @key="player.Id" class="list-row">
                         <div class="list-text">
-                            <span class="list-headline">@NameOf(player.Name, player.Id)</span>
-                            <span class="list-supporting">@L["players.rejectedVersions", player.Version ?? "—", player.PlayerProtocolVersion?.ToString(CultureInfo.InvariantCulture) ?? L["players.rejectedNoVersion"].Value, player.ServerProtocolVersion]</span>
+                            <span class="list-headline" data-marquee><span class="marquee-text">@NameOf(player.Name, player.Id)</span></span>
+                            <span class="list-supporting" data-marquee><span class="marquee-text">@L["players.rejectedVersions", player.Version ?? "—", player.PlayerProtocolVersion?.ToString(CultureInfo.InvariantCulture) ?? L["players.rejectedNoVersion"].Value, player.ServerProtocolVersion]</span></span>
                         </div>
                         <Tag Dot Tone="LuxTone.Error">@L["players.update." + SnakeCaseEnumConverter<ProtocolUpdate>.Name(player.Update)]</Tag>
                     </li>
@@ -150,7 +150,7 @@ else
     @if (offline.Count > 0)
     {
         <section class="page-section player-room" aria-labelledby="offline-title">
-            <h2 id="offline-title" class="section-title">@L["players.offline"]</h2>
+            <h2 id="offline-title" class="section-title" data-marquee><span class="marquee-text">@L["players.offline"]</span></h2>
             <ul class="player-tiles">
                 @foreach (RegisteredPlayer player in offline)
                 {
@@ -158,8 +158,8 @@ else
                     <li @key="player.Id" class="list-row">
                         <Chip Side="LuxChips.Row" State="ChipState.Dead" Class="offline-chip" />
                         <div class="list-text">
-                            <span class="list-headline">@name</span>
-                            <span class="list-supporting">@(player.State is PlayerState.ToActivate or PlayerState.ToConfigure ? L["players.playerStates." + SnakeCaseEnumConverter<PlayerState>.Name(player.State)] : player.Profile is string profile ? _profiles.FirstOrDefault(listing => listing.Id == profile)?.Document.Name ?? profile : L["players.noProfile"])</span>
+                            <span class="list-headline" data-marquee><span class="marquee-text">@name</span></span>
+                            <span class="list-supporting" data-marquee><span class="marquee-text">@(player.State is PlayerState.ToActivate or PlayerState.ToConfigure ? L["players.playerStates." + SnakeCaseEnumConverter<PlayerState>.Name(player.State)] : player.Profile is string profile ? _profiles.FirstOrDefault(listing => listing.Id == profile)?.Document.Name ?? profile : L["players.noProfile"])</span></span>
                         </div>
                         @if (!player.SelfConfigured)
                         {

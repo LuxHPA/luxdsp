@@ -15,7 +15,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 @inject ProfileDraft Drafts
 @inject Toasts Toasts
 @inject NavigationManager Navigation
-@inject PageScript Script
+@inject DspScript Script
 
 @* Edits a profile: the chain of elements, the headroom and the frequency response, computed by the server *@
 <NavigationLock OnBeforeInternalNavigation="BeforeNavigationAsync" />
@@ -136,10 +136,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
                             aria-controls="headroom-settings"
                             @onclick="@(() => SetSectionAsync(EditorSection.Headroom))">
                         <span class="list-text">
-                            <span class="list-headline">@L["editor.headroom"]</span>
-                            <span class="list-supporting numeric">
-                                @HeadroomSummary
-                            </span>
+                            <span class="list-headline" data-marquee><span class="marquee-text">@L["editor.headroom"]</span></span>
+                            <span class="list-supporting numeric" data-marquee><span class="marquee-text">@HeadroomSummary</span></span>
                         </span>
                     </button>
                 </div>
@@ -164,8 +162,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
                                     aria-pressed="@(isSelected ? "true" : "false")"
                                     @onclick="@(() => SelectModuleAsync(module.Id))">
                                 <span class="list-text">
-                                    <span class="list-headline">@label</span>
-                                    <span class="list-supporting numeric">@ElementSummary(module)</span>
+                                    <span class="list-headline" data-marquee><span class="marquee-text">@label</span></span>
+                                    <span class="list-supporting numeric" data-marquee><span class="marquee-text">@ElementSummary(module)</span></span>
                                 </span>
                             </button>
                             <IconButton Id="@menuId" Icon="LuxIcons.More" Label="@L["editor.filterActionsOf", index + 1, label]" aria-haspopup="menu" aria-expanded="false" />
@@ -185,7 +183,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                             aria-haspopup="dialog"
                             disabled="@(!CanAddElement)"
                             @onclick="@(() => _pickerDialog!.ShowAsync())">
-                        <LuxIcon Icon="LuxIcons.Add" />@L["editor.addFilter"]
+                        <LuxIcon Icon="LuxIcons.Add" /><span data-marquee><span class="marquee-text">@L["editor.addFilter"]</span></span>
                     </button>
                 </div>
             </FilterChain>
@@ -195,7 +193,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                     <div class="inspector-row">
                         <TaperTitle @ref="_inspectorTitle" Class="inspector-title" Id="headroom-title" Level="2" Size="LuxType.DisplaySm" Text="@L["editor.headroom"]" />
                         <div class="switch-row">
-                            <label for="auto-headroom">@L["editor.autoHeadroom"]</label>
+                            <label for="auto-headroom" data-marquee><span class="marquee-text">@L["editor.autoHeadroom"]</span></label>
                             <LuxSwitch Id="auto-headroom"
                                        Value="@_document.AutoHeadroom"
                                        ValueChanged="@(automatic => EditAsync(_document with { AutoHeadroom = automatic }, true))" />
@@ -206,8 +204,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
                         {
                             <dl class="facts aligned">
                                 <div>
-                                    <dt>@L["editor.computedHeadroom"]</dt>
-                                    <dd class="numeric">@ComputedHeadroomLabel</dd>
+                                    <dt data-marquee><span class="marquee-text">@L["editor.computedHeadroom"]</span></dt>
+                                    <dd class="numeric" data-marquee><span class="marquee-text">@ComputedHeadroomLabel</span></dd>
                                 </div>
                             </dl>
                             @RateField(true)
@@ -247,7 +245,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                                           Value="@selected.Name"
                                           ValueChanged="@(name => ReplaceElementAsync(selected with { Name = name ?? string.Empty }, false))" />
                             <div class="switch-row">
-                                <label for="filter-active">@L["editor.active"]</label>
+                                <label for="filter-active" data-marquee><span class="marquee-text">@L["editor.active"]</span></label>
                                 <LuxSwitch Id="filter-active"
                                            Value="@(!selected.Bypass)"
                                            ValueChanged="@(enabled => SetFilterEnabledAsync(selected, enabled))" />
@@ -287,7 +285,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                                 <h3 id="filter-response-title" class="visually-hidden">@(_graphBands.Count > 1 ? L["editor.bandsResponse"] : L["editor.filterResponse"])</h3>
                                 @if (selected is FirElement)
                                 {
-                                    <span class="muted">@L["editor.variantAt", Formats.RateLabel(ModuleAnalysisRate(selected))]</span>
+                                    <span class="muted" data-marquee><span class="marquee-text">@L["editor.variantAt", Formats.RateLabel(ModuleAnalysisRate(selected))]</span></span>
                                 }
                                 else
                                 {
@@ -332,7 +330,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
             @foreach (string type in s_elementTypes)
             {
                 <div @key="type" class="list-row selectable">
-                    <button type="button" class="row-button" data-autofocus="@(type == s_elementTypes[0] ? string.Empty : null)" @onclick="@(() => PickAsync(type))"><span class="list-text"><span class="list-headline">@L["elements.names." + type]</span></span></button>
+                    <button type="button" class="row-button" data-autofocus="@(type == s_elementTypes[0] ? string.Empty : null)" @onclick="@(() => PickAsync(type))"><span class="list-text"><span class="list-headline" data-marquee><span class="marquee-text">@L["elements.names." + type]</span></span></span></button>
                 </div>
             }
         </div>

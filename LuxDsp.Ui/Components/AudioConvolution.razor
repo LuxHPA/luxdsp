@@ -42,7 +42,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
             }
             @if (!string.IsNullOrEmpty(_importError))
             {
-                <p class="field-error" role="alert">@_importError</p>
+                <p class="field-error" role="alert" data-marquee><span class="marquee-text">@_importError</span></p>
             }
             <div class="actions">
                 <LuxButton Appearance="LuxButtonAppearance.Primary" Type="submit" Disabled="@Live.Stale" Loading="@_importing" LoadingLabel="@L["impulses.importing"]">@L["impulses.importAndUse"]</LuxButton>
@@ -52,7 +52,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     @if (_impulse is FirImpulse current)
     {
         <dl class="data-rows">
-            <div><dt>@L["impulses.channelMap"]</dt><dd>@string.Join(" · ", current.ChannelMap.Select((role, index) => $"{index + 1}: {ImpulseImport.RoleLabel(L, role)}"))</dd></div>
+            <KeyValue Key="@L["impulses.channelMap"]">@string.Join(" · ", current.ChannelMap.Select((role, index) => $"{index + 1}: {ImpulseImport.RoleLabel(L, role)}"))</KeyValue>
         </dl>
         <LuxSelect TOption="FirVariant"
                    TValue="uint"

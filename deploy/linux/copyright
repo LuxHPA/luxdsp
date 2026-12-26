@@ -28,7 +28,7 @@ License: GPL-2
  systems, the full text of the GNU General Public License version 2 is in
  /usr/share/common-licenses/GPL-2.
 
-Files: opt/luxdsp/wwwroot/_content/LuxDsp.Ui/fonts/*
+Files: opt/luxdsp/wwwroot/_content/LuxHPA.Design.Web/fonts/*
 Copyright: 2026 The Geist Project Authors
 License: OFL-1.1
  Geist and Geist Mono of https://github.com/vercel/geist-font; the license is in

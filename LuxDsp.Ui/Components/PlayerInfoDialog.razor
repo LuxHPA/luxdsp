@@ -30,11 +30,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
             // The output opened for the current track, while one plays and the live stream is up
             OutputDevice? output = stale ? null : player.Output;
             uint? delay = player.Output?.DelayUs ?? applied?.DelayUs;
-            <h3 id="info-player" class="data-rows-title">@L["playerInfo.player"]</h3>
+            <h3 id="info-player" class="data-rows-title" data-marquee><span class="marquee-text">@L["playerInfo.player"]</span></h3>
             <dl class="data-rows" aria-labelledby="info-player">
                 @if (!stale && player.Suspended)
                 {
-                    <div><dt>@L["playerInfo.state"]</dt><dd><span class="data-state"><span><Node Tone="LuxTone.Neutral" />@L["players.suspended"]</span></span></dd></div>
+                    <KeyValue Key="@L["playerInfo.state"]"><span class="data-state"><span><Node Tone="LuxTone.Neutral" />@L["players.suspended"]</span></span></KeyValue>
                 }
                 @Fact(L["playerInfo.name"], player.Name ?? none)
                 @Fact(L["playerInfo.id"], player.Id)
@@ -42,32 +42,29 @@ SPDX-License-Identifier: GPL-3.0-or-later
                 @Fact(L["playerInfo.system"], $"{player.Info.Platform.OsVersion ?? player.Info.Platform.Os} · {player.Info.Platform.Arch}")
                 @Fact(L["playerInfo.host"], player.Info.Platform.HostName ?? none)
                 @Fact(L["playerInfo.addresses"], !string.IsNullOrEmpty(player.Addresses.Audio) && player.Addresses.Audio != player.Addresses.Control ? L["playerInfo.addressValue", player.Addresses.Control, player.Addresses.Audio] : player.Addresses.Control)
-                <div>
-                    <dt>@L["playerInfo.source"]</dt>
-                    <dd>
-                        @if (stale)
-                        {
-                            @none
-                        }
-                        else
-                        {
-                            <span class="data-state">
-                                <span><Node Tone="@(player.Source.Connected ? LuxTone.Good : LuxTone.Error)" />@(player.Source.Connected ? L["playerInfo.sourceConnected"] : L["playerInfo.sourceDisconnected"])</span>
-                                @if (player.Source.Error is string sourceError)
-                                {
-                                    <span class="data-reason">@L["players.sourceErrors." + sourceError]</span>
-                                }
-                            </span>
-                        }
-                    </dd>
-                </div>
+                <KeyValue Key="@L["playerInfo.source"]">
+                    @if (stale)
+                    {
+                        @none
+                    }
+                    else
+                    {
+                        <span class="data-state">
+                            <span><Node Tone="@(player.Source.Connected ? LuxTone.Good : LuxTone.Error)" />@(player.Source.Connected ? L["playerInfo.sourceConnected"] : L["playerInfo.sourceDisconnected"])</span>
+                            @if (player.Source.Error is string sourceError)
+                            {
+                                <span class="data-reason">@L["players.sourceErrors." + sourceError]</span>
+                            }
+                        </span>
+                    }
+                </KeyValue>
                 @Fact(L["playerInfo.clock"], stale ? none : Formats.UptimeLabel(TimeSpan.FromMilliseconds(Live.PlayerClock(player.Id))))
             </dl>
 
             @* A player LuxDSP configures declares its device, its options and its formats once its configuration applies; until then its device has no value *@
             @if (device is not null && options is not null && player.Capabilities is Capabilities capabilities)
             {
-                <h3 id="info-device" class="data-rows-title">@L["playerInfo.device"]</h3>
+                <h3 id="info-device" class="data-rows-title" data-marquee><span class="marquee-text">@L["playerInfo.device"]</span></h3>
                 <dl class="data-rows" aria-labelledby="info-device">
                     @Fact(L["playerInfo.backend"], Formats.BackendLabel(device.Backend))
                     @Fact(L["playerInfo.deviceName"], device.Name ?? none)
@@ -79,7 +76,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                     }
                 </dl>
 
-                <h3 id="info-device-formats" class="data-rows-title">@L["playerInfo.deviceFormats"]</h3>
+                <h3 id="info-device-formats" class="data-rows-title" data-marquee><span class="marquee-text">@L["playerInfo.deviceFormats"]</span></h3>
                 <dl class="data-rows" aria-labelledby="info-device-formats">
                     @if (device.Capabilities is null)
                     {
@@ -87,19 +84,19 @@ SPDX-License-Identifier: GPL-3.0-or-later
                     }
                     @foreach (FormatRow row in _deviceFormats)
                     {
-                        <div><dt>@row.Label</dt><dd>@if (row.Reason is null) {@row.Value} else {<span class="data-state"><span>@row.Value</span><span class="data-reason">@row.Reason</span></span>}</dd></div>
+                        <KeyValue Key="@row.Label">@if (row.Reason is null) {@row.Value} else {<span class="data-state"><span>@row.Value</span><span class="data-reason">@row.Reason</span></span>}</KeyValue>
                     }
                 </dl>
 
-                <h3 id="info-accepted" class="data-rows-title">@L["playerInfo.accepted"]</h3>
+                <h3 id="info-accepted" class="data-rows-title" data-marquee><span class="marquee-text">@L["playerInfo.accepted"]</span></h3>
                 <dl class="data-rows" aria-labelledby="info-accepted">
                     @foreach (FormatRow row in _acceptedFormats)
                     {
-                        <div><dt>@row.Label</dt><dd>@if (row.Reason is null) {@row.Value} else {<span class="data-state"><span>@row.Value</span><span class="data-reason">@row.Reason</span></span>}</dd></div>
+                        <KeyValue Key="@row.Label">@if (row.Reason is null) {@row.Value} else {<span class="data-state"><span>@row.Value</span><span class="data-reason">@row.Reason</span></span>}</KeyValue>
                     }
                 </dl>
 
-                <h3 id="info-options" class="data-rows-title">@L["playerInfo.options"]</h3>
+                <h3 id="info-options" class="data-rows-title" data-marquee><span class="marquee-text">@L["playerInfo.options"]</span></h3>
                 <dl class="data-rows" aria-labelledby="info-options">
                     @Fact(L["playerInfo.dsdOutput"], DsdOutputText(options.Dsd))
                     @Fact(L["playerInfo.rates"], options.RatesHz is IReadOnlyList<uint> rates ? Formats.RateListLabel(rates) : L["playerInfo.allRates"])
@@ -123,7 +120,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                     }
                 </dl>
 
-                <h3 id="info-buffers" class="data-rows-title">@L["playerInfo.buffers"]</h3>
+                <h3 id="info-buffers" class="data-rows-title" data-marquee><span class="marquee-text">@L["playerInfo.buffers"]</span></h3>
                 <dl class="data-rows" aria-labelledby="info-buffers">
                     @Fact(L["playerInfo.playerBuffer"], L["playerInfo.bytes", Formats.NumberLabel(options.OutputBufferBytes)])
                     @Fact(L["playerInfo.deviceBuffer"], L["playerInfo.bufferValue",
@@ -142,7 +139,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
             }
             else
             {
-                <h3 id="info-device" class="data-rows-title">@L["playerInfo.device"]</h3>
+                <h3 id="info-device" class="data-rows-title" data-marquee><span class="marquee-text">@L["playerInfo.device"]</span></h3>
                 <dl class="data-rows" aria-labelledby="info-device">
                     @Fact(L["playerInfo.backend"], none)
                     @Fact(L["playerInfo.deviceName"], none)
@@ -152,7 +149,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
             @if (output is not null)
             {
-                <h3 id="info-output" class="data-rows-title">@L["playerInfo.output"]</h3>
+                <h3 id="info-output" class="data-rows-title" data-marquee><span class="marquee-text">@L["playerInfo.output"]</span></h3>
                 <dl class="data-rows" aria-labelledby="info-output">
                     @Fact(L["playerInfo.format"], output.Format switch
                     {
@@ -375,7 +372,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     /// <param name="label">The label</param>
     /// <param name="value">The value</param>
     /// <returns>The markup of the row</returns>
-    private static RenderFragment Fact(string label, string value) => @<div><dt>@label</dt><dd>@value</dd></div>;
+    private static RenderFragment Fact(string label, string value) => @<KeyValue Key="@label">@value</KeyValue>;
 
     /// <summary>
     /// The label of an enumerated value, under <paramref name="prefix"/> by its name on the wire
@@ -390,33 +387,18 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
 
     /// <summary>
-    /// DSD bit rates: a line of the rates by name, multiples of 44.1 kHz, and a line of the rates in MHz, multiples of 48 kHz
+    /// DSD bit rates: the rates by name, multiples of 44.1 kHz, then the rates in MHz, multiples of 48 kHz
     /// </summary>
     /// <param name="rates">The bit rates in Hz</param>
     /// <returns>The list</returns>
     private string DsdRates(IEnumerable<uint> rates)
     {
-        // A rate never breaks inside: its number and unit are held by a no-break space
-        List<string> named = new List<string>();
-        List<string> megahertz = new List<string>();
-        foreach (uint hz in rates.Order())
-        {
-            if (hz % 2_822_400 == 0)
-            {
-                named.Add(this.Formats.RateLabel(hz).Replace(' ', '\u00A0'));
-            }
-            else
-            {
-                megahertz.Add(this.L["formats.megahertz", this.Formats.NumberLabel(hz / 1_000_000.0, 3)].Value.Replace(' ', '\u00A0'));
-            }
-        }
-
-        List<string> lines = new List<string>();
-        if (named.Count > 0)
-            lines.Add(string.Join(" · ", named));
-        if (megahertz.Count > 0)
-            lines.Add(string.Join(" · ", megahertz));
-        return string.Join("\n", lines);
+        return string.Join(" · ", rates
+            .OrderBy(hz => hz % 2_822_400 != 0)
+            .ThenBy(hz => hz)
+            .Select(hz => hz % 2_822_400 == 0
+                ? this.Formats.RateLabel(hz)
+                : this.L["formats.megahertz", this.Formats.NumberLabel(hz / 1_000_000.0, 3)].Value));
     }
 
     /// <summary>

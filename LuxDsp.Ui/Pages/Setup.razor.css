@@ -3,12 +3,4 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-/* The steps, one card each, one under the other; a step done or still to come shows only its title. */
-.setup-steps { display: grid; gap: var(--lux-space-24); margin: 0; padding: 0; list-style: none; }
-.setup-step.current { display: grid; gap: var(--lux-space-12); }
-.setup-step.pending h2 { color: var(--lux-text-3); }
 .waiting { display: inline-flex; align-items: center; gap: var(--lux-space-8); }
-.wizard-actions { display: flex; justify-content: end; align-items: center; gap: var(--lux-space-24); padding-top: var(--lux-space-16); }
-@media (width < 600px) {
-  .setup-steps { gap: var(--lux-space-16); }
-}

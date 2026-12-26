@@ -6,4 +6,4 @@
 .file-field { display: grid; gap: var(--lux-space-4); min-width: 0; }
 .file-label { font: var(--lux-type-caption); color: var(--lux-text-2); }
 .choice { display: flex; flex-wrap: wrap; align-items: center; gap: var(--lux-space-8) var(--lux-space-16); min-width: 0; min-height: var(--lux-field); }
-.names { min-width: 0; font: var(--lux-type-secondary); color: var(--lux-text-2); overflow-wrap: anywhere; }
+.names { min-width: 0; font: var(--lux-type-secondary); color: var(--lux-text-2); }

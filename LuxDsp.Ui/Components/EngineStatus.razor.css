@@ -3,4 +3,4 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-.engine-status { display: grid; gap: var(--lux-space-12); min-width: 0; }
+.engine-status { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--lux-space-12); min-width: 0; }

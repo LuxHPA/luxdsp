@@ -15,7 +15,7 @@ public sealed class FileSaver : IFileSaver
     /// <summary>
     /// The script of the page that starts the download
     /// </summary>
-    private readonly PageScript _script;
+    private readonly DspScript _script;
 
     #endregion
 
@@ -25,7 +25,7 @@ public sealed class FileSaver : IFileSaver
     /// Creates the saver of a circuit
     /// </summary>
     /// <param name="script">The script of the page that starts the download</param>
-    public FileSaver(PageScript script)
+    public FileSaver(DspScript script)
     {
         this._script = script;
     }

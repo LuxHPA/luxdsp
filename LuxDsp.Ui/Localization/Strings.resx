@@ -78,26 +78,8 @@
   <data name="shell.language" xml:space="preserve">
     <value>Language</value>
   </data>
-  <data name="shell.theme" xml:space="preserve">
-    <value>Theme</value>
-  </data>
-  <data name="shell.themes.system" xml:space="preserve">
-    <value>System</value>
-  </data>
-  <data name="shell.themes.light" xml:space="preserve">
-    <value>Light</value>
-  </data>
-  <data name="shell.themes.dark" xml:space="preserve">
-    <value>Dark</value>
-  </data>
   <data name="shell.disconnected" xml:space="preserve">
     <value>Connection to LuxDSP lost</value>
-  </data>
-  <data name="shell.reconnecting" xml:space="preserve">
-    <value>Reconnecting</value>
-  </data>
-  <data name="shell.menu" xml:space="preserve">
-    <value>Menu</value>
   </data>
   <data name="shell.signOut" xml:space="preserve">
     <value>Sign out</value>

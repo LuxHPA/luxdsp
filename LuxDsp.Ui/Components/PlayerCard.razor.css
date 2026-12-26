@@ -3,16 +3,16 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-.player-card { container-type: inline-size; display: grid; align-content: start; gap: var(--lux-space-16); }
+.player-card { container-type: inline-size; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--lux-space-16); }
 /*
     The node, the name with its state and the actions on the first line, as tall as an action; the state follows the name
-    and goes under it when both do not fit, and only a name alone on its line is cut.
+    and goes under it when both do not fit.
 */
 .player-header { display: flex; align-items: flex-start; gap: var(--lux-space-12); min-width: 0; }
 .player-mark { display: flex; flex: none; align-items: center; height: var(--lux-touch); }
 .player-title { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: center; gap: 0 var(--lux-space-12); min-width: 0; }
-.player-title h2 { flex: 0 1 auto; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--lux-type-title); line-height: var(--lux-touch); letter-spacing: 0; text-transform: none; color: var(--lux-text-1); }
-.player-state { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--lux-type-secondary); color: var(--lux-text-2); }
+.player-title h2 { flex: 0 1 auto; min-width: 0; margin: 0; font: var(--lux-type-title); line-height: var(--lux-touch); letter-spacing: 0; text-transform: none; color: var(--lux-text-1); }
+.player-state { flex: 0 1 auto; min-width: 0; font: var(--lux-type-secondary); color: var(--lux-text-2); }
 .player-header .card-actions { margin-inline-start: auto; }
 
 /*
@@ -27,11 +27,11 @@
 /* Source, profile and output side by side; the output at the end. Without them the profile takes the card. */
 .player-legs { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr); align-items: start; gap: var(--lux-space-16) var(--lux-space-24); }
 .player-card:not(.processing) .player-legs { grid-template-columns: minmax(0, 1fr); }
-.leg { display: grid; gap: var(--lux-space-4); min-width: 0; }
+.leg { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--lux-space-4); min-width: 0; }
 .player-legs ::deep .leg-label { font: var(--lux-type-label); letter-spacing: var(--lux-type-label-tracking); text-transform: uppercase; color: var(--lux-text-2); }
-.leg-value { display: flex; flex-wrap: wrap; align-items: center; gap: var(--lux-space-8); overflow-wrap: anywhere; }
+.leg-value > .marquee-text { display: inline-flex; align-items: center; gap: var(--lux-space-8); }
 .output-leg { justify-items: end; text-align: end; }
-.output-leg .leg-value { justify-content: flex-end; }
+.output-leg > * { max-width: 100%; }
 
 /* A card of medium width: the profile takes its own row under the source and the output. */
 @container (max-width: 640px) {
@@ -46,5 +46,4 @@
   .player-card .player-legs { grid-template-columns: minmax(0, 1fr); }
   .processing .profile-leg { grid-column: auto; grid-row: auto; }
   .output-leg { justify-items: start; text-align: start; }
-  .output-leg .leg-value { justify-content: flex-start; }
 }

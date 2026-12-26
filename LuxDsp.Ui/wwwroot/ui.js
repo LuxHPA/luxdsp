@@ -1,19 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The functions of the page that have no .NET API.
-
-let unloadGuarded = false;
-window.addEventListener('beforeunload', (event) => {
-  if (unloadGuarded) {
-    event.preventDefault();
-  }
-});
-
-/** Makes leaving the page ask for a confirmation, or stop asking. */
-export function guardUnload(guard) {
-  unloadGuarded = guard;
-}
+// The functions of the page LuxDSP uses besides those of the components.
 
 /** Saves a text as a file the browser downloads. */
 export function download(fileName, contentType, text) {
@@ -83,5 +71,7 @@ export function clearFileInput(id) {
   }
 }
 
-export { themeMode, chooseTheme } from './theme.js';
-export { showDialog, closeDialog } from './controls.js';
+/** Goes back one entry in the history of the browser. */
+export function back() {
+  history.back();
+}

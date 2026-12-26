@@ -6,19 +6,9 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.AspNetCore.Components.Web" Version="10.0.16" />
-    <PackageReference Include="Microsoft.Extensions.Localization" Version="10.0.16" />
-  </ItemGroup>
-
-  <ItemGroup>
     <ProjectReference Include="..\..\luxapi\LuxHPA.Api\LuxHPA.Api.csproj" />
-    <ProjectReference Include="..\..\luxdesign\LuxHPA.Design\LuxHPA.Design.csproj" />
+    <ProjectReference Include="..\..\luxdesign\LuxHPA.Design.Web\LuxHPA.Design.Web.csproj" />
     <ProjectReference Include="..\..\luxprotocol\LuxHPA.Protocol\LuxHPA.Protocol.csproj" />
-  </ItemGroup>
-
-  <!-- The web fonts of the design library, cloned next to this repository, served under fonts/. -->
-  <ItemGroup>
-    <Content Include="..\..\luxdesign\LuxHPA.Design\Fonts\*.woff2" Link="wwwroot\fonts\%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>

@@ -5,10 +5,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 @* A form field that chooses one or more files with a ghost button and lists the names chosen beside it *@
 <div class="file-field" role="group" aria-labelledby="@_labelId">
-    <span class="file-label" id="@_labelId">@Label</span>
+    <span class="file-label" id="@_labelId" data-marquee><span class="marquee-text">@Label</span></span>
     <div class="choice">
         <FileButton Label="@L["impulses.chooseFiles"]" Accept="@Accept" Multiple OnChange="@(change => FilesChanged.InvokeAsync(change.GetMultipleFiles(change.FileCount)))" />
-        <span class="names">@(Files.Count > 0 ? string.Join(", ", Files.Select(file => file.Name)) : L["impulses.noFileChosen"])</span>
+        <span class="names" data-marquee><span class="marquee-text">@(Files.Count > 0 ? string.Join(", ", Files.Select(file => file.Name)) : L["impulses.noFileChosen"])</span></span>
     </div>
 </div>
 

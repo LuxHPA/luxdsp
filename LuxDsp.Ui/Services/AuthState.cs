@@ -26,7 +26,7 @@ public sealed class AuthState
     /// <summary>
     /// The browser, which sends the login and the logout
     /// </summary>
-    private readonly PageScript _page;
+    private readonly DspScript _page;
 
     /// <summary>
     /// The navigation of the pages, which start again when a session ended
@@ -69,7 +69,7 @@ public sealed class AuthState
     /// <param name="page">The browser, which sends the login and the logout</param>
     /// <param name="navigation">The navigation of the pages, which start again when a session ended</param>
     /// <param name="logger">Where an unreachable server is reported</param>
-    public AuthState(HttpClient http, PageScript page, NavigationManager navigation, ILogger<AuthState> logger)
+    public AuthState(HttpClient http, DspScript page, NavigationManager navigation, ILogger<AuthState> logger)
     {
         this._http = http;
         this._page = page;

@@ -15,11 +15,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
     devices that keep a refresh token, each revoked on its own or all together
 *@
 <div class="card-header">
-    <h2 id="remote-title">@L["remote.title"]</h2>
+    <h2 id="remote-title" data-marquee><span class="marquee-text">@L["remote.title"]</span></h2>
 </div>
 @if (!string.IsNullOrEmpty(_error))
 {
-    <p class="field-error" role="alert">@_error</p>
+    <p class="field-error" role="alert" data-marquee><span class="marquee-text">@_error</span></p>
 }
 @if (_access is not null)
 {
@@ -27,7 +27,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         <div>
             <dt id="remote-password">@L["remote.password"]</dt>
             <dd class="row-with-actions">
-                <span class="row-value">@(_access.PasswordSet ? L["remote.set"] : L["remote.notSet"])</span>
+                <span data-marquee><span class="marquee-text">@(_access.PasswordSet ? L["remote.set"] : L["remote.notSet"])</span></span>
                 @if (!Auth.LoginRequired)
                 {
                     <span class="row-actions">
@@ -39,7 +39,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         <div>
             <dt id="remote-totp">@L["remote.totp"]</dt>
             <dd class="row-with-actions">
-                <span class="row-value">@(_access.TotpEnabled ? L["remote.set"] : L["remote.notSet"])</span>
+                <span data-marquee><span class="marquee-text">@(_access.TotpEnabled ? L["remote.set"] : L["remote.notSet"])</span></span>
                 @if (!Auth.LoginRequired)
                 {
                     <span class="row-actions">
@@ -59,7 +59,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         <div>
             <dt id="remote-login">@L["remote.login"]</dt>
             <dd class="row-with-actions">
-                <span class="row-value">@(_access.PasswordSet && _access.TotpEnabled && !_access.Locked ? L["remote.open"] : L["remote.closed"])</span>
+                <span data-marquee><span class="marquee-text">@(_access.PasswordSet && _access.TotpEnabled && !_access.Locked ? L["remote.open"] : L["remote.closed"])</span></span>
                 @if (_access.Locked && !Auth.LoginRequired)
                 {
                     <span class="row-actions">
@@ -70,7 +70,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         </div>
     </dl>
     <div class="card-header">
-        <h3 id="remote-devices" class="data-rows-title">@L["remote.devices"]</h3>
+        <h3 id="remote-devices" class="data-rows-title" data-marquee><span class="marquee-text">@L["remote.devices"]</span></h3>
         @if (_access.Devices.Count > 0)
         {
             <LuxButton Appearance="LuxButtonAppearance.GhostDanger" Disabled="@(_busy || Live.Stale)" OnClick="@(() => AskRevokeAsync(null))">@L["remote.revokeAll"]</LuxButton>
@@ -78,7 +78,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     </div>
     @if (_access.Devices.Count == 0)
     {
-        <p class="muted">@L["remote.noDevices"]</p>
+        <p class="muted" data-marquee><span class="marquee-text">@L["remote.noDevices"]</span></p>
     }
     else
     {
@@ -88,8 +88,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
                 string name = DeviceName(device);
                 <li @key="device.Id" class="list-row">
                     <div class="list-text">
-                        <span class="list-headline">@name</span>
-                        <span class="list-supporting">@L["remote.lastUsed", device.LastUsedAt.ToLocalTime().ToString("g", CultureInfo.CurrentCulture), device.LastIp ?? "—"]</span>
+                        <span class="list-headline" data-marquee><span class="marquee-text">@name</span></span>
+                        <span class="list-supporting" data-marquee><span class="marquee-text">@L["remote.lastUsed", device.LastUsedAt.ToLocalTime().ToString("g", CultureInfo.CurrentCulture), device.LastIp ?? "—"]</span></span>
                     </div>
                     <IconButton Icon="@s_revokeIcon" Danger Label="@L["remote.revoke"]" AccessibleName="@L["remote.revokeOf", name]" Disabled="@(_busy || Live.Stale)" OnClick="@(() => AskRevokeAsync(device))" />
                 </li>

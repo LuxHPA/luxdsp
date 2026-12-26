@@ -3,12 +3,6 @@
 
 // The initializer of this library: Blazor runs it once when the pages start.
 
-import { applyTheme } from './theme.js';
-import './controls.js';
-
-// The theme in force is applied before the pages start, and the controls of the design library take their keys.
-applyTheme();
-
 // Once the pages run, a file picker closed without a choice fires "cancel" at its input; the event stops there, so a
 // dialog around the input stays open.
 function keepDialogsOnFilePickerCancel() {

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using LuxHPA.Api;
+using LuxHPA.Design.Web.Services;
 using System.Text.Json;
 
 namespace LuxDsp.Ui.Services;

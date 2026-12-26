@@ -7,7 +7,7 @@
 /* The library beside the impulse open in it, as the profile editor; the bar of the open impulse exists only on a phone. */
 .workspace ::deep .detail-bar { display: none; }
 .library { display: grid; grid-template-columns: minmax(18rem, 22rem) minmax(0, 1fr); align-items: start; gap: var(--lux-space-16); }
-.detail { display: grid; gap: var(--lux-space-12); min-width: 0; }
+.detail { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--lux-space-12); min-width: 0; }
 .detail-header { margin: 0; }
 .detail-header ::deep .title-input { flex: 1 1 auto; min-width: 0; }
 .variant-list { margin-inline: calc(-1 * var(--lux-space-16)); }

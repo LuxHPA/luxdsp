@@ -11,19 +11,19 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <div class="missing-variants">
     @if (!string.IsNullOrEmpty(_error))
     {
-        <p class="field-error" role="alert">@_error</p>
+        <p class="field-error" role="alert" data-marquee><span class="marquee-text">@_error</span></p>
     }
     @if (_missing is null)
     {
         @if (string.IsNullOrEmpty(_error))
         {
-            <p class="field-help">@L["impulses.checkingMissing"]</p>
+            <p class="field-help" data-marquee><span class="marquee-text">@L["impulses.checkingMissing"]</span></p>
         }
     }
     else if (_missing.Count > 0)
     {
         <fieldset class="missing">
-            <legend class="data-rows-title">@L["impulses.missing"]</legend>
+            <legend class="data-rows-title" data-marquee><span class="marquee-text">@L["impulses.missing"]</span></legend>
             <div class="rates">
                 @foreach (uint rate in _missing)
                 {
@@ -45,7 +45,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
     else
     {
-        <p class="field-help">@L["impulses.complete"]</p>
+        <p class="field-help" data-marquee><span class="marquee-text">@L["impulses.complete"]</span></p>
     }
 </div>
 

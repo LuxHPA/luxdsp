@@ -56,7 +56,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                     OutputBackendKind? kind = config?.Device.Backend.Kind;
                     IReadOnlyList<OutputConfigField> advanced = config is null ? [] : choices?.Advanced ?? SetFields(config);
                     <section class="form-section" aria-labelledby="output-device-title">
-                        <h3 id="output-device-title" class="section-title">@L["output.device.title"]</h3>
+                        <h3 id="output-device-title" class="section-title" data-marquee><span class="marquee-text">@L["output.device.title"]</span></h3>
                         @* A refusal the banner of the state already shows stays there only *@
                         @if (_rejection is string rejection
                              && !(ShownState == PlayerState.ToConfigure && Reason is { Kind: StateReasonKind.Rejected } shown && RejectionText(shown.Code, shown.Message) == rejection))
@@ -110,7 +110,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                                                ValueChanged="@(exclusive => ChangeOutputAsync(config with { Access = exclusive ? DeviceAccess.Exclusive : DeviceAccess.Shared }))" />
                                     @if (OutputProblem(OutputConfigField.Access) is string accessProblem)
                                     {
-                                        <p class="field-error wide" role="alert">@accessProblem</p>
+                                        <p class="field-error wide" role="alert" data-marquee><span class="marquee-text">@accessProblem</span></p>
                                     }
                                 }
                             }
@@ -127,7 +127,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                                                 IReadOnlyList<uint> chosen = config.RatesHz ?? [];
                                                 List<uint> rates = [.. (choices?.RatesHz ?? []).Union(chosen).Order()];
                                                 <fieldset class="rate-list wide">
-                                                    <legend class="field-label">@L["output.device.rates"]</legend>
+                                                    <legend class="field-label" data-marquee><span class="marquee-text">@L["output.device.rates"]</span></legend>
                                                     <div class="rate-chips">
                                                         @foreach (uint rate in rates)
                                                         {
@@ -141,7 +141,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                                                     </div>
                                                     @if (OutputProblem(OutputConfigField.RatesHz) is string ratesProblem)
                                                     {
-                                                        <p class="field-error" role="alert">@ratesProblem</p>
+                                                        <p class="field-error" role="alert" data-marquee><span class="marquee-text">@ratesProblem</span></p>
                                                     }
                                                 </fieldset>
                                                 break;
@@ -224,7 +224,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                 @if (ConfiguresOutput)
                 {
                     <div class="section-head">
-                        <h3 id="output-conversion-title" class="section-title">@L["output.conversion"]</h3>
+                        <h3 id="output-conversion-title" class="section-title" data-marquee><span class="marquee-text">@L["output.conversion"]</span></h3>
                         @if (ConversionWaits)
                         {
                             <Tag>@L["output.inactive"]</Tag>
@@ -237,7 +237,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                     <ul class="output-issues field-error">
                         @foreach (ConversionIssue issue in _issues)
                         {
-                            <li>@L.IssueMessage(Formats, issue)</li>
+                            <li><div data-marquee><span class="marquee-text">@L.IssueMessage(Formats, issue)</span></div></li>
                         }
                     </ul>
                 }
@@ -281,7 +281,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                             ConversionSection section = kind == SourceKind.Pcm ? perSource.Pcm : perSource.Dsd;
                             string name = SnakeCaseEnumConverter<SourceKind>.Name(kind);
                             <section @key="kind" class="form-section" aria-labelledby="@($"output-{name}-title")">
-                                <h4 id="@($"output-{name}-title")" class="section-title">@L["output.sections." + name]</h4>
+                                <h4 id="@($"output-{name}-title")" class="section-title" data-marquee><span class="marquee-text">@L["output.sections." + name]</span></h4>
                                 <div class="form-grid">
                                     @Field($"{name}-format", L["output.outputFormat"], choice.Outputs, section is ConversionSection.Pcm ? "pcm" : "dsd", kind, IssueField.Output,
                                         output => ReplaceAsync(kind, (output == "pcm" ? Sections(kind).Defaults.Pcm : Sections(kind).Defaults.Dsd)!))

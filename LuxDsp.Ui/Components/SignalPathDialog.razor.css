@@ -6,12 +6,12 @@
 .empty { margin: 0; }
 
 /* The route beside the title, its output in the accent; on a sheet on its own line under the title. */
-.route { flex: none; font: var(--lux-type-caption); color: var(--lux-text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.route { font: var(--lux-type-caption); color: var(--lux-text-2); font-variant-numeric: tabular-nums; }
 .route-output { color: var(--lux-accent); }
 @media (width < 600px) {
-  .route { flex-basis: 100%; order: 1; white-space: normal; }
+  .route { flex-basis: 100%; order: 1; }
 }
-body[data-embedded] .route { flex-basis: 100%; order: 1; white-space: normal; }
+body[data-embedded] .route { flex-basis: 100%; order: 1; }
 
 /* The problems of the whole path. */
 .overall { display: flex; flex-wrap: wrap; align-items: center; gap: var(--lux-space-12); margin-block-end: var(--lux-space-16); }
@@ -34,7 +34,6 @@ body[data-embedded] .route { flex-basis: 100%; order: 1; white-space: normal; }
 }
 .row ::deep .node { grid-area: node; justify-self: center; }
 .main { grid-area: main; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--lux-space-12); min-width: 0; }
-.fact { overflow-wrap: anywhere; }
 .chips { grid-area: chips; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 6px; }
 .chips ::deep .lux-tag { font-variant-numeric: tabular-nums; }
 .pulse { width: 6px; height: 6px; border-radius: var(--lux-radius-3); background: var(--lux-accent); animation: pulse 1.2s infinite; }

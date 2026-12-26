@@ -237,7 +237,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         {
             <div class="graph-footer">
                 <fieldset class="graph-paths">
-                    <legend>@L["graph.paths"]</legend>
+                    <legend data-marquee><span class="marquee-text">@L["graph.paths"]</span></legend>
                     <div class="graph-path-list">
                         @foreach (GraphSeries path in _series)
                         {
@@ -245,11 +245,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
                                 <LuxCheckbox AriaLabel="@(path.HasSignal ? path.Label() : L["graph.noSignalLabel", path.Label()])"
                                              Value="@IsVisible(path)" Disabled="@(!path.HasSignal)"
                                              ValueChanged="@((bool visible) => Toggle(path, visible))">
-                                    @Swatch(path.Color, path.Dash)@path.Label()
-                                    @if (!path.HasSignal)
-                                    {
-                                        <span> · @L["graph.noSignal"]</span>
-                                    }
+                                    <span data-marquee><span class="marquee-text">
+                                        @Swatch(path.Color, path.Dash)@path.Label()
+                                        @if (!path.HasSignal)
+                                        {
+                                            <span> · @L["graph.noSignal"]</span>
+                                        }
+                                    </span></span>
                                 </LuxCheckbox>
                             </div>
                         }

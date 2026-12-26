@@ -15,9 +15,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
     language, the theme and the session outside LuxDroid, then the current page; with the destinations, the pages show the
     link as stale beside their title
 *@
-<LFrame NavigationLabel="@L["shell.navigation"]" Destinations="@(Auth.Authenticated && !Auth.WizardRequired ? Destinations : null)" Commands="@(Embedding.Embedded ? null : Commands)">
-    <CascadingValue Name="@PageHeader.ReconnectingValue" Value="@(_shownStale && Auth.Authenticated && !Auth.WizardRequired)">
-        @Body
+<LFrame NavigationLabel="@L["shell.navigation"]" Destinations="@(Entered ? Destinations : null)" Commands="@(Embedding.Embedded ? null : Commands)">
+    <CascadingValue Name="@PageHeader.ReconnectingValue" Value="@(_shownStale && Entered)">
+        <CascadingValue Value="@Brand">
+            @Body
+        </CascadingValue>
     </CascadingValue>
 </LFrame>
 
@@ -90,6 +92,16 @@ SPDX-License-Identifier: GPL-3.0-or-later
     #endregion
 
     #region Properties
+
+    /// <summary>
+    /// Whether a session exists outside the first start, which gives the shell its destinations
+    /// </summary>
+    private bool Entered => this.Auth.Authenticated && !this.Auth.WizardRequired;
+
+    /// <summary>
+    /// The name of LuxDSP above the header of the page, a link to the players along with the destinations, outside LuxDroid
+    /// </summary>
+    private PageBrand Brand => new PageBrand("LuxDSP", this.Entered && !this.Embedding.Embedded ? "players" : null, this.L["shell.home"]);
 
     /// <summary>
     /// The destinations of the navigation, in the order shown

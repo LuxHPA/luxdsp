@@ -37,5 +37,6 @@
   .level-row ::deep .lux-field { flex: 1 1 auto; width: auto; }
   .log-card > .log-viewport { margin-inline: 0; }
   .log-table tr { display: flex; flex-wrap: wrap; column-gap: var(--lux-space-8); }
+  .log-table td.origin { flex: 0 1 auto; min-width: 0; }
   .log-table td.message { flex: 1 0 100%; }
 }

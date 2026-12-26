@@ -5,7 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 @* A part of a form that opens on request, as the advanced options *@
 <details class="lux-disclosure @Class" open="@Open">
-    <summary><span>@Header</span><LuxIcon Icon="LuxIcons.Expand" Class="chevron" /></summary>
+    <summary><span data-marquee><span class="marquee-text">@Header</span></span><LuxIcon Icon="LuxIcons.Expand" Class="chevron" /></summary>
     <div class="disclosure-body">@ChildContent</div>
 </details>
 

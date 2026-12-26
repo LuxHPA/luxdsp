@@ -15,70 +15,47 @@ SPDX-License-Identifier: GPL-3.0-or-later
 @* The first-start procedure: a card per step, one under the other; each opens once the previous one checks out, and a step done shows its good dot *@
 <PageHeader Title="@L["setup.title"]" DocumentTitle="@L["titles.setup"]" TitleId="setup-title" />
 
-<ol class="setup-steps" aria-label="@L["setup.stepsLabel"]">
-    @for (int index = 0; index < s_steps.Length; index++)
+<SetupSteps Label="@L["setup.stepsLabel"]" Titles="@s_steps.Select(step => L["setup.steps." + step].Value).ToList()" Current="_step">
+    @switch (_step)
     {
-        string title = L["setup.steps." + s_steps[index]];
-        string state = index == _step ? "current" : index < _step ? "done" : "pending";
-        <li class="card setup-step @state" aria-current="@(index == _step ? "step" : null)">
-            @if (index != _step)
-            {
-                <div class="card-header">
-                    @if (index < _step)
+        case 0:
+            <SourceSettings @ref="_sourceForm" Wizard ReadyChanged="@(ready => _sourceReady = ready)" />
+            break;
+        case 1:
+            <EngineStatus ReadyChanged="@(ready => _engineReady = ready)" />
+            break;
+        default:
+            <div class="card-header"><h2 data-marquee><span class="marquee-text">@L["setup.steps." + s_steps[_step]]</span></h2></div>
+            <dl class="data-rows">
+                <KeyValue Key="@L["setup.players"]">
+                    @if (Players.Count > 0)
                     {
-                        <Node Tone="LuxTone.Good" />
-                    }
-                    <h2>@title</h2>
-                </div>
-            }
-            else
-            {
-                @switch (_step)
-                {
-                    case 0:
-                        <SourceSettings @ref="_sourceForm" Wizard ReadyChanged="@(ready => _sourceReady = ready)" />
-                        break;
-                    case 1:
-                        <EngineStatus ReadyChanged="@(ready => _engineReady = ready)" />
-                        break;
-                    default:
-                        <div class="card-header"><h2>@title</h2></div>
-                        <dl class="data-rows">
-                            <div>
-                                <dt>@L["setup.players"]</dt>
-                                <dd>
-                                    @if (Players.Count > 0)
-                                    {
-                                        @string.Join(" · ", Players.Select(player => player.Name))
-                                    }
-                                    else
-                                    {
-                                        <span class="waiting"><LoadingThread Width="32" />@L["setup.waiting"]</span>
-                                    }
-                                </dd>
-                            </div>
-                        </dl>
-                        break;
-                }
-
-                <div class="wizard-actions">
-                    @if (_step > 0)
-                    {
-                        <LuxButton OnClick="@(() => _step--)">@L["setup.back"]</LuxButton>
-                    }
-                    @if (_step < s_steps.Length - 1)
-                    {
-                        <LuxButton Appearance="LuxButtonAppearance.Primary" Disabled="@(!CanAdvance || _advancing)" OnClick="NextAsync">@L["setup.next"]</LuxButton>
+                        @string.Join(" · ", Players.Select(player => player.Name))
                     }
                     else
                     {
-                        <LuxButton Appearance="LuxButtonAppearance.Primary" Loading="@_submitting" LoadingLabel="@L["setup.finishing"]" OnClick="FinishAsync">@L["setup.finish"]</LuxButton>
+                        <span class="waiting"><LoadingThread Width="32" />@L["setup.waiting"]</span>
                     }
-                </div>
-            }
-        </li>
+                </KeyValue>
+            </dl>
+            break;
     }
-</ol>
+
+    <div class="wizard-actions">
+        @if (_step > 0)
+        {
+            <LuxButton OnClick="@(() => _step--)">@L["setup.back"]</LuxButton>
+        }
+        @if (_step < s_steps.Length - 1)
+        {
+            <LuxButton Appearance="LuxButtonAppearance.Primary" Disabled="@(!CanAdvance || _advancing)" OnClick="NextAsync">@L["setup.next"]</LuxButton>
+        }
+        else
+        {
+            <LuxButton Appearance="LuxButtonAppearance.Primary" Loading="@_submitting" LoadingLabel="@L["setup.finishing"]" OnClick="FinishAsync">@L["setup.finish"]</LuxButton>
+        }
+    </div>
+</SetupSteps>
 
 @code {
     #region Static fields

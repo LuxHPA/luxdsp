@@ -74,11 +74,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
         </div>
         @if (!string.IsNullOrEmpty(_levelError))
         {
-            <p class="field-error" role="alert">@_levelError</p>
+            <p class="field-error" role="alert" data-marquee><span class="marquee-text">@_levelError</span></p>
         }
         @if (!string.IsNullOrEmpty(_serverError))
         {
-            <p class="field-error" role="alert">@_serverError</p>
+            <p class="field-error" role="alert" data-marquee><span class="marquee-text">@_serverError</span></p>
         }
         <div class="log-viewport" tabindex="0" aria-label="@L["diagnostics.serverLines"]">
             <table class="data-table log-table" style="--origin-width: @(Math.Max(L["diagnostics.origin"].Value.Length, _visibleLines.Count == 0 ? 0 : _visibleLines.Max(line => Origin(line).Length)))ch">
@@ -96,7 +96,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                             <tr @key="line.Sequence">
                                 <td class="nowrap">@Formats.LogTimeLabel(line.UnixMs)</td>
                                 <td><Tag Tone="@Tone(Level(line.Level))">@LevelLabel(line.Level)</Tag></td>
-                                <td class="nowrap">@Origin(line)</td>
+                                <td class="origin"><span data-marquee><span class="marquee-text">@Origin(line)</span></span></td>
                                 <td class="message">@line.Message</td>
                             </tr>
                         </ItemContent>
@@ -107,7 +107,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                 </tbody>
             </table>
         </div>
-        <p class="muted">@L["diagnostics.showing", _visibleLines.Count, ServerRing]</p>
+        <p class="muted" data-marquee><span class="marquee-text">@L["diagnostics.showing", _visibleLines.Count, ServerRing]</span></p>
     </section>
 
     <section id="player-log" class="card log-card" hidden="@(_tab != PLAYER_TAB)" aria-labelledby="diagnostics-title">
@@ -144,7 +144,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
             </div>
             @if (!string.IsNullOrEmpty(_playerError))
             {
-                <p class="field-error" role="alert">@_playerError</p>
+                <p class="field-error" role="alert" data-marquee><span class="marquee-text">@_playerError</span></p>
             }
             @if (string.IsNullOrEmpty(_logPlayer))
             {
@@ -168,7 +168,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                                     <tr @key="line.Sequence">
                                         <td class="nowrap">@Formats.LogTimeLabel((long)line.UnixMs)</td>
                                         <td><Tag Tone="@Tone(Level(line.Level))">@L["diagnostics.levels." + Level(line.Level)]</Tag></td>
-                                        <td class="nowrap">@line.Component</td>
+                                        <td class="origin"><span data-marquee><span class="marquee-text">@line.Component</span></span></td>
                                         <td class="message">@line.Message</td>
                                     </tr>
                                 </ItemContent>

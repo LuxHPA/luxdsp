@@ -21,7 +21,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     <section class="card" aria-labelledby="processing-title">
         <form class="settings-form" @onsubmit="SaveProcessingAsync" novalidate>
             <div class="card-header">
-                <h2 id="processing-title">@L["settings.processingTitle"]</h2>
+                <h2 id="processing-title" data-marquee><span class="marquee-text">@L["settings.processingTitle"]</span></h2>
                 <SaveAction Disabled="@(_saving || !Dirty || Live.Stale || _settings?.Source is null)" Dirty="Dirty" Saving="_saving" OnSave="SaveProcessingAsync" />
             </div>
             <div class="form-grid">
@@ -56,23 +56,23 @@ SPDX-License-Identifier: GPL-3.0-or-later
             </div>
             @if (!string.IsNullOrEmpty(_error))
             {
-                <p class="field-error" role="alert">@_error</p>
+                <p class="field-error" role="alert" data-marquee><span class="marquee-text">@_error</span></p>
             }
         </form>
     </section>
 
     <section class="card" aria-labelledby="player-title">
-        <div class="card-header"><h2 id="player-title">@L["settings.playerTitle"]</h2></div>
+        <div class="card-header"><h2 id="player-title" data-marquee><span class="marquee-text">@L["settings.playerTitle"]</span></h2></div>
         @if (!string.IsNullOrEmpty(_systemError))
         {
-            <p class="field-error" role="alert">@_systemError</p>
+            <p class="field-error" role="alert" data-marquee><span class="marquee-text">@_systemError</span></p>
         }
         @if (_system is not null)
         {
             <dl class="data-rows">
-                <div><dt>@L["settings.heartbeat"]</dt><dd>@Seconds(_system.PlayerHeartbeatMs)</dd></div>
-                <div><dt>@L["settings.timeout"]</dt><dd>@Seconds(_system.PlayerTimeoutMs)</dd></div>
-                <div><dt>@L["settings.connected"]</dt><dd>@(_connected?.ToString(CultureInfo.CurrentCulture) ?? "—")</dd></div>
+                <KeyValue Key="@L["settings.heartbeat"]">@Seconds(_system.PlayerHeartbeatMs)</KeyValue>
+                <KeyValue Key="@L["settings.timeout"]">@Seconds(_system.PlayerTimeoutMs)</KeyValue>
+                <KeyValue Key="@L["settings.connected"]">@(_connected?.ToString(CultureInfo.CurrentCulture) ?? "—")</KeyValue>
             </dl>
         }
     </section>

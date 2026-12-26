@@ -19,7 +19,7 @@
 .warning { --message-colour: var(--lux-warning); }
 .error { --message-colour: var(--lux-error); }
 .lux-message-bar ::deep .message-icon { width: var(--lux-icon-small); height: var(--lux-icon-small); margin-top: 1px; color: var(--message-colour); }
-.message-text { display: flex; flex: 1 1 auto; flex-direction: column; gap: var(--lux-space-4); min-width: 0; overflow-wrap: anywhere; }
+.message-text { display: flex; flex: 1 1 auto; flex-direction: column; gap: var(--lux-space-4); min-width: 0; }
 .message-actions { display: flex; flex: none; align-items: center; gap: var(--lux-space-12); align-self: center; }
 .message-text ::deep p { margin: 0; color: inherit; }
 .message-title { font: var(--lux-type-body-strong); }

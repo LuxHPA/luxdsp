@@ -3,8 +3,8 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-.missing-variants { display: grid; gap: var(--lux-space-8); min-width: 0; }
-.missing { display: grid; gap: var(--lux-space-8); min-width: 0; margin: 0; padding: 0; border: 0; }
-.missing legend { float: left; padding: 0; }
+.missing-variants { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--lux-space-8); min-width: 0; }
+.missing { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--lux-space-8); min-width: 0; margin: 0; padding: 0; border: 0; }
+.missing legend { float: left; max-width: 100%; padding: 0; }
 /* The rates to generate as filter chips, the generation at the end of their line. */
 .rates { display: flex; flex-wrap: wrap; align-items: center; gap: var(--lux-space-12) var(--lux-space-24); }

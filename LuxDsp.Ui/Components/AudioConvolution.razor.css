@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-.fir { display: grid; gap: var(--lux-space-12); min-width: 0; }
+.fir { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--lux-space-12); min-width: 0; }
 .fir-heading { display: flex; flex-wrap: wrap; align-items: end; gap: var(--lux-space-8) var(--lux-space-16); }
 .fir-heading ::deep .fir-impulse-field { flex: 1 1 14rem; }
-.fir-import { display: grid; gap: var(--lux-space-12); }
+.fir-import { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--lux-space-12); }

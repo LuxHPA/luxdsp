@@ -8,7 +8,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 @implements IDisposable
 @inject LiveState Live
 @inject Embedding Embedding
-@inject PageScript Script
+@inject DspScript Script
 
 @* The steps the current track of a player goes through, with the live values of the stream; its route, from the format at the source to the one at the player, beside the title, or on a sheet under it after the name of the player *@
 <LuxDialog @ref="_dialog" Width="720" Class="signal-path-dialog" Title="@(_sheet ? L["signalPath.sheetTitle"] : L["signalPath.title", PlayerName])" AriaLabel="@L["signalPath.label", _player?.Name ?? string.Empty]" Closed="@(() => _open = false)">
@@ -16,7 +16,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         @{ bool routed = !Live.Stale && _player?.SignalPath is not null && _view!.Source.Length > 0; }
         @if (_sheet || routed)
         {
-            <span class="route">
+            <span class="route" data-marquee><span class="marquee-text">
                 @if (_sheet)
                 {
                     @PlayerName
@@ -29,7 +29,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                 {
                     @_view!.Source<text> → </text><span class="route-output">@_view.Output</span>
                 }
-            </span>
+            </span></span>
         }
         <IconButton Icon="LuxIcons.Clear" Label="@L["common.close"]" OnClick="@(() => _dialog!.HideAsync())" />
     </HeaderContent>
@@ -87,7 +87,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         }
         else
         {
-            <p class="empty">@L["signalPath.stopped"]</p>
+            <p class="empty" data-marquee><span class="marquee-text">@L["signalPath.stopped"]</span></p>
         }
     </ChildContent>
 </LuxDialog>
@@ -230,11 +230,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
                 }
                 @if (item.IsChainHeading)
                 {
-                    <span class="main"><span class="engine-title">@item.Title</span></span>
+                    <span class="main"><span class="engine-title" data-marquee><span class="marquee-text">@item.Title</span></span></span>
                 }
                 else
                 {
-                    <span class="main"><span class="title">@item.Title</span><span class="fact">@item.Fact</span></span>
+                    <span class="main"><span class="title" data-marquee><span class="marquee-text">@item.Title</span></span><span class="fact" data-marquee><span class="marquee-text">@item.Fact</span></span></span>
                 }
                 <span class="chips">
                     @foreach (SignalPathChip chip in item.Chips)
@@ -270,7 +270,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                         <dl class="data-rows">
                             @foreach (SignalPathFact fact in item.Details)
                             {
-                                <div><dt>@fact.Label</dt><dd>@fact.Value</dd></div>
+                                <KeyValue Key="@fact.Label">@fact.Value</KeyValue>
                             }
                         </dl>
                     }

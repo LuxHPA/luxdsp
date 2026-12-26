@@ -15,7 +15,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 *@
 <form class="source-form" @onsubmit="SaveAsync" novalidate>
     <div class="card-header">
-        <h2 id="source-title">@L["settings.sourceTitle"]</h2>
+        <h2 id="source-title" data-marquee><span class="marquee-text">@L["settings.sourceTitle"]</span></h2>
         <IconButton Icon="LuxIcons.Retry" Label="@L["common.check"]" Disabled="@(Address is null)" Loading="@_checking" LoadingLabel="@L["common.checking"]" OnClick="CheckAsync" />
         @if (!Wizard)
         {
@@ -88,7 +88,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
     @if (!string.IsNullOrEmpty(_error))
     {
-        <p class="field-error" role="alert">@_error</p>
+        <p class="field-error" role="alert" data-marquee><span class="marquee-text">@_error</span></p>
     }
 </form>
 

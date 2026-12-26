@@ -3,96 +3,35 @@ SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
 SPDX-License-Identifier: GPL-3.0-or-later
 *@
 
-@implements IDisposable
 @inject AuthState Auth
 @inject IUiLanguage Language
 @inject LanguageChoice Choice
-@inject ThemeChoice ThemeChoice
 @inject ProfileDraft Drafts
 
 @*
     The commands at the bottom of the stem: the language, the theme and, with a session, the sign out when the access asks
-    for a login. On a wide desktop each is a command with its current value as label; narrower, and on phones, one ⋮
-    opens them all in a menu
+    for a login
 *@
-<div class="stem-wide">
-    <button type="button" id="@_languageId" class="stem-command" aria-haspopup="menu" aria-expanded="false" aria-label="@($"{L["shell.language"]}: {UiLanguages.Find(Language.Current).Name}")">
-        <LuxIcon Icon="LuxIcons.Language" />
-        <span class="command-label" aria-hidden="true">@UiLanguages.Find(Language.Current).Name</span>
-    </button>
-    <LuxMenu Anchor="@_languageId" Beside>@LanguageItems</LuxMenu>
-    @{
-        string theme = L["shell.themes." + ThemeChoice.Mode.ToString().ToLowerInvariant()];
-    }
-    <button type="button" id="@_themeId" class="stem-command" aria-haspopup="menu" aria-expanded="false" aria-label="@($"{L["shell.theme"]}: {theme}")">
-        @* The icon follows the theme in force, which the system decides when the choice follows it *@
-        <LuxIcon Icon="LuxIcons.ThemeLight" Class="light-icon" />
-        <LuxIcon Icon="LuxIcons.ThemeDark" Class="dark-icon" />
-        <span class="command-label" aria-hidden="true">@theme</span>
-    </button>
-    <LuxMenu Anchor="@_themeId" Beside>@ThemeItems</LuxMenu>
-    @if (Auth.Authenticated && Auth.LoginRequired)
-    {
-        <button type="button" class="stem-command" @onclick="@(() => Auth.SignOutAsync(Drafts))">
-            <LuxIcon Icon="LuxIcons.SignOut" />
-            <span class="command-label">@L["shell.signOut"]</span>
-        </button>
-    }
-</div>
-<div class="stem-narrow">
-    <IconButton Id="@_menuId" Icon="LuxIcons.More" Label="@L["shell.menu"]" aria-haspopup="menu" aria-expanded="false" />
-    <LuxMenu Anchor="@_menuId" Beside>
-        @LanguageItems
-        <LuxDivider />
-        @ThemeItems
+<StemCommandBar ItemsBefore="@LanguageItems" ItemsAfter="@(Auth.Authenticated && Auth.LoginRequired ? SignOutItem : null)">
+    <Before>
+        @{
+            string language = UiLanguages.Find(Language.Current).Name;
+        }
+        <StemCommand Label="@language" AriaLabel="@($"{L["shell.language"]}: {language}")" Items="@LanguageItems">
+            <Icon><LuxIcon Icon="LuxIcons.Language" /></Icon>
+        </StemCommand>
+    </Before>
+    <After>
         @if (Auth.Authenticated && Auth.LoginRequired)
         {
-            <LuxDivider />
-            <LuxMenuItem OnClick="@(() => Auth.SignOutAsync(Drafts))">@L["shell.signOut"]</LuxMenuItem>
+            <StemCommand Label="@L["shell.signOut"]" OnClick="@(() => Auth.SignOutAsync(Drafts))">
+                <Icon><LuxIcon Icon="LuxIcons.SignOut" /></Icon>
+            </StemCommand>
         }
-    </LuxMenu>
-</div>
+    </After>
+</StemCommandBar>
 
 @code {
-    #region Fields
-
-    /// <summary>
-    /// The id of the command of the language, which anchors its menu
-    /// </summary>
-    private readonly string _languageId = LuxId.New();
-
-    /// <summary>
-    /// The id of the command of the theme, which anchors its menu
-    /// </summary>
-    private readonly string _themeId = LuxId.New();
-
-    /// <summary>
-    /// The id of the ⋮, which anchors its menu
-    /// </summary>
-    private readonly string _menuId = LuxId.New();
-
-    #endregion
-
-    #region Public methods
-
-    /// <inheritdoc />
-    public void Dispose()
-    {
-        this.ThemeChoice.Changed -= this.StateHasChanged;
-    }
-
-    #endregion
-
-    #region Protected methods
-
-    /// <inheritdoc />
-    protected override void OnInitialized()
-    {
-        this.ThemeChoice.Changed += this.StateHasChanged;
-    }
-
-    #endregion
-
     #region Properties
 
     /// <summary>
@@ -106,14 +45,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
     </text>;
 
     /// <summary>
-    /// The themes to choose from, the current one checked
+    /// The sign out
     /// </summary>
-    private RenderFragment ThemeItems => @<text>
-        @foreach (ThemeMode mode in ThemeChoice.All)
-        {
-            <LuxMenuItem @key="mode" Checked="@(mode == ThemeChoice.Mode)" OnClick="@(() => ThemeChoice.ChooseAsync(mode))">@L["shell.themes." + mode.ToString().ToLowerInvariant()]</LuxMenuItem>
-        }
-    </text>;
+    private RenderFragment SignOutItem => @<LuxMenuItem OnClick="@(() => Auth.SignOutAsync(Drafts))">@L["shell.signOut"]</LuxMenuItem>;
 
     #endregion
 }

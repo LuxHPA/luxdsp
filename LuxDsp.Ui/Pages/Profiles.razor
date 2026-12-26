@@ -54,8 +54,8 @@ else
             <li @key="profile.Id" class="list-row selectable">
                 <a class="row-link" href="@($"profiles/{Uri.EscapeDataString(profile.Id)}")">
                     <span class="list-text">
-                        <span class="list-headline">@profile.Document.Name</span>
-                        <span class="list-supporting numeric">@(profile.Document.Elements.Count == 1 ? L["editor.filterCountOne"] : L["editor.filtersCount", profile.Document.Elements.Count])@(assigned ? " · " + string.Join(", ", profile.Players.Select(player => player.Name)) : null) · @Formats.DateTimeLabel(profile.UpdatedAt)</span>
+                        <span class="list-headline" data-marquee><span class="marquee-text">@profile.Document.Name</span></span>
+                        <span class="list-supporting numeric" data-marquee><span class="marquee-text">@(profile.Document.Elements.Count == 1 ? L["editor.filterCountOne"] : L["editor.filtersCount", profile.Document.Elements.Count])@(assigned ? " · " + string.Join(", ", profile.Players.Select(player => player.Name)) : null) · @Formats.DateTimeLabel(profile.UpdatedAt)</span></span>
                     </span>
                 </a>
                 <IconButton Id="@menuId" Icon="LuxIcons.More" Label="@L["profiles.actionsOf", profile.Document.Name]" aria-haspopup="menu" aria-expanded="false" />
@@ -78,14 +78,14 @@ else
         }
         @if (!string.IsNullOrEmpty(_importError))
         {
-            <p class="field-error" role="alert">@_importError</p>
+            <p class="field-error" role="alert" data-marquee><span class="marquee-text">@_importError</span></p>
         }
         @if (_preview is ProfileImportPreview current)
         {
             <dl class="data-rows">
-                <div><dt>@L["profiles.name"]</dt><dd>@(string.IsNullOrEmpty(current.Document.Name) ? "—" : current.Document.Name)</dd></div>
-                <div><dt>@L["editor.headroom"]</dt><dd>@(current.Document.AutoHeadroom ? L["editor.autoHeadroomShort"] : Formats.DbLabel(current.Document.HeadroomDb, 15))</dd></div>
-                <div><dt>@L["profiles.filters"]</dt><dd>@current.Document.Elements.Count</dd></div>
+                <KeyValue Key="@L["profiles.name"]">@(string.IsNullOrEmpty(current.Document.Name) ? "—" : current.Document.Name)</KeyValue>
+                <KeyValue Key="@L["editor.headroom"]">@(current.Document.AutoHeadroom ? L["editor.autoHeadroomShort"] : Formats.DbLabel(current.Document.HeadroomDb, 15))</KeyValue>
+                <KeyValue Key="@L["profiles.filters"]">@current.Document.Elements.Count</KeyValue>
             </dl>
             @if (current.Validation is ImportValidation.Invalid invalid)
             {
