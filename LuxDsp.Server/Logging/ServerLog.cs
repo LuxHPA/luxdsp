@@ -6,6 +6,7 @@ using LuxDsp.Server.Api;
 using LuxDsp.Server.Data;
 using LuxDsp.Sources;
 using LuxHPA.Api;
+using LuxHPA.Web.Hosting;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Text;
@@ -144,21 +145,8 @@ public sealed class ServerLog : ILoggerProvider, ISupportExternalScope
     public static ServerLog Install(string? filePath)
     {
         string? variable = Environment.GetEnvironmentVariable(LevelVariable);
-        LogFile? file = null;
         string? fileError = null;
-        if (filePath is not null)
-        {
-            try
-            {
-                file = new LogFile(filePath);
-            }
-            catch (Exception error)
-            {
-                if (!(error is IOException || error is UnauthorizedAccessException))
-                    throw;
-                fileError = error.Message;
-            }
-        }
+        LogFile? file = filePath is null ? null : LogFile.Open(filePath, out fileError);
 
         ServerLog log = new ServerLog(
             LogFilter.Parse(variable ?? $"error,{ServerTarget}=info"),
@@ -342,7 +330,7 @@ public sealed class ServerLog : ILoggerProvider, ISupportExternalScope
     private void Write(ServerLogLevel level, string target, string? player, string message)
     {
         DateTimeOffset now = DateTimeOffset.UtcNow;
-        string text = $"{now:yyyy-MM-ddTHH:mm:ss.ffffffZ} {level.ToString().ToUpperInvariant(),5} {target}: {message}";
+        string text = LogFile.Line(now, level.ToString(), target, message);
 
         this._latest++;
         if (this._lines.Count == RetainedLines)

@@ -5,16 +5,7 @@
     <!-- The pages run in the server, in English and Italian: they format with the culture data of the system. -->
     <InvariantGlobalization>false</InvariantGlobalization>
   </PropertyGroup>
-  <!--
-    A publish for a platform is one executable, its native libraries included, next to the files of the interface;
-    the documentation files of the libraries and the IIS web.config stay out of it.
-  -->
-  <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
-    <PublishSingleFile>true</PublishSingleFile>
-    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
-    <PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
-    <IsTransformWebConfigDisabled>true</IsTransformWebConfigDisabled>
-  </PropertyGroup>
+  <Import Project="..\..\luxdesign\LuxHPA.Web.Hosting\ServerApp.props" />
   <ItemGroup>
     <PackageReference Include="Konscious.Security.Cryptography.Argon2" Version="1.3.1" />
     <PackageReference Include="Otp.NET" Version="1.4.1" />

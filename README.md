@@ -22,7 +22,8 @@ dotnet test luxdsp/LuxDsp.slnx
 
 Running the server needs a `sox_ng2` executable, next to `luxdsp` or named by `LUXDSP_SOX_PATH`.
 The black-box tests of the running server are in [tests/blackbox](tests/blackbox/README.md).
-`docs/build.sh` renders the manual page into the PDF; it needs groff and Ghostscript.
+`luxdesign/packaging/manual.sh luxdsp luxdsp.8` renders the manual page into the PDF; it needs groff and
+Ghostscript.
 
 ## License
 
