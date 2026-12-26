@@ -98,8 +98,8 @@ public sealed class LiveState : IDisposable
         this._auth = auth;
         this._logger = logger;
         channel.Opened += this.OnOpened;
-        channel.Interrupted += this.OnInterrupted;
-        channel.Refused += this.OnRefusedAsync;
+        channel.Interrupted += this.MarkStale;
+        channel.Refused += this.OnRefused;
         channel.Changed += this.OnChanged;
         auth.Changed += this.Follow;
         this.Follow();
@@ -127,8 +127,8 @@ public sealed class LiveState : IDisposable
     {
         this._auth.Changed -= this.Follow;
         this._channel.Opened -= this.OnOpened;
-        this._channel.Interrupted -= this.OnInterrupted;
-        this._channel.Refused -= this.OnRefusedAsync;
+        this._channel.Interrupted -= this.MarkStale;
+        this._channel.Refused -= this.OnRefused;
         this._channel.Changed -= this.OnChanged;
         this._running?.Cancel();
         this._running?.Dispose();
@@ -159,10 +159,9 @@ public sealed class LiveState : IDisposable
     }
 
     /// <summary>
-    /// Reads the whole state of a channel that opened
+    /// Reads, in the background, the whole state of a channel that opened
     /// </summary>
-    /// <returns>A completed task; the read goes on in the background</returns>
-    private Task OnOpened()
+    private void OnOpened()
     {
         // A server that restarted counts its revisions from 1 again
         lock (this._gate)
@@ -174,25 +173,19 @@ public sealed class LiveState : IDisposable
         CancellationTokenSource? connection = this._running;
         if (connection is not null)
             _ = this.RefreshAsync(connection.Token);
-        return Task.CompletedTask;
     }
 
     /// <summary>
-    /// Marks the state as stale while the channel is down
+    /// Goes on, in the background, from a refusal of the server
     /// </summary>
-    /// <returns>A completed task</returns>
-    private Task OnInterrupted()
-    {
-        this.MarkStale();
-        return Task.CompletedTask;
-    }
+    private void OnRefused() => _ = this.ReopenAsync();
 
     /// <summary>
     /// Checks the session the server refused, and opens the channel again when the session still exists, after a wait
     /// that grows with the refusals in a row
     /// </summary>
     /// <returns>A task that completes with the check and the wait</returns>
-    private async Task OnRefusedAsync()
+    private async Task ReopenAsync()
     {
         this.MarkStale();
         if (!await this._auth.EnsureAuthenticatedAsync())
@@ -220,18 +213,18 @@ public sealed class LiveState : IDisposable
     }
 
     /// <summary>
-    /// Shows a published state newer than the one shown, and reads the whole state when revisions were skipped
+    /// Shows a published state newer than the one shown, and reads the whole state, in the background, when revisions
+    /// were skipped
     /// </summary>
     /// <param name="snapshot">The published state</param>
     /// <param name="revision">Its revision</param>
-    /// <returns>A completed task; a read of the whole state goes on in the background</returns>
-    private Task OnChanged(ControlSnapshot snapshot, ulong revision)
+    private void OnChanged(ControlSnapshot snapshot, ulong revision)
     {
         bool skipped;
         lock (this._gate)
         {
             if (revision <= this.Revision)
-                return Task.CompletedTask;
+                return;
             skipped = this.Revision != 0 && revision != this.Revision + 1;
         }
 
@@ -239,7 +232,6 @@ public sealed class LiveState : IDisposable
         CancellationTokenSource? connection = this._running;
         if (skipped && connection is not null)
             _ = this.RefreshAsync(connection.Token);
-        return Task.CompletedTask;
     }
 
     /// <summary>
@@ -251,7 +243,7 @@ public sealed class LiveState : IDisposable
     {
         try
         {
-            LiveSnapshot live = await this._channel.GetSnapshotAsync(cancellationToken);
+            LiveSnapshot live = await this._channel.SnapshotAsync(cancellationToken);
             this.Apply(live.Snapshot, live.Revision);
         }
         catch (Exception error)

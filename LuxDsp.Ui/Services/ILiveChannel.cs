@@ -14,24 +14,24 @@ public interface ILiveChannel
     /// <summary>
     /// Raised when the channel is open: after the start, after each reconnection and, on a host that suspends the
     /// interface, when the interface comes back to the foreground. The state must be read again with
-    /// <see cref="GetSnapshotAsync"/>
+    /// <see cref="SnapshotAsync"/>
     /// </summary>
-    event Func<Task>? Opened;
+    event Action? Opened;
 
     /// <summary>
     /// Raised when the open channel dropped; it is reconnecting
     /// </summary>
-    event Func<Task>? Interrupted;
+    event Action? Interrupted;
 
     /// <summary>
     /// Raised when the server refused the session: the channel stopped and does not retry
     /// </summary>
-    event Func<Task>? Refused;
+    event Action? Refused;
 
     /// <summary>
     /// Raised for each state the server publishes, with its revision
     /// </summary>
-    event Func<ControlSnapshot, ulong, Task>? Changed;
+    event Action<ControlSnapshot, ulong>? Changed;
 
     /// <summary>
     /// Opens the channel, retrying while the server is out of reach
@@ -51,5 +51,5 @@ public interface ILiveChannel
     /// </summary>
     /// <param name="cancellationToken">Cancels the request</param>
     /// <returns>The state</returns>
-    Task<LiveSnapshot> GetSnapshotAsync(CancellationToken cancellationToken);
+    Task<LiveSnapshot> SnapshotAsync(CancellationToken cancellationToken);
 }

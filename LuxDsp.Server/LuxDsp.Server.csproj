@@ -17,7 +17,6 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Konscious.Security.Cryptography.Argon2" Version="1.3.1" />
-    <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="10.0.16" />
     <PackageReference Include="Otp.NET" Version="1.4.1" />
     <PackageReference Include="QRCoder" Version="1.9.0" />
   </ItemGroup>
@@ -30,6 +29,7 @@
     <ProjectReference Include="..\LuxDsp.Ui\LuxDsp.Ui.csproj" />
     <ProjectReference Include="..\..\luxapi\LuxHPA.Api\LuxHPA.Api.csproj" />
     <ProjectReference Include="..\..\luxapi\LuxHPA.Api.Client\LuxHPA.Api.Client.csproj" />
+    <ProjectReference Include="..\..\luxapi\LuxHPA.Api.Live\LuxHPA.Api.Live.csproj" />
     <ProjectReference Include="..\LuxHPA.Common\LuxHPA.Common.csproj" />
   </ItemGroup>
 </Project>
