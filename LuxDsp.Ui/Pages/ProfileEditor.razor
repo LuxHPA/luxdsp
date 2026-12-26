@@ -236,7 +236,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                     @* On a phone the settings are a card of their own under the response, titled with the name of the filter *@
                     <div class="inspector-settings card">
                         <div class="inspector-row">
-                            <TaperTitle @ref="_inspectorTitle" Class="inspector-title" Level="2" Size="LuxType.DisplaySm" Text="@L["elements.names." + TypeName(selected)]" />
+                            <TaperTitle @ref="_inspectorTitle" Class="inspector-title" Level="2" Size="LuxType.DisplaySm" Text="@P["elements.names." + TypeName(selected)]" />
                             <LuxTextInput Class="inspector-name"
                                           AriaLabel="@L["editor.filterName"]"
                                           Placeholder="@L["editor.filterName"]"
@@ -330,7 +330,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
             @foreach (string type in s_elementTypes)
             {
                 <div @key="type" class="list-row selectable">
-                    <button type="button" class="row-button" data-autofocus="@(type == s_elementTypes[0] ? string.Empty : null)" @onclick="@(() => PickAsync(type))"><span class="list-text"><span class="list-headline" data-marquee><span class="marquee-text">@L["elements.names." + type]</span></span></span></button>
+                    <button type="button" class="row-button" data-autofocus="@(type == s_elementTypes[0] ? string.Empty : null)" @onclick="@(() => PickAsync(type))"><span class="list-text"><span class="list-headline" data-marquee><span class="marquee-text">@P["elements.names." + type]</span></span></span></button>
                 </div>
             }
         </div>
@@ -773,7 +773,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     /// </summary>
     /// <param name="module">The filter</param>
     /// <returns>The name shown</returns>
-    private string FilterName(ProfileElement module) => !string.IsNullOrEmpty(module.Name) ? module.Name : this.L["elements.names." + TypeName(module)];
+    private string FilterName(ProfileElement module) => !string.IsNullOrEmpty(module.Name) ? module.Name : this.P["elements.names." + TypeName(module)];
 
     /// <summary>
     /// The values of an element as its row shows them, as <c>Peak · 48 Hz · -5.5 dB · Q 6 · R</c>; a line breaks only
@@ -788,7 +788,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         switch (module)
         {
             case EqElement eq:
-                parts.Add(this.L["elements.shapes." + SnakeCaseEnumConverter<EqShape>.Name(eq.Shape)]);
+                parts.Add(this.P["elements.shapes." + SnakeCaseEnumConverter<EqShape>.Name(eq.Shape)]);
                 parts.Add($"{this.Formats.NumberLabel(eq.FrequencyHz)} Hz");
                 if (eq.GainDb is double gain)
                     parts.Add(this.Formats.DbLabel(gain));
@@ -807,7 +807,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                 channels = delay.Channels;
                 break;
             case CrossfeedElement crossfeed:
-                parts.Add(this.L["elements.presets." + SnakeCaseEnumConverter<CrossfeedPreset>.Name(crossfeed.Preset)]);
+                parts.Add(this.P["elements.presets." + SnakeCaseEnumConverter<CrossfeedPreset>.Name(crossfeed.Preset)]);
                 parts.Add($"{this.Formats.NumberLabel(crossfeed.CutoffHz)} Hz");
                 parts.Add(this.Formats.DbLabel(crossfeed.FeedDb));
                 break;
@@ -877,7 +877,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         if (this._section == EditorSection.Headroom)
             return this.L["editor.headroom"];
         if (selected is not null)
-            return this.L["elements.names." + TypeName(selected)];
+            return this.P["elements.names." + TypeName(selected)];
         return string.Empty;
     }
 
@@ -1144,7 +1144,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         if (this._catalog is null || !this.CanAddElement)
             return;
         int index = insertAfter is null ? this._document.Elements.Count : this.IndexOf(insertAfter) + 1;
-        ProfileElement module = AudioModule.Create(type, this._catalog, this.L["elements.names." + type]);
+        ProfileElement module = AudioModule.Create(type, this._catalog, this.P["elements.names." + type]);
         List<ProfileElement> elements = this._document.Elements.ToList();
         elements.Insert(index, module);
         this._document = this._document with { Elements = elements };

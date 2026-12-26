@@ -398,7 +398,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
             .ThenBy(hz => hz)
             .Select(hz => hz % 2_822_400 == 0
                 ? this.Formats.RateLabel(hz)
-                : this.L["formats.megahertz", this.Formats.NumberLabel(hz / 1_000_000.0, 3)].Value));
+                : this.P["formats.megahertz", this.Formats.NumberLabel(hz / 1_000_000.0, 3)].Value));
     }
 
     /// <summary>

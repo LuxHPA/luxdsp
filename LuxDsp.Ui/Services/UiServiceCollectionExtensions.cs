@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using LuxHPA.Api.Presentation;
 using LuxHPA.Design.Web.Services;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -30,6 +31,7 @@ public static class UiServiceCollectionExtensions
         services.AddScoped<DspScript>();
         services.AddScoped<LanguageChoice>();
         services.AddScoped<Formats>();
+        services.AddScoped<SignalPathDescriber>();
         services.AddScoped<Embedding>();
         return services;
     }

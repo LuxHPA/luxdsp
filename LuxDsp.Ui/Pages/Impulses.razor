@@ -71,7 +71,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                                 @onclick="@(async () => { _detailOpen = true; await SelectAsync(impulse, true); })">
                             <span class="list-text">
                                 <span class="list-headline" data-marquee><span class="marquee-text">@impulse.Name</span></span>
-                                <span class="list-supporting numeric" data-marquee><span class="marquee-text">@Formats.RateListLabel(impulse.Variants.Select(variant => variant.SampleRateHz)) · @L["formats.channelCount", impulse.Channels] · @TapsLabel(impulse)</span></span>
+                                <span class="list-supporting numeric" data-marquee><span class="marquee-text">@Formats.RateListLabel(impulse.Variants.Select(variant => variant.SampleRateHz)) · @P["formats.channelCount", impulse.Channels] · @TapsLabel(impulse)</span></span>
                             </span>
                         </button>
                     </li>

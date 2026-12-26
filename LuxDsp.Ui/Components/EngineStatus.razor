@@ -26,7 +26,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         <dl class="data-rows" aria-labelledby="engine-cpu">
             <KeyValue Key="@L["engine.state"]">@State(_shown.Engine.Ready, _shown.Engine.Ready ? L["engine.ready"] : L["engine.unavailable"])</KeyValue>
             <KeyValue Key="@L["engine.version"]">@(string.IsNullOrEmpty(_shown.Engine.Version) ? "—" : _shown.Engine.Version)</KeyValue>
-            <KeyValue Key="@L["settings.cpu_reference"]">@State(_shown.Engine.CpuReferenceProblem is null, _shown.Engine.CpuReferenceProblem is null ? L["engine.available"] : L["engine.notAvailable"], Text(_shown.Engine.CpuReferenceProblem))</KeyValue>
+            <KeyValue Key="@P["settings.cpu_reference"]">@State(_shown.Engine.CpuReferenceProblem is null, _shown.Engine.CpuReferenceProblem is null ? L["engine.available"] : L["engine.notAvailable"], Text(_shown.Engine.CpuReferenceProblem))</KeyValue>
             <KeyValue Key="@L["engine.effects"]" Class="data-list">@(_shown.Engine.Effects.Count > 0 ? string.Join(" · ", _shown.Engine.Effects) : "—")</KeyValue>
             <KeyValue Key="@L["engine.formats"]" Class="data-list">@(_shown.Engine.Formats.Count > 0 ? string.Join(" · ", _shown.Engine.Formats) : "—")</KeyValue>
         </dl>
@@ -47,7 +47,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
             {
                 @foreach (VulkanProfileCheck check in _shown.Vulkan.Profiles)
                 {
-                    <KeyValue Key="@L["engine.profile", ProfileLabel(check.Profile)]">@State(check.Available, check.Available ? L["engine.available"] : L["engine.notAvailable"], Text(check.Reason))</KeyValue>
+                    <KeyValue Key="@L["engine.profile", Formats.VulkanProfileLabel(check.Profile)]">@State(check.Available, check.Available ? L["engine.available"] : L["engine.notAvailable"], Text(check.Reason))</KeyValue>
                 }
             }
         </dl>
@@ -125,18 +125,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
         @<span class="data-state"><span><Node Tone="@(good ? LuxTone.Good : LuxTone.Neutral)" Filled="good" />@label</span>@if (reason is not null) {<span class="data-reason">@reason</span>}</span>;
 
     /// <summary>
-    /// The name of a Vulkan profile, or its name on the wire when it has no label
-    /// </summary>
-    /// <param name="profile">The profile</param>
-    /// <returns>The label</returns>
-    private string ProfileLabel(VulkanProfile profile)
-    {
-        string name = SnakeCaseEnumConverter<VulkanProfile>.Name(profile);
-        LocalizedString label = this.L["settings.vulkanProfiles." + name];
-        return label.ResourceNotFound ? name : label.Value;
-    }
-
-    /// <summary>
     /// Checks both engines again and reports how the result differs from startup
     /// </summary>
     private async Task VerifyAsync()
@@ -175,7 +163,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                             {
                                 state = this.Text(profile.Reason) ?? this.L["engine.notAvailable"].Value.ToLower(CultureInfo.CurrentCulture);
                             }
-                            profiles.Add($"{this.ProfileLabel(profile.Profile)} {state}");
+                            profiles.Add($"{this.Formats.VulkanProfileLabel(profile.Profile)} {state}");
                         }
                         detail = string.Join(" · ", profiles);
                     }

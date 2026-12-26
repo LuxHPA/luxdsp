@@ -3,9 +3,9 @@
 
 using Microsoft.Extensions.Localization;
 using LuxDsp.Ui.Localization;
-using LuxDsp.Ui.Services;
 using LuxHPA.Api;
 using LuxHPA.Api.Json;
+using LuxHPA.Api.Presentation;
 
 namespace LuxDsp.Ui.Components;
 
@@ -126,9 +126,7 @@ internal static class OutputIssueText
     {
         if (filter is null)
             return string.Empty;
-        string name = SnakeCaseEnumConverter<ShapingFilter>.Name(filter.Value);
-        LocalizedString label = localizer["output.shaping." + name];
-        return label.ResourceNotFound ? name : label.Value;
+        return localizer.Labelled("output.shaping.", SnakeCaseEnumConverter<ShapingFilter>.Name(filter.Value));
     }
 
     #endregion

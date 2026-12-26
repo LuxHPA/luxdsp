@@ -120,90 +120,6 @@
   <data name="errors.codes.impulse_in_use" xml:space="preserve">
     <value>L'impulso è usato da un profilo.</value>
   </data>
-  <data name="formats.externalBackend" xml:space="preserve">
-    <value>Esterna · {0}</value>
-  </data>
-  <data name="formats.kilohertz" xml:space="preserve">
-    <value>{0} kHz</value>
-  </data>
-  <data name="formats.megahertz" xml:space="preserve">
-    <value>{0} MHz</value>
-  </data>
-  <data name="formats.kbps" xml:space="preserve">
-    <value>{0} kbps</value>
-  </data>
-  <data name="formats.compact.thousands" xml:space="preserve">
-    <value>{0}K</value>
-  </data>
-  <data name="formats.compact.millions" xml:space="preserve">
-    <value>{0} Mln</value>
-  </data>
-  <data name="formats.compact.billions" xml:space="preserve">
-    <value>{0} Mld</value>
-  </data>
-  <data name="formats.compact.trillions" xml:space="preserve">
-    <value>{0} Bln</value>
-  </data>
-  <data name="formats.integer" xml:space="preserve">
-    <value>intero</value>
-  </data>
-  <data name="formats.float" xml:space="preserve">
-    <value>{0} bit float</value>
-  </data>
-  <data name="formats.bits" xml:space="preserve">
-    <value>{0} bit</value>
-  </data>
-  <data name="formats.depth" xml:space="preserve">
-    <value>{0} bit</value>
-  </data>
-  <data name="formats.depthFloat" xml:space="preserve">
-    <value>{0} bit float</value>
-  </data>
-  <data name="formats.channelCount" xml:space="preserve">
-    <value>{0} can.</value>
-  </data>
-  <data name="formats.bitsInSlot" xml:space="preserve">
-    <value>{0} bit in {1}</value>
-  </data>
-  <data name="formats.resamplerQuality.quick" xml:space="preserve">
-    <value>Rapida (~30 dB @ Fs/4)</value>
-  </data>
-  <data name="formats.resamplerQuality.low" xml:space="preserve">
-    <value>Bassa (100 dB)</value>
-  </data>
-  <data name="formats.resamplerQuality.medium" xml:space="preserve">
-    <value>Media (100 dB)</value>
-  </data>
-  <data name="formats.resamplerQuality.generic" xml:space="preserve">
-    <value>Generica (100 dB)</value>
-  </data>
-  <data name="formats.resamplerQuality.high" xml:space="preserve">
-    <value>Alta (125 dB)</value>
-  </data>
-  <data name="formats.resamplerQuality.extreme" xml:space="preserve">
-    <value>Estrema (150 dB)</value>
-  </data>
-  <data name="formats.resamplerQuality.very_high" xml:space="preserve">
-    <value>Molto alta (175 dB)</value>
-  </data>
-  <data name="formats.resamplerQuality.ultra" xml:space="preserve">
-    <value>Ultra (200 dB)</value>
-  </data>
-  <data name="formats.resamplerQuality.float" xml:space="preserve">
-    <value>Float (275 dB)</value>
-  </data>
-  <data name="formats.resamplerQuality.dd" xml:space="preserve">
-    <value>Double-double (578 dB)</value>
-  </data>
-  <data name="formats.resamplerPhase.linear" xml:space="preserve">
-    <value>Lineare</value>
-  </data>
-  <data name="formats.resamplerPhase.intermediate" xml:space="preserve">
-    <value>Intermedia</value>
-  </data>
-  <data name="formats.resamplerPhase.minimum" xml:space="preserve">
-    <value>Minima</value>
-  </data>
   <data name="login.title" xml:space="preserve">
     <value>Accedi a LuxDSP</value>
   </data>
@@ -260,18 +176,6 @@
   </data>
   <data name="settings.cpu" xml:space="preserve">
     <value>CPU</value>
-  </data>
-  <data name="settings.cpu_reference" xml:space="preserve">
-    <value>CPU di riferimento (double-double)</value>
-  </data>
-  <data name="settings.vulkanProfiles.fast" xml:space="preserve">
-    <value>fast</value>
-  </data>
-  <data name="settings.vulkanProfiles.precise" xml:space="preserve">
-    <value>precise</value>
-  </data>
-  <data name="settings.vulkanProfiles.reference" xml:space="preserve">
-    <value>reference</value>
   </data>
   <data name="settings.buffer" xml:space="preserve">
     <value>Buffer (campioni)</value>
@@ -900,9 +804,6 @@
   <data name="signalPath.label" xml:space="preserve">
     <value>Percorso del segnale di {0}</value>
   </data>
-  <data name="signalPath.sheetTitle" xml:space="preserve">
-    <value>Percorso del segnale</value>
-  </data>
   <data name="signalPath.title" xml:space="preserve">
     <value>Percorso del segnale · {0}</value>
   </data>
@@ -912,269 +813,8 @@
   <data name="signalPath.details" xml:space="preserve">
     <value>Dettagli</value>
   </data>
-  <data name="signalPath.sox" xml:space="preserve">
-    <value>SoX</value>
-  </data>
-  <data name="signalPath.cpu" xml:space="preserve">
-    <value>CPU</value>
-  </data>
-  <data name="signalPath.vulkan" xml:space="preserve">
-    <value>Vulkan</value>
-  </data>
   <data name="signalPath.command" xml:space="preserve">
     <value>Comando SoX</value>
-  </data>
-  <data name="signalPath.latency" xml:space="preserve">
-    <value>Latenza dei FIR</value>
-  </data>
-  <data name="signalPath.latencyValue" xml:space="preserve">
-    <value>{0} ms · {1} campioni @ {2}</value>
-  </data>
-  <data name="signalPath.volume.software" xml:space="preserve">
-    <value>Software</value>
-  </data>
-  <data name="signalPath.volume.hardware" xml:space="preserve">
-    <value>Hardware</value>
-  </data>
-  <data name="signalPath.volume.fixed" xml:space="preserve">
-    <value>Fisso</value>
-  </data>
-  <data name="signalPath.allChannels" xml:space="preserve">
-    <value>Tutti</value>
-  </data>
-  <data name="signalPath.channelCount" xml:space="preserve">
-    <value>{0} can.</value>
-  </data>
-  <data name="signalPath.source" xml:space="preserve">
-    <value>Sorgente</value>
-  </data>
-  <data name="signalPath.decode" xml:space="preserve">
-    <value>Decodifica</value>
-  </data>
-  <data name="signalPath.resample" xml:space="preserve">
-    <value>Frequenza</value>
-  </data>
-  <data name="signalPath.headroom" xml:space="preserve">
-    <value>Headroom</value>
-  </data>
-  <data name="signalPath.align" xml:space="preserve">
-    <value>Allineamento dei canali</value>
-  </data>
-  <data name="signalPath.pad" xml:space="preserve">
-    <value>Coda di silenzio</value>
-  </data>
-  <data name="signalPath.dither" xml:space="preserve">
-    <value>Dither</value>
-  </data>
-  <data name="signalPath.write" xml:space="preserve">
-    <value>Scrittura dell'uscita</value>
-  </data>
-  <data name="signalPath.modulate" xml:space="preserve">
-    <value>Modulatore DSD</value>
-  </data>
-  <data name="signalPath.encode" xml:space="preserve">
-    <value>Encoder Opus</value>
-  </data>
-  <data name="signalPath.complexity" xml:space="preserve">
-    <value>Complessità</value>
-  </data>
-  <data name="signalPath.transport" xml:space="preserve">
-    <value>Server → player</value>
-  </data>
-  <data name="signalPath.device" xml:space="preserve">
-    <value>Dispositivo</value>
-  </data>
-  <data name="signalPath.volumeStep" xml:space="preserve">
-    <value>Volume</value>
-  </data>
-  <data name="signalPath.container" xml:space="preserve">
-    <value>Contenitore</value>
-  </data>
-  <data name="signalPath.auto" xml:space="preserve">
-    <value>Automatico</value>
-  </data>
-  <data name="signalPath.muted" xml:space="preserve">
-    <value>Muto</value>
-  </data>
-  <data name="signalPath.playerSilence" xml:space="preserve">
-    <value>Silenzio dal player</value>
-  </data>
-  <data name="signalPath.volumeSteps" xml:space="preserve">
-    <value>Passo {0} di {1}–{2}</value>
-  </data>
-  <data name="signalPath.gain" xml:space="preserve">
-    <value>Guadagno</value>
-  </data>
-  <data name="signalPath.channels" xml:space="preserve">
-    <value>Canali</value>
-  </data>
-  <data name="signalPath.quality" xml:space="preserve">
-    <value>Qualità</value>
-  </data>
-  <data name="signalPath.phase" xml:space="preserve">
-    <value>Fase</value>
-  </data>
-  <data name="signalPath.shape" xml:space="preserve">
-    <value>Forma</value>
-  </data>
-  <data name="signalPath.frequency" xml:space="preserve">
-    <value>Frequenza</value>
-  </data>
-  <data name="signalPath.variant" xml:space="preserve">
-    <value>Variante</value>
-  </data>
-  <data name="signalPath.length" xml:space="preserve">
-    <value>Lunghezza</value>
-  </data>
-  <data name="signalPath.taps" xml:space="preserve">
-    <value>{0} tap</value>
-  </data>
-  <data name="signalPath.peakOffset" xml:space="preserve">
-    <value>Scarto del picco</value>
-  </data>
-  <data name="signalPath.samples" xml:space="preserve">
-    <value>{0} campioni</value>
-  </data>
-  <data name="signalPath.routes" xml:space="preserve">
-    <value>Percorsi</value>
-  </data>
-  <data name="signalPath.preset" xml:space="preserve">
-    <value>Profilo</value>
-  </data>
-  <data name="signalPath.cutoff" xml:space="preserve">
-    <value>Taglio</value>
-  </data>
-  <data name="signalPath.level" xml:space="preserve">
-    <value>Livello</value>
-  </data>
-  <data name="signalPath.noiseShaping" xml:space="preserve">
-    <value>Noise shaping {0}</value>
-  </data>
-  <data name="signalPath.slopedTpdf" xml:space="preserve">
-    <value>TPDF inclinato</value>
-  </data>
-  <data name="signalPath.none" xml:space="preserve">
-    <value>Nessuno</value>
-  </data>
-  <data name="signalPath.defaultModulator" xml:space="preserve">
-    <value>SDM</value>
-  </data>
-  <data name="signalPath.trellis" xml:space="preserve">
-    <value>Trellis</value>
-  </data>
-  <data name="signalPath.trellisValue" xml:space="preserve">
-    <value>Ordine {0} · {1} percorsi · latenza {2}</value>
-  </data>
-  <data name="signalPath.access" xml:space="preserve">
-    <value>Accesso</value>
-  </data>
-  <data name="signalPath.exclusive" xml:space="preserve">
-    <value>Esclusivo</value>
-  </data>
-  <data name="signalPath.shared" xml:space="preserve">
-    <value>Condiviso</value>
-  </data>
-  <data name="signalPath.sampleFormat" xml:space="preserve">
-    <value>Campioni</value>
-  </data>
-  <data name="signalPath.hardwareRate" xml:space="preserve">
-    <value>Frequenza dell'hardware</value>
-  </data>
-  <data name="signalPath.deviceDelay" xml:space="preserve">
-    <value>Ritardo</value>
-  </data>
-  <data name="signalPath.undeclared" xml:space="preserve">
-    <value>Non dichiarato</value>
-  </data>
-  <data name="signalPath.buffer" xml:space="preserve">
-    <value>Buffer</value>
-  </data>
-  <data name="signalPath.held" xml:space="preserve">
-    <value>{0} su {1}</value>
-  </data>
-  <data name="signalPath.queueChip" xml:space="preserve">
-    <value>Coda {0}</value>
-  </data>
-  <data name="signalPath.bufferChip" xml:space="preserve">
-    <value>Buffer {0}</value>
-  </data>
-  <data name="signalPath.running" xml:space="preserve">
-    <value>In corso</value>
-  </data>
-  <data name="signalPath.finished" xml:space="preserve">
-    <value>Terminato</value>
-  </data>
-  <data name="signalPath.speed" xml:space="preserve">
-    <value>{0}×</value>
-  </data>
-  <data name="signalPath.clip" xml:space="preserve">
-    <value>Clip {0}</value>
-  </data>
-  <data name="signalPath.clipAbout" xml:space="preserve">
-    <value>Clip ≈ {0}</value>
-  </data>
-  <data name="signalPath.clipUnknown" xml:space="preserve">
-    <value>Clip —</value>
-  </data>
-  <data name="signalPath.clipping" xml:space="preserve">
-    <value>Clipping</value>
-  </data>
-  <data name="signalPath.underruns" xml:space="preserve">
-    <value>Underrun {0}</value>
-  </data>
-  <data name="elements.names.eq" xml:space="preserve">
-    <value>Equalizzatore</value>
-  </data>
-  <data name="elements.names.fir" xml:space="preserve">
-    <value>Convoluzione FIR</value>
-  </data>
-  <data name="elements.names.gain" xml:space="preserve">
-    <value>Gain</value>
-  </data>
-  <data name="elements.names.delay" xml:space="preserve">
-    <value>Ritardo</value>
-  </data>
-  <data name="elements.names.crossfeed" xml:space="preserve">
-    <value>Crossfeed</value>
-  </data>
-  <data name="elements.names.firfit" xml:space="preserve">
-    <value>Curva di equalizzazione</value>
-  </data>
-  <data name="elements.names.biquad" xml:space="preserve">
-    <value>Biquad</value>
-  </data>
-  <data name="elements.shapes.peak" xml:space="preserve">
-    <value>Campana</value>
-  </data>
-  <data name="elements.shapes.low_shelf" xml:space="preserve">
-    <value>Shelf basso</value>
-  </data>
-  <data name="elements.shapes.high_shelf" xml:space="preserve">
-    <value>Shelf alto</value>
-  </data>
-  <data name="elements.shapes.low_pass" xml:space="preserve">
-    <value>Passa basso</value>
-  </data>
-  <data name="elements.shapes.high_pass" xml:space="preserve">
-    <value>Passa alto</value>
-  </data>
-  <data name="elements.shapes.notch" xml:space="preserve">
-    <value>Notch</value>
-  </data>
-  <data name="elements.shapes.all_pass" xml:space="preserve">
-    <value>Passa tutto</value>
-  </data>
-  <data name="elements.presets.bauer" xml:space="preserve">
-    <value>Bauer</value>
-  </data>
-  <data name="elements.presets.chu_moy" xml:space="preserve">
-    <value>Chu Moy</value>
-  </data>
-  <data name="elements.presets.meier" xml:space="preserve">
-    <value>Meier</value>
-  </data>
-  <data name="elements.presets.custom" xml:space="preserve">
-    <value>Personalizzato</value>
   </data>
   <data name="output.label" xml:space="preserve">
     <value>Uscita di {0}</value>
@@ -1241,12 +881,6 @@
   </data>
   <data name="output.modulator" xml:space="preserve">
     <value>Modulatore</value>
-  </data>
-  <data name="output.modulators.sdm" xml:space="preserve">
-    <value>SDM (CPU)</value>
-  </data>
-  <data name="output.modulators.sdm_vulkan" xml:space="preserve">
-    <value>SDM Vulkan, MASH-2 (GPU)</value>
   </data>
   <data name="output.modulatorFilter" xml:space="preserve">
     <value>Filtro del modulatore</value>
@@ -2234,18 +1868,6 @@
   </data>
   <data name="playerInfo.deviceFormats" xml:space="preserve">
     <value>Formati del dispositivo</value>
-  </data>
-  <data name="formats.uptimeDays" xml:space="preserve">
-    <value>{0} g {1} h</value>
-  </data>
-  <data name="formats.uptimeHours" xml:space="preserve">
-    <value>{0} h {1} min</value>
-  </data>
-  <data name="formats.uptimeMinutes" xml:space="preserve">
-    <value>{0} min {1} s</value>
-  </data>
-  <data name="formats.uptimeSeconds" xml:space="preserve">
-    <value>{0} s</value>
   </data>
   <data name="editor.filterCountOne" xml:space="preserve">
     <value>1 filtro</value>

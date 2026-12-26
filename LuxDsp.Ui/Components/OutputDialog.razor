@@ -1119,8 +1119,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
         // On a player without Opus the mode is what is no longer offered, not its bit rate
         this._bitrates = conversion.Mode switch
         {
-            ConversionMode.Opus opus when this._options?.Opus is IReadOnlyList<uint> offered => this.Choices(offered, opus.BitrateKbps, kbps => this.L["formats.kbps", kbps]),
-            ConversionMode.Opus opus => [new Choice<uint>(this.L["formats.kbps", opus.BitrateKbps], opus.BitrateKbps, true, 0)],
+            ConversionMode.Opus opus when this._options?.Opus is IReadOnlyList<uint> offered => this.Choices(offered, opus.BitrateKbps, kbps => this.P["formats.kbps", kbps]),
+            ConversionMode.Opus opus => [new Choice<uint>(this.P["formats.kbps", opus.BitrateKbps], opus.BitrateKbps, true, 0)],
             _ => [],
         };
         if (this._options is null || conversion.Mode is not ConversionMode.PerSource mode)
@@ -1151,7 +1151,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                     DsdRate.Fixed fixedRate => this.Formats.RateLabel(fixedRate.Hz),
                     _ => string.Empty,
                 });
-                choice.Modulators = this.Choices(offered.Modulators, dsd.Modulator.Kind, modulator => this.L["output.modulators." + SnakeCaseEnumConverter<ModulatorKind>.Name(modulator)]);
+                choice.Modulators = this.Choices(offered.Modulators, dsd.Modulator.Kind, modulator => this.P["output.modulators." + SnakeCaseEnumConverter<ModulatorKind>.Name(modulator)]);
                 choice.Filters = this.Choices(this._options.SdmFilters, dsd.Modulator.Filter, filter => filter == SdmFilter.Default
                     ? this.L["output.defaultModulator"]
                     : this.L["output.modulatorOrder", [.. SnakeCaseEnumConverter<SdmFilter>.Name(filter).ToUpperInvariant().Split('-')]]);

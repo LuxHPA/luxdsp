@@ -310,7 +310,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     {
         string saved = this._settings is not null ? BackendValue(this._settings.Engine.Backend) : CPU_VALUE;
         List<BackendChoice> choices = new List<BackendChoice> { new BackendChoice(CPU_VALUE, this.L["settings.cpu"], false) };
-        string reference = this.L["settings.cpu_reference"].Value;
+        string reference = this.P["settings.cpu_reference"].Value;
         if (this._system?.Engine.CpuReferenceProblem is null)
         {
             choices.Add(new BackendChoice(CPU_REFERENCE_VALUE, reference, false));
@@ -323,8 +323,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         {
             string name = SnakeCaseEnumConverter<VulkanProfile>.Name(check.Profile);
             string value = VULKAN_PREFIX + name;
-            LocalizedString profile = this.L["settings.vulkanProfiles." + name];
-            string label = $"Vulkan · {(profile.ResourceNotFound ? name : profile.Value)}";
+            string label = $"Vulkan · {this.Formats.VulkanProfileLabel(check.Profile)}";
             choices.Add(new BackendChoice(value, check.Available ? label : this.L["output.unavailable", label], !check.Available && value != saved));
         }
         this._backendChoices = choices;

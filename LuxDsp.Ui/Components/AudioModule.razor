@@ -37,7 +37,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
             ElementCatalog eqLimits = Limits(Catalog, "eq");
             <div class="eq-fields">
                 <LuxSelect TOption="EqShape" TValue="EqShape" Label="@L["module.shape"]" Items="@eqLimits.Shapes"
-                           OptionText="@(shape => L["elements.shapes." + SnakeCaseEnumConverter<EqShape>.Name(shape)])"
+                           OptionText="@(shape => P["elements.shapes." + SnakeCaseEnumConverter<EqShape>.Name(shape)])"
                            Value="@eq.Shape" ValueChanged="@(shape => EqShapeAsync(eq, shape))" />
                 <LuxNumberInput @key="@(new FieldKey(Element.Id, "FrequencyHz", 0))" TValue="double" Immediate Label="@L["module.frequency"]" Unit="Hz" Min="@eqLimits.FrequencyHz!.Minimum" Max="@eqLimits.FrequencyHz.Maximum"
                                 Invalid="@(OutOfRange(eq.FrequencyHz, eqLimits.FrequencyHz))"
@@ -136,7 +136,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
             <div class="crossfeed-fields">
                 <LuxSelect TOption="CrossfeedPreset" TValue="CrossfeedPreset" Label="@L["module.preset"]"
                            Items="@crossfeedLimits.Presets!.Select(preset => preset.Preset)"
-                           OptionText="@(preset => L["elements.presets." + SnakeCaseEnumConverter<CrossfeedPreset>.Name(preset)])"
+                           OptionText="@(preset => P["elements.presets." + SnakeCaseEnumConverter<CrossfeedPreset>.Name(preset)])"
                            Value="@crossfeed.Preset" ValueChanged="@(preset => SelectCrossfeedPresetAsync(crossfeed, preset))" />
                 <LuxNumberInput @key="@(new FieldKey(Element.Id, "CutoffHz", 0))" TValue="double" Immediate Label="@L["module.cutoff"]" Unit="Hz" Step="10" Min="@crossfeedLimits.CutoffHz!.Minimum" Max="@crossfeedLimits.CutoffHz.Maximum"
                                 Disabled="@levelsLocked"
