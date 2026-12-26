@@ -592,7 +592,7 @@ internal sealed record SignalPathView(bool Clipping, ulong Underruns, string Sou
         private StepDescription DescribeDevice(JsonObject parameters)
         {
             JsonObject? format = parameters["format"] as JsonObject;
-            string? backend = parameters["backend"] is null ? null : this._formats.BackendLabel(parameters["backend"].Deserialize(UiJson.Info<OutputBackend>())!);
+            string? backend = parameters["backend"] is null ? null : this._formats.BackendLabel(parameters["backend"].Deserialize(ApiJsonContext.Default.OutputBackend)!);
             string access;
             switch (Text(parameters["access"], string.Empty))
             {

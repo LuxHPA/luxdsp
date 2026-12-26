@@ -4,6 +4,7 @@
 using Microsoft.AspNetCore.SignalR.Client;
 using LuxDsp.Ui.Services;
 using LuxHPA.Api;
+using LuxHPA.Api.Client;
 using LuxHPA.Api.Json;
 
 namespace LuxDsp.Server.Admin;
@@ -90,7 +91,7 @@ public sealed class LiveChannel : ILiveChannel, IAsyncDisposable
         {
             if (this._connection != started)
                 return;
-            if (LiveRetryPolicy.IsRefusal(error))
+            if (LiveRetry.IsRefusal(error))
             {
                 await (this.Refused?.Invoke() ?? Task.CompletedTask);
             }
@@ -116,7 +117,7 @@ public sealed class LiveChannel : ILiveChannel, IAsyncDisposable
             }
             catch (Exception error)
             {
-                if (LiveRetryPolicy.IsRefusal(error))
+                if (LiveRetry.IsRefusal(error))
                 {
                     if (this._connection == started)
                         await (this.Refused?.Invoke() ?? Task.CompletedTask);
@@ -124,7 +125,7 @@ public sealed class LiveChannel : ILiveChannel, IAsyncDisposable
                 }
                 if (cancellationToken.IsCancellationRequested)
                     throw;
-                await Task.Delay(LiveRetryPolicy.Delay(attempts), cancellationToken);
+                await Task.Delay(LiveRetry.Delay(attempts), cancellationToken);
             }
         }
         if (this._connection == started)

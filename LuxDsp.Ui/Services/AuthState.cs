@@ -4,6 +4,8 @@
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Logging;
 using LuxHPA.Api;
+using LuxHPA.Api.Client;
+using LuxHPA.Api.Json;
 using System.Net;
 using System.Text.Json;
 
@@ -105,8 +107,8 @@ public sealed class AuthState
     public async Task LoginAsync(string password, string code)
     {
         using HttpResponseMessage response = await this._page.SendAsync(
-            HttpMethod.Post, "api/auth/login", JsonSerializer.Serialize(new LoginRequest(password, code), UiJson.Info<LoginRequest>()), null);
-        await ApiException.EnsureSuccessAsync(response, CancellationToken.None);
+            HttpMethod.Post, "api/auth/login", JsonSerializer.Serialize(new LoginRequest(password, code), ApiJsonContext.Default.LoginRequest), null);
+        await ApiException.EnsureSuccessAsync(response, ApiJsonContext.Default.Options, CancellationToken.None);
     }
 
     /// <summary>
@@ -175,7 +177,7 @@ public sealed class AuthState
         try
         {
             using HttpResponseMessage setupResponse = await this._http.GetAsync("api/setup");
-            SetupState setup = await ApiException.ReadAsync<SetupState>(setupResponse, CancellationToken.None);
+            SetupState setup = await ApiException.ReadAsync(setupResponse, ApiJsonContext.Default.SetupState, CancellationToken.None);
             this.LoginRequired = setup.LoginRequired;
             this.WizardRequired = setup.WizardRequired;
 
@@ -198,7 +200,7 @@ public sealed class AuthState
                 }
             }
 
-            AuthSession session = await ApiException.ReadAsync<AuthSession>(sessionResponse, CancellationToken.None);
+            AuthSession session = await ApiException.ReadAsync(sessionResponse, ApiJsonContext.Default.AuthSession, CancellationToken.None);
             this.Authenticated = session.Authenticated;
             this.CsrfToken = session.CsrfToken;
             this._opened |= this.Authenticated;
@@ -215,8 +217,10 @@ public sealed class AuthState
                 this._logger.LogWarning(error, "Session unavailable");
             }
         }
-        catch (HttpRequestException error)
+        catch (Exception error)
         {
+            if (!(error is HttpRequestException || error is JsonException))
+                throw;
             this._logger.LogWarning(error, "Session unavailable");
         }
         finally

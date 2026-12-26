@@ -3,6 +3,7 @@
 
 using Microsoft.Extensions.Logging;
 using LuxHPA.Api;
+using LuxHPA.Api.Json;
 using System.Text.Json;
 
 namespace LuxDsp.Ui.Services;
@@ -277,7 +278,7 @@ public sealed class LiveState : IDisposable
                 return;
             this.Revision = revision;
 
-            byte[] json = JsonSerializer.SerializeToUtf8Bytes(snapshot.Settings, UiJson.Info<RuntimeSettings>());
+            byte[] json = JsonSerializer.SerializeToUtf8Bytes(snapshot.Settings, ApiJsonContext.Default.RuntimeSettings);
             bool sameSettings = this.Snapshot is not null && json.AsSpan().SequenceEqual(this._settingsJson);
             RuntimeSettings settings = sameSettings ? this.Snapshot!.Settings : snapshot.Settings;
             this._settingsJson = json;
@@ -291,7 +292,7 @@ public sealed class LiveState : IDisposable
             foreach (PlayerStatus player in snapshot.Players)
             {
                 this._clocks[player.Id] = player.PlayerJiffies;
-                byte[] playerJson = JsonSerializer.SerializeToUtf8Bytes(player with { PlayerJiffies = 0 }, UiJson.Info<PlayerStatus>());
+                byte[] playerJson = JsonSerializer.SerializeToUtf8Bytes(player with { PlayerJiffies = 0 }, ApiJsonContext.Default.PlayerStatus);
                 PlayerStatus kept = this._players.TryGetValue(player.Id, out ShownPlayer? previous) && playerJson.AsSpan().SequenceEqual(previous.Json) ? previous.Player : player;
                 samePlayers = samePlayers && ReferenceEquals(kept, this.Snapshot!.Players[shown.Count]);
                 shown.Add(kept);

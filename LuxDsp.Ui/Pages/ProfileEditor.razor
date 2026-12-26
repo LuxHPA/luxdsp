@@ -1785,7 +1785,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     /// The document serialized, to compare it with <see cref="_baseline"/>
     /// </summary>
     /// <returns>The JSON of the document</returns>
-    private string Signature() => JsonSerializer.Serialize(this._document, UiJson.Info<ProfileDocument>());
+    private string Signature() => JsonSerializer.Serialize(this._document, ApiJsonContext.Default.ProfileDocument);
 
     /// <summary>
     /// Works out whether the document is unsaved and stores the draft

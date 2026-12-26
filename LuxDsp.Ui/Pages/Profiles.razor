@@ -4,6 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 *@
 
 @page "/profiles"
+@using LuxHPA.Api.Json
 @using System.Buffers
 @using System.Text
 @using System.Text.Json
@@ -261,7 +262,7 @@ else
     /// <param name="document">The profile to edit</param>
     private async Task OpenUnsavedAsync(ProfileDocument document)
     {
-        await this.Drafts.StoreAsync(new ProfileEditorDraft("new", document, null, JsonSerializer.Serialize(ProfileEditor.EmptyDocument(string.Empty), UiJson.Info<ProfileDocument>()), true));
+        await this.Drafts.StoreAsync(new ProfileEditorDraft("new", document, null, JsonSerializer.Serialize(ProfileEditor.EmptyDocument(string.Empty), ApiJsonContext.Default.ProfileDocument), true));
         this.Navigation.NavigateTo("profiles/new");
     }
 
@@ -315,7 +316,7 @@ else
             ArrayBufferWriter<byte> json = new ArrayBufferWriter<byte>();
             using (Utf8JsonWriter writer = new Utf8JsonWriter(json, new JsonWriterOptions { Indented = true, IndentSize = 2 }))
             {
-                JsonSerializer.Serialize(writer, document, UiJson.Info<ProfileDocument>());
+                JsonSerializer.Serialize(writer, document, ApiJsonContext.Default.ProfileDocument);
             }
             if (string.IsNullOrEmpty(name))
                 name = "profile";

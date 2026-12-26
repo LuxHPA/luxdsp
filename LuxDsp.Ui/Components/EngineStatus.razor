@@ -151,13 +151,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
             List<string> differences = new List<string>();
             if (this._running is not null)
             {
-                if (JsonSerializer.Serialize(check.Engine, UiJson.Info<EngineReport>()) != JsonSerializer.Serialize(this._running.Engine, UiJson.Info<EngineReport>()))
+                if (JsonSerializer.Serialize(check.Engine, ApiJsonContext.Default.EngineReport) != JsonSerializer.Serialize(this._running.Engine, ApiJsonContext.Default.EngineReport))
                 {
                     EngineReport engine = check.Engine;
                     string detail = engine.Problems.Count > 0 ? string.Join(" · ", engine.Problems.Select(this.Text)) : $"{engine.Version} · {this.L["engine.ready"]}";
                     differences.Add($"{this.L["engine.cpu"]}: {detail}");
                 }
-                if (JsonSerializer.Serialize(check.Vulkan, UiJson.Info<VulkanReport>()) != JsonSerializer.Serialize(this._running.Vulkan, UiJson.Info<VulkanReport>()))
+                if (JsonSerializer.Serialize(check.Vulkan, ApiJsonContext.Default.VulkanReport) != JsonSerializer.Serialize(this._running.Vulkan, ApiJsonContext.Default.VulkanReport))
                 {
                     VulkanReport vulkan = check.Vulkan;
                     string? detail = this.Text(vulkan.Problem);

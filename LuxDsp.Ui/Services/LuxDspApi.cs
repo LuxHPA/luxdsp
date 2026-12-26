@@ -2,28 +2,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using LuxHPA.Api;
+using LuxHPA.Api.Client;
 using LuxHPA.Api.Json;
-using System.Net;
 using System.Net.Http.Headers;
-using System.Net.Http.Json;
 
 namespace LuxDsp.Ui.Services;
 
 /// <summary>
 /// Client of the server API, except the session (<see cref="AuthState"/>). Requests carry the session cookie the
 /// host's <see cref="HttpClient"/> keeps; those that change state also send the CSRF token. An answer that refuses
-/// the session ends it in <see cref="AuthState"/>, which brings the pages back to the login. A failed request throws
-/// <see cref="ApiException"/>, also for an answer that is not the expected model, or <see cref="HttpRequestException"/>
-/// when the server is out of reach
+/// the session ends it in <see cref="AuthState"/>, which brings the pages back to the login
 /// </summary>
-public sealed class LuxDspApi
+public sealed class LuxDspApi : ApiClient
 {
     #region Fields
-
-    /// <summary>
-    /// The client of the server API, with its cookies
-    /// </summary>
-    private readonly HttpClient _http;
 
     /// <summary>
     /// The session, which carries the CSRF token and ends when the server refuses it
@@ -55,8 +47,8 @@ public sealed class LuxDspApi
     /// <param name="http">The client of the server API, with its cookies</param>
     /// <param name="auth">The session</param>
     public LuxDspApi(HttpClient http, AuthState auth)
+        : base(http, ApiJsonContext.Default.Options)
     {
-        this._http = http;
         this._auth = auth;
     }
 
@@ -97,7 +89,7 @@ public sealed class LuxDspApi
     /// <param name="cancellationToken">Cancels the request</param>
     /// <returns>The result of the check</returns>
     public Task<SourceCheck> CheckSourceAsync(string host, ushort port, CancellationToken cancellationToken = default) =>
-        this.SendAsync<SourceCheck>(HttpMethod.Post, "api/settings/source-check", Json(new SourceCheckRequest(host, port)), cancellationToken);
+        this.SendAsync<SourceCheck>(HttpMethod.Post, "api/settings/source-check", this.Json(new SourceCheckRequest(host, port)), cancellationToken);
 
     /// <summary>
     /// Reads the profiles of a Roon Core
@@ -106,7 +98,7 @@ public sealed class LuxDspApi
     /// <param name="cancellationToken">Cancels the request</param>
     /// <returns>The profiles</returns>
     public Task<List<RoonProfile>> GetRoonProfilesAsync(string host, CancellationToken cancellationToken = default) =>
-        this.SendAsync<List<RoonProfile>>(HttpMethod.Post, "api/settings/roon-profiles", Json(new RoonProfilesRequest(host)), cancellationToken);
+        this.SendAsync<List<RoonProfile>>(HttpMethod.Post, "api/settings/roon-profiles", this.Json(new RoonProfilesRequest(host)), cancellationToken);
 
     /// <summary>
     /// Records that the first-start procedure has been completed
@@ -160,7 +152,7 @@ public sealed class LuxDspApi
     /// <param name="cancellationToken">Cancels the request</param>
     /// <returns>The impulse</returns>
     public Task<FirImpulse> UpdateImpulseAsync(string id, ImpulseUpdate change, CancellationToken cancellationToken = default) =>
-        this.SendAsync<FirImpulse>(HttpMethod.Patch, $"api/fir-impulses/{Uri.EscapeDataString(id)}", Json(change), cancellationToken);
+        this.SendAsync<FirImpulse>(HttpMethod.Patch, $"api/fir-impulses/{Uri.EscapeDataString(id)}", this.Json(change), cancellationToken);
 
     /// <summary>
     /// Deletes an impulse with its variants
@@ -198,7 +190,7 @@ public sealed class LuxDspApi
     /// <param name="cancellationToken">Cancels the request</param>
     /// <returns>The impulse with the new variants</returns>
     public Task<FirImpulse> GenerateVariantsAsync(string id, SampleRates rates, CancellationToken cancellationToken = default) =>
-        this.SendAsync<FirImpulse>(HttpMethod.Post, $"api/fir-impulses/{Uri.EscapeDataString(id)}/generate", Json(rates), cancellationToken);
+        this.SendAsync<FirImpulse>(HttpMethod.Post, $"api/fir-impulses/{Uri.EscapeDataString(id)}/generate", this.Json(rates), cancellationToken);
 
     /// <summary>
     /// The frequency response of a variant
@@ -228,7 +220,7 @@ public sealed class LuxDspApi
     /// <param name="cancellationToken">Cancels the request</param>
     /// <returns>The saved settings</returns>
     public Task<RuntimeSettings> UpdateSettingsAsync(SettingsUpdate settings, CancellationToken cancellationToken = default) =>
-        this.SendAsync<RuntimeSettings>(HttpMethod.Put, "api/settings", Json(settings), cancellationToken);
+        this.SendAsync<RuntimeSettings>(HttpMethod.Put, "api/settings", this.Json(settings), cancellationToken);
 
     /// <summary>
     /// The players the server keeps, connected or not
@@ -255,7 +247,7 @@ public sealed class LuxDspApi
     /// <param name="cancellationToken">Cancels the request</param>
     /// <returns>The assignment</returns>
     public Task<ProfileAssignmentResponse> AssignProfileAsync(string playerId, string? profileId, CancellationToken cancellationToken = default) =>
-        this.SendAsync<ProfileAssignmentResponse>(HttpMethod.Put, $"api/players/{Uri.EscapeDataString(playerId)}/profile", Json(new AssignmentRequest(profileId)), cancellationToken);
+        this.SendAsync<ProfileAssignmentResponse>(HttpMethod.Put, $"api/players/{Uri.EscapeDataString(playerId)}/profile", this.Json(new AssignmentRequest(profileId)), cancellationToken);
 
     /// <summary>
     /// Whether a login through the proxy is possible, and the devices that keep a refresh token
@@ -272,7 +264,7 @@ public sealed class LuxDspApi
     /// <param name="cancellationToken">Cancels the request</param>
     /// <returns>A task that completes with the request</returns>
     public Task SetRemotePasswordAsync(PasswordUpdate update, CancellationToken cancellationToken = default) =>
-        this.SendAsync(HttpMethod.Put, "api/remote-access/password", Json(update), cancellationToken);
+        this.SendAsync(HttpMethod.Put, "api/remote-access/password", this.Json(update), cancellationToken);
 
     /// <summary>
     /// A new secret of the second factor, not saved until <see cref="EnableTotpAsync"/> confirms it
@@ -289,7 +281,7 @@ public sealed class LuxDspApi
     /// <param name="cancellationToken">Cancels the request</param>
     /// <returns>A task that completes with the request</returns>
     public Task EnableTotpAsync(TotpActivation activation, CancellationToken cancellationToken = default) =>
-        this.SendAsync(HttpMethod.Put, "api/remote-access/totp", Json(activation), cancellationToken);
+        this.SendAsync(HttpMethod.Put, "api/remote-access/totp", this.Json(activation), cancellationToken);
 
     /// <summary>
     /// Removes the second factor
@@ -338,7 +330,7 @@ public sealed class LuxDspApi
     /// <param name="cancellationToken">Cancels the request</param>
     /// <returns>The configuration with its choices and its issues</returns>
     public Task<OutputConfigView> CheckOutputConfigAsync(string playerId, OutputConfigDraft draft, CancellationToken cancellationToken = default) =>
-        this.SendAsync<OutputConfigView>(HttpMethod.Post, $"api/players/{Uri.EscapeDataString(playerId)}/output-config/check", Json(draft), cancellationToken);
+        this.SendAsync<OutputConfigView>(HttpMethod.Post, $"api/players/{Uri.EscapeDataString(playerId)}/output-config/check", this.Json(draft), cancellationToken);
 
     /// <summary>
     /// Sends a name and an output configuration to the player, which applies them, and saves them
@@ -348,7 +340,7 @@ public sealed class LuxDspApi
     /// <param name="cancellationToken">Cancels the request</param>
     /// <returns>The saved configuration, with the state the answer of the player left</returns>
     public Task<OutputConfigView> SaveOutputConfigAsync(string playerId, OutputConfigDraft draft, CancellationToken cancellationToken = default) =>
-        this.SendAsync<OutputConfigView>(HttpMethod.Put, $"api/players/{Uri.EscapeDataString(playerId)}/output-config", Json(draft), cancellationToken);
+        this.SendAsync<OutputConfigView>(HttpMethod.Put, $"api/players/{Uri.EscapeDataString(playerId)}/output-config", this.Json(draft), cancellationToken);
 
     /// <summary>
     /// The saved conversion of a player and its options
@@ -367,7 +359,7 @@ public sealed class LuxDspApi
     /// <param name="cancellationToken">Cancels the request</param>
     /// <returns>The conversion with its issues</returns>
     public Task<ConversionView> CheckConversionAsync(string playerId, PlayerConversion conversion, CancellationToken cancellationToken = default) =>
-        this.SendAsync<ConversionView>(HttpMethod.Post, $"api/players/{Uri.EscapeDataString(playerId)}/conversion/check", Json(conversion), cancellationToken);
+        this.SendAsync<ConversionView>(HttpMethod.Post, $"api/players/{Uri.EscapeDataString(playerId)}/conversion/check", this.Json(conversion), cancellationToken);
 
     /// <summary>
     /// Saves the conversion of a player
@@ -377,7 +369,7 @@ public sealed class LuxDspApi
     /// <param name="cancellationToken">Cancels the request</param>
     /// <returns>The saved conversion</returns>
     public Task<ConversionView> SaveConversionAsync(string playerId, PlayerConversion conversion, CancellationToken cancellationToken = default) =>
-        this.SendAsync<ConversionView>(HttpMethod.Put, $"api/players/{Uri.EscapeDataString(playerId)}/conversion", Json(conversion), cancellationToken);
+        this.SendAsync<ConversionView>(HttpMethod.Put, $"api/players/{Uri.EscapeDataString(playerId)}/conversion", this.Json(conversion), cancellationToken);
 
     /// <summary>
     /// Server log lines after the <paramref name="after"/> sequence, the oldest of them or with
@@ -417,7 +409,7 @@ public sealed class LuxDspApi
     /// <param name="cancellationToken">Cancels the request</param>
     /// <returns>The level set</returns>
     public Task<LogLevelView> SetServerLogLevelAsync(ServerLogLevel level, CancellationToken cancellationToken = default) =>
-        this.SendAsync<LogLevelView>(HttpMethod.Put, "api/log-level", Json(new LogLevelChange(level)), cancellationToken);
+        this.SendAsync<LogLevelView>(HttpMethod.Put, "api/log-level", this.Json(new LogLevelChange(level)), cancellationToken);
 
     /// <summary>
     /// The log lines the server keeps of a player after the <paramref name="after"/> sequence, the oldest of them or
@@ -453,7 +445,7 @@ public sealed class LuxDspApi
     /// <param name="cancellationToken">Cancels the request</param>
     /// <returns>The saved level</returns>
     public Task<PlayerLogLevelView> SetPlayerLogLevelAsync(string playerId, PlayerLogLevel level, CancellationToken cancellationToken = default) =>
-        this.SendAsync<PlayerLogLevelView>(HttpMethod.Put, $"api/players/{Uri.EscapeDataString(playerId)}/log-level", Json(new PlayerLogLevelChange(level)), cancellationToken);
+        this.SendAsync<PlayerLogLevelView>(HttpMethod.Put, $"api/players/{Uri.EscapeDataString(playerId)}/log-level", this.Json(new PlayerLogLevelChange(level)), cancellationToken);
 
     /// <summary>
     /// The catalog of the profile elements; it is fixed while the server runs, so it is read once successfully
@@ -508,8 +500,8 @@ public sealed class LuxDspApi
     /// <returns>The saved profile</returns>
     public Task<AudioProfile> SaveProfileAsync(ProfileDocument document, AudioProfile? profile, CancellationToken cancellationToken = default) =>
         profile is null
-            ? this.SendAsync<AudioProfile>(HttpMethod.Post, "api/profiles", Json(document), cancellationToken)
-            : this.SendAsync<AudioProfile>(HttpMethod.Put, $"api/profiles/{Uri.EscapeDataString(profile.Id)}", Json(new ProfileUpdate(profile.Revision, document)), cancellationToken);
+            ? this.SendAsync<AudioProfile>(HttpMethod.Post, "api/profiles", this.Json(document), cancellationToken)
+            : this.SendAsync<AudioProfile>(HttpMethod.Put, $"api/profiles/{Uri.EscapeDataString(profile.Id)}", this.Json(new ProfileUpdate(profile.Revision, document)), cancellationToken);
 
     /// <summary>
     /// Reads a profile file without saving it
@@ -527,19 +519,27 @@ public sealed class LuxDspApi
     /// <param name="cancellationToken">Cancels the request</param>
     /// <returns>The response</returns>
     public Task<ProfileResponse> GetProfileResponseAsync(ResponseRequest request, CancellationToken cancellationToken = default) =>
-        this.SendAsync<ProfileResponse>(HttpMethod.Post, "api/profiles/response", Json(request), cancellationToken);
+        this.SendAsync<ProfileResponse>(HttpMethod.Post, "api/profiles/response", this.Json(request), cancellationToken);
+
+    #endregion
+
+    #region Protected methods
+
+    /// <summary>
+    /// Ends the session the server refused
+    /// </summary>
+    /// <param name="refused">Unused: the session is the one of <see cref="AuthState"/></param>
+    /// <param name="cancellationToken">Unused: the session ends at once</param>
+    /// <returns>False: the pages open the next session as they start again</returns>
+    protected override Task<bool> RenewAsync(AuthSession? refused, CancellationToken cancellationToken)
+    {
+        this._auth.ClearSession();
+        return Task.FromResult(false);
+    }
 
     #endregion
 
     #region Private methods
-
-    /// <summary>
-    /// The JSON body of a model
-    /// </summary>
-    /// <typeparam name="T">The type of the model</typeparam>
-    /// <param name="value">The model</param>
-    /// <returns>The body</returns>
-    private static JsonContent Json<T>(T value) => JsonContent.Create(value, UiJson.Info<T>());
 
     /// <summary>
     /// A read of a value fixed while the server runs, kept in <paramref name="cache"/> once started; a read that failed
@@ -556,59 +556,12 @@ public sealed class LuxDspApi
         return cache;
     }
 
-    /// <summary>
-    /// Sends a request and reads the model of its answer
-    /// </summary>
-    /// <typeparam name="T">The model of the answer</typeparam>
-    /// <param name="method">The HTTP method</param>
-    /// <param name="uri">The address, relative to the server API</param>
-    /// <param name="content">The body, or <see langword="null"/></param>
-    /// <param name="cancellationToken">Cancels the request</param>
-    /// <returns>The model of the answer</returns>
-    private async Task<T> SendAsync<T>(HttpMethod method, string uri, HttpContent? content, CancellationToken cancellationToken)
-    {
-        using HttpResponseMessage response = await this.SendCoreAsync(method, uri, content, cancellationToken);
-        return await ApiException.ReadAsync<T>(response, cancellationToken);
-    }
-
-    /// <summary>
-    /// Sends a request whose answer has no body to read
-    /// </summary>
-    /// <param name="method">The HTTP method</param>
-    /// <param name="uri">The address, relative to the server API</param>
-    /// <param name="content">The body, or <see langword="null"/></param>
-    /// <param name="cancellationToken">Cancels the request</param>
-    /// <returns>A task that completes with the request</returns>
-    private async Task SendAsync(HttpMethod method, string uri, HttpContent? content, CancellationToken cancellationToken)
-    {
-        using HttpResponseMessage response = await this.SendCoreAsync(method, uri, content, cancellationToken);
-        await ApiException.EnsureSuccessAsync(response, cancellationToken);
-    }
-
-    /// <summary>
-    /// Sends a request with the CSRF token when it changes state, and ends the session the server refused
-    /// </summary>
-    /// <param name="method">The HTTP method</param>
-    /// <param name="uri">The address, relative to the server API</param>
-    /// <param name="content">The body, or <see langword="null"/></param>
-    /// <param name="cancellationToken">Cancels the request</param>
-    /// <returns>The answer, which the caller disposes</returns>
-    private async Task<HttpResponseMessage> SendCoreAsync(HttpMethod method, string uri, HttpContent? content, CancellationToken cancellationToken)
-    {
-        using HttpRequestMessage request = new HttpRequestMessage(method, uri) { Content = content };
-        string? token = this._auth.CsrfToken;
-        if (method != HttpMethod.Get && method != HttpMethod.Head && token is not null)
-            request.Headers.Add("X-CSRF-Token", token);
-
-        HttpResponseMessage response = await this._http.SendAsync(request, cancellationToken);
-        if (response.StatusCode == HttpStatusCode.Unauthorized)
-            this._auth.ClearSession();
-        return response;
-    }
-
     #endregion
 
     #region Properties
+
+    /// <inheritdoc/>
+    protected override string? CsrfToken => this._auth.CsrfToken;
 
     /// <summary>
     /// The body <c>{}</c> of the requests that change state without data

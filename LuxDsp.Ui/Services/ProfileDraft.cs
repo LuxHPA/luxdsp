@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using LuxHPA.Api;
+using LuxHPA.Api.Json;
 using LuxHPA.Design.Web.Services;
 using System.Text.Json;
 
@@ -58,8 +59,8 @@ public sealed class ProfileDraft
         if (this._kept is null || this._kept.Key != key)
             return null;
 
-        ProfileDocument document = JsonSerializer.Deserialize(this._kept.Document, UiJson.Info<ProfileDocument>())!;
-        AudioProfile? profile = this._kept.Profile is null ? null : JsonSerializer.Deserialize(this._kept.Profile, UiJson.Info<AudioProfile>());
+        ProfileDocument document = JsonSerializer.Deserialize(this._kept.Document, ApiJsonContext.Default.ProfileDocument)!;
+        AudioProfile? profile = this._kept.Profile is null ? null : JsonSerializer.Deserialize(this._kept.Profile, ApiJsonContext.Default.AudioProfile);
         return new ProfileEditorDraft(this._kept.Key, document, profile, this._kept.Baseline, this._kept.Dirty);
     }
 
@@ -81,8 +82,8 @@ public sealed class ProfileDraft
     /// <param name="draft">The draft</param>
     public void Keep(ProfileEditorDraft draft)
     {
-        string document = JsonSerializer.Serialize(draft.Document, UiJson.Info<ProfileDocument>());
-        string? profile = draft.Profile is null ? null : JsonSerializer.Serialize(draft.Profile, UiJson.Info<AudioProfile>());
+        string document = JsonSerializer.Serialize(draft.Document, ApiJsonContext.Default.ProfileDocument);
+        string? profile = draft.Profile is null ? null : JsonSerializer.Serialize(draft.Profile, ApiJsonContext.Default.AudioProfile);
         this._kept = new Kept(draft.Key, document, profile, draft.Baseline, draft.Dirty);
     }
 

@@ -821,17 +821,17 @@ SPDX-License-Identifier: GPL-3.0-or-later
         this._packaging = true;
         try
         {
-            Task<JsonNode?> health = this.ReadAsJsonAsync(this.Api.GetHealthAsync(), UiJson.Info<HealthResponse>());
-            Task<JsonNode?> system = this.ReadAsJsonAsync(this.Api.GetSystemAsync(), UiJson.Info<SystemInfo>());
-            Task<JsonNode?> settings = this.ReadAsJsonAsync(this.Api.GetSettingsAsync(), UiJson.Info<RuntimeSettings>());
+            Task<JsonNode?> health = this.ReadAsJsonAsync(this.Api.GetHealthAsync(), ApiJsonContext.Default.HealthResponse);
+            Task<JsonNode?> system = this.ReadAsJsonAsync(this.Api.GetSystemAsync(), ApiJsonContext.Default.SystemInfo);
+            Task<JsonNode?> settings = this.ReadAsJsonAsync(this.Api.GetSettingsAsync(), ApiJsonContext.Default.RuntimeSettings);
             Task<List<PlayerStatus>> playersRead = this.Api.GetPlayersAsync();
-            Task<JsonNode?> playerList = this.ReadAsJsonAsync(playersRead, UiJson.Info<List<PlayerStatus>>());
-            Task<JsonNode?> profiles = this.ReadAsJsonAsync(this.Api.GetProfilesAsync(), UiJson.Info<List<ProfileListing>>());
-            Task<JsonNode?> impulses = this.ReadAsJsonAsync(this.Api.GetImpulsesAsync(), UiJson.Info<List<FirImpulse>>());
-            Task<JsonNode?> logLevel = this.ReadAsJsonAsync(this.Api.GetServerLogLevelAsync(), UiJson.Info<LogLevelView>());
+            Task<JsonNode?> playerList = this.ReadAsJsonAsync(playersRead, ApiJsonContext.Default.ListPlayerStatus);
+            Task<JsonNode?> profiles = this.ReadAsJsonAsync(this.Api.GetProfilesAsync(), ApiJsonContext.Default.ListProfileListing);
+            Task<JsonNode?> impulses = this.ReadAsJsonAsync(this.Api.GetImpulsesAsync(), ApiJsonContext.Default.ListFirImpulse);
+            Task<JsonNode?> logLevel = this.ReadAsJsonAsync(this.Api.GetServerLogLevelAsync(), ApiJsonContext.Default.LogLevelView);
             Task<JsonNode?> serverLogs = this.ReadAsJsonAsync(
                 AllPagesAsync(async after => (await this.Api.GetServerLogsAsync(after, LogPage)).Lines, line => line.Sequence, LogPage, ServerRing),
-                UiJson.Info<IReadOnlyList<ServerLogLine>>());
+                ApiJsonContext.Default.IReadOnlyListServerLogLine);
 
             JsonNode? playersNode = await playerList;
             JsonObject playerLogs = new JsonObject();
@@ -841,7 +841,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                 {
                     playerLogs[player.Id] = await this.ReadAsJsonAsync(
                         AllPagesAsync(async after => (await this.Api.GetPlayerLogsAsync(player.Id, after, LogPage)).Lines, line => line.Sequence, LogPage, ServerRing),
-                        UiJson.Info<IReadOnlyList<PlayerLogLine>>());
+                        ApiJsonContext.Default.IReadOnlyListPlayerLogLine);
                 }
             }
 

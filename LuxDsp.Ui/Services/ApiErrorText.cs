@@ -3,8 +3,10 @@
 
 using Microsoft.Extensions.Localization;
 using LuxDsp.Ui.Localization;
+using LuxHPA.Api.Client;
 using System.Globalization;
 using System.Net;
+using System.Text.Json;
 
 namespace LuxDsp.Ui.Services;
 
@@ -83,11 +85,12 @@ public static class ApiErrorText
     }
 
     /// <summary>
-    /// Whether an error is a failed request: an error answer of the server or a transport failure
+    /// Whether an error is a failed request: an error answer of the server, one that is not the expected model or a
+    /// transport failure
     /// </summary>
     /// <param name="error">What the request threw</param>
-    /// <returns><see langword="true"/> for an <see cref="ApiException"/> or an <see cref="HttpRequestException"/></returns>
-    public static bool IsRequestFailure(this Exception error) => error is ApiException || error is HttpRequestException;
+    /// <returns><see langword="true"/> for a failed request</returns>
+    public static bool IsRequestFailure(this Exception error) => error is ApiException || error is JsonException || error is HttpRequestException;
 
     /// <summary>
     /// Whether the same request can succeed when sent again: the network or the server failed, not the request
