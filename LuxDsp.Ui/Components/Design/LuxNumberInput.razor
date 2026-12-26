@@ -14,7 +14,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
            inputmode="decimal"
            role="spinbutton"
            name="@Name"
-           value="@_text"
+           @bind-value="_text"
+           @bind-value:event="oninput"
+           @bind-value:after="Typed"
            disabled="@Disabled"
            placeholder="@Placeholder"
            aria-label="@AriaLabel"
@@ -25,7 +27,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
            aria-invalid="@(Invalid || _unreadable ? "true" : null)"
            aria-describedby="@(string.IsNullOrEmpty(Message) ? null : _messageId)"
            autocomplete="off"
-           @oninput="Typed"
            @onchange="Left"
            @onkeydown="KeyAsync"
            @attributes="AdditionalAttributes" />
@@ -71,15 +72,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
     #region Protected methods
 
     /// <inheritdoc />
+    protected override void OnInitialized() => this.Show(this.Value);
+
+    /// <inheritdoc />
     protected override void OnParametersSet()
     {
         // A value set from outside rewrites the text; the value read from the text leaves it as typed
-        if (!EqualityComparer<TValue?>.Default.Equals(this.Value, this._shown) || this._text.Length == 0 && this.Value is not null)
-        {
-            this._shown = this.Value;
-            this._text = Format(this.Value);
-            this._unreadable = false;
-        }
+        if (!EqualityComparer<TValue?>.Default.Equals(this.Value, this._shown))
+            this.Show(this.Value);
     }
 
     #endregion
@@ -144,24 +144,27 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
 
     /// <summary>
-    /// Takes the text at each key, for an immediate field
+    /// Writes a value as the text
     /// </summary>
-    /// <param name="args">The input</param>
-    private Task Typed(ChangeEventArgs args)
+    /// <param name="value">The value</param>
+    private void Show(TValue? value)
     {
-        this._text = args.Value as string ?? string.Empty;
-        return this.Immediate ? this.ReadAsync(revert: false) : Task.CompletedTask;
+        this._shown = value;
+        this._text = Format(value);
+        this._unreadable = false;
     }
 
     /// <summary>
-    /// Takes the text when the field is left: a text that is not a number gives way to the value
+    /// Reads the text at each key, for an immediate field
     /// </summary>
-    /// <param name="args">The change</param>
-    private Task Left(ChangeEventArgs args)
-    {
-        this._text = args.Value as string ?? string.Empty;
-        return this.ReadAsync(revert: true);
-    }
+    /// <returns>A task that completes when the value is given</returns>
+    private Task Typed() => this.Immediate ? this.ReadAsync(revert: false) : Task.CompletedTask;
+
+    /// <summary>
+    /// Reads the text when the field is left: a text that is not a number gives way to the value
+    /// </summary>
+    /// <returns>A task that completes when the value is given</returns>
+    private Task Left() => this.ReadAsync(revert: true);
 
     /// <summary>
     /// Reads the text as the value
@@ -226,9 +229,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         if (!TryConvert(number, out TValue? value))
             return;
 
-        this._text = Format(value);
-        this._unreadable = false;
-        this._shown = value;
+        this.Show(value);
         await this.ValueChanged.InvokeAsync(value);
     }
 
