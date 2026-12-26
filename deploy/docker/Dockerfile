@@ -21,38 +21,9 @@ COPY luxslimproto luxslimproto
 COPY luxroonbroker luxroonbroker
 COPY luxdesign luxdesign
 
-# The .NET runtime identifier is also the platform name of the sox_ng2 asset. The symbols go inside the assemblies,
-# so the stack traces keep their line numbers.
-RUN case "$TARGETARCH" in \
-        amd64) rid=linux-x64 ;; \
-        arm64) rid=linux-arm64 ;; \
-        *) echo "unknown architecture: $TARGETARCH" >&2; exit 2 ;; \
-    esac \
-    && dotnet publish luxdsp/LuxDsp.Server/LuxDsp.Server.csproj -c Release -r "$rid" --self-contained \
-        -p:Version="$VERSION" -p:DebugType=embedded -o /out \
-    && sox_version="${SOX_NG2_VERSION:-$(curl -fsSL https://codeberg.org/api/v1/repos/sox_ng/sox_ng2/releases/latest \
-        | sed -n 's/.*"tag_name": *"sox_ng2-\([^"]*\)".*/\1/p')}" \
-    && test -n "$sox_version" \
-    && release="https://codeberg.org/sox_ng/sox_ng2/releases/download/sox_ng2-$sox_version" \
-    && asset="sox_ng2-$sox_version-$rid.tar.gz" \
-    && mkdir /sox && cd /sox \
-    && curl -fsSLO "$release/$asset" \
-    && curl -fsSLO "$release/md5sum" \
-    && grep " $asset\$" md5sum | md5sum -c - \
-    && tar -xzf "$asset" --strip-components 1 \
-    && cp bin/sox_ng2 /out/sox_ng2
-
-# The documentation of the release archives: the man page, its PDF and the licenses of LuxDSP, of the .NET runtime
-# inside the executable, of sox_ng2, of the Geist fonts and of the Lucide icons.
-RUN mkdir -p /doc/licenses/luxdsp /doc/licenses/dotnet /doc/licenses/sox_ng2 /doc/licenses/geist /doc/licenses/lucide \
-    && cp /src/luxdsp/docs/luxdsp.8 /src/luxdsp/docs/luxdsp.pdf /doc/ \
-    && cp /src/luxdsp/LICENSE /doc/licenses/luxdsp/ \
-    && cp /src/luxdesign/LuxHPA.Design/Fonts/OFL.txt /doc/licenses/geist/ \
-    && cp /src/luxdesign/LuxHPA.Design/Icons/lucide/LICENSE /doc/licenses/lucide/ \
-    && cp /usr/share/dotnet/LICENSE.txt /usr/share/dotnet/ThirdPartyNotices.txt /doc/licenses/dotnet/ \
-    && cp /sox/doc/COPYING /sox/doc/COPYING.LESSER /sox/doc/copyright /doc/licenses/sox_ng2/ \
-    && find /doc -type d -exec chmod 0755 {} + \
-    && find /doc -type f -exec chmod 0644 {} +
+# The program goes in /out and its documents and licenses in /doc, as in the release archives, with SOX_NG2_VERSION read
+# from the environment.
+RUN bash luxdesign/packaging/container.sh luxdsp /src "$TARGETARCH" "$VERSION"
 
 FROM debian:13-slim
 

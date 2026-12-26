@@ -1,33 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <OutputType>WinExe</OutputType>
-    <!-- luxdsp-tray, not LuxDSP: on a case-insensitive file system that name is the one of the server -->
-    <AssemblyName>luxdsp-tray</AssemblyName>
     <RootNamespace>LuxDsp.Tray</RootNamespace>
-    <!-- The menu follows the language of the system, English or Italian -->
-    <InvariantGlobalization>false</InvariantGlobalization>
-    <ApplicationIcon>Assets/luxdsp.ico</ApplicationIcon>
+    <TrayCommand>luxdsp</TrayCommand>
   </PropertyGroup>
-  <!-- A publish for a platform is self-contained and trimmed, without symbol files -->
-  <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
-    <SelfContained>true</SelfContained>
-    <PublishTrimmed>true</PublishTrimmed>
-    <DebugType>none</DebugType>
-  </PropertyGroup>
-  <ItemGroup>
-    <AvaloniaResource Include="Assets/tray-macos.png" />
-    <AvaloniaResource Include="Assets/luxdsp.ico" />
-  </ItemGroup>
-  <ItemGroup>
-    <PackageReference Include="Avalonia" Version="12.2.1" />
-    <PackageReference Include="Avalonia.Desktop" Version="12.2.1" />
-    <!-- On Windows the menu of the icon is an Avalonia window, drawn by the theme -->
-    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.1" />
-  </ItemGroup>
-  <!-- SkiaSharp and HarfBuzzSharp carry the symbol files of their native libraries, which stay out of the publish -->
-  <Target Name="RemoveNativeSymbolFiles" AfterTargets="ComputeResolvedFilesToPublishList">
-    <ItemGroup>
-      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Extension)' == '.pdb'" />
-    </ItemGroup>
-  </Target>
+  <Import Project="..\..\luxdesign\LuxHPA.Tray\TrayApp.props" />
 </Project>

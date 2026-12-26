@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-using Avalonia;
-using Avalonia.Controls;
+using LuxHPA.Tray;
+using System.Text.Json;
 
 namespace LuxDsp.Tray;
 
@@ -14,36 +14,29 @@ public static class Program
     #region Public methods
 
     /// <summary>
-    /// Starts the tray app, once per user: a second start opens the interface of the running one and ends
+    /// Runs the tray app of LuxDSP
     /// </summary>
     /// <param name="args">The arguments of the app, none</param>
     /// <returns>The exit code</returns>
     [STAThread]
-    public static int Main(string[] args)
+    public static int Main(string[] args) =>
+        TrayProgram.Run(new TrayProduct("LuxDSP", "luxdsp", 8790) { HealthPath = "api/health", Limit = EngineLimit }, args);
+
+    #endregion
+
+    #region Private methods
+
+    /// <summary>
+    /// The status while the server answers without a working DSP engine
+    /// </summary>
+    /// <param name="health">The answer of the health route</param>
+    /// <returns>The status, or <see langword="null"/> while the engine works</returns>
+    private static string? EngineLimit(string health)
     {
-        ServerSettings settings = ServerSettings.FromEnvironment();
-        Directory.CreateDirectory(settings.DataDirectory);
-        FileStream instance;
-        try
-        {
-            instance = new FileStream(
-                Path.Combine(settings.DataDirectory, "luxdsp-tray.lock"),
-                FileMode.OpenOrCreate,
-                FileAccess.ReadWrite,
-                FileShare.None);
-        }
-        catch (IOException)
-        {
-            App.OpenAdmin(settings.AdminUrl);
-            return 0;
-        }
-        using (instance)
-        {
-            return AppBuilder.Configure(() => new App(settings))
-                .UsePlatformDetect()
-                .With(new MacOSPlatformOptions { ShowInDock = false })
-                .StartWithClassicDesktopLifetime(args, ShutdownMode.OnExplicitShutdown);
-        }
+        using JsonDocument document = JsonDocument.Parse(health);
+        return document.RootElement.GetProperty("audio_ready").GetBoolean()
+            ? null
+            : Texts.Of("Running, DSP engine unavailable", "In esecuzione, motore DSP non disponibile");
     }
 
     #endregion
