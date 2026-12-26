@@ -51,7 +51,9 @@ public sealed partial class LmsPlayerControl : IPlayerControl
         ShufflePlay: true,
         // The albums query has no format: each album takes the one of its first track, read apart
         AlbumFormats: true,
-        Waveforms: true);
+        Waveforms: true,
+        Services: true,
+        Radio: true);
 
     #endregion
 

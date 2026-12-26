@@ -288,6 +288,8 @@ public sealed record QueueItem(
 /// The control tells the identity, the duration and the position of the track of a LuxDSP player, which place the
 /// envelope LuxDSP measures
 /// </param>
+/// <param name="Services">The music server has online services, from <see cref="IPlayerControl.GetServicesAsync"/></param>
+/// <param name="Radio">The music server has a radio, from <see cref="IPlayerControl.GetRadioAsync"/></param>
 public sealed record ControlCapabilities(
     bool EditableQueue,
     bool ArtistImage,
@@ -297,7 +299,9 @@ public sealed record ControlCapabilities(
     LibraryFilters Filters,
     bool ShufflePlay,
     bool AlbumFormats,
-    bool Waveforms);
+    bool Waveforms,
+    bool Services,
+    bool Radio);
 
 /// <summary>
 /// An order of a list of the library

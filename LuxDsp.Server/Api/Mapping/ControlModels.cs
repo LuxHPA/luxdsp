@@ -53,7 +53,9 @@ public static class ControlModels
                 control.Capabilities.Filters.Playlists),
             control.Capabilities.ShufflePlay,
             control.Capabilities.AlbumFormats,
-            control.Capabilities.Waveforms);
+            control.Capabilities.Waveforms,
+            control.Capabilities.Services,
+            control.Capabilities.Radio);
 
     /// <summary>
     /// Maps <paramref name="sorts"/> to its API model
