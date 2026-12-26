@@ -11,8 +11,6 @@ path = [
     "**/*.json",
     "**/*.resx",
     "**/*.png",
-    "**/*.ico",
-    "**/*.icns",
     "deploy/docker/Dockerfile.dockerignore",
     "deploy/linux/copyright",
     "deploy/linux/lintian-overrides",
