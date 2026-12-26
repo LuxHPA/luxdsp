@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-using LuxHPA.Api.Presentation;
+using LuxHPA.Design.Web.Player;
 using LuxHPA.Design.Web.Services;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -24,14 +24,12 @@ public static class UiServiceCollectionExtensions
     public static IServiceCollection AddLuxUi(this IServiceCollection services)
     {
         services.AddLuxPages();
+        services.AddPlayerComponents();
         services.AddScoped<AuthState>();
         services.AddScoped<LuxDspApi>();
         services.AddScoped<LiveState>();
         services.AddScoped<ProfileDraft>();
         services.AddScoped<DspScript>();
-        services.AddScoped<LanguageChoice>();
-        services.AddScoped<Formats>();
-        services.AddScoped<SignalPathDescriber>();
         services.AddScoped<Embedding>();
         return services;
     }

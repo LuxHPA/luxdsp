@@ -30,6 +30,7 @@
     <ProjectReference Include="..\..\luxapi\LuxHPA.Api\LuxHPA.Api.csproj" />
     <ProjectReference Include="..\..\luxapi\LuxHPA.Api.Client\LuxHPA.Api.Client.csproj" />
     <ProjectReference Include="..\..\luxapi\LuxHPA.Api.Live\LuxHPA.Api.Live.csproj" />
+    <ProjectReference Include="..\..\luxdesign\LuxHPA.Web.Hosting\LuxHPA.Web.Hosting.csproj" />
     <ProjectReference Include="..\LuxHPA.Common\LuxHPA.Common.csproj" />
   </ItemGroup>
 </Project>

@@ -43,11 +43,6 @@ export function signOut(url, csrfToken, next) {
     .finally(() => location.replace(next));
 }
 
-/** Whether the viewport matches a media query now. */
-export function matchesMedia(query) {
-  return matchMedia(query).matches;
-}
-
 /** Scrolls a list by the least amount that shows one of its children whole. */
 export function revealChild(list, index) {
   const row = list?.children[index];

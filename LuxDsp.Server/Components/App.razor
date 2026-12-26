@@ -3,14 +3,14 @@ SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
 SPDX-License-Identifier: GPL-3.0-or-later
 *@
 
-@using LuxDsp.Server.Admin
 @using LuxDsp.Server.Security
 @using LuxDsp.Ui.Localization
 @using LuxDsp.Ui.Services
 @using LuxHPA.Design.Web.Components
+@using LuxHPA.Web.Hosting
 @using Microsoft.Extensions.Localization
 @inject AuthService Auth
-@inject NavigationManager Navigation
+@inject LanguageCookie Language
 @inject IStringLocalizer<Strings> L
 
 @* The document of the pages. Inside LuxDroid it carries the theme of the app *@
@@ -59,7 +59,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         string theme = request.Query[Embedding.Parameter].ToString();
         if (Embedding.IsTheme(theme))
         {
-            response.Cookies.Append(EmbeddedCookie, theme, this.Kept(null));
+            response.Cookies.Append(EmbeddedCookie, theme, PageCookies.Options(this.HttpContext.SecureCookies(), null));
             this._embedded = theme;
         }
         else
@@ -68,8 +68,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         }
 
         // The language chosen for this load of the pages is kept for the next ones
-        if (UiLanguages.Chosen(this.Navigation) is string language)
-            response.Cookies.Append(CookieLanguage.CookieName, language, this.Kept(TimeSpan.FromDays(365)));
+        this.Language.Keep(this.HttpContext, this.HttpContext.SecureCookies());
 
         // A direct request gives the pages a local session of their own, kept by the browser like one of a login
         if (this.HttpContext.Origin() == RequestOrigin.Direct && await this.Auth.FindSessionAsync(request) is null)
@@ -78,18 +77,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
             response.Headers.Append(Microsoft.Net.Http.Headers.HeaderNames.SetCookie, AuthService.SessionCookieHeader(opened.Token, this.HttpContext.SecureCookies()));
         }
     }
-
-    #endregion
-
-    #region Private methods
-
-    /// <summary>
-    /// A cookie of the pages, for the session of the browser or for <paramref name="maxAge"/>
-    /// </summary>
-    /// <param name="maxAge">How long the browser keeps the cookie, or <see langword="null"/> for the session of the browser</param>
-    /// <returns>The options of the cookie</returns>
-    private CookieOptions Kept(TimeSpan? maxAge) =>
-        new CookieOptions { Path = "/", HttpOnly = true, SameSite = SameSiteMode.Strict, Secure = this.HttpContext.SecureCookies(), MaxAge = maxAge };
 
     #endregion
 

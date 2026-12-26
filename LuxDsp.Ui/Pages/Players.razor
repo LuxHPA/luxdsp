@@ -9,7 +9,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
 @implements IDisposable
 @inject LuxDspApi Api
 @inject LiveState Live
+@inject Embedding Embedding
 @inject Toasts Toasts
+@inject IStringLocalizer<PlayerTexts> T
 
 @* The connected players, live, as tiles with their state and profile assignment, the players refused for their protocol version until they connect, and the registered players that are not connected, which can be deleted *@
 <PageHeader Title="@L["titles.players"]" DocumentTitle="@L["titles.players"]" TitleId="players-title" />
@@ -57,7 +59,7 @@ else
                             }
                         </State>
                         <Actions>
-                            <IconButton Icon="@s_pathIcon" Label="@L["players.signalPath"]" AccessibleName="@L["players.signalPathOf", card.Name]" Disabled="@(!active)" OnClick="@(() => _signalPath!.OpenAsync(player.Id))" />
+                            <IconButton Icon="@s_pathIcon" Label="@L["players.signalPath"]" AccessibleName="@T["signalPath.label", card.Name]" Disabled="@(!active)" OnClick="@(() => OpenSignalPathAsync(player.Id))" />
                             <IconButton Icon="@s_outputIcon" Label="@L["players.output"]" AccessibleName="@L["players.outputOf", card.Name]" OnClick="@(() => _outputDialog!.OpenAsync(player.Id, card.Name))" />
                             <IconButton Icon="@s_infoIcon" Label="@L["players.info"]" AccessibleName="@L["players.infoOf", card.Name]" OnClick="@(() => _info!.OpenAsync(player.Id))" />
                         </Actions>
@@ -185,7 +187,7 @@ else
                Confirmed="ConfirmForgetAsync"
                Closed="@(() => _forgetTarget = null)" />
 <OutputDialog @ref="_outputDialog" />
-<SignalPathDialog @ref="_signalPath" />
+<SignalPathDialog @ref="_signalPath" Player="@Live.Snapshot?.Players.Find(player => player.Id == _signalPathOf)" Stale="@Live.Stale" Embedded="@Embedding.Embedded" />
 <PlayerInfoDialog @ref="_info" />
 
 @code {
@@ -229,6 +231,11 @@ else
     /// The dialog of the signal path of a player
     /// </summary>
     private SignalPathDialog? _signalPath;
+
+    /// <summary>
+    /// The id of the player whose signal path was last opened
+    /// </summary>
+    private string? _signalPathOf;
 
     /// <summary>
     /// The dialog of the information of a player
@@ -425,7 +432,7 @@ else
             // Green only while it plays; connected but stopped or paused stays grey
             health = state == PlaybackState.Playing ? LuxTone.Good : LuxTone.Neutral;
         }
-        return new PlayerView(NameOf(string.IsNullOrEmpty(player.Name) ? player.HostName : player.Name, player.Id), state, steps, output, profileState, errors, health);
+        return new PlayerView(player.DisplayName(), state, steps, output, profileState, errors, health);
     }
 
     /// <summary>
@@ -562,6 +569,16 @@ else
                 : [this.L.ApiErrorMessage(failure)];
         }
         await this.FollowAsync();
+    }
+
+    /// <summary>
+    /// Shows the signal path of a player
+    /// </summary>
+    /// <param name="id">The id of the player</param>
+    private async Task OpenSignalPathAsync(string id)
+    {
+        this._signalPathOf = id;
+        await this._signalPath!.ShowAsync();
     }
 
     /// <summary>

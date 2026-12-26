@@ -19,7 +19,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 *@
 <LuxDialog @ref="_dialog" Width="560" Title="@L["output.title", _playerName]" AriaLabel="@L["output.label", _playerName]" OnCancel="LeaveAsync" Closed="Closed">
     <HeaderContent>
-        <IconButton Icon="LuxIcons.Clear" Label="@L["common.close"]" OnClick="LeaveAsync" />
+        <CloseButton OnClick="LeaveAsync" />
     </HeaderContent>
     <ChildContent>
         @if (_loadError is not null)

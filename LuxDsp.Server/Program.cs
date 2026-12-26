@@ -36,6 +36,7 @@ using LuxDsp.Ui;
 using LuxHPA.Api.Json;
 using LuxHPA.Common.Database;
 using LuxHPA.Protocol.Discovery;
+using LuxHPA.Web.Hosting;
 
 // The log starts before the rest of the configuration, so that a failed start reaches its file
 ServerLog serverLog = ServerLog.Install(Environment.GetEnvironmentVariable("LUXDSP_LOG_FILE"));
@@ -253,18 +254,8 @@ try
     await app.StartAsync();
     logger.LogInformation("LuxDSP server listening address={Address}", config.Bind);
 
-    // The tray app holds the standard input of the server it starts: it closes it to stop the server, and the system
-    // closes it when the tray app ends
     if (config.ExitOnStdinClose)
-    {
-        _ = Task.Run(async () =>
-        {
-            await using Stream stdin = Console.OpenStandardInput();
-            await stdin.CopyToAsync(Stream.Null);
-            logger.LogInformation("standard input closed; stopping");
-            app.Lifetime.StopApplication();
-        });
-    }
+        app.StopWithStandardInput(logger);
 
     // Each service stops the server when it ends
     using CancellationTokenSource shutdown = CancellationTokenSource.CreateLinkedTokenSource(app.Lifetime.ApplicationStopping);

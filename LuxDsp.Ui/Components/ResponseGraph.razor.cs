@@ -7,6 +7,7 @@ using Microsoft.JSInterop;
 using LuxHPA.Api;
 using LuxHPA.Design.Geometry;
 using LuxHPA.Design.Tokens;
+using LuxHPA.Design.Web.Services;
 using System.Globalization;
 using System.Text;
 
@@ -127,11 +128,6 @@ public sealed partial class ResponseGraph : IAsyncDisposable
     /// The number of graphs created, which makes their element ids unique
     /// </summary>
     private static int s_nextPlotId;
-
-    /// <summary>
-    /// The viewport of a phone
-    /// </summary>
-    private static readonly string s_phoneMedia = string.Create(CultureInfo.InvariantCulture, $"(width < {WindowClasses.TabletMinWidth}px)");
 
     #endregion
 
@@ -625,7 +621,7 @@ public sealed partial class ResponseGraph : IAsyncDisposable
                 return;
 
             this._receiver ??= DotNetObjectReference.Create(this);
-            IJSObjectReference? watcher = await script.InvokeAsync<IJSObjectReference?>("attachGraph", graph, this._receiver, s_phoneMedia);
+            IJSObjectReference? watcher = await script.InvokeAsync<IJSObjectReference?>("attachGraph", graph, this._receiver, PageScript.PhoneMedia);
             if (this._disposed || this._observedGraphId != graph.Id)
             {
                 if (watcher is not null)

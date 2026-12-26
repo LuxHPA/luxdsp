@@ -20,6 +20,7 @@ using LuxDsp.Server.Data;
 using LuxDsp.Server.Security;
 using LuxHPA.Common.Database;
 using LuxHPA.Protocol;
+using LuxHPA.Web.Hosting;
 using OtpNet;
 using LogLevel = LuxHPA.Protocol.Messages.LogLevel;
 using System.Security.Cryptography;

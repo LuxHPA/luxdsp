@@ -5,7 +5,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 @page "/profiles/{Id}"
 @using LuxHPA.Api.Json
-@using LuxHPA.Design.Geometry
 @using System.Globalization
 @using System.Net
 @using System.Text.Json
@@ -16,6 +15,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 @inject Toasts Toasts
 @inject NavigationManager Navigation
 @inject DspScript Script
+@inject PageScript PageScript
 
 @* Edits a profile: the chain of elements, the headroom and the frequency response, computed by the server *@
 <NavigationLock OnBeforeInternalNavigation="BeforeNavigationAsync" />
@@ -323,7 +323,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 <LuxDialog @ref="_pickerDialog" Width="360" Class="picker-dialog" Title="@L["editor.addFilter"]">
     <HeaderContent>
-        <IconButton Icon="LuxIcons.Clear" Label="@L["common.close"]" OnClick="@(() => _pickerDialog!.HideAsync())" />
+        <CloseButton OnClick="@(() => _pickerDialog!.HideAsync())" />
     </HeaderContent>
     <ChildContent>
         <div class="list">
@@ -396,11 +396,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
     /// The analysis rates to choose from
     /// </summary>
     private static readonly uint[] s_referenceRates = [44100, 48000, 88200, 96000, 176400, 192000, 352800, 384000, 705600, 768000];
-
-    /// <summary>
-    /// The viewport where the chain and the element are two screens, each with its own address
-    /// </summary>
-    private static readonly string s_phoneMedia = string.Create(CultureInfo.InvariantCulture, $"(width < {WindowClasses.TabletMinWidth}px)");
 
     #endregion
 
@@ -1204,7 +1199,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     /// <param name="target"><see cref="HEADROOM_DETAIL"/> or the id of the filter</param>
     private async Task OpenDetailAsync(string target)
     {
-        if (!await this.Script.MatchesMediaAsync(s_phoneMedia))
+        if (!await this.PageScript.MatchesMediaAsync(PageScript.PhoneMedia))
             return;
         if (!this._detailOpen)
             this._chainBehind = true;

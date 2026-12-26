@@ -9,6 +9,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 @implements IDisposable
 @inject LiveState Live
 @inject NavigationManager Navigation
+@inject IStringLocalizer<PlayerTexts> T
 
 @* A player's identity and platform, device, capabilities, start options, buffers and current output, with the way to its logs *@
 <LuxDialog @ref="_dialog" Width="560" Title="@L["playerInfo.title", PlayerName]" AriaLabel="@L["playerInfo.label", _player?.Name ?? string.Empty]">
@@ -17,7 +18,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         {
             <LuxButton OnClick="OpenLogAsync">@L["playerInfo.openLog"]</LuxButton>
         }
-        <IconButton Icon="LuxIcons.Clear" Label="@L["common.close"]" OnClick="@(() => _dialog!.HideAsync())" />
+        <CloseButton OnClick="@(() => _dialog!.HideAsync())" />
     </HeaderContent>
     <ChildContent>
         @if (_player is PlayerStatus player)
@@ -168,7 +169,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         }
         else
         {
-            <LuxMessageBar Kind="LuxMessageKind.Warning">@L["playerInfo.disconnected"]</LuxMessageBar>
+            <LuxMessageBar Kind="LuxMessageKind.Warning">@T["player.disconnected"]</LuxMessageBar>
         }
     </ChildContent>
 </LuxDialog>
@@ -489,18 +490,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
     #region Properties
 
     /// <summary>
-    /// The name of the player in the title: its name, else its host name, else its id, else that it is not connected
+    /// The name of the player in the title, or that it is not connected
     /// </summary>
-    private string PlayerName
-    {
-        get
-        {
-            if (this._player is null)
-                return this.L["playerInfo.notConnectedName"];
-            string? name = string.IsNullOrEmpty(this._player.Name) ? this._player.HostName : this._player.Name;
-            return string.IsNullOrEmpty(name) ? this._player.Id : name;
-        }
-    }
+    private string PlayerName => this._player?.DisplayName() ?? this.T["player.notConnected"];
 
     #endregion
 

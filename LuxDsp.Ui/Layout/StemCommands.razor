@@ -4,22 +4,15 @@ SPDX-License-Identifier: GPL-3.0-or-later
 *@
 
 @inject AuthState Auth
-@inject IUiLanguage Language
-@inject LanguageChoice Choice
 @inject ProfileDraft Drafts
 
 @*
     The commands at the bottom of the stem: the language, the theme and, with a session, the sign out when the access asks
     for a login
 *@
-<StemCommandBar ItemsBefore="@LanguageItems" ItemsAfter="@(Auth.Authenticated && Auth.LoginRequired ? SignOutItem : null)">
+<StemCommandBar ItemsBefore="@Languages" ItemsAfter="@(Auth.Authenticated && Auth.LoginRequired ? SignOutItem : null)">
     <Before>
-        @{
-            string language = UiLanguages.Find(Language.Current).Name;
-        }
-        <StemCommand Label="@language" AriaLabel="@($"{L["shell.language"]}: {language}")" Items="@LanguageItems">
-            <Icon><LuxIcon Icon="LuxIcons.Language" /></Icon>
-        </StemCommand>
+        <LanguageCommand />
     </Before>
     <After>
         @if (Auth.Authenticated && Auth.LoginRequired)
@@ -35,14 +28,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
     #region Properties
 
     /// <summary>
-    /// The languages to choose from, the current one checked
+    /// The languages to choose from
     /// </summary>
-    private RenderFragment LanguageItems => @<text>
-        @foreach (UiLanguage language in UiLanguages.All)
-        {
-            <LuxMenuItem @key="language.Code" Checked="@(language.Code == Language.Current)" lang="@language.Code" OnClick="@(() => Choice.ChooseAsync(language.Code))">@language.Name</LuxMenuItem>
-        }
-    </text>;
+    private static RenderFragment Languages => @<LanguageItems />;
 
     /// <summary>
     /// The sign out

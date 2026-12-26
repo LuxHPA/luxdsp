@@ -27,9 +27,6 @@
   <data name="common.retry" xml:space="preserve">
     <value>Riprova</value>
   </data>
-  <data name="common.close" xml:space="preserve">
-    <value>Chiudi</value>
-  </data>
   <data name="common.cancel" xml:space="preserve">
     <value>Annulla</value>
   </data>
@@ -74,9 +71,6 @@
   </data>
   <data name="shell.navigation" xml:space="preserve">
     <value>Navigazione principale</value>
-  </data>
-  <data name="shell.language" xml:space="preserve">
-    <value>Lingua</value>
   </data>
   <data name="shell.disconnected" xml:space="preserve">
     <value>Connessione con LuxDSP persa</value>
@@ -354,9 +348,6 @@
   <data name="players.signalPath" xml:space="preserve">
     <value>Percorso</value>
   </data>
-  <data name="players.signalPathOf" xml:space="preserve">
-    <value>Percorso del segnale di {0}</value>
-  </data>
   <data name="players.output" xml:space="preserve">
     <value>Uscita</value>
   </data>
@@ -500,9 +491,6 @@
   </data>
   <data name="playerInfo.title" xml:space="preserve">
     <value>Informazioni · {0}</value>
-  </data>
-  <data name="playerInfo.notConnectedName" xml:space="preserve">
-    <value>player non connesso</value>
   </data>
   <data name="playerInfo.player" xml:space="preserve">
     <value>Player</value>
@@ -797,24 +785,6 @@
   </data>
   <data name="playerInfo.openLog" xml:space="preserve">
     <value>Apri il log</value>
-  </data>
-  <data name="playerInfo.disconnected" xml:space="preserve">
-    <value>Il player non è più connesso.</value>
-  </data>
-  <data name="signalPath.label" xml:space="preserve">
-    <value>Percorso del segnale di {0}</value>
-  </data>
-  <data name="signalPath.title" xml:space="preserve">
-    <value>Percorso del segnale · {0}</value>
-  </data>
-  <data name="signalPath.stopped" xml:space="preserve">
-    <value>Player fermo</value>
-  </data>
-  <data name="signalPath.details" xml:space="preserve">
-    <value>Dettagli</value>
-  </data>
-  <data name="signalPath.command" xml:space="preserve">
-    <value>Comando SoX</value>
   </data>
   <data name="output.label" xml:space="preserve">
     <value>Uscita di {0}</value>
@@ -2366,12 +2336,6 @@
   </data>
   <data name="remote.reopenFailed" xml:space="preserve">
     <value>Non è stato possibile riaprire l'accesso remoto</value>
-  </data>
-  <data name="controls.increase" xml:space="preserve">
-    <value>Aumenta</value>
-  </data>
-  <data name="controls.decrease" xml:space="preserve">
-    <value>Diminuisci</value>
   </data>
   <data name="output.activate" xml:space="preserve">
     <value>Attiva</value>

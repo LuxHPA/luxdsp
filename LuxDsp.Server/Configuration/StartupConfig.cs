@@ -2,9 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using LuxDsp.Engine;
-using LuxDsp.Server.Security;
-using LuxHPA.Api.Json;
-using System.Globalization;
+using LuxHPA.Web.Hosting;
 using System.Net;
 using System.Net.Sockets;
 
@@ -43,10 +41,10 @@ public sealed class StartupConfig
     /// <exception cref="InvalidOperationException">A variable holds an invalid value</exception>
     public static StartupConfig FromEnvironment()
     {
-        IPEndPoint bind = SocketVariable("LUXDSP_BIND", "127.0.0.1:8790");
+        IPEndPoint bind = EnvironmentVariables.Socket("LUXDSP_BIND", "127.0.0.1:8790");
 
-        ulong heartbeatMs = UnsignedVariable("LUXDSP_PLAYER_HEARTBEAT_INTERVAL_MS", 2_000);
-        ulong timeoutMs = UnsignedVariable("LUXDSP_PLAYER_TIMEOUT_MS", 10_000);
+        ulong heartbeatMs = EnvironmentVariables.Unsigned("LUXDSP_PLAYER_HEARTBEAT_INTERVAL_MS", 2_000);
+        ulong timeoutMs = EnvironmentVariables.Unsigned("LUXDSP_PLAYER_TIMEOUT_MS", 10_000);
         if (heartbeatMs < MinHeartbeatMs || heartbeatMs > MaxHeartbeatMs)
         {
             throw new InvalidOperationException(
@@ -78,7 +76,7 @@ public sealed class StartupConfig
             }
         }
 
-        bool exitOnStdinClose = BooleanVariable("LUXDSP_EXIT_ON_STDIN_CLOSE");
+        bool exitOnStdinClose = EnvironmentVariables.Switch("LUXDSP_EXIT_ON_STDIN_CLOSE");
 
         return new StartupConfig
         {
@@ -90,63 +88,6 @@ public sealed class StartupConfig
             TrustedProxies = trustedProxies,
             ExitOnStdinClose = exitOnStdinClose,
         };
-    }
-
-    #endregion
-
-    #region Private methods
-
-    /// <summary>
-    /// The socket address in the variable <paramref name="name"/>, or <paramref name="fallback"/> when it is not set
-    /// </summary>
-    /// <param name="name">The name of the variable</param>
-    /// <param name="fallback">The address when the variable is not set</param>
-    /// <returns>The socket address</returns>
-    private static IPEndPoint SocketVariable(string name, string fallback) =>
-        SocketAddressConverter.Parse(Environment.GetEnvironmentVariable(name) ?? fallback)
-        ?? throw new InvalidOperationException($"{name} must be a socket address such as {fallback}");
-
-    /// <summary>
-    /// The unsigned integer in the variable <paramref name="name"/>, or <paramref name="fallback"/> when it is not set
-    /// </summary>
-    /// <param name="name">The name of the variable</param>
-    /// <param name="fallback">The value when the variable is not set</param>
-    /// <returns>The unsigned integer</returns>
-    private static ulong UnsignedVariable(string name, ulong fallback)
-    {
-        string? text = Environment.GetEnvironmentVariable(name);
-        if (text is null)
-            return fallback;
-        if (!ulong.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out ulong value))
-            throw new InvalidOperationException($"{name} must be an unsigned integer");
-        return value;
-    }
-
-    /// <summary>
-    /// The switch in the variable <paramref name="name"/>: off when it is not set
-    /// </summary>
-    /// <param name="name">The name of the variable</param>
-    /// <returns>Whether the switch is on</returns>
-    private static bool BooleanVariable(string name)
-    {
-        switch (Environment.GetEnvironmentVariable(name))
-        {
-            case null:
-            case "0":
-            case "false":
-            case "FALSE":
-            case "no":
-            case "NO":
-                return false;
-            case "1":
-            case "true":
-            case "TRUE":
-            case "yes":
-            case "YES":
-                return true;
-            default:
-                throw new InvalidOperationException($"{name} must be true/false or 1/0");
-        }
     }
 
     #endregion

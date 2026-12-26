@@ -51,13 +51,6 @@ public sealed class DspScript : PageModule
     public Task ClearFileInputAsync(string id) => this.RunAsync("clearFileInput", id);
 
     /// <summary>
-    /// Whether the viewport matches a media query now
-    /// </summary>
-    /// <param name="query">The media query, as <c>(width &lt; 600px)</c></param>
-    /// <returns>Whether it matches</returns>
-    public Task<bool> MatchesMediaAsync(string query) => this.AskAsync<bool>("matchesMedia", query);
-
-    /// <summary>
     /// Scrolls a list by the least amount that shows one of its children whole; a list or child not displayed stays as it is
     /// </summary>
     /// <param name="list">The scrolling list</param>

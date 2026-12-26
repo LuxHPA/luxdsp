@@ -10,6 +10,7 @@
     <ProjectReference Include="..\..\luxapi\LuxHPA.Api.Client\LuxHPA.Api.Client.csproj" />
     <ProjectReference Include="..\..\luxapi\LuxHPA.Api.Presentation\LuxHPA.Api.Presentation.csproj" />
     <ProjectReference Include="..\..\luxdesign\LuxHPA.Design.Web\LuxHPA.Design.Web.csproj" />
+    <ProjectReference Include="..\..\luxdesign\LuxHPA.Design.Web.Player\LuxHPA.Design.Web.Player.csproj" />
     <ProjectReference Include="..\..\luxprotocol\LuxHPA.Protocol\LuxHPA.Protocol.csproj" />
   </ItemGroup>
 

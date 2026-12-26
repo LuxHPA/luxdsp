@@ -1,10 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-using Microsoft.AspNetCore.Localization;
 using LuxDsp.Server.Configuration;
 using LuxDsp.Ui.Services;
-using System.Globalization;
+using LuxHPA.Web.Hosting;
 using System.Net;
 
 namespace LuxDsp.Server.Admin;
@@ -50,27 +49,7 @@ public static class AdminServices
         services.AddScoped<LiveChannel>();
         services.AddScoped<ILiveChannel>(scope => scope.GetRequiredService<LiveChannel>());
         services.AddScoped<IFileSaver, FileSaver>();
-        services.AddScoped<IUiLanguage, CookieLanguage>();
-        services.Configure<RequestLocalizationOptions>(options =>
-        {
-            List<CultureInfo> cultures = UiLanguages.All.Select(language => new CultureInfo(language.Culture)).ToList();
-            options.DefaultRequestCulture = new RequestCulture(UiLanguages.Find(null).Culture);
-            options.SupportedCultures = cultures;
-            options.SupportedUICultures = cultures;
-
-            // The language chosen for the reload of the pages, otherwise the one kept in the cookie; the languages the
-            // browser prefers do not count
-            options.RequestCultureProviders =
-            [
-                new CustomRequestCultureProvider(context =>
-                {
-                    string chosen = context.Request.Query[UiLanguages.ReloadParameter].ToString();
-                    UiLanguage language = UiLanguages.All.FirstOrDefault(candidate => candidate.Code == chosen)
-                        ?? UiLanguages.Find(context.Request.Cookies[CookieLanguage.CookieName]);
-                    return Task.FromResult<ProviderCultureResult?>(new ProviderCultureResult(language.Culture));
-                }),
-            ];
-        });
+        services.AddCookieLanguage("luxdsp_language");
         return services;
     }
 

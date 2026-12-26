@@ -4,6 +4,7 @@
 using LuxDsp.Engine.Players;
 using LuxDsp.Server.Security;
 using LuxHPA.Protocol;
+using LuxHPA.Web.Hosting;
 using System.Net;
 
 namespace LuxDsp.Server.Api;
