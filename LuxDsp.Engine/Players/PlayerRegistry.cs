@@ -2121,8 +2121,8 @@ public sealed partial class PlayerRegistry
 
         /// <summary>
         /// Makes the player active once it declared its formats and its information after applying its configuration,
-        /// or while it is to configure: a player declares only the configuration it plays with, so its missing device
-        /// came back
+        /// or while it is to configure: a player declares only the configuration it plays with, so its device came back
+        /// or opened
         /// </summary>
         public void Promote()
         {

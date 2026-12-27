@@ -90,9 +90,10 @@ LMS and Roon see it under the name of its window.
 .B to_configure
 The device of the output is missing on the player, or the player refused the
 output at the start of a connection, with its reason.
-The player looks for a missing device every 5 seconds and turns
+The player looks every 5 seconds for a missing device, or for one that did not
+open because another program holds it, and turns
 .B active
-again when it returns; a refused output gets another try at the next
+again when it opens; any other refused output gets another try at the next
 connection of the player, or when it is changed in the window.
 The player stays out of the music servers meanwhile.
 .TP

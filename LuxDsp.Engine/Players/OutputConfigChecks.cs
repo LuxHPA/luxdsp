@@ -310,7 +310,8 @@ public sealed partial class OutputConfigChecks
     }
 
     /// <summary>
-    /// The choices and the issues of a draft, without saving it; a device other than the one read last is read
+    /// The choices and the issues of a draft, without saving it; a device other than the one read last, or whose last
+    /// read failed, is read
     /// </summary>
     /// <param name="playerId">The player</param>
     /// <param name="name">The name of the draft</param>
@@ -456,7 +457,8 @@ public sealed partial class OutputConfigChecks
         ControlMessage.DeviceQueried? read = null;
         if (config is not null && config.Device.Backend != OutputBackend.Stdout)
         {
-            read = !fresh && context.Read is not null && context.Read.Device == config.Device
+            // A read that failed says nothing of the device now: the program that held it may have left it
+            read = !fresh && context.Read is { Error: null } && context.Read.Device == config.Device
                 ? context.Read
                 : await this._players.RequestAsync<ControlMessage.DeviceQueried>(
                     playerId,

@@ -318,7 +318,8 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// A device the player lists but cannot read is an issue of the device, with no choices from it
+    /// A device the player lists but cannot read is an issue of the device, with no choices from it, and the next check
+    /// reads it again: another program may have left it
     /// </summary>
     [Fact]
     public async Task ADeviceThePlayerCannotReadIsAnIssue()
@@ -327,9 +328,10 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
         await using Session player = await this.OpenAsync(ServerHello("player-unreadable"), cookie);
         Assert.IsType<ControlMessage.SetLogLevel>(await player.Control.ReadAsync());
         DeviceRef speakers = new DeviceRef { Backend = OutputBackend.CoreAudio, Id = "speakers" };
+        OutputConfig draft = StdoutOutput with { Device = speakers, RatesHz = null };
+        OutputConfigChecks checks = new OutputConfigChecks(this._registry, NullLogger.Instance);
 
-        Task<OutputView> check = new OutputConfigChecks(this._registry, NullLogger.Instance)
-            .CheckAsync("player-unreadable", "Desk", StdoutOutput with { Device = speakers, RatesHz = null }, CancellationToken.None);
+        Task<OutputView> check = checks.CheckAsync("player-unreadable", "Desk", draft, CancellationToken.None);
         ControlMessage.ListDevices list = Assert.IsType<ControlMessage.ListDevices>(await player.Control.ReadAsync());
         await player.Control.SendAsync(new ControlMessage.Devices
         {
@@ -347,6 +349,21 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
         OutputView view = await check;
         Assert.Equal([new OutputIssue(OutputIssueCode.DeviceUnreadable, OutputField.Device)], view.Issues);
         Assert.Empty(view.Choices!.RatesHz);
+
+        check = checks.CheckAsync("player-unreadable", "Desk", draft, CancellationToken.None);
+        query = Assert.IsType<ControlMessage.QueryDevice>(await player.Control.ReadAsync());
+        await player.Control.SendAsync(new ControlMessage.DeviceQueried
+        {
+            Session = query.Session,
+            RequestId = query.RequestId,
+            Device = speakers,
+            HardwareVolume = false,
+            Capabilities = new DeviceCapabilities
+            {
+                Pcm = [new PcmSupport { Sample = DeviceSample.S32Le, RatesHz = [48_000] }], NativeDsd = [], Dop = [],
+            },
+        });
+        Assert.Empty((await check).Issues);
     }
 
     /// <summary>
