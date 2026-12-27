@@ -48,6 +48,10 @@
   .channels { flex-wrap: nowrap; column-gap: var(--lux-space-16); }
   .channels legend { width: auto; margin-inline-end: var(--lux-space-8); }
   .crossfeed-fields > ::deep :first-child { grid-column: 1 / -1; }
+  /* A phone too narrow for three values side by side: two per row. */
+  @container module-fields (max-width: 21rem) {
+    .eq-fields > ::deep * { grid-column: span 3; }
+  }
   .knot-table { width: 100%; }
   .knot-table ::deep .lux-field { width: 100%; }
   .biquad-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
