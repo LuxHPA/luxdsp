@@ -132,7 +132,7 @@ else
     @if (snapshot.RejectedPlayers.Count > 0)
     {
         <section class="page-section player-room" aria-labelledby="rejected-title">
-            <h2 id="rejected-title" class="section-title" data-marquee><span class="marquee-text">@L["players.rejected"]</span></h2>
+            <h2 id="rejected-title" data-marquee><span class="marquee-text">@L["players.rejected"]</span></h2>
             <ul class="player-tiles">
                 @foreach (RejectedPlayer player in snapshot.RejectedPlayers)
                 {
@@ -152,7 +152,7 @@ else
     @if (offline.Count > 0)
     {
         <section class="page-section player-room" aria-labelledby="offline-title">
-            <h2 id="offline-title" class="section-title" data-marquee><span class="marquee-text">@L["players.offline"]</span></h2>
+            <h2 id="offline-title" data-marquee><span class="marquee-text">@L["players.offline"]</span></h2>
             <ul class="player-tiles">
                 @foreach (RegisteredPlayer player in offline)
                 {

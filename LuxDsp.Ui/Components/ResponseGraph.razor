@@ -18,8 +18,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
         string clipUrl = "url(#" + _plotClipId + ")";
         List<GraphPoint> points = Points();
         string? selectedId = SelectedBand()?.Id;
-        <span class="graph-announcement" role="status">@(Pending ? L["graph.updating"] : "")</span>
-        <span id="@(_plotClipId + "-keys")" class="graph-announcement">@L["graph.keys"]</span>
+        <span class="visually-hidden" role="status">@(Pending ? L["graph.updating"] : "")</span>
+        <span id="@(_plotClipId + "-keys")" class="visually-hidden">@L["graph.keys"]</span>
         <div class="graph-plot" style="@PlotFrameStyle">
             <div class="graph-toolbar">
                 <div class="graph-heading">

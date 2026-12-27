@@ -8,7 +8,6 @@
 
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Components.Endpoints;
-using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Data.Sqlite;
 using LuxDsp.Engine;
@@ -77,19 +76,12 @@ try
             passwordSet ? "set" : "missing");
     }
 
-    // The files of the interface are found next to the executable, whatever the working directory
-    WebApplicationBuilder builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = args, ContentRootPath = AppContext.BaseDirectory });
+    WebApplicationBuilder builder = PageServer.CreateBuilder(args, config.Bind);
     builder.Logging.ClearProviders().SetMinimumLevel(LogLevel.Trace).AddProvider(serverLog);
-    // A build output serves the files of the interface from where the build left them, in every environment; a
-    // publish has them in its wwwroot. A path that is not a file of the build stays a path of the API or a page:
-    // no fallback looks for files added after the build
-    builder.WebHost.UseStaticWebAssets();
+    // A path that is not a file of the build stays a path of the API or a page: no fallback looks for files added after
+    // the build
     builder.Configuration["DisableStaticAssetNotFoundRuntimeFallback"] = "true";
-    builder.WebHost.ConfigureKestrel(kestrel =>
-    {
-        kestrel.Listen(config.Bind);
-        kestrel.Limits.MaxRequestBodySize = ApiJson.BodyLimit;
-    });
+    builder.WebHost.ConfigureKestrel(kestrel => kestrel.Limits.MaxRequestBodySize = ApiJson.BodyLimit);
     // The time the services have to stop after the HTTP server
     TimeSpan serviceShutdown = TimeSpan.FromSeconds(10);
     builder.Services.Configure<HostOptions>(options => options.ShutdownTimeout = serviceShutdown);
@@ -164,11 +156,7 @@ try
         await AuthService.CreateAsync(sessions, remoteAccess, serverLog.CreateLogger(typeof(AuthService).FullName!)));
     builder.Services.AddSingleton<CircuitSecret>();
     builder.Services.AddSingleton<LocalNetworks>();
-    // The keys of the antiforgery tokens stay in the data directory across restarts and updates; the application name,
-    // in place of the install folder, lets a moved installation read them
-    builder.Services.AddDataProtection()
-        .PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(config.DataDirectory, "keys")))
-        .SetApplicationName("LuxDSP");
+    builder.Services.AddPageKeys(config.DataDirectory, "LuxDSP");
     // The session also authenticates the connection of the pages' circuits, whose user carries it
     builder.Services.AddAuthentication(SessionAuthentication.SchemeName)
         .AddScheme<AuthenticationSchemeOptions, SessionAuthentication>(SessionAuthentication.SchemeName, null);

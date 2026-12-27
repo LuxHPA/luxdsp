@@ -7,7 +7,6 @@
 
 /* ---- Cards and lists ---- */
 
-.section-title { font: var(--lux-type-label); letter-spacing: var(--lux-type-label-tracking); text-transform: uppercase; color: var(--lux-text-2); }
 /* A name written in a field in the header of a card. */
 .card-header .title-input .field-control input { font: var(--lux-type-body-strong); text-overflow: ellipsis; }
 .card-actions { display: flex; align-items: center; gap: 0; flex: none; margin-inline-end: calc(-1 * var(--lux-space-8)); }

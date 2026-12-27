@@ -56,7 +56,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                     OutputBackendKind? kind = config?.Device.Backend.Kind;
                     IReadOnlyList<OutputConfigField> advanced = config is null ? [] : choices?.Advanced ?? SetFields(config);
                     <section class="form-section" aria-labelledby="output-device-title">
-                        <h3 id="output-device-title" class="section-title" data-marquee><span class="marquee-text">@L["output.device.title"]</span></h3>
+                        <h3 id="output-device-title" data-marquee><span class="marquee-text">@L["output.device.title"]</span></h3>
                         @* A refusal the banner of the state already shows stays there only *@
                         @if (_rejection is string rejection
                              && !(ShownState == PlayerState.ToConfigure && Reason is { Kind: StateReasonKind.Rejected } shown && RejectionText(shown.Code, shown.Message) == rejection))
@@ -224,7 +224,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                 @if (ConfiguresOutput)
                 {
                     <div class="section-head">
-                        <h3 id="output-conversion-title" class="section-title" data-marquee><span class="marquee-text">@L["output.conversion"]</span></h3>
+                        <h3 id="output-conversion-title" data-marquee><span class="marquee-text">@L["output.conversion"]</span></h3>
                         @if (ConversionWaits)
                         {
                             <Tag>@L["output.inactive"]</Tag>

@@ -61,7 +61,6 @@
   .graph-paths legend, .graph-path-choice, .graph-path-choice ::deep .lux-checkbox { min-height: var(--lux-touch); }
 }
 .graph-reading > span { white-space: nowrap; }
-.graph-announcement { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .audio-graph .eq-hit { cursor: grab; touch-action: none; pointer-events: visiblePainted; }
 .audio-graph .eq-hit:active { cursor: grabbing; }
 .eq-hit:focus { outline: none; }

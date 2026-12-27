@@ -12,9 +12,6 @@
   <resheader name="writer">
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
-  <data name="common.save" xml:space="preserve">
-    <value>Salva</value>
-  </data>
   <data name="common.saving" xml:space="preserve">
     <value>Salvataggio…</value>
   </data>
@@ -23,12 +20,6 @@
   </data>
   <data name="common.checking" xml:space="preserve">
     <value>Verifica…</value>
-  </data>
-  <data name="common.retry" xml:space="preserve">
-    <value>Riprova</value>
-  </data>
-  <data name="common.cancel" xml:space="preserve">
-    <value>Annulla</value>
   </data>
   <data name="common.delete" xml:space="preserve">
     <value>Elimina</value>
@@ -1799,12 +1790,6 @@
   </data>
   <data name="control.state.connected" xml:space="preserve">
     <value>Collegato</value>
-  </data>
-  <data name="control.state.credentials_rejected" xml:space="preserve">
-    <value>Il server musicale ha rifiutato le credenziali</value>
-  </data>
-  <data name="control.state.unreachable" xml:space="preserve">
-    <value>Server musicale non raggiungibile</value>
   </data>
   <data name="settings.processingTitle" xml:space="preserve">
     <value>Elaborazione</value>
