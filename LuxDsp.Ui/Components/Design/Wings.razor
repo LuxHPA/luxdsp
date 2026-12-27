@@ -3,6 +3,7 @@ SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
 SPDX-License-Identifier: GPL-3.0-or-later
 *@
 
+@using LuxHPA.Api.Live
 @using LuxHPA.Design.Geometry
 @using System.Diagnostics
 @using System.Globalization
@@ -127,14 +128,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
     private long _received;
 
     /// <summary>
-    /// The points of the left channel of <see cref="_waveform"/>
+    /// Decodes <see cref="_waveform"/>
     /// </summary>
-    private byte[] _left = [];
+    private readonly EnvelopeDecoder _envelopes = new EnvelopeDecoder();
 
     /// <summary>
-    /// The points of the right channel of <see cref="_waveform"/>
+    /// The levels of <see cref="_waveform"/> along the track; null without a duration
     /// </summary>
-    private byte[] _right = [];
+    private TrackEnvelope? _envelope;
 
     /// <summary>
     /// The height of the wings, the fading of their ribbons and the measures of the light
@@ -187,8 +188,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         {
             this._waveform = this.Waveform;
             this._received = Stopwatch.GetTimestamp();
-            this._left = this.Waveform is null ? [] : Convert.FromBase64String(this.Waveform.Left);
-            this._right = this.Waveform is null ? [] : Convert.FromBase64String(this.Waveform.Right);
+            this._envelope = this._envelopes.Decode(this.Waveform, this.Waveform?.Duration ?? 0);
         }
         this.PlaceTrack();
     }
@@ -211,7 +211,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
         this._played.Clear();
         this._bars.Clear();
-        if (this._waveform is not Waveform waveform || waveform.Duration <= 0)
+        if (this._waveform is not Waveform waveform || this._envelope is not TrackEnvelope envelope)
         {
             this._played.Add(string.Create(CultureInfo.InvariantCulture, $"M{start} {axis}H{end}"));
             this._ahead = string.Create(CultureInfo.InvariantCulture, $"M{end} {axis}H{mouth}");
@@ -221,9 +221,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
         double position = waveform.Position + (this.State == TileState.On ? Stopwatch.GetElapsedTime(this._received).TotalSeconds : 0);
         double played = Math.Clamp(position / waveform.Duration, 0, 1);
-        double step = waveform.Step / waveform.Duration;
-        WaveformTrack left = WaveformTrack.Place([this._left], step, played, start, end, wings.TallestHalf, room: wings.TallestHalfAt);
-        WaveformTrack right = WaveformTrack.Place([this._right], step, played, start, end, wings.TallestHalf, room: wings.TallestHalfAt);
+        WaveformTrack left = WaveformTrack.Place([envelope.Left], envelope.Step, played, start, end, wings.TallestHalf, room: wings.TallestHalfAt);
+        WaveformTrack right = WaveformTrack.Place([envelope.Right], envelope.Step, played, start, end, wings.TallestHalf, room: wings.TallestHalfAt);
         double cursor = left.Cursor;
 
         foreach ((WaveformTrack track, bool above) in (ReadOnlySpan<(WaveformTrack, bool)>)[(left, true), (right, false)])
