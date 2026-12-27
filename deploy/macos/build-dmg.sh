@@ -8,7 +8,7 @@
 #
 # Usage: deploy/macos/build-dmg.sh <sources> <work> <release> <version> <rid>...
 #   sources  the folder with the clones of luxdsp and luxdesign
-#   work     the folder of the tray publish and of the app
+#   work     the folder of the publish of the app and of its bundle
 #   release  the folder of the release files, which holds the server zips
 #   version  the release version, N.N.N
 #   rid      osx-arm64 osx-x64
