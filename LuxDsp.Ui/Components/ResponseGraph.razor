@@ -159,16 +159,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                         <g @key="point.Key" class="@pointClass" visibility="@(inPlot ? null : "hidden")">
                             @if (pointClass?.Contains("selected", StringComparison.Ordinal) == true)
                             {
-                                double reach = s_bandChip.PinLength + s_bandChip.PinOffset;
-                                double pinLeft = pointX - s_bandChip.PinWidth / 2;
-                                <g class="eq-chip">
-                                    <rect x="@Svg(pointX - s_bandChip.Side / 2)" y="@Svg(pointY - s_bandChip.Side / 2)" width="@Svg(s_bandChip.Side)" height="@Svg(s_bandChip.Side)" rx="@Svg(s_bandChip.CornerRadius)" />
-                                    @foreach (double pinX in (double[])[pinLeft - s_bandChip.PinPitch, pinLeft, pinLeft + s_bandChip.PinPitch])
-                                    {
-                                        <rect x="@Svg(pinX)" y="@Svg(pointY - s_bandChip.Side / 2 - reach)" width="@Svg(s_bandChip.PinWidth)" height="@Svg(s_bandChip.PinLength)" rx="@Svg(s_bandChip.PinCornerRadius)" />
-                                        <rect x="@Svg(pinX)" y="@Svg(pointY + s_bandChip.Side / 2 + s_bandChip.PinOffset)" width="@Svg(s_bandChip.PinWidth)" height="@Svg(s_bandChip.PinLength)" rx="@Svg(s_bandChip.PinCornerRadius)" />
-                                    }
-                                </g>
+                                <rect x="@Svg(pointX - s_bandTile.Side / 2)" y="@Svg(pointY - s_bandTile.Side / 2)" width="@Svg(s_bandTile.Side)" height="@Svg(s_bandTile.Side)" rx="@Svg(s_bandTile.CornerRadius)" class="eq-tile" />
                             }
                             else
                             {

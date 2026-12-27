@@ -6,11 +6,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
 @using LuxHPA.Design.Geometry
 @*
     A player: its node, its name and its state, under the name when they do not fit on one line, with its actions; its
-    messages; its wings, which carry its stream into its chip, taller and lit while it plays, narrower in a narrow card
-    and larger in a wide one; then its profile, between its source and its output while the chip processes the stream.
+    messages; its wings, which carry its stream into its tile, taller and lit while it plays, narrower in a narrow card
+    and larger in a wide one; then its profile, between its source and its output while the tile processes the stream.
     A player whose device is not active shows only its header and its messages
 *@
-<article class="card player-card @(Processing == ChipState.On ? "processing" : null)" aria-labelledby="@TitleId">
+<article class="card player-card @(Processing == TileState.On ? "processing" : null)" aria-labelledby="@TitleId">
     <header class="player-header">
         <span class="player-mark">@Mark</span>
         <div class="player-title">
@@ -23,11 +23,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
     @if (Active)
     {
     <div class="player-strip">
-        <Wings Class="wide-wings" Geometry="@(Processing == ChipState.On ? WingsGeometry.Card : WingsGeometry.CardIdle)" State="Processing" Lit="Lit" Waveform="Waveform"><LuxIcon Icon="LuxIcons.Dsp" /></Wings>
+        <Wings Class="wide-wings" Geometry="@(Processing == TileState.On ? WingsGeometry.Card : WingsGeometry.CardIdle)" State="Processing" Lit="Lit" Waveform="Waveform"><LuxIcon Icon="LuxIcons.Dsp" /></Wings>
         <Wings Class="narrow-wings" Geometry="WingsGeometry.CardNarrow" State="Processing" Lit="Lit" Waveform="Waveform"><LuxIcon Icon="LuxIcons.Dsp" /></Wings>
     </div>
     <div class="player-legs">
-        @if (Processing == ChipState.On)
+        @if (Processing == TileState.On)
         {
             <div class="leg">
                 <span class="leg-label" data-marquee><span class="marquee-text">@SourceLabel</span></span>
@@ -35,7 +35,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
             </div>
         }
         <div class="leg profile-leg">@Profile</div>
-        @if (Processing == ChipState.On)
+        @if (Processing == TileState.On)
         {
             <div class="leg output-leg">
                 <span class="leg-label" data-marquee><span class="marquee-text">@OutputLabel</span></span>
@@ -92,13 +92,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
     public bool Active { get; set; } = true;
 
     /// <summary>
-    /// The state of the chip, which processes the stream
+    /// The state of the tile, which processes the stream
     /// </summary>
     [Parameter]
-    public ChipState Processing { get; set; } = ChipState.Idle;
+    public TileState Processing { get; set; } = TileState.Idle;
 
     /// <summary>
-    /// The stream leaves the chip: the thread after it is lit
+    /// The stream leaves the tile: the thread after it is lit
     /// </summary>
     [Parameter]
     public bool Lit { get; set; }

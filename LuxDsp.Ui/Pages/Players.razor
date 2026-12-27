@@ -40,7 +40,7 @@ else
                                 Active="active"
                                 TitleId="@("player-" + player.Id)"
                                 Name="@card.Name"
-                                Processing="@(stale ? ChipState.Idle : card.Errors.Count > 0 || player.Suspended ? ChipState.Dead : card.State == PlaybackState.Playing ? ChipState.On : ChipState.Idle)"
+                                Processing="@(stale ? TileState.Idle : card.Errors.Count > 0 || player.Suspended ? TileState.Dead : card.State == PlaybackState.Playing ? TileState.On : TileState.Idle)"
                                 Lit="@(!stale && !player.Suspended && card.State == PlaybackState.Playing && card.Errors.Count == 0)"
                                 Waveform="@(stale || player.Suspended ? null : player.Playback?.Waveform)"
                                 SourceLabel="@L["players.source"]"
@@ -158,7 +158,7 @@ else
                 {
                     string name = NameOf(player.Name, player.Id);
                     <li @key="player.Id" class="list-row">
-                        <Chip Side="LuxChips.Row" State="ChipState.Dead" Class="offline-chip" />
+                        <Tile Side="LuxTiles.Row" State="TileState.Dead" Class="offline-mark" />
                         <div class="list-text">
                             <span class="list-headline" data-marquee><span class="marquee-text">@name</span></span>
                             <span class="list-supporting" data-marquee><span class="marquee-text">@(player.State is PlayerState.ToActivate or PlayerState.ToConfigure ? L["players.playerStates." + SnakeCaseEnumConverter<PlayerState>.Name(player.State)] : player.Profile is string profile ? _profiles.FirstOrDefault(listing => listing.Id == profile)?.Document.Name ?? profile : L["players.noProfile"])</span></span>

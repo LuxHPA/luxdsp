@@ -22,5 +22,5 @@
   .player-tiles { gap: var(--lux-space-16); }
 }
 
-/* The dead chip of a player not connected, before its name. */
-.page-section ::deep .offline-chip { margin-inline-end: var(--lux-space-12); }
+/* The dead tile of a player not connected, before its name. */
+.page-section ::deep .offline-mark { margin-inline-end: var(--lux-space-12); }

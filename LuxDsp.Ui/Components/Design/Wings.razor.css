@@ -4,8 +4,8 @@
  */
 
 /*
-    The ribbons and their veils up to the mouth, the chip on the axis, then the light up to the end of the wings. The
-    ribbons run from ribbon.1 to ribbon.3; the veils are text.1, fading towards the chip.
+    The ribbons and their veils up to the mouth, the tile on the axis, then the light up to the end of the wings. The
+    ribbons run from ribbon.1 to ribbon.3; the veils are text.1, fading towards the tile.
 */
 .lux-wings { display: flex; align-items: center; min-width: 0; height: var(--wings-height); }
 .lux-wings ::deep .wings-shape { display: block; flex: none; overflow: visible; }
@@ -16,7 +16,7 @@
 .idle ::deep .wings-ribbon { opacity: var(--wings-idle-ribbon); }
 .dead ::deep .wings-ribbon { opacity: var(--wings-dead-ribbon); }
 
-/* While the stream plays its thread runs inside the veils, in text.1, and thins to a hair of line at the chip. */
+/* While the stream plays its thread runs inside the veils, in text.1, and thins to a hair of line at the tile. */
 .lux-wings ::deep :is(.wings-played, .wings-ahead) { fill: none; }
 .lux-wings ::deep .wings-played { stroke: var(--lux-text-1); stroke-width: var(--lux-stroke-control); }
 .lux-wings ::deep .wings-ahead { stroke: var(--lux-line); stroke-width: var(--lux-stroke-hair); }
@@ -25,6 +25,6 @@
 .lux-wings ::deep .wings-bar { fill: var(--lux-text-1); }
 .lux-wings ::deep .wings-cursor { fill: none; stroke: var(--lux-accent); stroke-width: var(--lux-stroke-control); }
 
-/* The light leaves a lit chip in the accent, solid for most of its length, then fading, with its glow. */
+/* The light leaves a lit tile in the accent, solid for most of its length, then fading, with its glow. */
 .wings-light { flex: 1 1 0; min-width: 0; height: var(--lux-stroke-light); margin-inline-start: var(--wings-light-gap); }
 .lit .wings-light { background: linear-gradient(to right, var(--lux-accent), color-mix(in srgb, var(--lux-accent) var(--wings-light-solid-opacity), transparent) var(--wings-light-solid), transparent); filter: var(--lux-glow); }

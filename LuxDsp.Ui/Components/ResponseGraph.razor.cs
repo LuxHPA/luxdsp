@@ -85,9 +85,9 @@ public sealed partial class ResponseGraph : IAsyncDisposable
     private static readonly int[] s_phaseTicks = [-180, -90, 0, 90, 180];
 
     /// <summary>
-    /// The shape of the chip of the chosen band
+    /// The shape of the tile of the chosen band
     /// </summary>
-    private static readonly ChipGeometry s_bandChip = ChipGeometry.For(LuxChips.Band);
+    private static readonly TileGeometry s_bandTile = TileGeometry.For(LuxTiles.Band);
 
     /// <summary>
     /// The colours of the curves after the first, which alone takes the accent

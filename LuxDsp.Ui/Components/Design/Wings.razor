@@ -10,15 +10,15 @@ SPDX-License-Identifier: GPL-3.0-or-later
 @implements IDisposable
 @*
     The wings of a player, drawn from the geometry of the design library for their size: two mirrored veils carried by
-    ribbons that thin into the chip, with the thread of the stream inside while it plays, then the light that leaves the
-    chip while it is lit. With the waveform of the track, the bars of what played rise behind the cursor, the left
+    ribbons that thin into the tile, with the thread of the stream inside while it plays, then the light that leaves the
+    tile while it is lit. With the waveform of the track, the bars of what played rise behind the cursor, the left
     channel above and the right one below; ahead of the cursor, and behind it where nothing is known, the thread stays.
-    Without a stream the ribbons fade; out of reach they fade less and the chip is dead
+    Without a stream the ribbons fade; out of reach they fade less and the tile is dead
 *@
 <span class="lux-wings @State.ToString().ToLowerInvariant() @(Lit ? "lit" : null) @Class" style="@_style" aria-hidden="true">
     <svg class="wings-shape" width="@_width" height="@_height" viewBox="@_viewBox" focusable="false">
         @_shape
-        @if (State == ChipState.On)
+        @if (State == TileState.On)
         {
             @foreach (string thread in _played)
             {
@@ -35,7 +35,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
             }
         }
     </svg>
-    <Chip Side="Geometry.Chip" State="State">@ChildContent</Chip>
+    <Tile Side="Geometry.Tile" State="State">@ChildContent</Tile>
     <span class="wings-light"></span>
 </span>
 
@@ -219,7 +219,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
             return;
         }
 
-        double position = waveform.Position + (this.State == ChipState.On ? Stopwatch.GetElapsedTime(this._received).TotalSeconds : 0);
+        double position = waveform.Position + (this.State == TileState.On ? Stopwatch.GetElapsedTime(this._received).TotalSeconds : 0);
         double played = Math.Clamp(position / waveform.Duration, 0, 1);
         double step = waveform.Step / waveform.Duration;
         WaveformTrack left = WaveformTrack.Place([this._left], step, played, start, end, wings.TallestHalf, room: wings.TallestHalfAt);
@@ -249,7 +249,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         {
             while (await timer.WaitForNextTickAsync(closing))
             {
-                if (this.State != ChipState.On || this._waveform is null)
+                if (this.State != TileState.On || this._waveform is null)
                     continue;
                 await this.InvokeAsync(() =>
                 {
@@ -274,13 +274,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
     public WingsGeometry Geometry { get; set; } = WingsGeometry.Card;
 
     /// <summary>
-    /// The state of the chip: on while the stream plays, idle without it, dead out of reach
+    /// The state of the tile: on while the stream plays, idle without it, dead out of reach
     /// </summary>
     [Parameter]
-    public ChipState State { get; set; } = ChipState.Idle;
+    public TileState State { get; set; } = TileState.Idle;
 
     /// <summary>
-    /// The stream leaves the chip: the light after it is on
+    /// The stream leaves the tile: the light after it is on
     /// </summary>
     [Parameter]
     public bool Lit { get; set; }
@@ -292,7 +292,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     public Waveform? Waveform { get; set; }
 
     /// <summary>
-    /// The icon on the chip
+    /// The icon on the tile
     /// </summary>
     [Parameter]
     public RenderFragment? ChildContent { get; set; }

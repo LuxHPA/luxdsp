@@ -5,7 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 @*
     The node of a step on the ribbon of a chain, at the start of its row: filled while the step is on, empty while it is
-    off, with the ribbon passing beside it, a lit chip while the step is open. It only shows the state: the command that
+    off, with the ribbon passing beside it, a lit tile while the step is open. It only shows the state: the command that
     changes it is in the row
 *@
 <span class="bypass-node @Link.ToString().ToLowerInvariant() @(Bypassed ? "bypassed" : null)" aria-hidden="true">
@@ -19,7 +19,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
     @if (Selected)
     {
-        <Chip Side="SelectedChip" />
+        <Tile Side="SelectedTile" />
     }
     else
     {
@@ -31,9 +31,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
     #region Constants
 
     /// <summary>
-    /// The side of the chip of the open step
+    /// The side of the tile of the open step
     /// </summary>
-    private const double SelectedChip = 22;
+    private const double SelectedTile = 22;
 
     #endregion
 
@@ -52,7 +52,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     public bool Bypassed { get; set; }
 
     /// <summary>
-    /// The step is the one open: its node is a lit chip
+    /// The step is the one open: its node is a lit tile
     /// </summary>
     [Parameter]
     public bool Selected { get; set; }

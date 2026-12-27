@@ -10,32 +10,36 @@ SPDX-License-Identifier: GPL-3.0-or-later
     The commands at the bottom of the stem: the language, the theme and, with a session, the sign out when the access asks
     for a login
 *@
-<StemCommandBar ItemsBefore="@Languages" ItemsAfter="@(Auth.Authenticated && Auth.LoginRequired ? SignOutItem : null)">
-    <Before>
+<StemCommandBar>
+    <ChildContent>
         <LanguageCommand />
-    </Before>
-    <After>
-        @if (Auth.Authenticated && Auth.LoginRequired)
+        <ThemeCommand />
+        @if (SignOutOffered)
         {
             <StemCommand Label="@L["shell.signOut"]" OnClick="@(() => Auth.SignOutAsync(Drafts))">
                 <Icon><LuxIcon Icon="LuxIcons.SignOut" /></Icon>
             </StemCommand>
         }
-    </After>
+    </ChildContent>
+    <Items>
+        <LanguageItems />
+        <LuxDivider />
+        <ThemeItems />
+        @if (SignOutOffered)
+        {
+            <LuxDivider />
+            <LuxMenuItem OnClick="@(() => Auth.SignOutAsync(Drafts))">@L["shell.signOut"]</LuxMenuItem>
+        }
+    </Items>
 </StemCommandBar>
 
 @code {
     #region Properties
 
     /// <summary>
-    /// The languages to choose from
+    /// Whether there is a session to leave
     /// </summary>
-    private static RenderFragment Languages => @<LanguageItems />;
-
-    /// <summary>
-    /// The sign out
-    /// </summary>
-    private RenderFragment SignOutItem => @<LuxMenuItem OnClick="@(() => Auth.SignOutAsync(Drafts))">@L["shell.signOut"]</LuxMenuItem>;
+    private bool SignOutOffered => this.Auth.Authenticated && this.Auth.LoginRequired;
 
     #endregion
 }
