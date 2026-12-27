@@ -7,7 +7,7 @@
 
 /* The element's own bar exists only on a phone, when the element has its own screen. */
 .workspace ::deep .detail-bar { display: none; }
-.workspace-notices { display: grid; gap: var(--lux-space-8); margin-block-end: var(--lux-space-8); }
+.workspace-notices { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--lux-space-8); margin-block-end: var(--lux-space-8); }
 
 /*
     The chain beside the element open in it, both as tall as the window under the header: the list scrolls within its
@@ -46,6 +46,7 @@
 .response-panel {
   --lux-graph-height: 240px;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--lux-space-4);
   padding-block-start: var(--lux-space-8);
 }
@@ -65,7 +66,7 @@
 .workspace ::deep .rate-field { flex: none; }
 /* On a phone the rate in the corner of a graph is an icon with its menu */
 .rate-menu { display: none; }
-.response-page { --lux-graph-height: max(260px, calc(100dvh - 16rem)); display: grid; gap: var(--lux-space-4); padding-block: var(--lux-space-12); }
+.response-page { --lux-graph-height: max(260px, calc(100dvh - 16rem)); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--lux-space-4); padding-block: var(--lux-space-12); }
 /* The response above the chain exists only on a phone. */
 .chain-response { display: none; }
 
