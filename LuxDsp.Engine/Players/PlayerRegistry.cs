@@ -1201,7 +1201,7 @@ public sealed partial class PlayerRegistry
     /// <param name="playerId">The player</param>
     /// <param name="generation">The session</param>
     /// <param name="connection">The connections that ended</param>
-    /// <param name="ends">The player broke the protocol or failed for good: the session ends</param>
+    /// <param name="ends">The player broke the protocol, failed for good or left: the session ends</param>
     /// <param name="grace">How long the session waits for the player to resume it</param>
     internal void Release(string playerId, ulong generation, ulong connection, bool ends, TimeSpan grace)
     {

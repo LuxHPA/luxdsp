@@ -17,12 +17,15 @@ using LuxDsp.Engine.Players;
 using LuxDsp.Server.Api;
 using LuxDsp.Server.Configuration;
 using LuxDsp.Server.Data;
+using LuxDsp.Server.Logging;
 using LuxDsp.Server.Security;
 using LuxHPA.Common.Database;
 using LuxHPA.Protocol;
 using LuxHPA.Web.Hosting;
 using OtpNet;
 using LogLevel = LuxHPA.Protocol.Messages.LogLevel;
+using ServerLogLevel = LuxHPA.Api.ServerLogLevel;
+using ServerLogLine = LuxHPA.Api.ServerLogLine;
 using System.Security.Cryptography;
 using LuxHPA.Protocol.Framing;
 using LuxHPA.Protocol.Messages;
@@ -536,6 +539,44 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
     }
 
     /// <summary>
+    /// A connection that breaks before its first message ends as a lost one: the refusal it can no longer take is not a
+    /// crash of the server
+    /// </summary>
+    [Fact]
+    public async Task AConnectionBrokenInItsHandshakeEndsAsLost()
+    {
+        ServerLog log = ServerLog.Install(null);
+        PlayerTransport transport = new PlayerTransport(
+            this._registry, TimeSpan.FromMilliseconds(250), TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2),
+            log.CreateLogger(typeof(PlayerTransport).FullName!));
+        // The stream ends without the close of the WebSocket
+        WebSocket broken = WebSocket.CreateFromStream(new MemoryStream(), new WebSocketCreationOptions { IsServer = true });
+
+        await transport.ServeAsync(false, "phone", "home", () => Task.FromResult(broken), CancellationToken.None);
+
+        ServerLogLine ended = Assert.Single(log.Lines(0, 200, ServerLogLevel.Debug, null, false).Lines);
+        Assert.Equal(ServerLogLevel.Warn, ended.Level);
+    }
+
+    /// <summary>
+    /// A player that leaves ends its session at once, on whichever connection it says so
+    /// </summary>
+    /// <param name="control">The player leaves on its control connection, otherwise on its audio one</param>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TheSessionOfAPlayerThatLeavesEndsAtOnce(bool control)
+    {
+        string cookie = await this.LoginAsync();
+        await using Session player = await this.ConnectAsync("player-leaves", cookie, null);
+        await (control ? player.Control : player.Audio).LeaveAsync();
+
+        // Well within the grace of 2 s
+        await WaitForAsync(() => Task.FromResult(this.Active("player-leaves") is null))
+            .WaitAsync(TimeSpan.FromSeconds(1));
+    }
+
+    /// <summary>
     /// A player that connects again while its session is live takes it over: without a resume a new session opens,
     /// with the resume token the same session goes on. Another device with the same id is refused
     /// </summary>
@@ -942,6 +983,12 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
             await socket.ConnectAsync(new Uri(server, path), CancellationToken.None);
             return new PlayerConnection(socket, control);
         }
+
+        /// <summary>
+        /// Closes the connection as a player that gives its session up
+        /// </summary>
+        public Task LeaveAsync() =>
+            PlayerClose.SendAsync(this._stream.WebSocket, PlayerClose.Leaving, CancellationToken.None);
 
         /// <summary>
         /// Sends <paramref name="message"/> in one WebSocket message

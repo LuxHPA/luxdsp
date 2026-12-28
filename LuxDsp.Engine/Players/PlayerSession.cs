@@ -47,19 +47,27 @@ internal sealed class PlayerSessionException : Exception
     /// </summary>
     /// <param name="error">The violation</param>
     /// <returns>The exception</returns>
-    public static PlayerSessionException Protocol(ProtocolException error) => new PlayerSessionException($"protocol error: {error.Message}", error) { Violation = true };
+    public static PlayerSessionException Protocol(ProtocolException error) => new PlayerSessionException($"protocol error: {error.Message}", error) { EndsSession = true };
 
     /// <summary>
     /// A message the session does not accept at this point
     /// </summary>
     /// <returns>The exception</returns>
-    public static PlayerSessionException InvalidControl() => new PlayerSessionException("protocol error: control JSON is invalid or non-canonical") { Violation = true };
+    public static PlayerSessionException InvalidControl() => new PlayerSessionException("protocol error: control JSON is invalid or non-canonical") { EndsSession = true };
 
     /// <summary>
     /// The peer closed the connection
     /// </summary>
     /// <returns>The exception</returns>
     public static PlayerSessionException Closed() => new PlayerSessionException("connection closed");
+
+    /// <summary>
+    /// The player closed <paramref name="socket"/>, giving its session up or not
+    /// </summary>
+    /// <param name="socket">The connection</param>
+    /// <returns>The exception</returns>
+    public static PlayerSessionException ClosedBy(WebSocket socket) =>
+        socket.CloseStatus == PlayerClose.Leaving ? new PlayerSessionException("player left") { EndsSession = true } : Closed();
 
     /// <summary>
     /// The peer was silent, or a write did not complete, in time
@@ -84,9 +92,9 @@ internal sealed class PlayerSessionException : Exception
     #region Properties
 
     /// <summary>
-    /// The player broke the protocol: its session ends instead of waiting for it to resume
+    /// The player broke the protocol or gave its session up: the session ends instead of waiting for it to resume
     /// </summary>
-    public bool Violation { get; private init; }
+    public bool EndsSession { get; private init; }
 
     #endregion
 }
@@ -365,7 +373,8 @@ internal sealed partial class PlayerSession
         StrongBox<long> lastSeen = new StrongBox<long>(Stopwatch.GetTimestamp());
         Task writer = this.WriteControlAsync(lease.Outbound, frames, output, socket, end, abort.Token, failure);
         Task heartbeat = this.HeartbeatAsync(lease, lastSeen, end, failure);
-        // A broken protocol, or a fatal error of the player, ends the session; a lost connection suspends it
+        // A broken protocol, a fatal error of the player or a player that leaves ends the session; a lost connection
+        // suspends it
         bool ends = false;
         try
         {
@@ -387,7 +396,7 @@ internal sealed partial class PlayerSession
                 {
                     if (end.IsCancellationRequested)
                         break;
-                    throw PlayerSessionException.Closed();
+                    throw PlayerSessionException.ClosedBy(socket);
                 }
                 // The messages that cross the close of the server are dropped
                 if (end.IsCancellationRequested)
@@ -416,7 +425,7 @@ internal sealed partial class PlayerSession
             if (!abort.IsCancellationRequested)
                 throw;
         }
-        catch (PlayerSessionException error) when (error.Violation)
+        catch (PlayerSessionException error) when (error.EndsSession)
         {
             ends = true;
             throw;
@@ -461,7 +470,8 @@ internal sealed partial class PlayerSession
         using CancellationTokenRegistration bound = end.Token.Register(() => abort.CancelAfter(this._timeout));
         FirstFailure<PlayerSessionException> failure = new FirstFailure<PlayerSessionException>();
         Task writer = this.WriteAudioAsync(audio, lease.Flow, frames, output, socket, end, abort.Token, failure);
-        // A frame of the player on the audio connection ends the session; a lost connection suspends it
+        // A frame of the player on the audio connection or a player that leaves ends the session; a lost connection
+        // suspends it
         bool ends = false;
         try
         {
@@ -477,7 +487,7 @@ internal sealed partial class PlayerSession
                 frame = null;
             }
             if (!end.IsCancellationRequested)
-                throw frame is null ? PlayerSessionException.Closed() : PlayerSessionException.InvalidControl();
+                throw frame is null ? PlayerSessionException.ClosedBy(socket) : PlayerSessionException.InvalidControl();
         }
         catch (OperationCanceledException)
         {
@@ -485,7 +495,7 @@ internal sealed partial class PlayerSession
             if (!abort.IsCancellationRequested)
                 throw;
         }
-        catch (PlayerSessionException error) when (error.Violation)
+        catch (PlayerSessionException error) when (error.EndsSession)
         {
             ends = true;
             throw;
@@ -542,7 +552,7 @@ internal sealed partial class PlayerSession
             try
             {
                 await this.RejectAsync(frames, output, RejectCode.HandshakeTimeout, timedOut, shutdown);
-                await CloseOutputAsync(socket, closing.Token);
+                await PlayerClose.SendAsync(socket, WebSocketCloseStatus.NormalClosure, closing.Token);
                 await ((Task)read.WaitAsync(closing.Token)).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             }
             finally
@@ -692,7 +702,7 @@ internal sealed partial class PlayerSession
             deadline.Dispose();
         }
         await end.CancelAsync();
-        await CloseOutputAsync(socket, closing);
+        await PlayerClose.SendAsync(socket, WebSocketCloseStatus.NormalClosure, closing);
     }
 
     /// <summary>
@@ -781,7 +791,7 @@ internal sealed partial class PlayerSession
             deadline.Dispose();
         }
         await end.CancelAsync();
-        await CloseOutputAsync(socket, closing);
+        await PlayerClose.SendAsync(socket, WebSocketCloseStatus.NormalClosure, closing);
     }
 
     /// <summary>
@@ -832,33 +842,9 @@ internal sealed partial class PlayerSession
     }
 
     /// <summary>
-    /// Sends the close of the WebSocket while the connection takes it; a connection already aborted or closed ends
-    /// as it is
-    /// </summary>
-    /// <param name="socket">The connection</param>
-    /// <param name="cancellation">Cancels the close, which aborts the connection</param>
-    private static async Task CloseOutputAsync(WebSocket socket, CancellationToken cancellation)
-    {
-        if (socket.State != WebSocketState.Open && socket.State != WebSocketState.CloseReceived)
-            return;
-        try
-        {
-            await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, cancellation);
-        }
-        catch (Exception error)
-        {
-            // The connection broke or the close took too long: it ends aborted
-            if (!(error is IOException || error is WebSocketException || error is OperationCanceledException))
-                throw;
-        }
-    }
-
-    /// <summary>
     /// The end of a connection that a failed write means; <see langword="null"/> for a failure that is not the
     /// connection's
     /// </summary>
-            // The stream takes no write once the peer closed the WebSocket
-            case NotSupportedException:
     /// <param name="error">The failure of the write</param>
     /// <returns>The end of the connection; <see langword="null"/> for a failure that is not the connection's</returns>
     private static PlayerSessionException? WriteFailureOf(Exception error)
@@ -871,6 +857,8 @@ internal sealed partial class PlayerSession
                 return PlayerSessionException.Protocol(protocol);
             case IOException:
             case WebSocketException:
+            // The stream takes no write once the peer closed the WebSocket
+            case NotSupportedException:
                 return PlayerSessionException.Io(error);
             default:
                 return null;
