@@ -635,9 +635,9 @@ internal sealed partial class PlayerSession
         }
         catch (Exception error)
         {
-            if (!(error is IOException || error is WebSocketException))
+            if (WriteFailureOf(error) is not PlayerSessionException ended)
                 throw;
-            throw PlayerSessionException.Io(error);
+            throw ended;
         }
     }
 
@@ -857,6 +857,8 @@ internal sealed partial class PlayerSession
     /// The end of a connection that a failed write means; <see langword="null"/> for a failure that is not the
     /// connection's
     /// </summary>
+            // The stream takes no write once the peer closed the WebSocket
+            case NotSupportedException:
     /// <param name="error">The failure of the write</param>
     /// <returns>The end of the connection; <see langword="null"/> for a failure that is not the connection's</returns>
     private static PlayerSessionException? WriteFailureOf(Exception error)
