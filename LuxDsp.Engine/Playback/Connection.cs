@@ -183,11 +183,6 @@ internal sealed class Connection
     private Gains? _blockedVolume;
 
     /// <summary>
-    /// The source has sent a command, so it knows the player
-    /// </summary>
-    private bool _sourceHeard;
-
-    /// <summary>
     /// The observation of the player still to be turned into group boundary notifications
     /// </summary>
     private PendingGroupObservation? _pendingObservation;
@@ -201,6 +196,15 @@ internal sealed class Connection
     /// The epoch to stop once its notifications are out
     /// </summary>
     private WireU64? _pendingStop;
+
+    #endregion
+
+    #region Properties
+
+    /// <summary>
+    /// The source has sent a command, so it knows the player
+    /// </summary>
+    public bool SourceHeard { get; private set; }
 
     #endregion
 
@@ -311,7 +315,7 @@ internal sealed class Connection
     /// </summary>
     private void ReportDeviceVolume()
     {
-        if (!this._sourceHeard || !this._deviceVolumeUnreported)
+        if (!this.SourceHeard || !this._deviceVolumeUnreported)
             return;
 
         this._deviceVolumeUnreported = false;
@@ -465,7 +469,7 @@ internal sealed class Connection
                 Task<SessionCommand?> received = waits.Command;
                 waits.Command = null;
                 SessionCommand command = await received ?? throw new InvalidOperationException("source closed the session");
-                this._sourceHeard = true;
+                this.SourceHeard = true;
                 await this.OnCommandAsync(command, streamId);
                 return;
             }

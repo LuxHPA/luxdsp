@@ -132,16 +132,20 @@ internal sealed class PlayerActor
             if (session is not null)
             {
                 this.Registry.SetSourceStatus(this.Active.Id, this.Active.Generation, true, null);
-                backoff.Reset();
+                MusicServerVolume volume = new MusicServerVolume(this._curve, joined.VolumeReturn);
+                Connection connection = new Connection(this, session, volume, cancel);
                 try
                 {
-                    await new Connection(this, session, new MusicServerVolume(this._curve, joined.VolumeReturn), cancel).RunAsync();
+                    await connection.RunAsync();
                 }
                 catch (Exception error)
                 {
                     PlaybackLog.SessionLost(this.Logger, error.Message);
                 }
                 await session.Reports.CloseAsync();
+                // A source that takes the connection and drops it unheard is retried as one that refuses it
+                if (connection.SourceHeard)
+                    backoff.Reset();
             }
 
             this.Registry.SetSourceStatus(this.Active.Id, this.Active.Generation, false, "disconnected");
