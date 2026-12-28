@@ -38,12 +38,15 @@ LABEL org.opencontainers.image.title="LuxDSP" \
 # self-contained .NET server needs OpenSSL, the CA certificates and ICU, with
 # which it formats the pages of the interface. The Mesa Vulkan drivers drive
 # the GPUs of /dev/dri, Intel and AMD on amd64; an NVIDIA GPU comes with its
-# driver from the host through the NVIDIA Container Toolkit. The image keeps
+# driver from the host through the NVIDIA Container Toolkit. Mesa comes from
+# the Debian backports: up to 26.0.6 its Raspberry Pi driver compiles the FFT
+# shaders of sox_ng2 in an endless loop. The image keeps
 # only hardware drivers, without Mesa's lavapipe CPU device, so the Vulkan
 # engine finds a device only when the container receives the host's GPU, and
 # the server runs on the CPU engine otherwise.
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends libasound2t64 libvulkan1 mesa-vulkan-drivers libssl3t64 libicu76 ca-certificates \
+RUN echo "deb http://deb.debian.org/debian trixie-backports main" > /etc/apt/sources.list.d/backports.list \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends libasound2t64 libvulkan1 mesa-vulkan-drivers/trixie-backports libssl3t64 libicu76 ca-certificates \
     && rm /usr/share/vulkan/icd.d/lvp_icd.json \
     && rm -rf /var/lib/apt/lists/*
 
