@@ -1,0 +1,455 @@
+// SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+using LuxDsp.Control;
+using static LuxDsp.Sources.SessionEventKind;
+
+namespace LuxDsp.Sources.Queue.Tests;
+
+/// <summary>
+/// The queue of a player, from the commands of the clients to those of the engine and back
+/// </summary>
+public sealed class QueueControlTests
+{
+    #region Static fields
+
+    /// <summary>
+    /// The player of the tests
+    /// </summary>
+    private static readonly PlayerIdentity s_player =
+        new PlayerIdentity("p", "Player", new MacAddress(new byte[6]), true);
+
+    #endregion
+
+    #region Fields
+
+    /// <summary>
+    /// The control under test
+    /// </summary>
+    private readonly LetterControl _control = new LetterControl();
+
+    #endregion
+
+    #region Public methods
+
+    /// <summary>
+    /// The next track goes to the engine once the current one is read, and becomes the current one once it is heard
+    /// </summary>
+    [Fact]
+    public async Task TheNextTrackIsReadyBeforeTheCurrentOneEnds()
+    {
+        FakeEngine engine = await this.PlayAsync("AB");
+        Assert.Equal("", await engine.TakeAsync());
+        engine.Report(SourceComplete);
+        Assert.Equal("B", await engine.TakeAsync());
+        engine.Heard(99, 99);
+        Assert.Equal("A*B", this.Shown());
+        engine.Report(Started);
+        Assert.Equal("AB*", this.Shown());
+        engine.Report(SourceComplete, TrackEnded);
+        Assert.Equal("", await engine.TakeAsync());
+        Assert.Equal((PlayState.Stopped, "AB*"), (this.Snapshot().Player.State, this.Shown()));
+        await this.SendAsync(new PlayerCommand.Play());
+        Assert.Equal("B", await engine.TakeAsync());
+    }
+
+    /// <summary>
+    /// A next track short enough to be read before it is heard is followed by its next one once it is heard
+    /// </summary>
+    [Fact]
+    public async Task AShortTrackIsFollowedOnceHeard()
+    {
+        FakeEngine engine = await this.PlayAsync("ABC");
+        engine.Report(SourceComplete);
+        await engine.TakeAsync();
+        engine.Report(SourceComplete);
+        Assert.Equal("", await engine.TakeAsync());
+        engine.Report(Started);
+        Assert.Equal("C", await engine.TakeAsync());
+    }
+
+    /// <summary>
+    /// The reports of a track that a jump ended do not count for the one that follows it
+    /// </summary>
+    [Fact]
+    public async Task ReportsOfAnEndedTrackAreIgnored()
+    {
+        FakeEngine engine = await this.PlayAsync("ABC");
+        await this.SendAsync(new PlayerCommand.Next());
+        engine.Report(SourceComplete, TrackEnded);
+        Assert.Equal("stop B", await engine.TakeAsync());
+        Assert.Equal((PlayState.Loading, "AB*C"), (this.Snapshot().Player.State, this.Shown()));
+        engine.Report(Started);
+        Assert.Equal(PlayState.Playing, this.Snapshot().Player.State);
+    }
+
+    /// <summary>
+    /// A track that fails is skipped, and the queue gives up once a whole round failed, repeat one included
+    /// </summary>
+    /// <param name="repeat">The repeat mode</param>
+    /// <param name="starts">The starts after the first failure</param>
+    [Theory]
+    [InlineData(RepeatMode.Off, "stop B stop C stop")]
+    [InlineData(RepeatMode.All, "stop B stop C stop A stop")]
+    [InlineData(RepeatMode.One, "stop A stop B stop C stop")]
+    public async Task FailingTracksAreSkippedForOneRound(RepeatMode repeat, string starts)
+    {
+        FakeEngine engine = await this.PlayAsync("ABC");
+        await this.SendAsync(new PlayerCommand.SetRepeat(repeat));
+        List<string> taken = new List<string>();
+        for (int failures = 0; failures < 6 && this.Snapshot().Player.State != PlayState.Stopped; failures++)
+        {
+            engine.Report(Failed);
+            taken.Add(await engine.TakeAsync());
+        }
+        Assert.Equal(starts, string.Join(' ', taken));
+        Assert.Equal(PlayState.Stopped, this.Snapshot().Player.State);
+    }
+
+    /// <summary>
+    /// The failure of the next track, reported once the current one ended, skips the next track and not the current one
+    /// </summary>
+    [Fact]
+    public async Task TheFailureOfTheNextTrackIsItsOwn()
+    {
+        FakeEngine engine = await this.PlayAsync("ABC");
+        engine.Report(SourceComplete);
+        await engine.TakeAsync();
+        engine.Report(TrackEnded, Failed);
+        Assert.Equal("stop C", await engine.TakeAsync());
+    }
+
+    /// <summary>
+    /// A seek starts the track again from the position, from which the time counts; in pause it waits for play, and
+    /// past the end it goes to the next track
+    /// </summary>
+    [Fact]
+    public async Task ASeekStartsTheTrackFromThePosition()
+    {
+        FakeEngine engine = await this.PlayAsync("AB");
+        await this.SendAsync(new PlayerCommand.Seek(40));
+        Assert.Equal("stop A40", await engine.TakeAsync());
+        engine.Report(Started);
+        engine.Heard(5, 5);
+        Assert.InRange(this.Snapshot().NowPlaying!.Position!.Value, 45, 46);
+
+        await this.SendAsync(new PlayerCommand.Pause());
+        await this.SendAsync(new PlayerCommand.Play());
+        Assert.Equal("pause status resume", await engine.TakeAsync());
+        await this.SendAsync(new PlayerCommand.Pause());
+        await this.SendAsync(new PlayerCommand.Seek(20));
+        Assert.Equal("pause status stop", await engine.TakeAsync());
+        Assert.Equal(20, this.Snapshot().NowPlaying!.Position);
+        await this.SendAsync(new PlayerCommand.Play());
+        Assert.Equal("A20", await engine.TakeAsync());
+        await this.SendAsync(new PlayerCommand.Seek(101));
+        Assert.Equal("stop B", await engine.TakeAsync());
+    }
+
+    /// <summary>
+    /// Previous and next go around the ends of the queue; on the only track, previous starts it again, and next with
+    /// repeat one too
+    /// </summary>
+    [Fact]
+    public async Task PreviousAndNextGoAround()
+    {
+        FakeEngine engine = await this.PlayAsync("ABC");
+        await this.SendAsync(new PlayerCommand.Previous());
+        Assert.Equal("stop C", await engine.TakeAsync());
+        await this.SendAsync(new PlayerCommand.Next());
+        Assert.Equal("stop A", await engine.TakeAsync());
+        await this.SendAsync(new PlayerCommand.SetRepeat(RepeatMode.One));
+        await this.SendAsync(new PlayerCommand.Next());
+        Assert.Equal("stop A", await engine.TakeAsync());
+        await this.LoadAsync("D");
+        await this.SendAsync(new PlayerCommand.Previous());
+        Assert.Equal("stop D stop D", await engine.TakeAsync());
+    }
+
+    /// <summary>
+    /// A play from a track loads the whole item; the last play asked for wins over one whose tracks come later
+    /// </summary>
+    [Fact]
+    public async Task TheLastPlayWins()
+    {
+        FakeEngine engine = await this.PlayAsync("A");
+        TaskCompletionSource slow = new TaskCompletionSource();
+        this._control.Answer = item => item == "BC" ? slow.Task : Task.CompletedTask;
+        Task first = this._control.PlayAsync("p", new ItemPlay("BC", ItemAction.PlayNow), CancellationToken.None);
+        Task last = this._control.PlayAsync("p", new ItemPlay("DEF", ItemAction.PlayNow, 1), CancellationToken.None);
+        slow.SetResult();
+        await Task.WhenAll(first, last);
+        Assert.Equal("DE*F", this.Shown());
+        Assert.EndsWith(" E", await engine.TakeAsync());
+    }
+
+    /// <summary>
+    /// A change of the track that follows withdraws the one the engine has ready and sends the new one; a change of
+    /// anything else leaves the engine alone
+    /// </summary>
+    /// <param name="edit">The change</param>
+    /// <param name="sent">The commands it sends</param>
+    /// <param name="shown">The queue after it</param>
+    [Theory]
+    [InlineData("remove 1", "flush C", "A*CD")]
+    [InlineData("remove 2", "", "A*BD")]
+    [InlineData("remove 0", "stop B", "B*CD")]
+    [InlineData("move 3 1", "flush D", "A*DBC")]
+    [InlineData("move 0 2", "flush D", "BCA*D")]
+    [InlineData("move 2 3", "", "A*BDC")]
+    [InlineData("next E", "flush E", "A*EBCD")]
+    [InlineData("add E", "", "A*BCDE")]
+    [InlineData("clear", "flush", "A*")]
+    public async Task AnEditReplacesOnlyTheTrackThatFollows(string edit, string sent, string shown)
+    {
+        FakeEngine engine = await this.PlayAsync("ABCD");
+        engine.Report(SourceComplete);
+        Assert.Equal("B", await engine.TakeAsync());
+        string version = this.Snapshot().Queue.Version;
+        await this.EditAsync(edit);
+        Assert.Equal(sent, await engine.TakeAsync());
+        Assert.Equal(shown, this.Shown());
+        Assert.NotEqual(version, this.Snapshot().Queue.Version);
+    }
+
+    /// <summary>
+    /// A track added after the last one was read goes to the engine at once
+    /// </summary>
+    [Fact]
+    public async Task ATrackAddedInTheLastSecondsFollows()
+    {
+        FakeEngine engine = await this.PlayAsync("A");
+        engine.Report(SourceComplete);
+        Assert.Equal("", await engine.TakeAsync());
+        await this.EditAsync("add B");
+        Assert.Equal("B", await engine.TakeAsync());
+    }
+
+    /// <summary>
+    /// A withdrawn track the engine goes on to before it takes the withdrawal gives way to the one that follows, or to
+    /// the end of the queue, whether the track before it joined it or ended apart
+    /// </summary>
+    /// <param name="item">The queue, whose second track is removed</param>
+    /// <param name="apart">Whether the end of the first track is reported</param>
+    /// <param name="sent">The commands from the removal on</param>
+    /// <param name="shown">The queue at the end</param>
+    [Theory]
+    [InlineData("ABC", false, "flush C stop C", "AC*")]
+    [InlineData("ABC", true, "flush C stop C", "AC*")]
+    [InlineData("AB", false, "flush stop", "A*")]
+    [InlineData("AB", true, "flush stop", "A*")]
+    public async Task AWithdrawnTrackAlreadyPlayingGivesWay(string item, bool apart, string sent, string shown)
+    {
+        FakeEngine engine = await this.PlayAsync(item);
+        engine.Report(SourceComplete);
+        await engine.TakeAsync();
+        await this.EditAsync("remove 1");
+        if (apart)
+            engine.Report(TrackEnded);
+        engine.Report(Started);
+        Assert.Equal(sent, await engine.TakeAsync());
+        engine.Report(Started);
+        Assert.Equal(shown, this.Shown());
+        Assert.Equal(item.Length == 3 ? PlayState.Playing : PlayState.Stopped, this.Snapshot().Player.State);
+    }
+
+    /// <summary>
+    /// The edits of a stopped or paused player start nothing; items chosen to play next, sent from the last to the
+    /// first, stand after the current track in their order
+    /// </summary>
+    [Fact]
+    public async Task EditsNeverStartThePlayback()
+    {
+        FakeEngine engine = new FakeEngine(this._control.Connect(s_player));
+        await this.EditAsync("add AD");
+        await this.EditAsync("next C");
+        await this.EditAsync("next B");
+        Assert.Equal("v0", await engine.TakeAsync());
+        Assert.Equal("A*BCD", this.Shown());
+
+        await this.SendAsync(new PlayerCommand.Play());
+        await engine.TakeAsync();
+        engine.Report(Started);
+        await this.SendAsync(new PlayerCommand.Pause());
+        await this.EditAsync("remove 0");
+        Assert.Equal("pause status stop", await engine.TakeAsync());
+        Assert.Equal((PlayState.Stopped, "B*CD"), (this.Snapshot().Player.State, this.Shown()));
+    }
+
+    /// <summary>
+    /// The shuffle puts the current track first and everything else behind it, and gives the order of the queue back
+    /// when it goes off; a track added is shuffled in, and one to play next follows the current one and then the queue
+    /// </summary>
+    [Fact]
+    public async Task TheShuffleKeepsTheCurrentTrackFirst()
+    {
+        FakeEngine engine = await this.PlayAsync("ABCDEFGHAB");
+        QueuePage third = await this._control.GetQueueAsync("p", 2, 1, CancellationToken.None);
+        await this.SendAsync(new PlayerCommand.PlayFromQueue(third.Items[0].Id));
+        Assert.Equal("stop C", await engine.TakeAsync());
+        engine.Report(Started, SourceComplete);
+        Assert.Equal("D", await engine.TakeAsync());
+
+        await this.SendAsync(new PlayerCommand.SetShuffle(true));
+        Assert.StartsWith("C*", this.Shown());
+        Assert.Equal("*AABBCDEFGH", string.Concat(this.Shown().Order()));
+        await this.EditAsync("add I");
+        Assert.StartsWith("C*", this.Shown());
+        await this.EditAsync("next XY");
+        Assert.StartsWith("C*XY", this.Shown());
+        Assert.EndsWith("flush X", await engine.TakeAsync());
+        await this.EditAsync("move 2 1");
+        Assert.StartsWith("C*YX", this.Shown());
+
+        await this.SendAsync(new PlayerCommand.SetShuffle(false));
+        Assert.Equal("ABC*DEFGHABIXY", this.Shown());
+        Assert.Equal("flush Y flush D", await engine.TakeAsync());
+        Assert.False(this.Snapshot().Player.Shuffle);
+    }
+
+    /// <summary>
+    /// With the shuffle on, a play from a track starts with it, a play of the whole starts anywhere, and a shuffled
+    /// play leaves the shuffle on
+    /// </summary>
+    [Fact]
+    public async Task AShuffledPlayStartsWithTheTrackAskedFor()
+    {
+        FakeEngine engine = await this.PlayAsync("A");
+        await this._control.PlayAsync("p", new ItemPlay("BCDEFGH", ItemAction.PlayShuffled), CancellationToken.None);
+        Assert.Equal(1, this.Shown().IndexOf('*'));
+        Assert.True(this.Snapshot().Player.Shuffle);
+        await this._control.PlayAsync("p", new ItemPlay("BCDEFGH", ItemAction.PlayNow, 3), CancellationToken.None);
+        Assert.StartsWith("E*", this.Shown());
+        Assert.EndsWith("stop E", await engine.TakeAsync());
+    }
+
+    /// <summary>
+    /// A player that comes back goes on from the last position heard when it was playing, and stays paused or stopped
+    /// otherwise; an output it has not had before, which the engine sets to volume 0, changes nothing of it
+    /// </summary>
+    /// <param name="command">The command before the player leaves</param>
+    /// <param name="state">What the player does once it is back</param>
+    /// <param name="taken">The commands of the new session</param>
+    [Theory]
+    [InlineData(null, PlayState.Loading, "v30 B42")]
+    [InlineData(typeof(PlayerCommand.Pause), PlayState.Paused, "v30")]
+    [InlineData(typeof(PlayerCommand.Stop), PlayState.Stopped, "v30")]
+    public async Task APlayerThatComesBackGoesOnAsItWas(Type? command, PlayState state, string taken)
+    {
+        FakeEngine engine = await this.PlayAsync("ABC");
+        this._control.Attach(s_player).Send(30);
+        await this.SendAsync(new PlayerCommand.Next());
+        await engine.TakeAsync();
+        engine.Report(Started);
+        engine.Heard(42, 70);
+        if (command is not null)
+            await this.SendAsync((PlayerCommand)Activator.CreateInstance(command)!);
+        engine.Report(SourceComplete);
+        await engine.CloseAsync();
+        Assert.Empty(this._control.Players.Current.Value);
+        await Assert.ThrowsAsync<ControlException>(() => this.SendAsync(new PlayerCommand.Play()));
+
+        FakeEngine back = new FakeEngine(this._control.Connect(s_player));
+        Assert.Equal(taken, await back.TakeAsync());
+        this._control.Attach(s_player).Send(0);
+        Assert.Equal("v0", await back.TakeAsync());
+        Assert.Equal((state, "AB*C"), (this.Snapshot().Player.State, this.Shown()));
+        if (state == PlayState.Paused)
+        {
+            await this.SendAsync(new PlayerCommand.Play());
+            Assert.StartsWith("B42", await back.TakeAsync());
+        }
+    }
+
+    /// <summary>
+    /// The volume the engine sets on a new output comes back once on the session, and ends a mute as any volume does;
+    /// the steps of a muted player start from silence
+    /// </summary>
+    [Fact]
+    public async Task AVolumeComesBackOnceAndEndsTheMute()
+    {
+        FakeEngine engine = new FakeEngine(this._control.Connect(s_player));
+        Assert.Equal("v0", await engine.TakeAsync());
+        await this.SendAsync(new PlayerCommand.SetVolume(QueueControl.VolumeCurve.LevelOf(60)));
+        await this.SendAsync(new PlayerCommand.SetMute(true));
+        Assert.Equal("v60 mute", await engine.TakeAsync());
+        Assert.True(this.Snapshot().Player.Volume.Muted);
+        await this.SendAsync(new PlayerCommand.StepVolume(3));
+        Assert.Equal("v3", await engine.TakeAsync());
+        await this.SendAsync(new PlayerCommand.SetMute(true));
+        Assert.Equal(0, this._control.Attach(s_player).Send(0));
+        Assert.Equal("mute v0", await engine.TakeAsync());
+        Assert.False(this.Snapshot().Player.Volume.Muted);
+    }
+
+    #endregion
+
+    #region Private methods
+
+    /// <summary>
+    /// Connects the player and plays an item until its first track is heard
+    /// </summary>
+    /// <param name="item">The letters of the tracks</param>
+    /// <returns>The engine of the player</returns>
+    private async Task<FakeEngine> PlayAsync(string item)
+    {
+        FakeEngine engine = new FakeEngine(this._control.Connect(s_player));
+        await this.LoadAsync(item);
+        Assert.Equal($"v0 {item[0]}", await engine.TakeAsync());
+        engine.Report(SourceConnected, Started);
+        return engine;
+    }
+
+    /// <summary>
+    /// Plays an item now
+    /// </summary>
+    /// <param name="item">The letters of the tracks</param>
+    private Task LoadAsync(string item) =>
+        this._control.PlayAsync("p", new ItemPlay(item, ItemAction.PlayNow), CancellationToken.None);
+
+    /// <summary>
+    /// Changes the queue
+    /// </summary>
+    /// <param name="edit">
+    /// <c>remove</c> with an index, <c>move</c> with two, <c>next</c> or <c>add</c> with an item, or <c>clear</c>
+    /// </param>
+    private Task EditAsync(string edit)
+    {
+        string[] words = edit.Split(' ');
+        return words[0] switch
+        {
+            "remove" => this.SendAsync(new PlayerCommand.RemoveFromQueue(int.Parse(words[1]))),
+            "move" => this.SendAsync(new PlayerCommand.MoveInQueue(int.Parse(words[1]), int.Parse(words[2]))),
+            "clear" => this.SendAsync(new PlayerCommand.ClearQueue()),
+            _ => this._control.PlayAsync(
+                "p",
+                new ItemPlay(words[1], words[0] == "next" ? ItemAction.PlayNext : ItemAction.AddToQueue),
+                CancellationToken.None),
+        };
+    }
+
+    /// <summary>
+    /// Sends the player a command
+    /// </summary>
+    /// <param name="command">The command</param>
+    private Task SendAsync(PlayerCommand command) => this._control.ExecuteAsync("p", command, CancellationToken.None);
+
+    /// <summary>
+    /// What the player shows
+    /// </summary>
+    /// <returns>The snapshot</returns>
+    private PlayerSnapshot Snapshot() => this._control.Snapshot("p")!;
+
+    /// <summary>
+    /// The queue as its letters, with a star after the current one
+    /// </summary>
+    /// <returns>The text</returns>
+    private string Shown()
+    {
+        QueuePage page = this._control.GetQueueAsync("p", 0, 100, CancellationToken.None).Result;
+        string letters = string.Concat(page.Items.Select(item => item.Line1));
+        return this.Snapshot().Queue.CurrentIndex is int current ? letters.Insert(current + 1, "*") : letters;
+    }
+
+    #endregion
+}

@@ -104,6 +104,12 @@ public record struct PlaybackReport
     public uint ElapsedMs { get; set; }
 
     /// <summary>
+    /// The audible time of the current track when the player last told its position: <see cref="ElapsedMs"/> without
+    /// the estimate, which goes on while the player is out of reach
+    /// </summary>
+    public uint HeardMs { get; set; }
+
+    /// <summary>
     /// The player clock at the instant of sending
     /// </summary>
     public uint PlayerJiffies { get; set; }

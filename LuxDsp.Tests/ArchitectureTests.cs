@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using LuxDsp.Engine.Playback;
+using LuxDsp.Sources.Queue;
 using LuxDsp.Transports.Raat;
 using LuxDsp.Transports.SlimProto;
 using LuxHPA.Common.Converters;
@@ -24,6 +25,15 @@ public sealed class ArchitectureTests
     {
         Assert.Equal(["LuxDsp.Sources"], ProjectReferences(typeof(SlimProtoTransport).Assembly, "LuxDsp."));
         Assert.Equal(["LuxDsp.Sources"], ProjectReferences(typeof(RaatTransport).Assembly, "LuxDsp."));
+    }
+
+    /// <summary>
+    /// The queue references the control and the sources, and no transport
+    /// </summary>
+    [Fact]
+    public void TheQueueSeesNoTransport()
+    {
+        Assert.Equal(["LuxDsp.Control", "LuxDsp.Sources"], ProjectReferences(typeof(QueueControl).Assembly, "LuxDsp."));
     }
 
     /// <summary>

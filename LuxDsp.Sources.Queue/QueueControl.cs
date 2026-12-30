@@ -1,0 +1,190 @@
+// SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+using LuxDsp.Control;
+
+namespace LuxDsp.Sources.Queue;
+
+/// <summary>
+/// The players of a music server that gives a library and files but plays nothing itself: LuxDSP keeps the queue of
+/// each player in memory for as long as the source runs. The control of the music server derives from it and adds the
+/// library; its members then are those of <see cref="IPlayerControl"/> for the players.
+/// </summary>
+public abstract class QueueControl
+{
+    #region Fields
+
+    /// <summary>
+    /// Guards <see cref="_queues"/> and the publication of <see cref="Players"/>
+    /// </summary>
+    private readonly Lock _gate = new Lock();
+
+    /// <summary>
+    /// The queue of each player seen since the source started, by the id of the player
+    /// </summary>
+    private readonly Dictionary<string, PlayerQueue> _queues =
+        new Dictionary<string, PlayerQueue>(StringComparer.Ordinal);
+
+    #endregion
+
+    #region Events
+
+    /// <inheritdoc cref="IPlayerControl.PlayerChanged"/>
+    public event Action<string>? PlayerChanged;
+
+    #endregion
+
+    #region Public methods
+
+    /// <inheritdoc cref="IPlayerControl.Attach"/>
+    public IPlayerLink Attach(PlayerIdentity player) => this.QueueOf(player);
+
+    /// <summary>
+    /// Opens a session of a player with its queue, which goes on when it was playing at the end of the last session
+    /// </summary>
+    /// <param name="player">The player</param>
+    /// <returns>The session</returns>
+    public Session Connect(PlayerIdentity player)
+    {
+        QueueSession session = this.QueueOf(player).Connect(player);
+        return new Session(session, session);
+    }
+
+    /// <inheritdoc cref="IPlayerControl.Follow"/>
+    public IDisposable Follow(string playerId)
+    {
+        // The queues are in memory: what a player shows is current without following it
+        return new FollowHandle(() => { });
+    }
+
+    /// <inheritdoc cref="IPlayerControl.Snapshot"/>
+    public PlayerSnapshot? Snapshot(string playerId)
+    {
+        lock (this._gate)
+            return this._queues.GetValueOrDefault(playerId)?.Snapshot();
+    }
+
+    /// <inheritdoc cref="IPlayerControl.GetQueueAsync"/>
+    public Task<QueuePage> GetQueueAsync(string playerId, int offset, int count, CancellationToken cancellationToken) =>
+        Task.FromResult(this.KnownPlayer(playerId).Page(offset, count));
+
+    /// <inheritdoc cref="IPlayerControl.ExecuteAsync"/>
+    public Task ExecuteAsync(string playerId, PlayerCommand command, CancellationToken cancellationToken)
+    {
+        this.KnownPlayer(playerId).Execute(command);
+        return Task.CompletedTask;
+    }
+
+    /// <inheritdoc cref="IPlayerControl.PlayAsync"/>
+    public async Task<PlayResult> PlayAsync(string playerId, ItemPlay play, CancellationToken cancellationToken)
+    {
+        PlayerQueue queue = this.KnownPlayer(playerId);
+        if (play.Action == ItemAction.StartRadio)
+            throw new ControlException(ControlErrorKind.NotSupported, $"the queue does not take {play.Action}");
+        if (play.From.HasValue && play.Action != ItemAction.PlayNow)
+            throw new ControlException(ControlErrorKind.NotSupported, "only playing now starts from a track");
+
+        await queue.Plays.WaitAsync(cancellationToken);
+        try
+        {
+            IReadOnlyList<QueueTrack> tracks = await this.GetQueueTracksAsync(play.Ref, cancellationToken);
+            switch (play.Action)
+            {
+                case ItemAction.PlayNext:
+                    queue.Insert(tracks);
+                    return new PlayResult(ActionOutcome.None);
+                case ItemAction.AddToQueue:
+                    queue.Add(tracks);
+                    return new PlayResult(ActionOutcome.None);
+                default:
+                    queue.Load(tracks, play.From, play.Action == ItemAction.PlayShuffled);
+                    return new PlayResult(ActionOutcome.NowPlaying);
+            }
+        }
+        finally
+        {
+            queue.Plays.Release();
+        }
+    }
+
+    #endregion
+
+    #region Protected methods
+
+    /// <summary>
+    /// The tracks of an item, in their order
+    /// </summary>
+    /// <param name="itemRef">The reference of the item, as in <see cref="ItemPlay"/></param>
+    /// <param name="cancellationToken">Stops the requests</param>
+    /// <returns>The tracks</returns>
+    /// <exception cref="ControlException">The music server does not give them</exception>
+    protected abstract Task<IReadOnlyList<QueueTrack>> GetQueueTracksAsync(
+        string itemRef, CancellationToken cancellationToken);
+
+    #endregion
+
+    #region Private methods
+
+    /// <summary>
+    /// The queue of a player, empty the first time
+    /// </summary>
+    /// <param name="player">The player</param>
+    /// <returns>The queue</returns>
+    private PlayerQueue QueueOf(PlayerIdentity player)
+    {
+        lock (this._gate)
+        {
+            PlayerQueue? queue = this._queues.GetValueOrDefault(player.Id);
+            if (queue is null)
+            {
+                queue = new PlayerQueue(player, () => this.OnChanged(player.Id));
+                this._queues.Add(player.Id, queue);
+            }
+            return queue;
+        }
+    }
+
+    /// <summary>
+    /// The queue of a player that has been here; its commands fail while the player is away
+    /// </summary>
+    /// <param name="playerId">The id of the player</param>
+    /// <returns>The queue</returns>
+    /// <exception cref="ControlException">No such player: <see cref="ControlErrorKind.NotFound"/></exception>
+    private PlayerQueue KnownPlayer(string playerId)
+    {
+        lock (this._gate)
+        {
+            return this._queues.GetValueOrDefault(playerId)
+                ?? throw new ControlException(ControlErrorKind.NotFound, $"unknown player {playerId}");
+        }
+    }
+
+    /// <summary>
+    /// Tells the change of a player, and the players when the change shows in their list
+    /// </summary>
+    /// <param name="playerId">The id of the player</param>
+    private void OnChanged(string playerId)
+    {
+        lock (this._gate)
+        {
+            this.Players.PublishChanged(
+                this._queues.Values.Select(queue => queue.Listed).OfType<PlayerEntry>().ToList());
+        }
+        this.PlayerChanged?.Invoke(playerId);
+    }
+
+    #endregion
+
+    #region Properties
+
+    /// <summary>
+    /// The curve of the volumes of the players, on which volume 0 is silence
+    /// </summary>
+    public static VolumeCurve VolumeCurve => LmsVolume.SqueezePlay;
+
+    /// <inheritdoc cref="IPlayerControl.Players"/>
+    public Watch<IReadOnlyList<PlayerEntry>> Players { get; } =
+        new Watch<IReadOnlyList<PlayerEntry>>(Array.Empty<PlayerEntry>());
+
+    #endregion
+}

@@ -6,6 +6,8 @@
   <Project Path="LuxDsp.Sources/LuxDsp.Sources.csproj" />
   <Project Path="LuxDsp.Sources.Lms/LuxDsp.Sources.Lms.csproj" />
   <Project Path="LuxDsp.Sources.Lms.Tests/LuxDsp.Sources.Lms.Tests.csproj" />
+  <Project Path="LuxDsp.Sources.Queue/LuxDsp.Sources.Queue.csproj" />
+  <Project Path="LuxDsp.Sources.Queue.Tests/LuxDsp.Sources.Queue.Tests.csproj" />
   <Project Path="LuxDsp.Sources.Roon/LuxDsp.Sources.Roon.csproj" />
   <Project Path="LuxDsp.Tests/LuxDsp.Tests.csproj" />
   <Project Path="LuxDsp.Transports.Raat/LuxDsp.Transports.Raat.csproj" />

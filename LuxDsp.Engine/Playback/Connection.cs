@@ -1526,6 +1526,7 @@ internal sealed class Connection
         if (ElapsedAt(this._current, this._live, report.PlayerJiffies) is uint elapsed)
             this._lastElapsed = elapsed;
         report.ElapsedMs = this._lastElapsed;
+        report.HeardMs = ElapsedAt(this._current, this._live, this._live?.ObservedJiffies ?? 0) ?? this._lastElapsed;
         // As squeezelite-R2, the stream buffer as it is when the report goes out
         if (this._current?.Stream is StreamState state)
         {
