@@ -1,0 +1,125 @@
+// SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+using LuxDsp.Engine.Media;
+using LuxDsp.Engine.Sources;
+using LuxDsp.Sources;
+
+namespace LuxDsp.Server.Tests;
+
+/// <summary>
+/// The header of a WAV or AIFF file opened after its first sample. Every file is 24-bit stereo at 96 kHz.
+/// </summary>
+public sealed class PcmFileHeaderTests
+{
+    #region Constants
+
+    /// <summary>
+    /// The bytes of samples left out
+    /// </summary>
+    private const ulong Passed = 600;
+
+    #endregion
+
+    #region Static fields
+
+    /// <summary>
+    /// The format chunk of the WAV files
+    /// </summary>
+    private static readonly byte[] s_waveFormat =
+        [.. "fmt "u8, 16, 0, 0, 0, 1, 0, 2, 0, 0x00, 0x77, 0x01, 0, 0x00, 0xca, 0x08, 0, 6, 0, 24, 0];
+
+    #endregion
+
+    #region Public methods
+
+    /// <summary>
+    /// A WAV file with a chunk before its samples keeps its format and declares the samples left
+    /// </summary>
+    [Fact]
+    public Task AWaveFileDeclaresTheSamplesLeft() =>
+        AssertAfterAsync(
+            [
+                .. "RIFF"u8, 0, 0, 1, 0, .. "WAVE"u8, .. "LIST"u8, 3, 0, 0, 0, 1, 2, 3, 0,
+                .. s_waveFormat, .. "data"u8, 0x70, 0x17, 0, 0,
+            ],
+            6000);
+
+    /// <summary>
+    /// A WAV file that does not tell its length still does not
+    /// </summary>
+    [Fact]
+    public Task AWaveFileOfUnknownLengthStaysSo() =>
+        AssertAfterAsync(
+            [
+                .. "RIFF"u8, 0xff, 0xff, 0xff, 0xff, .. "WAVE"u8,
+                .. s_waveFormat, .. "data"u8, 0xff, 0xff, 0xff, 0xff,
+            ],
+            null);
+
+    /// <summary>
+    /// An RF64 file declares the samples left beyond 32 bits
+    /// </summary>
+    [Fact]
+    public Task AnRf64FileDeclaresTheSamplesLeftBeyond32Bits() =>
+        AssertAfterAsync(
+            [
+                .. "RF64"u8, 0xff, 0xff, 0xff, 0xff, .. "WAVE"u8,
+                .. "ds64"u8, 28, 0, 0, 0, 0x48, 0x70, 0x17, 0, 2, 0, 0, 0, 0x00, 0x70, 0x17, 0, 2, 0, 0, 0,
+                0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                .. s_waveFormat, .. "data"u8, 0xff, 0xff, 0xff, 0xff,
+            ],
+            0x2_0017_7000);
+
+    /// <summary>
+    /// An AIFF file whose samples start past an offset declares the samples left without it
+    /// </summary>
+    [Fact]
+    public Task AnAiffFileDeclaresTheSamplesLeftWithoutItsOffset() =>
+        AssertAfterAsync(
+            [
+                .. "FORM"u8, 0, 1, 0, 0, .. "AIFF"u8,
+                .. "COMM"u8, 0, 0, 0, 18, 0, 2, 0, 0, 0x03, 0xe8, 0, 24, 0x40, 0x0f, 0xbb, 0x80, 0, 0, 0, 0, 0, 0,
+                .. "SSND"u8, 0, 0, 0x17, 0x7c, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0,
+            ],
+            6000);
+
+    #endregion
+
+    #region Private methods
+
+    /// <summary>
+    /// Reads <paramref name="original"/>, leaves out <see cref="Passed"/> bytes of its samples and reads back the
+    /// header that results
+    /// </summary>
+    /// <param name="original">A file up to its first sample</param>
+    /// <param name="dataBytes">The bytes of its samples; <see langword="null"/> when it does not tell</param>
+    private static async Task AssertAfterAsync(byte[] original, ulong? dataBytes)
+    {
+        PcmFileHeader header = await ReadAsync(original);
+        Assert.Equal(dataBytes, header.DataBytes);
+
+        PcmFileHeader after = await ReadAsync(header.After(Passed));
+        Assert.Equal(dataBytes - Passed, after.DataBytes);
+    }
+
+    /// <summary>
+    /// Reads a header and checks its format and that the first sample follows it
+    /// </summary>
+    /// <param name="bytes">The file up to its first sample</param>
+    /// <returns>The header</returns>
+    private static async Task<PcmFileHeader> ReadAsync(byte[] bytes)
+    {
+        FileOrigin origin = new FileOrigin(new MemoryTrackFile(bytes, true), TimeSpan.Zero);
+        using FileSource source = await FileSource.OpenAsync(origin, CancellationToken.None);
+        PcmFileHeader? header = await PcmFileHeader.ReadAsync(source.FillAsync, source.SkipAsync);
+
+        Assert.NotNull(header);
+        Assert.Equal((96_000u, 2, 24), (header.Rate, header.Channels, header.Bits));
+        Assert.Equal((6, false), (header.FrameBytes, header.Float));
+        Assert.Equal(bytes.Length, source.Position);
+        return header;
+    }
+
+    #endregion
+}
