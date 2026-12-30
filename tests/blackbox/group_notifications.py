@@ -111,6 +111,15 @@ class RetainedPositionPlayer(FakePlayer):
                 self.error = error
 
 
+def wait_source_complete(server: Server, count: int) -> None:
+    """Wait for the server to read `count` sources to their end: LMS sends a track after the STMd of the one before."""
+    wait_until(
+        lambda: server.log_path.read_text(errors="replace").count("group source production complete") == count,
+        10,
+        f"group source {count - 1} was not read to its end",
+    )
+
+
 def run_group_notification_stress(root: Path, server_binary: Path, sox: Path) -> None:
     track_count = 140
     frames_per_track = 1024
@@ -191,12 +200,7 @@ def run_group_notification_stress(root: Path, server_binary: Path, sox: Path) ->
                         10,
                         f"group first track did not start: {player.messages if player is not None else None!r}",
                     )
-                    continue
-                # Keep the next STRM inside the actor's group continuation
-                # window while letting each real SoX source finish.
-                thread.join(timeout=5)
-                check(not thread.is_alive(), f"group source {index} fixture did not finish")
-                time.sleep(0.05)
+                wait_source_complete(server, index + 1)
 
             # Every source is read: the stream closes once the player has
             # played what it holds, and the chain flushes the rest.
@@ -353,10 +357,7 @@ def run_flush_with_pending_stat_case(root: Path, server_binary: Path, sox: Path)
                         10,
                         f"pending-STAT first track did not start: {player.messages if player is not None else None!r}",
                     )
-                    continue
-                thread.join(timeout=5)
-                check(not thread.is_alive(), f"pending-STAT source {index} fixture did not finish")
-                time.sleep(0.05)
+                wait_source_complete(server, index + 1)
 
             check(player is not None, "player missing")
             player.jump()
