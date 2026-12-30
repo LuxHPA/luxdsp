@@ -30,7 +30,8 @@ public sealed class RoonSourceSettingsRecords : SourceSettingsRecords
     #region Public methods
 
     /// <inheritdoc/>
-    public override async Task<SourceSettings> ReadAsync(SqliteConnection connection, SqliteTransaction? transaction, long settingsId, TransportSettings transport)
+    public override async Task<SourceSettings> ReadAsync(
+        SqliteConnection connection, SqliteTransaction? transaction, long settingsId, TransportSettings? transport)
     {
         await using SqliteCommand command = Command(
             connection,
@@ -40,6 +41,8 @@ public sealed class RoonSourceSettingsRecords : SourceSettingsRecords
         await using SqliteDataReader reader = await command.ExecuteReaderAsync();
         if (!await reader.ReadAsync())
             throw new InvalidOperationException("the Roon source has no row in roon_sources");
+        if (transport is null)
+            throw new InvalidOperationException("the Roon source has no transport");
         return new RoonSourceSettings(reader.GetString(0), transport, reader.IsDBNull(1) ? null : new RoonControlSettings(reader.GetString(1)));
     }
 

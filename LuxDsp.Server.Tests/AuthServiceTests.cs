@@ -3,7 +3,6 @@
 
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging.Abstractions;
-using LuxDsp.Engine;
 using LuxDsp.Server.Api;
 using LuxDsp.Server.Data;
 using LuxDsp.Server.Security;
@@ -38,27 +37,14 @@ public sealed class AuthServiceTests : IDisposable
     #region Fields
 
     /// <summary>
-    /// The directory of the database
+    /// The database of the test
     /// </summary>
-    private readonly string _directory;
+    private readonly TemporaryDatabase _database = new TemporaryDatabase();
 
     /// <summary>
     /// The secret of the second factor of the tests
     /// </summary>
     private readonly byte[] _secret = RandomNumberGenerator.GetBytes(20);
-
-    #endregion
-
-    #region Constructor
-
-    /// <summary>
-    /// Creates the directory of the database
-    /// </summary>
-    public AuthServiceTests()
-    {
-        this._directory = Path.Combine(Path.GetTempPath(), $"luxdsp-auth-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(this._directory);
-    }
 
     #endregion
 
@@ -299,11 +285,11 @@ public sealed class AuthServiceTests : IDisposable
     }
 
     /// <summary>
-    /// Removes the directory of the database
+    /// Deletes the database
     /// </summary>
     public void Dispose()
     {
-        Directory.Delete(this._directory, true);
+        this._database.Dispose();
     }
 
     #endregion
@@ -319,9 +305,7 @@ public sealed class AuthServiceTests : IDisposable
     /// <returns>The authentication</returns>
     private async Task<AuthService> CreateAsync(string? password, bool totp)
     {
-        SqliteDatabase database = new SqliteDatabase(Path.Combine(this._directory, "luxdsp.sqlite3"));
-        await new EngineSchema().ApplyAsync(database);
-        await new ServerSchema().ApplyAsync(database);
+        SqliteDatabase database = await this._database.OpenAsync();
         RemoteAccessStore remote = new RemoteAccessStore(database);
         if (totp && await remote.TotpSecretAsync() is null)
             await remote.SaveTotpAsync(this._secret, DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 30 - 1);

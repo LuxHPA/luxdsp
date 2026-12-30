@@ -3,62 +3,43 @@ SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
 SPDX-License-Identifier: GPL-3.0-or-later
 *@
 
+@inherits SourceFields<RoonSourceDraft>
+
 @*
-    The control of Roon: the profile the library, the searches and the plays use, chosen among those read from the Core
-    on the host of the source
+    Roon: the fields of a music server on a host and, for its control, the profile the library, the searches and the
+    plays use, chosen among those read from the Core on that host
 *@
-<div class="address-row">
-    <LuxSelect TOption="RoonProfile"
-               TValue="string"
-               Label="@L["source.roonProfile"]"
-               Name="roonProfile"
-               Items="Profiles"
-               OptionValue="@(profile => profile.Id)"
-               OptionText="@(profile => profile.Name)"
-               Placeholder="@L["source.roonProfileChoose"]"
-               Value="@(Profiles.Any(profile => profile.Id == ProfileId) ? ProfileId : null)"
-               ValueChanged="@((string? id) => ProfileIdChanged.InvokeAsync(id ?? string.Empty))" />
-    <LuxButton Disabled="@(!CanRead)" Loading="@Reading" LoadingLabel="@L["source.roonProfilesReading"]" OnClick="@(() => OnRead.InvokeAsync())">@L["source.roonProfilesRead"]</LuxButton>
-</div>
+<HostSourceFields Draft="Draft" Offered="Offered" OnEdited="OnEdited" OnRead="OnRead">
+    <div class="address-row">
+        <LuxSelect TOption="RoonProfile"
+                   TValue="string"
+                   Label="@L["source.roonProfile"]"
+                   Name="roonProfile"
+                   Items="Draft.Profiles"
+                   OptionValue="@(profile => profile.Id)"
+                   OptionText="@(profile => profile.Name)"
+                   Placeholder="@L["source.roonProfileChoose"]"
+                   Value="@(Draft.Profiles.Any(profile => profile.Id == Draft.ProfileId) ? Draft.ProfileId : null)"
+                   ValueChanged="@((string? id) => ProfileChangedAsync(id ?? string.Empty))" />
+        <LuxButton Disabled="@(Draft.Address is null)"
+                   Loading="@Draft.Reading"
+                   LoadingLabel="@L["source.roonProfilesReading"]"
+                   OnClick="@(() => OnRead.InvokeAsync())">@L["source.roonProfilesRead"]</LuxButton>
+    </div>
+</HostSourceFields>
 
 @code {
-    #region Properties
+    #region Private methods
 
     /// <summary>
-    /// The id of the profile chosen, empty when none is
+    /// Takes the profile chosen
     /// </summary>
-    [Parameter]
-    public string ProfileId { get; set; } = string.Empty;
-
-    /// <summary>
-    /// Raised with the id of the profile chosen
-    /// </summary>
-    [Parameter]
-    public EventCallback<string> ProfileIdChanged { get; set; }
-
-    /// <summary>
-    /// The profiles read from the Core on the host of the source
-    /// </summary>
-    [Parameter]
-    public IReadOnlyList<RoonProfile> Profiles { get; set; } = [];
-
-    /// <summary>
-    /// A read of the profiles is in flight
-    /// </summary>
-    [Parameter]
-    public bool Reading { get; set; }
-
-    /// <summary>
-    /// The form names a host to read the profiles from
-    /// </summary>
-    [Parameter]
-    public bool CanRead { get; set; }
-
-    /// <summary>
-    /// Reads the profiles of the Core
-    /// </summary>
-    [Parameter]
-    public EventCallback OnRead { get; set; }
+    /// <param name="id">The id of the profile, empty for none</param>
+    private Task ProfileChangedAsync(string id)
+    {
+        this.Draft.ProfileId = id;
+        return this.OnEdited.InvokeAsync();
+    }
 
     #endregion
 }

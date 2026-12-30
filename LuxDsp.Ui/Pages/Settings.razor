@@ -372,7 +372,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
         this._error = string.Empty;
         try
         {
-            RuntimeSettings saved = await this.Api.UpdateSettingsAsync(new SettingsUpdate(this._settings.Revision, this._settings.Source.Unchanged(), (ulong)this._maxPipelines.Value, engine));
+            RuntimeSettings saved = await this.Api.UpdateSettingsAsync(new SettingsUpdate(
+                this._settings.Revision,
+                SourceDrafts.Unchanged(this._settings.Source),
+                (ulong)this._maxPipelines.Value,
+                engine));
             this._saving = false;
             this.Accept(saved, true);
             await this.Toasts.SuccessAsync(this.L["settings.processingSaved"]);
