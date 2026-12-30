@@ -204,6 +204,15 @@
   <data name="source.host" xml:space="preserve">
     <value>Host (nome o IP)</value>
   </data>
+  <data name="source.transport" xml:space="preserve">
+    <value>Connessione</value>
+  </data>
+  <data name="source.transports.slimproto" xml:space="preserve">
+    <value>SlimProto</value>
+  </data>
+  <data name="source.transports.raat" xml:space="preserve">
+    <value>RAAT</value>
+  </data>
   <data name="source.port" xml:space="preserve">
     <value>Porta SlimProto</value>
   </data>
