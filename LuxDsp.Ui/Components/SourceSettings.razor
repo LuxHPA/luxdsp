@@ -514,7 +514,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
             return;
         }
 
-        bool control = this._control && this.Offered is not null;
+        // Until what the server offers is read, only the saved source can be chosen, and its control goes with it
+        bool control = this._control && (this._system is null || this.Offered is not null);
         SourceUpdate update;
         switch (this._source)
         {
