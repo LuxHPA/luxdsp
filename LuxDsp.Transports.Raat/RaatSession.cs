@@ -278,6 +278,13 @@ internal sealed partial class RaatSession : ICommandSource, IReportSink, IRaatPl
     /// <inheritdoc/>
     public void SetMute(bool muted) => this.ApplyVolume(this._state.Volume with { IsMuted = muted });
 
+    /// <summary>
+    /// Makes the zone of the player private or not. A change stops its playback.
+    /// </summary>
+    /// <param name="isPrivate">Whether to make it private</param>
+    /// <returns><see langword="false"/> once the session is closed</returns>
+    public bool SetPrivate(bool isPrivate) => this._endpoint.SetPrivate(this, isPrivate);
+
     #endregion
 
     #region Private methods
@@ -342,6 +349,16 @@ internal sealed partial class RaatSession : ICommandSource, IReportSink, IRaatPl
 
     /// <inheritdoc/>
     public string Name => this._player.Name;
+
+    /// <summary>
+    /// Whether the player configures its own output
+    /// </summary>
+    public bool SelfConfigured => this._player.SelfConfigured;
+
+    /// <summary>
+    /// Whether the zone of the player is private; <see langword="null"/> once the session is closed
+    /// </summary>
+    public bool? IsPrivate => this._endpoint.IsPrivate(this);
 
     /// <inheritdoc/>
     public IReadOnlyList<RaatFormat> Formats => s_formats;

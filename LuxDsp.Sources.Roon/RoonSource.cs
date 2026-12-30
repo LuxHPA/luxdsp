@@ -13,7 +13,7 @@ namespace LuxDsp.Sources.Roon;
 /// A running Roon: its players take the stream over SlimProto as Squeezebox devices or over RAAT as audio devices of
 /// the Core. The control, when the settings have one, knows the players by those devices.
 /// </summary>
-internal sealed class RoonSource : IControlSource
+internal sealed class RoonSource : IControlSource, IPrivateZoneSource
 {
     #region Fields
 
@@ -58,7 +58,7 @@ internal sealed class RoonSource : IControlSource
             this._connect = this._raat.ConnectAsync;
         }
         this.Control = settings.Control is RoonControlSettings control
-            ? new RoonPlayerControl(settings.Host, Convert.FromHexString(control.ProfileId), kind, keyOf, devices, logger)
+            ? new RoonPlayerControl(settings.Host, Convert.FromHexString(control.ProfileId), kind, keyOf, player => this._raat?.SetDefaults(player), devices, logger)
             : null;
     }
 
@@ -69,6 +69,12 @@ internal sealed class RoonSource : IControlSource
     /// <inheritdoc/>
     public ISourcePlayer Attach(PlayerIdentity player) =>
         new SourcePlayer(cancel => this._connect(player, cancel), this.Control?.Attach(player));
+
+    /// <inheritdoc/>
+    public bool? IsPrivate(string playerId) => this._raat?.IsPrivate(playerId);
+
+    /// <inheritdoc/>
+    public bool SetPrivate(string playerId, bool isPrivate) => this._raat?.SetPrivate(playerId, isPrivate) == true;
 
     /// <inheritdoc/>
     public async ValueTask DisposeAsync()

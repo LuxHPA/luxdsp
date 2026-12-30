@@ -357,6 +357,21 @@ SPDX-License-Identifier: GPL-3.0-or-later
                 }
                 </section>
                 }
+                @if (_privateZone is bool privateZone)
+                {
+                    <section class="form-section" aria-labelledby="output-roon-title">
+                        <h3 id="output-roon-title" data-marquee><span class="marquee-text">Roon</span></h3>
+                        <div class="form-grid">
+                            <LuxSwitch Id="output-private-zone"
+                                       Name="private-zone"
+                                       Class="wide"
+                                       Label="@L["output.privateZone"]"
+                                       Disabled="@(!PlayerConnected || Unavailable || _privateZoneSaving)"
+                                       Value="@privateZone"
+                                       ValueChanged="AskPrivateZoneAsync" />
+                        </div>
+                    </section>
+                }
             </form>
         }
     </ChildContent>
@@ -388,6 +403,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
                Confirmed="ConfirmOutputAsync"
                Closed="@(() => _confirmations.Clear())" />
 
+<ConfirmDialog @ref="_privateZoneConfirm"
+               Title="@L["output.confirmStop.title"]"
+               Text="@L["output.confirmStop.privateZone", _playerName]"
+               CancelLabel="@L["common.cancel"]"
+               ConfirmLabel="@L["common.save"]"
+               Confirmed="ConfirmPrivateZoneAsync" />
+
 @code {
     #region Constants
 
@@ -411,7 +433,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     private static readonly SourceKind[] s_kinds = [SourceKind.Pcm, SourceKind.Dsd];
 
     /// <summary>
-    /// The playback states in which a change of the device stops what plays
+    /// The playback states in which a change of the device or of the zone stops what plays
     /// </summary>
     private static readonly PlaybackState[] s_playing =
     [
@@ -608,6 +630,22 @@ SPDX-License-Identifier: GPL-3.0-or-later
     private readonly List<(string Title, string Text)> _confirmations = [];
 
     /// <summary>
+    /// The music server hides the zone of the player from its other apps; <see langword="null"/> when it has no private
+    /// zones for the player
+    /// </summary>
+    private bool? _privateZone;
+
+    /// <summary>
+    /// A change of the privacy of the zone is in flight
+    /// </summary>
+    private bool _privateZoneSaving;
+
+    /// <summary>
+    /// The confirmation asked before the change of the privacy of the zone stops what plays
+    /// </summary>
+    private ConfirmDialog? _privateZoneConfirm;
+
+    /// <summary>
     /// The state, the reason and the connection last drawn, to draw again only when they change
     /// </summary>
     private (PlayerState?, StateReason?, bool) _followed;
@@ -644,6 +682,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
         this._sectionChoices.Clear();
         this._unsent.Clear();
         this._loadError = null;
+        this._privateZone = null;
+        this._privateZoneSaving = false;
         this._saved = true;
         this._busy = false;
         this._saving = false;
@@ -663,6 +703,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
                 this._savedForm = JsonSerializer.Serialize(read.Conversion);
                 this.Apply(read, read.Conversion);
             }
+            PrivateZoneView zone = await this.Api.GetPrivateZoneAsync(playerId);
+            if (playerId == this._playerId)
+                this._privateZone = zone.Private;
         }
         catch (Exception failure)
         {
@@ -1522,8 +1565,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         OutputConfig config = this._outputConfig!;
         OutputConfig? saved = this._outputSaved;
         this._confirmations.Clear();
-        PlaybackState? playback = this.LivePlayer?.Playback?.State;
-        if (this.ShownState == PlayerState.Active && playback is PlaybackState state && s_playing.Contains(state) && JsonSerializer.Serialize(config) != JsonSerializer.Serialize(saved))
+        if (this.ShownState == PlayerState.Active && this.IsPlaying && JsonSerializer.Serialize(config) != JsonSerializer.Serialize(saved))
             this._confirmations.Add((this.L["output.confirmStop.title"], this.L["output.confirmStop.text", this._playerName]));
         bool fixedNow = config.Volume == VolumeControl.Fixed;
         bool fixedBefore = saved?.Volume == VolumeControl.Fixed;
@@ -1622,6 +1664,47 @@ SPDX-License-Identifier: GPL-3.0-or-later
         }
     }
 
+    /// <summary>
+    /// Changes the privacy of the zone; a player that plays stops, so it asks first
+    /// </summary>
+    private Task AskPrivateZoneAsync() => this.IsPlaying ? this._privateZoneConfirm!.ShowAsync() : this.SavePrivateZoneAsync();
+
+    /// <summary>
+    /// Takes the answer to the confirmation
+    /// </summary>
+    private async Task ConfirmPrivateZoneAsync()
+    {
+        await this._privateZoneConfirm!.HideAsync();
+        await this.SavePrivateZoneAsync();
+    }
+
+    /// <summary>
+    /// Makes the zone private when it is not, and the other way round
+    /// </summary>
+    private async Task SavePrivateZoneAsync()
+    {
+        string playerId = this._playerId;
+        this._privateZoneSaving = true;
+        try
+        {
+            PrivateZoneView zone = await this.Api.SetPrivateZoneAsync(playerId, this._privateZone != true);
+            await this.Toasts.SuccessAsync(this.L["output.saved", this._playerName]);
+            if (playerId == this._playerId)
+                this._privateZone = zone.Private;
+        }
+        catch (Exception failure)
+        {
+            if (!failure.IsRequestFailure())
+                throw;
+            await this.Toasts.ErrorAsync(this.L["output.saveFailed"], this.L.ApiErrorMessage(failure, this.L["output.saveFailed"]));
+        }
+        finally
+        {
+            if (playerId == this._playerId)
+                this._privateZoneSaving = false;
+        }
+    }
+
     #endregion
 
     #region Properties
@@ -1642,6 +1725,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
     /// The player is connected and its session is not suspended
     /// </summary>
     private bool PlayerConnected => this.LivePlayer is { Suspended: false };
+
+    /// <summary>
+    /// The player has a track that a change of its device or of its zone stops
+    /// </summary>
+    private bool IsPlaying => this.LivePlayer?.Playback?.State is PlaybackState state && s_playing.Contains(state);
 
     /// <summary>
     /// LuxDSP configures the device of the player: the dialog has the device section

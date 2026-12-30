@@ -11,7 +11,8 @@ namespace LuxDsp.Sources;
 /// <param name="Id">The player id</param>
 /// <param name="Name">The player name</param>
 /// <param name="Mac">The MAC address derived from the player id, the one the player announces to the music server</param>
-public sealed record PlayerIdentity(string Id, string Name, MacAddress Mac);
+/// <param name="SelfConfigured">Whether the player configures its own output</param>
+public sealed record PlayerIdentity(string Id, string Name, MacAddress Mac, bool SelfConfigured);
 
 /// <summary>
 /// A MAC address: six bytes, written <c>aa:bb:cc:dd:ee:ff</c>

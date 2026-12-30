@@ -2517,6 +2517,12 @@
   <data name="output.confirmStop.text" xml:space="preserve">
     <value>{0} is playing. Playback stops while the player applies the output.</value>
   </data>
+  <data name="output.confirmStop.privateZone" xml:space="preserve">
+    <value>{0} is playing. This change stops it.</value>
+  </data>
+  <data name="output.privateZone" xml:space="preserve">
+    <value>Private zone</value>
+  </data>
   <data name="output.confirmFullScale.title" xml:space="preserve">
     <value>Full-scale output?</value>
   </data>

@@ -2517,6 +2517,12 @@
   <data name="output.confirmStop.text" xml:space="preserve">
     <value>{0} sta suonando: la riproduzione si interrompe mentre il player applica l'uscita.</value>
   </data>
+  <data name="output.confirmStop.privateZone" xml:space="preserve">
+    <value>{0} sta suonando: il cambio lo interrompe.</value>
+  </data>
+  <data name="output.privateZone" xml:space="preserve">
+    <value>Zona privata</value>
+  </data>
   <data name="output.confirmFullScale.title" xml:space="preserve">
     <value>Uscita a piena scala?</value>
   </data>

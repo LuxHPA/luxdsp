@@ -2203,7 +2203,7 @@ public sealed partial class PlayerRegistry
         /// The player as the sources know it, with the MAC address derived from its id; only a named player reaches
         /// them
         /// </summary>
-        public PlayerIdentity Identity => new PlayerIdentity(this.Id, this.Name!, this.Mac);
+        public PlayerIdentity Identity => new PlayerIdentity(this.Id, this.Name!, this.Mac, this.SelfConfigured);
 
         /// <summary>
         /// The player id
