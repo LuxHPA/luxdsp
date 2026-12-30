@@ -31,15 +31,30 @@ public abstract record TrackOrigin
 public sealed record HttpOrigin(IPEndPoint Endpoint, ReadOnlyMemory<byte> Request) : TrackOrigin;
 
 /// <summary>
-/// A stream the source hands over: raw samples declared as <see cref="SourceFormat.Pcm"/> or
-/// <see cref="SourceFormat.RawDsd"/>, or an audio file declared as <see cref="SourceFormat.Encoded"/> or
-/// <see cref="SourceFormat.Dsd"/>, whose container the engine recognizes from its first bytes
+/// A stream of raw samples the source hands over, declared as <see cref="SourceFormat.Pcm"/> or
+/// <see cref="SourceFormat.RawDsd"/>
 /// </summary>
 /// <param name="Audio">
 /// The bytes, up to the end of the track. The engine disposes the stream once it has opened the track; the stream
 /// of a track it never opens stays with the transport.
 /// </param>
 public sealed record PushedOrigin(Stream Audio) : TrackOrigin;
+
+/// <summary>
+/// An audio file the engine opens where it needs it, declared as <see cref="SourceFormat.Encoded"/> or
+/// <see cref="SourceFormat.Dsd"/>; the engine recognizes its container from its first bytes
+/// </summary>
+/// <remarks>
+/// FLAC, PCM in WAV and AIFF, and DSF open at the byte of <paramref name="Start"/>. The other formats, and every
+/// format when the server ignores the offset, are read from the beginning and discarded up to it. The position the
+/// engine reports counts from what it plays: 0 is <paramref name="Start"/>.
+/// </remarks>
+/// <param name="File">The file</param>
+/// <param name="Start">
+/// Where the track starts, rounded to the nearest sample, or to the nearest 8 samples of DSD. Zero reads the file in
+/// one request; a start past the end leaves a track without audio.
+/// </param>
+public sealed record FileOrigin(ITrackFile File, TimeSpan Start) : TrackOrigin;
 
 /// <summary>
 /// A track the source asks to play

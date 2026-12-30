@@ -152,13 +152,14 @@ internal sealed class DsdReader : IDisposable
     #region Public methods
 
     /// <summary>
-    /// Parses the header of the stream of a source. The reader owns the source.
+    /// Parses the header of the stream of a source and goes to <paramref name="start"/>. The reader owns the source.
     /// </summary>
     /// <param name="source">The source of the stream</param>
+    /// <param name="start">Where the payload starts, rounded to the nearest channel frame</param>
     /// <returns>The reader and its format</returns>
     /// <exception cref="InvalidDataException">The container is not a supported DSF or DFF stream</exception>
-    public static Task<OpenedDsd> OpenAsync(TrackSource source) =>
-        new DsdReader(source, null, CancellationToken.None).OpenSourceAsync();
+    public static Task<OpenedDsd> OpenAsync(TrackSource source, TimeSpan start) =>
+        new DsdReader(source, null, CancellationToken.None).OpenSourceAsync(start);
 
     /// <summary>
     /// Parses the header of a DSD stream a SoX process writes to <paramref name="stdout"/>; <paramref name="cancel"/>
@@ -169,7 +170,7 @@ internal sealed class DsdReader : IDisposable
     /// <returns>The reader and its format</returns>
     /// <exception cref="InvalidDataException">The container is not a supported DSF or DFF stream</exception>
     public static Task<OpenedDsd> OpenPipeAsync(Stream stdout, CancellationToken cancel) =>
-        new DsdReader(null, stdout, cancel).OpenSourceAsync();
+        new DsdReader(null, stdout, cancel).OpenSourceAsync(TimeSpan.Zero);
 
     /// <summary>
     /// The reader of a source without a container, whose bytes are already those the reader yields. The reader owns the
@@ -196,32 +197,7 @@ internal sealed class DsdReader : IDisposable
             return new DsdRead(0, 0);
         if (!this._dsf)
             return await this.ReadInterleavedAsync(destination);
-        int physical = this._block * this._channels;
-        this._planar ??= ArrayPool<byte>.Shared.Rent(physical);
-        this._pending ??= ArrayPool<byte>.Shared.Rent(physical);
-        int count = await this.GroupAsync(this._planar.AsMemory(0, physical));
-        // A seek resends the header of the whole file, so the stream may end before the sample count it declares
-        if (count == 0)
-            return new DsdRead(0, 0);
-        if (count != physical)
-            throw new InvalidDataException("DSF truncated group");
-        int valid = this._remaining is ulong bits ? (int)Math.Min(bits / 8, (ulong)this._block) : this._block;
-        // The planar block group becomes interleaved channel frames
-        Span<byte> planar = this._planar.AsSpan(0, physical);
-        Span<byte> pending = this._pending.AsSpan(0, valid * this._channels);
-        for (int index = 0; index < valid; index++)
-        {
-            for (int channel = 0; channel < this._channels; channel++)
-            {
-                byte value = planar[channel * this._block + index];
-                pending[index * this._channels + channel] = this._reverse ? Reversed[value] : value;
-            }
-        }
-        if (this._remaining is ulong left)
-            this._remaining = left - Math.Min(left, (ulong)valid * 8);
-        this._cursor = 0;
-        this._pendingEnd = valid * this._channels;
-        return this.Take(destination.Span);
+        return await this.ReadGroupAsync() ? this.Take(destination.Span) : new DsdRead(0, 0);
     }
 
     /// <summary>
@@ -249,10 +225,12 @@ internal sealed class DsdReader : IDisposable
     #region Private methods
 
     /// <summary>
-    /// Parses the container header up to the payload; on failure the reader and its source are disposed
+    /// Parses the container header and goes to <paramref name="start"/> in the payload; on failure the reader and its
+    /// source are disposed
     /// </summary>
+    /// <param name="start">Where the payload starts</param>
     /// <returns>The reader and its format</returns>
-    private async Task<OpenedDsd> OpenSourceAsync()
+    private async Task<OpenedDsd> OpenSourceAsync(TimeSpan start)
     {
         try
         {
@@ -273,6 +251,8 @@ internal sealed class DsdReader : IDisposable
             // The header is parsed: the scratch buffer is not needed while the payload is read
             ArrayPool<byte>.Shared.Return(this._scratch!);
             this._scratch = null;
+            if (start > TimeSpan.Zero)
+                await this.PassAsync(TrackStart.SampleAt(start, rate / 8));
             return new OpenedDsd(this, new AudioFormat.Dsd
             {
                 Packing = DsdPacking.Raw,
@@ -477,6 +457,29 @@ internal sealed class DsdReader : IDisposable
     }
 
     /// <summary>
+    /// Goes past the first <paramref name="frames"/> channel frames of the payload: a DSF source at the block group
+    /// that holds the next one, a DFF source by reading them
+    /// </summary>
+    /// <param name="frames">The channel frames, of one byte per channel</param>
+    private async Task PassAsync(ulong frames)
+    {
+        if (!this._dsf)
+        {
+            ulong bytes = Math.Min(frames * (ulong)this._channels, this._remaining ?? ulong.MaxValue);
+            await this._source!.DropAsync(bytes);
+            this._remaining -= bytes;
+            return;
+        }
+        frames = Math.Min(frames, this._remaining / 8 ?? ulong.MaxValue);
+        ulong groups = frames / (ulong)this._block;
+        await this._source!.SkipAsync(groups * (ulong)(this._block * this._channels));
+        this._remaining -= groups * (ulong)this._block * 8;
+        int rest = (int)(frames % (ulong)this._block) * this._channels;
+        if (rest > 0 && await this.ReadGroupAsync())
+            this._cursor = Math.Min(rest, this._pendingEnd);
+    }
+
+    /// <summary>
     /// Reads payload already interleaved straight into <paramref name="destination"/>
     /// </summary>
     /// <param name="destination">Where the frames go</param>
@@ -542,19 +545,24 @@ internal sealed class DsdReader : IDisposable
         this._source is not null ? this._source.ReadAsync(destination) : this._pipe!.ReadAsync(destination, this._cancel);
 
     /// <summary>
+    /// Fills <paramref name="target"/>, or as much of it as the stream has left
+    /// </summary>
+    /// <param name="target">Where the bytes go</param>
+    /// <returns>The bytes read, fewer than asked for at the end of the stream</returns>
+    private ValueTask<int> FillAsync(Memory<byte> target) =>
+        this._source is not null
+            ? this._source.FillAsync(target)
+            : this._pipe!.ReadAtLeastAsync(target, target.Length, throwOnEndOfStream: false, this._cancel);
+
+    /// <summary>
     /// Fills <paramref name="target"/> completely, failing at the end of the stream
     /// </summary>
     /// <param name="target">Where the bytes go</param>
     [AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder))]
     private async ValueTask ExactAsync(Memory<byte> target)
     {
-        while (!target.IsEmpty)
-        {
-            int count = await this.ReadSourceAsync(target);
-            if (count == 0)
-                throw new InvalidDataException("container truncated");
-            target = target.Slice(count);
-        }
+        if (await this.FillAsync(target) < target.Length)
+            throw new InvalidDataException("container truncated");
     }
 
     /// <summary>
@@ -563,6 +571,11 @@ internal sealed class DsdReader : IDisposable
     /// <param name="remaining">The bytes to drop</param>
     private async ValueTask SkipAsync(ulong remaining)
     {
+        if (this._source is not null)
+        {
+            await this._source.SkipAsync(remaining);
+            return;
+        }
         while (remaining > 0)
         {
             int count = (int)Math.Min(remaining, ScratchBytes);
@@ -572,22 +585,39 @@ internal sealed class DsdReader : IDisposable
     }
 
     /// <summary>
-    /// Reads up to a whole planar block group
+    /// Reads the next planar block group of a DSF payload and leaves it interleaved in the pending bytes
     /// </summary>
-    /// <param name="target">Where the group goes</param>
-    /// <returns>The bytes read, fewer at the end of the stream</returns>
+    /// <returns>Whether there was one before the end of the stream</returns>
+    /// <exception cref="InvalidDataException">The group is truncated</exception>
     [AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder<>))]
-    private async ValueTask<int> GroupAsync(Memory<byte> target)
+    private async ValueTask<bool> ReadGroupAsync()
     {
-        int filled = 0;
-        while (filled < target.Length)
+        int physical = this._block * this._channels;
+        this._planar ??= ArrayPool<byte>.Shared.Rent(physical);
+        this._pending ??= ArrayPool<byte>.Shared.Rent(physical);
+        int count = await this.FillAsync(this._planar.AsMemory(0, physical));
+        // A seek resends the header of the whole file, so the stream may end before the sample count it declares
+        if (count == 0)
+            return false;
+        if (count != physical)
+            throw new InvalidDataException("DSF truncated group");
+        int valid = this._remaining is ulong bits ? (int)Math.Min(bits / 8, (ulong)this._block) : this._block;
+        // The planar block group becomes interleaved channel frames
+        Span<byte> planar = this._planar.AsSpan(0, physical);
+        Span<byte> pending = this._pending.AsSpan(0, valid * this._channels);
+        for (int index = 0; index < valid; index++)
         {
-            int count = await this.ReadSourceAsync(target.Slice(filled));
-            if (count == 0)
-                return filled;
-            filled += count;
+            for (int channel = 0; channel < this._channels; channel++)
+            {
+                byte value = planar[channel * this._block + index];
+                pending[index * this._channels + channel] = this._reverse ? Reversed[value] : value;
+            }
         }
-        return filled;
+        if (this._remaining is ulong left)
+            this._remaining = left - Math.Min(left, (ulong)valid * 8);
+        this._cursor = 0;
+        this._pendingEnd = valid * this._channels;
+        return true;
     }
 
     #endregion

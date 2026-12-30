@@ -699,7 +699,7 @@ internal sealed class Connection
     /// <returns>A task that completes once the track is placed</returns>
     private async Task OnStartAsync(TrackRequest start)
     {
-        string server = "pushed";
+        string server = start.Origin is FileOrigin ? "file" : "pushed";
         string path = string.Empty;
         if (start.Origin is HttpOrigin http)
         {
