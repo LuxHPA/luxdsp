@@ -45,6 +45,15 @@
 .switch-row > label { font: var(--lux-type-body); color: var(--lux-text-1); }
 /* A panel within a card, as a form that opens in it. */
 .sub-panel { padding: var(--lux-space-12) var(--lux-space-16); background: var(--lux-surface-2); border-radius: var(--lux-radius-12); }
+/* Where a music server answers: the field takes the line, what goes with it stays at the end. */
+.address-row { display: flex; align-items: flex-end; gap: var(--lux-space-20); }
+.address-row > .lux-field { flex: 1 1 auto; min-width: 0; }
+@media (width < 600px) {
+  .address-row:has(> .address-field) { flex-wrap: wrap; }
+  .address-row > .address-field { flex-basis: 100%; }
+}
+/* What turns on the control of a music server, with its state beside it. */
+.control-row { display: flex; align-items: center; gap: var(--lux-space-20); }
 .field-help { margin: 0; color: var(--lux-text-2); font: var(--lux-type-caption); }
 /* Choices as filter chips, under a label like the one of a field, with an action at the end of their line. */
 .chip-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--lux-space-8); min-width: 0; margin: 0; padding: 0; border: 0; }

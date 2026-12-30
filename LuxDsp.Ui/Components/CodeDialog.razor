@@ -1,0 +1,129 @@
+@*
+SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
+SPDX-License-Identifier: GPL-3.0-or-later
+*@
+
+@implements IDisposable
+
+@* A code the user approves on another device: the dialog closes once it is approved, or when the user cancels *@
+<LuxDialog @ref="_dialog" Title="@Title" Closed="Cancel">
+    <ChildContent>
+        <div class="code-wait">
+            <p>@Text</p>
+            <code>@_code</code>
+            <LoadingThread Label="@L["source.codeWaiting"]" />
+        </div>
+    </ChildContent>
+    <Actions>
+        <LuxButton Appearance="LuxButtonAppearance.Ghost"
+                   OnClick="@(() => _dialog!.HideAsync())">@L["common.cancel"]</LuxButton>
+    </Actions>
+</LuxDialog>
+
+@code {
+    #region Static fields
+
+    /// <summary>
+    /// The time between two questions whether the code is approved
+    /// </summary>
+    private static readonly TimeSpan s_interval = TimeSpan.FromSeconds(2);
+
+    #endregion
+
+    #region Fields
+
+    /// <summary>
+    /// The dialog
+    /// </summary>
+    private LuxDialog? _dialog;
+
+    /// <summary>
+    /// The code shown
+    /// </summary>
+    private string _code = string.Empty;
+
+    /// <summary>
+    /// Stops the wait; <see langword="null"/> without one
+    /// </summary>
+    private CancellationTokenSource? _stop;
+
+    #endregion
+
+    #region Public methods
+
+    /// <summary>
+    /// Shows a code until the user approves it or cancels
+    /// </summary>
+    /// <typeparam name="T">What the approval gives</typeparam>
+    /// <param name="code">The code</param>
+    /// <param name="ask">
+    /// Asks what the approval gives, <see langword="null"/> before it; a failure closes the dialog and goes to the
+    /// caller
+    /// </param>
+    /// <returns>What the approval gave; <see langword="null"/> when the user cancelled</returns>
+    public async Task<T?> WaitAsync<T>(string code, Func<CancellationToken, Task<T?>> ask)
+        where T : class
+    {
+        using CancellationTokenSource stop = new CancellationTokenSource();
+        this._stop = stop;
+        this._code = code;
+        try
+        {
+            await this._dialog!.ShowAsync();
+            T? answer = null;
+            while (answer is null)
+            {
+                await Task.Delay(s_interval, stop.Token);
+                answer = await ask(stop.Token);
+            }
+            return answer;
+        }
+        catch (OperationCanceledException)
+        {
+            if (!stop.IsCancellationRequested)
+                throw;
+            return null;
+        }
+        finally
+        {
+            this._stop = null;
+            await this._dialog!.HideAsync();
+        }
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        this.Cancel();
+    }
+
+    #endregion
+
+    #region Private methods
+
+    /// <summary>
+    /// Stops the wait
+    /// </summary>
+    private void Cancel()
+    {
+        this._stop?.Cancel();
+    }
+
+    #endregion
+
+    #region Properties
+
+    /// <summary>
+    /// What the code is of
+    /// </summary>
+    [Parameter, EditorRequired]
+    public string Title { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Where the code is approved
+    /// </summary>
+    [Parameter, EditorRequired]
+    public string Text { get; set; } = string.Empty;
+
+    #endregion
+}

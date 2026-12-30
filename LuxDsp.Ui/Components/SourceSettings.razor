@@ -116,9 +116,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
     private string _error = string.Empty;
 
     /// <summary>
-    /// The fingerprint of the certificate the last read was refused for, which the user can accept
+    /// The fingerprint of the certificate the last request was refused for, which the user can accept
     /// </summary>
     private string? _refusedCertificate;
+
+    /// <summary>
+    /// The last action that asked the music server, to repeat once its certificate is accepted
+    /// </summary>
+    private Func<Task> _asked = () => Task.CompletedTask;
 
     /// <summary>
     /// The last value raised by <see cref="ReadyChanged"/>
@@ -235,13 +240,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
 
     /// <summary>
-    /// Accepts the certificate the last read was refused for, and reads again
+    /// Accepts the certificate the last request was refused for, and asks again
     /// </summary>
     private async Task AcceptCertificateAsync()
     {
         this.Draft.Accept(this._refusedCertificate!);
         await this.EditedAsync();
-        await this.ReadAsync();
+        await this._asked();
     }
 
     /// <summary>
@@ -314,22 +319,67 @@ SPDX-License-Identifier: GPL-3.0-or-later
         if (draft.Address is null)
             return;
 
+        this._asked = this.ReadAsync;
+        await this.AskAsync(() => draft.ReadAsync(this.Api), draft.ReadFailed);
+    }
+
+    /// <summary>
+    /// Logs in to the music server of the form, which saves the source
+    /// </summary>
+    /// <param name="logIn">Logs in, and gives the settings saved unless the user cancelled</param>
+    private async Task LogInAsync(Func<Task<RuntimeSettings?>> logIn)
+    {
+        if (this._saving)
+            return;
+        this.ClearError();
+        if (this.Draft.LoginProblem is string problem)
+        {
+            this._error = this.L[problem];
+            return;
+        }
+
+        this._saving = true;
+        this._asked = () => this.LogInAsync(logIn);
+        RuntimeSettings? saved = null;
+        await this.AskAsync(async () => saved = await logIn(), "source.saveFailed");
+        this._saving = false;
+        if (saved is not null)
+            await this.SavedAsync(saved);
+    }
+
+    /// <summary>
+    /// Asks the music server something, and shows why it failed
+    /// </summary>
+    /// <param name="ask">Asks it</param>
+    /// <param name="failed">The key of the text of a failure without a code</param>
+    private async Task AskAsync(Func<Task> ask, string failed)
+    {
         this.ClearError();
         try
         {
-            Task reading = draft.ReadAsync(this.Api);
-            // Drawn now: the read waits for the music server, and the reads at the taking of the settings run where no
-            // draw follows
+            Task asking = ask();
+            // Drawn now: the request waits for the music server, and the reads at the taking of the settings run where
+            // no draw follows
             this.StateHasChanged();
-            await reading;
+            await asking;
         }
         catch (Exception failure)
         {
             if (!failure.IsRequestFailure())
                 throw;
-            this._error = this.L.ApiErrorMessage(failure, this.L[draft.ReadFailed]);
+            this._error = this.L.ApiErrorMessage(failure, this.L[failed]);
             this._refusedCertificate = (failure as ApiException)?.Parameters?.GetValueOrDefault("certificate");
         }
+    }
+
+    /// <summary>
+    /// Takes the settings a save of the form gave
+    /// </summary>
+    /// <param name="saved">The settings</param>
+    private async Task SavedAsync(RuntimeSettings saved)
+    {
+        await this.AcceptAsync(saved, true);
+        await this.Toasts.SuccessAsync(this.L["source.saved"]);
     }
 
     /// <summary>
@@ -364,8 +414,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                 this._settings.MaxPipelines,
                 this._settings.Engine));
             this._saving = false;
-            await this.AcceptAsync(saved, true);
-            await this.Toasts.SuccessAsync(this.L["source.saved"]);
+            await this.SavedAsync(saved);
         }
         catch (Exception failure)
         {
@@ -461,6 +510,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
         [nameof(SourceFields<SourceDraft>.Offered)] = this.Offered,
         [nameof(SourceFields<SourceDraft>.OnEdited)] = EventCallback.Factory.Create(this, this.EditedAsync),
         [nameof(SourceFields<SourceDraft>.OnRead)] = EventCallback.Factory.Create(this, this.ReadAsync),
+        [nameof(SourceFields<SourceDraft>.OnLogIn)] =
+            EventCallback.Factory.Create<Func<Task<RuntimeSettings?>>>(this, this.LogInAsync),
     };
 
     /// <summary>

@@ -112,6 +112,59 @@ public sealed class LuxDspApi : ApiClient
             HttpMethod.Post, "api/settings/opensubsonic-libraries", this.Json(server), cancellationToken);
 
     /// <summary>
+    /// Reads the music libraries of a Jellyfin server
+    /// </summary>
+    /// <param name="server">The server, with the login stored for its address</param>
+    /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>The libraries</returns>
+    public Task<List<MusicLibrary>> GetJellyfinLibrariesAsync(
+        SourceUpdate.Jellyfin server, CancellationToken cancellationToken = default) =>
+        this.SendAsync<List<MusicLibrary>>(
+            HttpMethod.Post, "api/settings/jellyfin-libraries", this.Json(server), cancellationToken);
+
+    /// <summary>
+    /// Searches the Jellyfin servers on the network of LuxDSP
+    /// </summary>
+    /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>The servers that answered</returns>
+    public Task<List<FoundJellyfinServer>> FindJellyfinServersAsync(CancellationToken cancellationToken = default) =>
+        this.SendAsync<List<FoundJellyfinServer>>(
+            HttpMethod.Get, "api/settings/jellyfin-servers", null, cancellationToken);
+
+    /// <summary>
+    /// Logs in to a Jellyfin server with the password, and saves the source
+    /// </summary>
+    /// <param name="login">The source and the user</param>
+    /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>The settings saved</returns>
+    public Task<RuntimeSettings> LogInToJellyfinAsync(
+        JellyfinPasswordLogin login, CancellationToken cancellationToken = default) =>
+        this.SendAsync<RuntimeSettings>(
+            HttpMethod.Post, "api/settings/jellyfin-login", this.Json(login), cancellationToken);
+
+    /// <summary>
+    /// Starts a Quick Connect, whose login saves the source
+    /// </summary>
+    /// <param name="source">The source</param>
+    /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>The code the user approves</returns>
+    public Task<JellyfinQuickConnect> StartJellyfinQuickConnectAsync(
+        SourceUpdate.Jellyfin source, CancellationToken cancellationToken = default) =>
+        this.SendAsync<JellyfinQuickConnect>(
+            HttpMethod.Post, "api/settings/jellyfin-quick-connect", this.Json(source), cancellationToken);
+
+    /// <summary>
+    /// Logs in once the user approved a Quick Connect
+    /// </summary>
+    /// <param name="quickConnect">The code</param>
+    /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>The settings saved, once the code is approved</returns>
+    public Task<JellyfinLogin> FinishJellyfinQuickConnectAsync(
+        JellyfinQuickConnect quickConnect, CancellationToken cancellationToken = default) =>
+        this.SendAsync<JellyfinLogin>(
+            HttpMethod.Post, "api/settings/jellyfin-quick-connect/login", this.Json(quickConnect), cancellationToken);
+
+    /// <summary>
     /// Records that the first-start procedure has been completed
     /// </summary>
     /// <param name="cancellationToken">Cancels the request</param>

@@ -23,7 +23,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
           ValueChanged="TransportChangedAsync" />
 }
 <div class="address-row">
-    <LuxTextInput Class="host-field"
+    <LuxTextInput Class="address-field"
                   Label="@L["source.host"]"
                   Name="sourceHost"
                   AutoComplete="off"
@@ -49,7 +49,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 @if (Offered is not null)
 {
     <LuxDivider />
-    <div class="control-field">
+    <div class="control-row">
         <LuxCheckbox Label="@L["source.control"]"
                      Name="control"
                      @bind-Value="Draft.Connection.Control"

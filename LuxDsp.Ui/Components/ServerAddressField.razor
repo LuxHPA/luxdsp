@@ -1,0 +1,43 @@
+@*
+SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
+SPDX-License-Identifier: GPL-3.0-or-later
+*@
+
+@* The address of a music server LuxDSP plays the files of, with an action at the end of its line, if any *@
+<div class="address-row">
+    <LuxTextInput Class="address-field"
+                  Label="@L["source.address"]"
+                  Name="sourceAddress"
+                  Type="url"
+                  AutoComplete="off"
+                  spellcheck="false"
+                  Mono
+                  Immediate
+                  @bind-Value="Draft.Url"
+                  @bind-Value:after="OnEdited.InvokeAsync" />
+    @ChildContent
+</div>
+
+@code {
+    #region Properties
+
+    /// <summary>
+    /// The draft the fields edit
+    /// </summary>
+    [Parameter, EditorRequired]
+    public MusicServerDraft Draft { get; set; } = default!;
+
+    /// <summary>
+    /// Raised after an edit of the draft
+    /// </summary>
+    [Parameter]
+    public EventCallback OnEdited { get; set; }
+
+    /// <summary>
+    /// The action
+    /// </summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    #endregion
+}

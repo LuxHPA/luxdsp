@@ -44,7 +44,7 @@ public abstract class SourceDraft
     public virtual Task ReadAsync(LuxDspApi api) => Task.CompletedTask;
 
     /// <summary>
-    /// Accepts the certificate <see cref="ReadAsync"/> was refused for
+    /// Accepts the certificate a request to the music server was refused for
     /// </summary>
     /// <param name="certificate">The fingerprint of the certificate</param>
     public virtual void Accept(string certificate)
@@ -76,9 +76,9 @@ public abstract class SourceDraft
     public abstract bool IsSaved { get; }
 
     /// <summary>
-    /// The draft has a control, as the saved source, which is of this kind: the state of that control shows
+    /// The state of the control of the saved source shows: the draft has a control too, at the address of the saved one
     /// </summary>
-    public virtual bool ShowsControl => this.IsSaved;
+    public bool ShowsControl => this.HasControl && this.AtSavedAddress;
 
     /// <summary>
     /// The fields differ from the saved source
@@ -105,6 +105,22 @@ public abstract class SourceDraft
     /// The key of the text of a failed <see cref="ReadAsync"/>
     /// </summary>
     public virtual string ReadFailed => string.Empty;
+
+    /// <summary>
+    /// Why the fields cannot be logged in with, for a source saved by its login: the key of the text of the problem, or
+    /// <see langword="null"/> without one
+    /// </summary>
+    public virtual string? LoginProblem => null;
+
+    /// <summary>
+    /// The draft has a control, as the saved source, which is of this kind
+    /// </summary>
+    protected virtual bool HasControl => this.IsSaved;
+
+    /// <summary>
+    /// The address of the fields is the one of the saved source
+    /// </summary>
+    protected abstract bool AtSavedAddress { get; }
 
     #endregion
 }

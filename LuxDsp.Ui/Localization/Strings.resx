@@ -309,6 +309,24 @@
   <data name="source.acceptCertificate" xml:space="preserve">
     <value>Accept certificate</value>
   </data>
+  <data name="source.search" xml:space="preserve">
+    <value>Search for servers</value>
+  </data>
+  <data name="source.searching" xml:space="preserve">
+    <value>Searching…</value>
+  </data>
+  <data name="source.searchNone" xml:space="preserve">
+    <value>No server found</value>
+  </data>
+  <data name="source.access" xml:space="preserve">
+    <value>Access</value>
+  </data>
+  <data name="source.quickConnectCode" xml:space="preserve">
+    <value>Approve this code in Jellyfin.</value>
+  </data>
+  <data name="source.codeWaiting" xml:space="preserve">
+    <value>Waiting for the approval…</value>
+  </data>
   <data name="engine.cpu" xml:space="preserve">
     <value>SoX CPU</value>
   </data>
@@ -2127,14 +2145,29 @@
   <data name="errors.codes.opensubsonic_unreachable" xml:space="preserve">
     <value>No Navidrome or OpenSubsonic server answers at this address.</value>
   </data>
-  <data name="errors.codes.opensubsonic_credentials_refused" xml:space="preserve">
+  <data name="errors.codes.credentials_refused" xml:space="preserve">
     <value>The server refused the user or the password.</value>
   </data>
-  <data name="errors.codes.opensubsonic_certificate_refused" xml:space="preserve">
+  <data name="errors.codes.certificate_refused" xml:space="preserve">
     <value>The certificate of the server is not recognized.</value>
   </data>
-  <data name="errors.codes.opensubsonic_certificate_refused.changed" xml:space="preserve">
+  <data name="errors.codes.certificate_refused.changed" xml:space="preserve">
     <value>The certificate of the server has changed.</value>
+  </data>
+  <data name="errors.codes.jellyfin_unreachable" xml:space="preserve">
+    <value>No Jellyfin server answers at this address.</value>
+  </data>
+  <data name="errors.codes.jellyfin_version_unsupported" xml:space="preserve">
+    <value>Jellyfin 12 or later is needed.</value>
+  </data>
+  <data name="errors.codes.jellyfin_login_required" xml:space="preserve">
+    <value>Sign in to the server.</value>
+  </data>
+  <data name="errors.codes.jellyfin_quick_connect_off" xml:space="preserve">
+    <value>Quick Connect is turned off on the server.</value>
+  </data>
+  <data name="errors.codes.jellyfin_quick_connect_expired" xml:space="preserve">
+    <value>The code has expired: sign in again.</value>
   </data>
   <data name="players.sourceErrors.disconnected" xml:space="preserve">
     <value>Source: disconnected</value>

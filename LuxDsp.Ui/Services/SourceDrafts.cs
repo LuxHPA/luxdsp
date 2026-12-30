@@ -38,6 +38,7 @@ public sealed class SourceDrafts
             new LmsSourceDraft(connection),
             new RoonSourceDraft(connection),
             new OpenSubsonicSourceDraft(),
+            new JellyfinSourceDraft(),
         ];
     }
 

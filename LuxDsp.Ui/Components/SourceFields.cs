@@ -41,5 +41,12 @@ public abstract class SourceFields<TDraft> : ComponentBase
     [Parameter]
     public EventCallback OnRead { get; set; }
 
+    /// <summary>
+    /// Asks for a login that saves the source, once the draft has no <see cref="SourceDraft.LoginProblem"/>: it gives
+    /// the settings saved, or <see langword="null"/> when the user cancelled
+    /// </summary>
+    [Parameter]
+    public EventCallback<Func<Task<RuntimeSettings?>>> OnLogIn { get; set; }
+
     #endregion
 }

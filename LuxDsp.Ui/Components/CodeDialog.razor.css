@@ -1,0 +1,9 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+/* The code large, to read it from the other device. */
+.code-wait { display: grid; gap: var(--lux-space-16); justify-items: center; text-align: center; }
+.code-wait > p { margin: 0; }
+.code-wait > code { font-size: 2rem; line-height: 1.2; letter-spacing: .1em; user-select: all; }

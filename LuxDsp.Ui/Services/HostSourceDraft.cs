@@ -123,12 +123,8 @@ public class HostSourceDraft : SourceDraft
     public override bool IsSaved => this.Stored is not null;
 
     /// <inheritdoc/>
-    public override bool ShowsControl => this.Connection.Control && this.SavedControl;
-
-    /// <inheritdoc/>
     public override bool Dirty =>
-        this.Host != this.SavedHost
-        || this.Transport != this.Stored?.Transport
+        !this.AtSavedAddress
         || this.Connection.Control != this.SavedControl
         || (this.Connection.Control && this.ControlDirty);
 
@@ -148,6 +144,13 @@ public class HostSourceDraft : SourceDraft
     /// The stream goes over SlimProto, on the port of the music server
     /// </summary>
     public bool OnSlimProto => this.Connection.Transport == SlimProtoValue;
+
+    /// <inheritdoc/>
+    protected override bool HasControl => this.Connection.Control && this.SavedControl;
+
+    /// <inheritdoc/>
+    protected override bool AtSavedAddress =>
+        this.Host == this.SavedHost && this.Transport == this.Stored?.Transport;
 
     /// <summary>
     /// The host, trimmed

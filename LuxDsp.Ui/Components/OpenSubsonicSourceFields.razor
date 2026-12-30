@@ -7,18 +7,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 @*
     An OpenSubsonic server, as Navidrome: its address, its user, the state of the saved one and the music libraries to
-    show, all of them unless some are left out, read from the server. A library chosen that the server no longer has
-    stays until it is left out.
+    show
 *@
-<LuxTextInput Label="@L["source.address"]"
-              Name="sourceAddress"
-              Type="url"
-              AutoComplete="off"
-              spellcheck="false"
-              Mono
-              Immediate
-              @bind-Value="Draft.Url"
-              @bind-Value:after="OnEdited.InvokeAsync" />
+<ServerAddressField Draft="Draft" OnEdited="OnEdited" />
 <div class="form-grid">
     <CredentialsFields Draft="Draft.Credentials"
                        UsernameLabel="@L["source.user"]"
@@ -27,42 +18,4 @@ SPDX-License-Identifier: GPL-3.0-or-later
                        OnEdited="OnEdited" />
 </div>
 <SourceControlState Draft="Draft" />
-<fieldset class="chip-list">
-    <legend class="field-label" data-marquee><span class="marquee-text">@L["source.libraries"]</span></legend>
-    <div class="chip-row">
-        @foreach (MusicLibrary library in Draft.Libraries)
-        {
-            <LuxCheckbox @key="library.Id"
-                         Chip
-                         Value="@Draft.IsChosen(library)"
-                         ValueChanged="@(chosen => LibraryChangedAsync(library, chosen))">
-                <span data-marquee><span class="marquee-text">@library.Name</span></span>
-            </LuxCheckbox>
-        }
-        <LuxButton Disabled="@(!Draft.CanRead)"
-                   Loading="@Draft.Reading"
-                   LoadingLabel="@L["source.reading"]"
-                   OnClick="@(() => OnRead.InvokeAsync())">@L["source.librariesRead"]</LuxButton>
-    </div>
-    @if (Draft.Gone.Count > 0)
-    {
-        <p class="field-error" role="alert" data-marquee><span class="marquee-text">@L["source.librariesGone", string.Join(", ", Draft.Gone.Select(library => library.Name))]</span></p>
-    }
-</fieldset>
-
-@code {
-    #region Private methods
-
-    /// <summary>
-    /// Shows a library or leaves it out
-    /// </summary>
-    /// <param name="library">The library</param>
-    /// <param name="chosen">Whether to show it</param>
-    private Task LibraryChangedAsync(MusicLibrary library, bool chosen)
-    {
-        this.Draft.Choose(library, chosen);
-        return this.OnEdited.InvokeAsync();
-    }
-
-    #endregion
-}
+<SourceLibraries Draft="Draft" OnEdited="OnEdited" OnRead="OnRead" />

@@ -39,7 +39,8 @@ public static class ApiErrorText
 
     /// <summary>
     /// The text of an error code and its values. A code with a <c>reason</c> takes the text of the reason,
-    /// <c>errors.codes.&lt;code&gt;.&lt;reason&gt;</c>, else the one of the code, <c>errors.codes.&lt;code&gt;</c>; an
+    /// <c>errors.codes.&lt;code&gt;.&lt;reason&gt;</c>, else the one of the code, <c>errors.codes.&lt;code&gt;</c>; a
+    /// code that begins with the kind of its source takes the text without the kind too, which the sources share. An
     /// unknown code takes <c>errors.unknownCode</c>. A <c>{name}</c> in the text is the value of that name: a number
     /// in the format of the interface, a <c>field</c> by its label, the name of an <c>impulse</c> as it is
     /// </summary>
@@ -50,18 +51,12 @@ public static class ApiErrorText
     public static string ErrorText(this IStringLocalizer<Strings> localizer, string code, IReadOnlyDictionary<string, string>? parameters)
     {
         string? reason = parameters?.GetValueOrDefault("reason");
-        LocalizedString text;
-        if (reason is not null)
-        {
-            text = localizer[$"errors.codes.{code}.{reason}"];
-        }
-        else
-        {
-            text = localizer["errors.codes." + code];
-        }
-        if (text.ResourceNotFound)
-            text = localizer["errors.codes." + code];
-        if (text.ResourceNotFound)
+        string shared = code[(code.IndexOf('_') + 1)..];
+        string[] keys = reason is null ? [code, shared] : [$"{code}.{reason}", $"{shared}.{reason}", code, shared];
+        LocalizedString? text = keys
+            .Select(key => localizer["errors.codes." + key])
+            .FirstOrDefault(found => !found.ResourceNotFound);
+        if (text is null)
             return localizer["errors.unknownCode", code];
 
         string result = text.Value;
