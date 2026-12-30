@@ -351,9 +351,19 @@ internal sealed partial class OpenSubsonicControl : QueueControl, IPlayerControl
             new Parameter("id", LibraryRef.Parse(trackRef, OpenSubsonicLibrary.Track).Id));
 
     /// <inheritdoc/>
-    protected override Task SaveQueueAsync(
-        string name, IReadOnlyList<Track> tracks, CancellationToken cancellationToken) =>
-        this._library.CreatePlaylistAsync(name, tracks.Select(SongIdOf).OfType<string>(), cancellationToken);
+    /// <remarks>
+    /// A playlist holds only songs: the stations are left out, and a queue without songs is not saved, with
+    /// <see cref="ControlErrorKind.NotSupported"/>
+    /// </remarks>
+    protected override async Task SaveQueueAsync(
+        string name, IReadOnlyList<Track> tracks, CancellationToken cancellationToken)
+    {
+        List<string> songs = [.. tracks.Select(SongIdOf).OfType<string>()];
+        if (songs.Count == 0)
+            throw new ControlException(ControlErrorKind.NotSupported, "the queue has no songs for a playlist");
+
+        await this._library.CreatePlaylistAsync(name, songs, cancellationToken);
+    }
 
     /// <inheritdoc/>
     protected override async Task ReportAsync(Listening listening, CancellationToken cancellationToken)

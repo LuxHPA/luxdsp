@@ -288,6 +288,34 @@ public sealed class OpenSubsonicControlTests
     }
 
     /// <summary>
+    /// The queue is saved with its songs only, the stations left out; without songs no playlist is created
+    /// </summary>
+    [Fact]
+    public async Task OnlyTheSongsOfTheQueueAreSaved()
+    {
+        await using FakeSubsonic server = await FakeSubsonic.StartAsync();
+        await server.WaitAsync();
+        server.Answers["getInternetRadioStations"] = _ =>
+            """
+            "internetRadioStations":{"internetRadioStation":[
+                {"id":"r","name":"Radio","streamUrl":"http://127.0.0.1/audio"}]}
+            """;
+        server.Answers["getSong"] = _ => """ "song":{"id":"x","title":"X"} """;
+        server.Answers["createPlaylist"] = _ => """ "playlist":{"id":"1","name":"Mine"} """;
+        await server.ConnectAsync();
+        await server.Control.PlayAsync("p", new ItemPlay("station:r", ItemAction.PlayNow), CancellationToken.None);
+        PlayerCommand save = new PlayerCommand.SaveQueue("Mine");
+        ControlException error = await Assert.ThrowsAsync<ControlException>(
+            () => server.Control.ExecuteAsync("p", save, CancellationToken.None));
+        Assert.Equal(ControlErrorKind.NotSupported, error.Kind);
+        Assert.Empty(server.Of("createPlaylist"));
+
+        await server.Control.PlayAsync("p", new ItemPlay("track:x", ItemAction.AddToQueue), CancellationToken.None);
+        await server.Control.ExecuteAsync("p", save, CancellationToken.None);
+        Assert.Equal("x", $"{Assert.Single(server.Of("createPlaylist")).Form["songId"]}");
+    }
+
+    /// <summary>
     /// A track counts as played once half of it was heard: before, the server only knows that it is playing
     /// </summary>
     [Fact]
