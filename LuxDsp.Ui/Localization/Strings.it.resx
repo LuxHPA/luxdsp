@@ -219,6 +219,9 @@
   <data name="source.invalidHost" xml:space="preserve">
     <value>Host non valido: scrivi un nome o un indirizzo IP, per esempio 192.168.1.10.</value>
   </data>
+  <data name="source.raatHost" xml:space="preserve">
+    <value>RAAT non funziona con un indirizzo IPv6: scrivi un nome o un indirizzo IPv4, per esempio 192.168.1.10.</value>
+  </data>
   <data name="source.reachable" xml:space="preserve">
     <value>Sorgente raggiungibile in {0} ms</value>
   </data>

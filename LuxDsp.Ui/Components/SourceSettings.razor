@@ -502,6 +502,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
             this._error = this.L["source.invalidHost"];
             return;
         }
+        if (this._transport == RaatValue && Uri.CheckHostName(this._host.Trim()) == UriHostNameType.IPv6)
+        {
+            this._error = this.L["source.raatHost"];
+            return;
+        }
         SourceAddress? address = this.Address;
         if (address is null)
         {
