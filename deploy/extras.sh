@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 # What LuxDSP adds to its server, sourced by the packaging scripts of luxdesign: sox_ng2 of the same platform with its
-# licenses, and on FreeBSD the SQLite library.
+# licenses, the license of Lua, and on FreeBSD the SQLite library.
 # Environment:
 #   SOX_NG2_VERSION  the sox_ng2 release, the latest one published on Codeberg by default
 
@@ -19,8 +19,8 @@ prepare_extras() {
   curl -fsSL -o "$1/sox/md5sum" "$sox_release/md5sum"
 }
 
-# Puts sox_ng2 next to the server, its licenses and the address of its sources into doc/licenses/sox_ng2, and on
-# FreeBSD the SQLite library where .NET finds it.
+# Puts sox_ng2 next to the server, its licenses and the address of its sources into doc/licenses/sox_ng2, the license of
+# Lua, whose library the executable carries, into doc/licenses/lua, and on FreeBSD the SQLite library where .NET finds it.
 # add_extras <work> <rid> <publish>
 add_extras() {
   local work=$1 rid=$2 publish=$3 sox root asset exe=sox_ng2 tar
@@ -50,6 +50,10 @@ add_extras() {
   mkdir -p "$publish/doc/licenses/sox_ng2"
   cp "$work/sox/$sox/doc/COPYING" "$work/sox/$sox/doc/COPYING.LESSER" "$work/sox/$sox/doc/copyright" \
     "$publish/doc/licenses/sox_ng2/"
+  # Lua publishes its license as the comment that ends lua.h.
+  mkdir -p "$publish/doc/licenses/lua"
+  sed -n 's/^\* \{0,1\}//; /^Copyright/,$p' "$repo/../luxroonbroker/native/lua/lua.h" | sed '/^\**\/$/,$d' \
+    > "$publish/doc/licenses/lua/LICENSE"
   if [ "$rid" = freebsd.15-x64 ]; then
     build_sqlite "$work/sqlite"
     cp "$work/sqlite/libe_sqlite3.so" "$publish/"

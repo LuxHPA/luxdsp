@@ -8,6 +8,13 @@
 
 FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 
+# The C compilers for the Lua library of the server: the one of the build host and the cross compilers, so both
+# architectures share this layer.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends gcc libc6-dev \
+       gcc-x86-64-linux-gnu libc6-dev-amd64-cross gcc-aarch64-linux-gnu libc6-dev-arm64-cross \
+    && rm -rf /var/lib/apt/lists/*
+
 # Empty: the latest sox_ng2 release published on Codeberg.
 ARG SOX_NG2_VERSION=
 ARG VERSION=0.1.0

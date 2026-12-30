@@ -11,8 +11,10 @@
 #   repo.xml                the LMS repository file, pointing to the plugin zip of the release <version>;
 #   SHA256SUMS              the checksums of every other file in <release>.
 #
-# A platform publishes where its SDK runs: freebsd.15-x64 on FreeBSD with the SDK of the ports, the others with
-# the Microsoft SDK on any host. Every file of <release>, the ones built elsewhere and copied there included, enters
+# A platform builds on a host of that platform, whose C compiler builds the Lua library of luxroonbroker: Linux in the
+# dotnet-c stage of packaging/linux/Dockerfile of luxdesign, so the library asks for the glibc of bullseye, both macOS
+# platforms on any Mac, Windows in the MSYS2 bash of a Visual Studio developer shell of its processor, freebsd.15-x64
+# with the SDK of the ports. Every file of <release>, the ones built elsewhere and copied there included, enters
 # SHA256SUMS: a last run without runtime identifiers writes the plugin, repo.xml and SHA256SUMS only.
 #
 # Usage: deploy/package.sh <sources> <work> <release> <version> [rid...]

@@ -1,3 +1,5 @@
+ Lua 5.3 inside the executable, Copyright 1994-2020 Lua.org, PUC-Rio, under
+ the MIT License; the license is in /usr/share/doc/luxdsp/licenses/lua.
 
 Files: opt/luxdsp/sox_ng2
 Copyright: 1991-2012 Lance Norskog, Chris Bagwell and SoX contributors
