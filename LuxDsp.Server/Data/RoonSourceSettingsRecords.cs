@@ -33,17 +33,15 @@ public sealed class RoonSourceSettingsRecords : SourceSettingsRecords
     public override async Task<SourceSettings> ReadAsync(
         SqliteConnection connection, SqliteTransaction? transaction, long settingsId, TransportSettings? transport)
     {
-        await using SqliteCommand command = Command(
-            connection,
-            transaction,
-            "SELECT host, roon_profile_key FROM roon_sources WHERE settings_id = $settings",
-            new CommandParameter("$settings", settingsId));
-        await using SqliteDataReader reader = await command.ExecuteReaderAsync();
-        if (!await reader.ReadAsync())
-            throw new InvalidOperationException("the Roon source has no row in roon_sources");
         if (transport is null)
             throw new InvalidOperationException("the Roon source has no transport");
-        return new RoonSourceSettings(reader.GetString(0), transport, reader.IsDBNull(1) ? null : new RoonControlSettings(reader.GetString(1)));
+        return await this.ReadRowAsync(
+            connection,
+            transaction,
+            settingsId,
+            "host, roon_profile_key",
+            row => new RoonSourceSettings(
+                row.GetString(0), transport, row.IsDBNull(1) ? null : new RoonControlSettings(row.GetString(1))));
     }
 
     /// <inheritdoc/>
@@ -63,19 +61,15 @@ public sealed class RoonSourceSettingsRecords : SourceSettingsRecords
         await command.ExecuteNonQueryAsync();
     }
 
-    /// <inheritdoc/>
-    public override async Task DeleteAsync(SqliteConnection connection, SqliteTransaction transaction, long settingsId)
-    {
-        await using SqliteCommand command = Command(connection, transaction, "DELETE FROM roon_sources WHERE settings_id = $settings", new CommandParameter("$settings", settingsId));
-        await command.ExecuteNonQueryAsync();
-    }
-
     #endregion
 
     #region Properties
 
     /// <inheritdoc/>
     public override string Kind => RoonSourceProvider.SourceKind;
+
+    /// <inheritdoc/>
+    protected override string Table => "roon_sources";
 
     #endregion
 }

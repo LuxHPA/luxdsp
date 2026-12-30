@@ -33,23 +33,24 @@ public sealed class LmsSourceSettingsRecords : SourceSettingsRecords
     public override async Task<SourceSettings> ReadAsync(
         SqliteConnection connection, SqliteTransaction? transaction, long settingsId, TransportSettings? transport)
     {
-        await using SqliteCommand command = Command(
-            connection,
-            transaction,
-            "SELECT host, control_port, username, password FROM lms_sources WHERE settings_id = $settings",
-            new CommandParameter("$settings", settingsId));
-        await using SqliteDataReader reader = await command.ExecuteReaderAsync();
-        if (!await reader.ReadAsync())
-            throw new InvalidOperationException("the LMS source has no row in lms_sources");
         if (transport is null)
             throw new InvalidOperationException("the LMS source has no transport");
-        LmsControlSettings? control = null;
-        if (!reader.IsDBNull(1))
-        {
-            Credentials? credentials = reader.IsDBNull(2) ? null : new Credentials(reader.GetString(2), reader.GetString(3));
-            control = new LmsControlSettings(checked((ushort)reader.GetInt64(1)), credentials);
-        }
-        return new LmsSourceSettings(reader.GetString(0), transport, control);
+        return await this.ReadRowAsync(
+            connection,
+            transaction,
+            settingsId,
+            "host, control_port, username, password",
+            row =>
+            {
+                LmsControlSettings? control = null;
+                if (!row.IsDBNull(1))
+                {
+                    Credentials? credentials =
+                        row.IsDBNull(2) ? null : new Credentials(row.GetString(2), row.GetString(3));
+                    control = new LmsControlSettings(checked((ushort)row.GetInt64(1)), credentials);
+                }
+                return new LmsSourceSettings(row.GetString(0), transport, control);
+            });
     }
 
     /// <inheritdoc/>
@@ -71,19 +72,15 @@ public sealed class LmsSourceSettingsRecords : SourceSettingsRecords
         await command.ExecuteNonQueryAsync();
     }
 
-    /// <inheritdoc/>
-    public override async Task DeleteAsync(SqliteConnection connection, SqliteTransaction transaction, long settingsId)
-    {
-        await using SqliteCommand command = Command(connection, transaction, "DELETE FROM lms_sources WHERE settings_id = $settings", new CommandParameter("$settings", settingsId));
-        await command.ExecuteNonQueryAsync();
-    }
-
     #endregion
 
     #region Properties
 
     /// <inheritdoc/>
     public override string Kind => LmsSourceProvider.SourceKind;
+
+    /// <inheritdoc/>
+    protected override string Table => "lms_sources";
 
     #endregion
 }

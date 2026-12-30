@@ -253,6 +253,7 @@ def run(root: Path, binary: Path, sox: Path) -> None:
                 {"kind": "lms", "name": "LMS", "transports": ["slimproto"]},
                 {"kind": "roon", "name": "Roon", "transports": ["slimproto", "raat"]},
                 {"kind": "opensubsonic", "name": "Navidrome / OpenSubsonic", "transports": []},
+                {"kind": "jellyfin", "name": "Jellyfin", "transports": []},
             ],
             body,
         )

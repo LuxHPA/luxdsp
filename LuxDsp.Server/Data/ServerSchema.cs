@@ -3,6 +3,7 @@
 
 using LuxDsp.Engine;
 using LuxDsp.Server.Settings;
+using LuxDsp.Sources.Jellyfin;
 using LuxDsp.Sources.Lms;
 using LuxDsp.Sources.OpenSubsonic;
 using LuxDsp.Sources.Roon;
@@ -204,12 +205,25 @@ public sealed class ServerSchema : DatabaseSchema
                 password TEXT NOT NULL,
                 accepted_certificate TEXT
             ) STRICT",
-            @"CREATE TABLE IF NOT EXISTS opensubsonic_source_libraries (
+            @"CREATE TABLE IF NOT EXISTS source_libraries (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
-                source_id INTEGER NOT NULL REFERENCES opensubsonic_sources(id) ON DELETE CASCADE,
+                settings_id INTEGER NOT NULL REFERENCES runtime_settings(id) ON DELETE CASCADE,
                 library_key TEXT NOT NULL,
                 name TEXT NOT NULL,
-                UNIQUE (source_id, library_key)
+                UNIQUE (settings_id, library_key)
+            ) STRICT",
+        ]),
+        new SchemaStep(
+        [
+            "INSERT INTO source_kinds (name) VALUES ('jellyfin')",
+            @"CREATE TABLE IF NOT EXISTS jellyfin_sources (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                settings_id INTEGER NOT NULL UNIQUE REFERENCES runtime_settings(id) ON DELETE CASCADE,
+                address TEXT NOT NULL,
+                accepted_certificate TEXT,
+                user_key TEXT NOT NULL,
+                username TEXT NOT NULL,
+                token TEXT NOT NULL
             ) STRICT",
         ]),
     ];
@@ -221,7 +235,12 @@ public sealed class ServerSchema : DatabaseSchema
         DomainTable.Of<VulkanProfile>(VulkanProfiles),
         new DomainTable(
             SourceKinds,
-            [LmsSourceProvider.SourceKind, RoonSourceProvider.SourceKind, OpenSubsonicSourceProvider.SourceKind]),
+            [
+                LmsSourceProvider.SourceKind,
+                RoonSourceProvider.SourceKind,
+                OpenSubsonicSourceProvider.SourceKind,
+                JellyfinSourceProvider.SourceKind,
+            ]),
         new DomainTable(TransportKinds, [SlimProtoTransport.Kind.Kind, RaatTransport.Kind.Kind]),
         DomainTable.Of<M.ServerLogLevel>(LogLevels),
         DomainTable.Of<SessionKind>(SessionKinds),

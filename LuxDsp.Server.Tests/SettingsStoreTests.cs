@@ -2,10 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using LuxDsp.Control;
+using LuxDsp.Server.Api;
 using LuxDsp.Server.Data;
 using LuxDsp.Server.Settings;
 using LuxDsp.Server.Sources;
 using LuxDsp.Sources;
+using LuxDsp.Sources.Jellyfin;
 using LuxDsp.Sources.Lms;
 using LuxDsp.Sources.OpenSubsonic;
 using LuxDsp.Transports.SlimProto;
@@ -20,6 +22,15 @@ namespace LuxDsp.Server.Tests;
 /// </summary>
 public sealed class SettingsStoreTests : IDisposable
 {
+    #region Constants
+
+    /// <summary>
+    /// The id of LuxDSP among the devices of the Jellyfin server
+    /// </summary>
+    private const string DeviceId = "device";
+
+    #endregion
+
     #region Static fields
 
     /// <summary>
@@ -30,6 +41,14 @@ public sealed class SettingsStoreTests : IDisposable
         new Credentials("lux", "password"),
         new string('A', 64),
         [new MusicFolder("7", "Jazz"), new MusicFolder("2", "Classical")]);
+
+    /// <summary>
+    /// The settings of a Jellyfin source with the same libraries
+    /// </summary>
+    private static readonly JellyfinSourceSettings s_jellyfin = new JellyfinSourceSettings(
+        new JellyfinServer(s_server.Address, s_server.AcceptedCertificate, DeviceId),
+        new JellyfinLogin("user", "lux", "token"),
+        s_server.MusicFolders);
 
     #endregion
 
@@ -48,15 +67,22 @@ public sealed class SettingsStoreTests : IDisposable
     /// A source without a transport comes back as it was stored, over a source that had one and over its own libraries
     /// </summary>
     [Fact]
-    public async Task AnOpenSubsonicSourceComesBackAsStored()
+    public async Task ASourceComesBackAsStored()
     {
-        await this.StoreAsync(new LmsSourceSettings("lms.example", new SlimProtoSettings(3483), null));
-        await this.StoreAsync(s_server);
-        Assert.Equal(s_server, (await this.LoadAsync()).Current.Source);
-
-        OpenSubsonicSourceSettings fewer = s_server with { MusicFolders = [s_server.MusicFolders[1]] };
-        await this.StoreAsync(fewer);
-        Assert.Equal(fewer, (await this.LoadAsync()).Current.Source);
+        IReadOnlyList<MusicFolder> one = [s_server.MusicFolders[1]];
+        SourceSettings[] sources =
+        [
+            new LmsSourceSettings("lms.example", new SlimProtoSettings(3483), null),
+            s_server,
+            s_server with { MusicFolders = one },
+            s_jellyfin,
+            s_jellyfin with { MusicFolders = one },
+        ];
+        foreach (SourceSettings source in sources)
+        {
+            await this.StoreAsync(source);
+            Assert.Equal(source, (await this.LoadAsync()).Current.Source);
+        }
     }
 
     /// <summary>
@@ -85,6 +111,20 @@ public sealed class SettingsStoreTests : IDisposable
     }
 
     /// <summary>
+    /// The stored token goes only to the address it was stored for: any other needs a login
+    /// </summary>
+    [Fact]
+    public void TheLoginStaysWithItsAddress()
+    {
+        JellyfinSourceApi api = new JellyfinSourceApi([new JellyfinSourceProvider(NullLogger.Instance)], DeviceId);
+        M.SourceUpdate same = new M.SourceUpdate.Jellyfin(s_jellyfin.Server.Address.OriginalString, null, []);
+        Assert.Equal(s_jellyfin.Login, ((JellyfinSourceSettings)api.ToDomain(same, s_jellyfin)).Login);
+        M.SourceUpdate other = new M.SourceUpdate.Jellyfin("https://other.example", null, []);
+        ApiError refused = Assert.Throws<ApiError>(() => api.ToDomain(other, s_jellyfin));
+        Assert.Equal("jellyfin_login_required", refused.Code);
+    }
+
+    /// <summary>
     /// Deletes the database
     /// </summary>
     public void Dispose()
@@ -109,8 +149,13 @@ public sealed class SettingsStoreTests : IDisposable
             [
                 new LmsSourceProvider(slimProto, new LmsRadioSourceStore(database), NullLogger.Instance),
                 new OpenSubsonicSourceProvider(NullLogger.Instance),
+                new JellyfinSourceProvider(NullLogger.Instance),
             ],
-            [new LmsSourceSettingsRecords(database), new OpenSubsonicSourceSettingsRecords(database)]);
+            [
+                new LmsSourceSettingsRecords(database),
+                new OpenSubsonicSourceSettingsRecords(database),
+                new JellyfinSourceSettingsRecords(database, DeviceId),
+            ]);
     }
 
     /// <summary>

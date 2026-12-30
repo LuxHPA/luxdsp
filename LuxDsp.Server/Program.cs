@@ -3,7 +3,7 @@
 
 // LuxDSP server
 //
-// LuxDSP sits between the music server, LMS or Roon, and LuxPlayer. An HTTP API, a live hub and the web UI configure
+// LuxDSP sits between the music server and LuxPlayer. An HTTP API, a live hub and the web UI configure
 // the runtime settings and show the state of the server and of its SoX engine
 
 using Microsoft.AspNetCore.Authentication;
@@ -28,6 +28,7 @@ using LuxDsp.Server.Security;
 using LuxDsp.Server.Settings;
 using LuxDsp.Server.Sources;
 using LuxDsp.Sources;
+using LuxDsp.Sources.Jellyfin;
 using LuxDsp.Sources.Lms;
 using LuxDsp.Sources.OpenSubsonic;
 using LuxDsp.Sources.Roon;
@@ -122,8 +123,9 @@ try
     // which only take the sources they register
     SlimProtoTransport slimProto = new SlimProtoTransport(serverLog.CreateLogger(typeof(SlimProtoTransport).FullName!));
     RaatDeviceStore raatDevices = new RaatDeviceStore(database);
+    Guid serverId = await raatDevices.ReadServerIdAsync(CancellationToken.None);
     RaatTransport raat = new RaatTransport(
-        await raatDevices.ReadServerIdAsync(CancellationToken.None),
+        serverId,
         raatDevices,
         serverLog.CreateLogger(typeof(RaatTransport).FullName!));
     LmsRadioSourceStore radioSources = new LmsRadioSourceStore(database);
@@ -132,18 +134,22 @@ try
         new LmsSourceProvider(slimProto, radioSources, serverLog.CreateLogger(typeof(LmsPlayerControl).FullName!)),
         new RoonSourceProvider(slimProto, raat, new RoonDeviceRecordStore(database), serverLog.CreateLogger(typeof(RoonPlayerControl).FullName!)),
         new OpenSubsonicSourceProvider(serverLog.CreateLogger(typeof(OpenSubsonicSourceProvider).FullName!)),
+        new JellyfinSourceProvider(serverLog.CreateLogger(typeof(JellyfinSourceProvider).FullName!)),
     ];
     foreach (ISourceProvider provider in sourceProviders)
         builder.Services.AddSingleton(provider);
     builder.Services.AddSingleton<ISourceApi, LmsSourceApi>();
     builder.Services.AddSingleton<ISourceApi, RoonSourceApi>();
     builder.Services.AddSingleton<ISourceApi, OpenSubsonicSourceApi>();
+    string jellyfinDevice = serverId.ToString("N");
+    builder.Services.AddSingleton<ISourceApi>(new JellyfinSourceApi(sourceProviders, jellyfinDevice));
     builder.Services.AddSingleton<SourceApis>();
     SourceSettingsRecords[] sourceRecords =
     [
         new LmsSourceSettingsRecords(database),
         new RoonSourceSettingsRecords(database),
         new OpenSubsonicSourceSettingsRecords(database),
+        new JellyfinSourceSettingsRecords(database, jellyfinDevice),
     ];
     SettingsStore settings = await SettingsStore.LoadAsync(database, sourceProviders, sourceRecords);
     if (settings.Current.Source is null)

@@ -60,12 +60,55 @@ public abstract class SourceSettingsRecords : SqliteStore
     public abstract Task WriteAsync(SqliteConnection connection, SqliteTransaction transaction, long settingsId, SourceSettings settings);
 
     /// <summary>
-    /// Deletes the row of the row <paramref name="settingsId"/> of <c>runtime_settings</c>, if any
+    /// Deletes what the source keeps of the row <paramref name="settingsId"/> of <c>runtime_settings</c>, if any
     /// </summary>
     /// <param name="connection">The open connection</param>
     /// <param name="transaction">The transaction of the write</param>
     /// <param name="settingsId">The id of the row of <c>runtime_settings</c></param>
-    public abstract Task DeleteAsync(SqliteConnection connection, SqliteTransaction transaction, long settingsId);
+    public virtual async Task DeleteAsync(SqliteConnection connection, SqliteTransaction transaction, long settingsId)
+    {
+        await using SqliteCommand command = Command(
+            connection,
+            transaction,
+            $"DELETE FROM {this.Table} WHERE settings_id = $settings",
+            new CommandParameter("$settings", settingsId));
+        await command.ExecuteNonQueryAsync();
+    }
+
+    #endregion
+
+    #region Protected methods
+
+    /// <summary>
+    /// Reads the row of the row <paramref name="settingsId"/> of <c>runtime_settings</c>
+    /// </summary>
+    /// <typeparam name="T">What the row holds</typeparam>
+    /// <param name="connection">The open connection</param>
+    /// <param name="transaction">The transaction of the read, if any</param>
+    /// <param name="settingsId">The id of the row of <c>runtime_settings</c></param>
+    /// <param name="columns">The columns to read, separated by commas</param>
+    /// <param name="read">Reads them, in their order</param>
+    /// <returns>What the row holds</returns>
+    /// <exception cref="InvalidOperationException">
+    /// The table has no row for <paramref name="settingsId"/>
+    /// </exception>
+    protected async Task<T> ReadRowAsync<T>(
+        SqliteConnection connection,
+        SqliteTransaction? transaction,
+        long settingsId,
+        string columns,
+        Func<SqliteDataReader, T> read)
+    {
+        await using SqliteCommand command = Command(
+            connection,
+            transaction,
+            $"SELECT {columns} FROM {this.Table} WHERE settings_id = $settings",
+            new CommandParameter("$settings", settingsId));
+        await using SqliteDataReader reader = await command.ExecuteReaderAsync();
+        if (!await reader.ReadAsync())
+            throw new InvalidOperationException($"the source {this.Kind} has no row in {this.Table}");
+        return read(reader);
+    }
 
     #endregion
 
@@ -75,6 +118,11 @@ public abstract class SourceSettingsRecords : SqliteStore
     /// The kind of the source, the <c>name</c> of its row of <c>source_kinds</c>
     /// </summary>
     public abstract string Kind { get; }
+
+    /// <summary>
+    /// The name of the table
+    /// </summary>
+    protected abstract string Table { get; }
 
     #endregion
 }

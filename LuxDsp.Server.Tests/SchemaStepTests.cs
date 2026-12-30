@@ -20,13 +20,14 @@ public sealed class SchemaStepTests : IDisposable
     #region Static fields
 
     /// <summary>
-    /// Takes away what the third step of the server schema adds
+    /// Takes away what the steps of the server schema after the second add
     /// </summary>
-    private static readonly string[] s_undoOpenSubsonic =
+    private static readonly string[] s_undoMusicServers =
     [
-        "DROP TABLE opensubsonic_source_libraries",
+        "DROP TABLE source_libraries",
         "DROP TABLE opensubsonic_sources",
-        "DELETE FROM source_kinds WHERE name = 'opensubsonic'",
+        "DROP TABLE jellyfin_sources",
+        "DELETE FROM source_kinds WHERE name IN ('opensubsonic', 'jellyfin')",
     ];
 
     #endregion
@@ -110,7 +111,7 @@ public sealed class SchemaStepTests : IDisposable
     {
         SqliteDatabase before = await this._database.OpenAsync();
         await new PlayerStore(before).RegisterAsync("player-a", null, false, Mac("player-a"), CancellationToken.None);
-        await ExecuteAsync(before, s_undoOpenSubsonic);
+        await ExecuteAsync(before, s_undoMusicServers);
         await ExecuteAsync(
             before,
             "UPDATE runtime_settings SET transport_kind_id = (SELECT id FROM transport_kinds WHERE name = 'slimproto'), slimproto_port = 3483",
@@ -141,13 +142,13 @@ public sealed class SchemaStepTests : IDisposable
     }
 
     /// <summary>
-    /// The step that adds the OpenSubsonic source leaves the source stored before as it was
+    /// The steps that add the OpenSubsonic and the Jellyfin source leave the source stored before as it was
     /// </summary>
     [Fact]
-    public async Task TheOpenSubsonicSourceKeepsTheOneStored()
+    public async Task TheNewSourcesKeepTheOneStored()
     {
         SqliteDatabase before = await this._database.OpenAsync();
-        await ExecuteAsync(before, s_undoOpenSubsonic);
+        await ExecuteAsync(before, s_undoMusicServers);
         await ExecuteAsync(
             before,
             "UPDATE runtime_settings SET source_kind_id = (SELECT id FROM source_kinds WHERE name = 'lms')",
@@ -160,7 +161,8 @@ public sealed class SchemaStepTests : IDisposable
             after,
             @"SELECT COUNT(*) FROM runtime_settings AS r JOIN source_kinds AS k ON k.id = r.source_kind_id
             JOIN lms_sources AS l ON l.settings_id = r.id WHERE k.name = 'lms' AND l.host = 'lms.example'"));
-        Assert.Equal(1, await ScalarAsync(after, "SELECT COUNT(*) FROM source_kinds WHERE name = 'opensubsonic'"));
+        Assert.Equal(2, await ScalarAsync(
+            after, "SELECT COUNT(*) FROM source_kinds WHERE name IN ('opensubsonic', 'jellyfin')"));
     }
 
     /// <summary>

@@ -25,6 +25,7 @@ public interface ISourceApi
     /// <param name="stored">The settings of the source in force, of any kind, or <see langword="null"/> without one</param>
     /// <returns>The settings to store</returns>
     /// <exception cref="Settings.SettingsUpdateException">The save leaves out a secret that is not stored</exception>
+    /// <exception cref="Api.ApiError">The same, with a code of the source</exception>
     SourceSettings ToDomain(M.SourceUpdate update, SourceSettings? stored);
 
     /// <summary>

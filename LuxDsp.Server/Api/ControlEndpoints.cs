@@ -138,6 +138,28 @@ public static class ControlEndpoints
         });
     }
 
+    /// <summary>
+    /// The answer of a save of the settings, which goes to the log too
+    /// </summary>
+    /// <param name="saved">The settings saved</param>
+    /// <param name="sources">The sources, which map the settings of their kind</param>
+    /// <param name="logger">The log of the saves</param>
+    /// <returns>The model of the settings</returns>
+    public static LuxHPA.Api.RuntimeSettings Saved(
+        Settings.RuntimeSettings saved, SourceApis sources, ILogger<SettingsStore> logger)
+    {
+        // The settings of the source may hold its credentials: only its kind goes to the log
+        logger.LogInformation(
+            "settings saved revision={Revision} source={Source} max_pipelines={MaxPipelines} backend={Backend} multi_threaded={MultiThreaded} buffer_samples={BufferSamples}",
+            saved.Revision,
+            saved.Source?.Kind ?? "none",
+            saved.MaxPipelines,
+            saved.Engine.Backend,
+            saved.Engine.MultiThreaded,
+            saved.Engine.BufferSamples);
+        return saved.ToModel(sources);
+    }
+
     #endregion
 
     #region Private methods
@@ -189,16 +211,7 @@ public static class ControlEndpoints
             SourceSettings source = sources.ToDomain(update.Source, current.Source);
             return new Settings.RuntimeSettings(update.Revision, source, update.MaxPipelines, update.Engine.ToDomain());
         });
-        // The settings of the source may hold its credentials: only its kind goes to the log
-        logger.LogInformation(
-            "settings saved revision={Revision} source={Source} max_pipelines={MaxPipelines} backend={Backend} multi_threaded={MultiThreaded} buffer_samples={BufferSamples}",
-            saved.Revision,
-            saved.Source?.Kind ?? "none",
-            saved.MaxPipelines,
-            saved.Engine.Backend,
-            saved.Engine.MultiThreaded,
-            saved.Engine.BufferSamples);
-        return TypedResults.Json(saved.ToModel(sources), ApiJsonContext.Relaxed.RuntimeSettings);
+        return TypedResults.Json(Saved(saved, sources, logger), ApiJsonContext.Relaxed.RuntimeSettings);
     }
 
     /// <summary>
