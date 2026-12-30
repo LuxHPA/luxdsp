@@ -31,11 +31,12 @@ public abstract record TrackOrigin
 public sealed record HttpOrigin(IPEndPoint Endpoint, ReadOnlyMemory<byte> Request) : TrackOrigin;
 
 /// <summary>
-/// Raw samples the source sends on its own, declared as <see cref="SourceFormat.Pcm"/> or
-/// <see cref="SourceFormat.RawDsd"/>
+/// A stream the source hands over: raw samples declared as <see cref="SourceFormat.Pcm"/> or
+/// <see cref="SourceFormat.RawDsd"/>, or an audio file declared as <see cref="SourceFormat.Encoded"/> or
+/// <see cref="SourceFormat.Dsd"/>, whose container the engine recognizes from its first bytes
 /// </summary>
 /// <param name="Audio">
-/// The samples, up to the end of the track. The engine disposes the stream once it has opened the track; the stream
+/// The bytes, up to the end of the track. The engine disposes the stream once it has opened the track; the stream
 /// of a track it never opens stays with the transport.
 /// </param>
 public sealed record PushedOrigin(Stream Audio) : TrackOrigin;

@@ -220,7 +220,7 @@ internal static class ContainerDetection
     /// <param name="source">The source, at the start of its body</param>
     /// <param name="rawPcmPossible">The source may be raw PCM</param>
     /// <returns>The container; <see langword="null"/> when it is not recognized or the source ends inside a tag</returns>
-    public static async ValueTask<Container?> DetectAsync(HttpSource source, bool rawPcmPossible)
+    public static async ValueTask<Container?> DetectAsync(TrackSource source, bool rawPcmPossible)
     {
         byte[] chunk = ArrayPool<byte>.Shared.Rent(ChunkBytes);
         byte[] prefix = ArrayPool<byte>.Shared.Rent(FrameScan + ChunkBytes);
@@ -292,7 +292,7 @@ internal static class ContainerDetection
     /// </summary>
     /// <param name="source">The source, at the start of its body</param>
     /// <returns>The bits per sample, or <see langword="null"/> when the stream does not start with STREAMINFO</returns>
-    public static async ValueTask<ushort?> FlacBitsAsync(HttpSource source)
+    public static async ValueTask<ushort?> FlacBitsAsync(TrackSource source)
     {
         // Marker, block header, then STREAMINFO up to its sample size field
         const int head = 22;
@@ -335,7 +335,7 @@ internal static class ContainerDetection
     /// <param name="chunk">The buffer of the reads</param>
     /// <param name="remaining">The bytes to drop</param>
     /// <returns>Whether they were all there before the end of the source</returns>
-    private static async ValueTask<bool> DropAsync(HttpSource source, byte[] chunk, int remaining)
+    private static async ValueTask<bool> DropAsync(TrackSource source, byte[] chunk, int remaining)
     {
         while (remaining > 0)
         {

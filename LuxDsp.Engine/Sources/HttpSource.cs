@@ -161,21 +161,6 @@ internal sealed class HttpSource : TrackSource
     /// </summary>
     private ChannelWriter<byte[]>? _metadata;
 
-    /// <summary>
-    /// Audio bytes put back by <see cref="Unread"/>, from <see cref="_returnedStart"/> to <see cref="_returnedEnd"/>
-    /// </summary>
-    private byte[]? _returned;
-
-    /// <summary>
-    /// Start of the bytes put back
-    /// </summary>
-    private int _returnedStart;
-
-    /// <summary>
-    /// End of the bytes put back
-    /// </summary>
-    private int _returnedEnd;
-
     #endregion
 
     #region Constructor
@@ -263,100 +248,6 @@ internal sealed class HttpSource : TrackSource
         }
     }
 
-    /// <inheritdoc/>
-    /// <exception cref="InvalidDataException">The body or its ICY metadata is malformed</exception>
-    /// <exception cref="InvalidOperationException">The ICY metadata queue is full or closed</exception>
-    /// <exception cref="TimeoutException">A read took too long</exception>
-    /// <exception cref="OperationCanceledException">The source was cancelled</exception>
-    [AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder<>))]
-    public override async ValueTask<int> ReadAsync(Memory<byte> destination)
-    {
-        if (this._returned is not null)
-        {
-            int returned = Math.Min(destination.Length, this._returnedEnd - this._returnedStart);
-            this._returned.AsSpan(this._returnedStart, returned).CopyTo(destination.Span);
-            this._returnedStart += returned;
-            if (this._returnedStart == this._returnedEnd)
-            {
-                ArrayPool<byte>.Shared.Return(this._returned);
-                this._returned = null;
-            }
-
-            return returned;
-        }
-
-        if (!this._icyInterval.HasValue)
-            return await this.ReadBodyAsync(destination);
-
-        int interval = this._icyInterval.Value;
-        while (true)
-        {
-            while (this._icyMetadataRemaining != 0)
-            {
-                this._icyMetadata ??= new byte[IcyMetadataLimit];
-                int count = await this.ReadBodyAsync(this._icyMetadata.AsMemory(this._icyMetadataLength, this._icyMetadataRemaining));
-                if (count == 0)
-                    throw new InvalidDataException("ICY metadata ended prematurely");
-
-                this._icyMetadataLength += count;
-                this._icyMetadataRemaining -= count;
-                if (this._icyMetadataRemaining == 0 && this._icyMetadataLength > 0 && this._metadata is not null)
-                {
-                    // Each block that reaches the queue is its own copy: the queue owns it
-                    if (!this._metadata.TryWrite(this._icyMetadata.AsSpan(0, this._icyMetadataLength).ToArray()))
-                        throw new InvalidOperationException("bounded ICY metadata queue is unavailable");
-
-                    this._icyMetadataLength = 0;
-                }
-            }
-
-            if (this._icyAudioRemaining == 0)
-            {
-                if (await this.ReadBodyAsync(this._single) == 0)
-                    return 0;
-
-                this._icyMetadataRemaining = this._single[0] * 16;
-                this._icyMetadataLength = 0;
-                this._icyAudioRemaining = interval;
-                continue;
-            }
-
-            int audio = await this.ReadBodyAsync(destination.Slice(0, Math.Min(destination.Length, this._icyAudioRemaining)));
-            this._icyAudioRemaining -= audio;
-            return audio;
-        }
-    }
-
-    /// <summary>
-    /// Puts audio bytes back in front of the body; the next reads return them first
-    /// </summary>
-    /// <param name="bytes">The bytes to put back</param>
-    public void Unread(ReadOnlySpan<byte> bytes)
-    {
-        if (bytes.IsEmpty)
-            return;
-
-        if (this._returned is not null && bytes.Length <= this._returnedStart)
-        {
-            this._returnedStart -= bytes.Length;
-            bytes.CopyTo(this._returned.AsSpan(this._returnedStart));
-            return;
-        }
-
-        int held = this._returned is null ? 0 : this._returnedEnd - this._returnedStart;
-        byte[] buffer = ArrayPool<byte>.Shared.Rent(bytes.Length + held);
-        bytes.CopyTo(buffer);
-        if (this._returned is not null)
-        {
-            this._returned.AsSpan(this._returnedStart, held).CopyTo(buffer.AsSpan(bytes.Length));
-            ArrayPool<byte>.Shared.Return(this._returned);
-        }
-
-        this._returned = buffer;
-        this._returnedStart = 0;
-        this._returnedEnd = bytes.Length + held;
-    }
-
     /// <summary>
     /// Strips ICY metadata every <paramref name="interval"/> audio bytes, when the response did not announce it; 0
     /// does nothing
@@ -398,10 +289,59 @@ internal sealed class HttpSource : TrackSource
         this._stream.Dispose();
         this._socket.Dispose();
         base.Dispose();
-        if (this._returned is not null)
+    }
+
+    #endregion
+
+    #region Protected methods
+
+    /// <inheritdoc/>
+    /// <exception cref="InvalidDataException">The body or its ICY metadata is malformed</exception>
+    /// <exception cref="InvalidOperationException">The ICY metadata queue is full or closed</exception>
+    /// <exception cref="TimeoutException">A read took too long</exception>
+    /// <exception cref="OperationCanceledException">The source was cancelled</exception>
+    [AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder<>))]
+    protected override async ValueTask<int> ReadNextAsync(Memory<byte> destination)
+    {
+        if (!this._icyInterval.HasValue)
+            return await this.ReadBodyAsync(destination);
+
+        int interval = this._icyInterval.Value;
+        while (true)
         {
-            ArrayPool<byte>.Shared.Return(this._returned);
-            this._returned = null;
+            while (this._icyMetadataRemaining != 0)
+            {
+                this._icyMetadata ??= new byte[IcyMetadataLimit];
+                int count = await this.ReadBodyAsync(this._icyMetadata.AsMemory(this._icyMetadataLength, this._icyMetadataRemaining));
+                if (count == 0)
+                    throw new InvalidDataException("ICY metadata ended prematurely");
+
+                this._icyMetadataLength += count;
+                this._icyMetadataRemaining -= count;
+                if (this._icyMetadataRemaining == 0 && this._icyMetadataLength > 0 && this._metadata is not null)
+                {
+                    // Each block that reaches the queue is its own copy: the queue owns it
+                    if (!this._metadata.TryWrite(this._icyMetadata.AsSpan(0, this._icyMetadataLength).ToArray()))
+                        throw new InvalidOperationException("bounded ICY metadata queue is unavailable");
+
+                    this._icyMetadataLength = 0;
+                }
+            }
+
+            if (this._icyAudioRemaining == 0)
+            {
+                if (await this.ReadBodyAsync(this._single) == 0)
+                    return 0;
+
+                this._icyMetadataRemaining = this._single[0] * 16;
+                this._icyMetadataLength = 0;
+                this._icyAudioRemaining = interval;
+                continue;
+            }
+
+            int audio = await this.ReadBodyAsync(destination.Slice(0, Math.Min(destination.Length, this._icyAudioRemaining)));
+            this._icyAudioRemaining -= audio;
+            return audio;
         }
     }
 

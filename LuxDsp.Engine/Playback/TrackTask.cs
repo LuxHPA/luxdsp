@@ -617,25 +617,21 @@ internal static class TrackTask
     {
         try
         {
-            if (source is not HttpSource http)
-            {
-                return format switch
-                {
-                    SourceFormat.Pcm samples => await OpenRawAsync(engine, source, samples.Layout, logger, cancel),
-                    SourceFormat.RawDsd raw => BitstreamInput(DsdReader.OfRaw(source), raw.BitRateHz, format.Label),
-                    _ => throw new InvalidOperationException("a pushed track requires a PCM or DSD layout"),
-                };
-            }
+            // The layout a pushed source declares holds for its bytes, which play without a look at their content
+            bool pushed = source is PushedSource;
+            if (pushed && format is SourceFormat.RawDsd raw)
+                return BitstreamInput(DsdReader.OfRaw(source), raw.BitRateHz, format.Label);
 
-            Container? container = await ContainerDetection.DetectAsync(http, format is SourceFormat.Pcm);
+            bool declaredPcm = format is SourceFormat.Pcm;
+            Container? container = pushed && declaredPcm ? null : await ContainerDetection.DetectAsync(source, declaredPcm);
             if (container is null && format is SourceFormat.Pcm pcm)
-                return await OpenRawAsync(engine, http, pcm.Layout, logger, cancel);
+                return await OpenRawAsync(engine, source, pcm.Layout, logger, cancel);
 
             Container detected = container ?? throw new InvalidOperationException("source content is not a recognized audio format");
             string label = detected.Label();
             if (detected.IsDsd())
             {
-                (DsdReader reader, AudioFormat dsdFormat) = await DsdReader.OpenAsync(http);
+                (DsdReader reader, AudioFormat dsdFormat) = await DsdReader.OpenAsync(source);
                 if (dsdFormat is not AudioFormat.Dsd dsd)
                 {
                     reader.Dispose();
@@ -648,7 +644,7 @@ internal static class TrackTask
                 throw new InvalidOperationException($"SoX cannot decode {label} sources");
 
             // FLAC declares its sample size; the other decoded containers leave it unknown
-            ushort? bits = detected == Container.Flac ? await ContainerDetection.FlacBitsAsync(http) : null;
+            ushort? bits = detected == Container.Flac ? await ContainerDetection.FlacBitsAsync(source) : null;
             Decoder decoder = await Decoder.OpenAsync(engine.Decoder(), source, new DecoderInput.Encoded(detected.SoxType()), logger, cancel);
             uint rate = decoder.Rate;
             if (rate < Conversions.MinSourceRateHz)

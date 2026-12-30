@@ -37,20 +37,24 @@ internal sealed class PushedSource : TrackSource
     #region Public methods
 
     /// <inheritdoc/>
-    /// <exception cref="OperationCanceledException">The source was cancelled</exception>
-    [AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder<>))]
-    public override async ValueTask<int> ReadAsync(Memory<byte> destination)
-    {
-        int count = await this._audio.ReadAsync(destination, this.Interruption.Token);
-        this.Transport.Add(count);
-        return count;
-    }
-
-    /// <inheritdoc/>
     public override void Dispose()
     {
         this._audio.Dispose();
         base.Dispose();
+    }
+
+    #endregion
+
+    #region Protected methods
+
+    /// <inheritdoc/>
+    /// <exception cref="OperationCanceledException">The source was cancelled</exception>
+    [AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder<>))]
+    protected override async ValueTask<int> ReadNextAsync(Memory<byte> destination)
+    {
+        int count = await this._audio.ReadAsync(destination, this.Interruption.Token);
+        this.Transport.Add(count);
+        return count;
     }
 
     #endregion

@@ -152,12 +152,12 @@ internal sealed class DsdReader : IDisposable
     #region Public methods
 
     /// <summary>
-    /// Parses the header of an HTTP source. The reader owns the source.
+    /// Parses the header of the stream of a source. The reader owns the source.
     /// </summary>
-    /// <param name="source">The HTTP source of the stream</param>
+    /// <param name="source">The source of the stream</param>
     /// <returns>The reader and its format</returns>
     /// <exception cref="InvalidDataException">The container is not a supported DSF or DFF stream</exception>
-    public static Task<OpenedDsd> OpenAsync(HttpSource source) =>
+    public static Task<OpenedDsd> OpenAsync(TrackSource source) =>
         new DsdReader(source, null, CancellationToken.None).OpenSourceAsync();
 
     /// <summary>

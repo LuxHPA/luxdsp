@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using System.Buffers;
+
 namespace LuxDsp.Engine.Sources;
 
 /// <summary>
@@ -49,6 +51,25 @@ internal sealed class TransportCounter
 /// </summary>
 internal abstract class TrackSource : IDisposable
 {
+    #region Fields
+
+    /// <summary>
+    /// Audio bytes put back by <see cref="Unread"/>, from <see cref="_returnedStart"/> to <see cref="_returnedEnd"/>
+    /// </summary>
+    private byte[]? _returned;
+
+    /// <summary>
+    /// Start of the bytes put back
+    /// </summary>
+    private int _returnedStart;
+
+    /// <summary>
+    /// End of the bytes put back
+    /// </summary>
+    private int _returnedEnd;
+
+    #endregion
+
     #region Constructor
 
     /// <summary>
@@ -69,7 +90,52 @@ internal abstract class TrackSource : IDisposable
     /// </summary>
     /// <param name="destination">Where the bytes go</param>
     /// <returns>The bytes read; 0 at the end of the audio</returns>
-    public abstract ValueTask<int> ReadAsync(Memory<byte> destination);
+    public ValueTask<int> ReadAsync(Memory<byte> destination)
+    {
+        if (this._returned is null)
+            return this.ReadNextAsync(destination);
+
+        int returned = Math.Min(destination.Length, this._returnedEnd - this._returnedStart);
+        this._returned.AsSpan(this._returnedStart, returned).CopyTo(destination.Span);
+        this._returnedStart += returned;
+        if (this._returnedStart == this._returnedEnd)
+        {
+            ArrayPool<byte>.Shared.Return(this._returned);
+            this._returned = null;
+        }
+
+        return ValueTask.FromResult(returned);
+    }
+
+    /// <summary>
+    /// Puts audio bytes back in front of the body; the next reads return them first
+    /// </summary>
+    /// <param name="bytes">The bytes to put back</param>
+    public void Unread(ReadOnlySpan<byte> bytes)
+    {
+        if (bytes.IsEmpty)
+            return;
+
+        if (this._returned is not null && bytes.Length <= this._returnedStart)
+        {
+            this._returnedStart -= bytes.Length;
+            bytes.CopyTo(this._returned.AsSpan(this._returnedStart));
+            return;
+        }
+
+        int held = this._returned is null ? 0 : this._returnedEnd - this._returnedStart;
+        byte[] buffer = ArrayPool<byte>.Shared.Rent(bytes.Length + held);
+        bytes.CopyTo(buffer);
+        if (this._returned is not null)
+        {
+            this._returned.AsSpan(this._returnedStart, held).CopyTo(buffer.AsSpan(bytes.Length));
+            ArrayPool<byte>.Shared.Return(this._returned);
+        }
+
+        this._returned = buffer;
+        this._returnedStart = 0;
+        this._returnedEnd = bytes.Length + held;
+    }
 
     /// <summary>
     /// Ends the read in progress and every later one: a reader that stops the source from another task does not wait
@@ -78,7 +144,26 @@ internal abstract class TrackSource : IDisposable
     public void Abort() => this.Interruption.Cancel();
 
     /// <inheritdoc/>
-    public virtual void Dispose() => this.Interruption.Dispose();
+    public virtual void Dispose()
+    {
+        this.Interruption.Dispose();
+        if (this._returned is not null)
+        {
+            ArrayPool<byte>.Shared.Return(this._returned);
+            this._returned = null;
+        }
+    }
+
+    #endregion
+
+    #region Protected methods
+
+    /// <summary>
+    /// Reads the next audio bytes of the track into <paramref name="destination"/>
+    /// </summary>
+    /// <param name="destination">Where the bytes go</param>
+    /// <returns>The bytes read; 0 at the end of the audio</returns>
+    protected abstract ValueTask<int> ReadNextAsync(Memory<byte> destination);
 
     #endregion
 
