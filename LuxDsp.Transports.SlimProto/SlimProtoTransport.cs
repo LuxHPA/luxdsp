@@ -133,10 +133,7 @@ public sealed class SlimProtoTransport
             Socket socket;
 
             // A name takes its IPv4 address: a stream without an address of its own comes from an IPv4 peer
-            address = IPAddress.TryParse(server.Host, out IPAddress? literal)
-                ? literal
-                : (await Dns.GetHostAddressesAsync(server.Host, AddressFamily.InterNetwork, timeout.Token)).FirstOrDefault()
-                  ?? throw new SocketException((int)SocketError.HostNotFound);
+            address = await HostAddress.ResolveAsync(server.Host, timeout.Token);
             socket = new Socket(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
             try
             {

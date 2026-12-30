@@ -88,10 +88,7 @@ public static class RoonCore
     {
         using CancellationTokenSource deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(s_connectTimeout);
-        IPAddress address = IPAddress.TryParse(host, out IPAddress? literal)
-            ? literal
-            : (await Dns.GetHostAddressesAsync(host, AddressFamily.InterNetwork, deadline.Token)).FirstOrDefault()
-              ?? throw new SocketException((int)SocketError.HostNotFound);
+        IPAddress address = await HostAddress.ResolveAsync(host, deadline.Token);
         RoonCoreInfo core = await RoonDiscovery.QueryAsync(address, deadline.Token);
         RoonSession session = await RoonSession.ConnectAsync(core, deadline.Token);
         try
