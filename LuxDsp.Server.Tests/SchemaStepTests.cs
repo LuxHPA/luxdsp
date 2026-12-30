@@ -20,21 +20,9 @@ public sealed class SchemaStepTests : IDisposable
     #region Fields
 
     /// <summary>
-    /// The directory of the database
+    /// The database of the test
     /// </summary>
-    private readonly string _directory = Path.Combine(Path.GetTempPath(), $"luxdsp-schema-{Guid.NewGuid():N}");
-
-    #endregion
-
-    #region Constructor
-
-    /// <summary>
-    /// Creates the directory of the database
-    /// </summary>
-    public SchemaStepTests()
-    {
-        Directory.CreateDirectory(this._directory);
-    }
+    private readonly TemporaryDatabase _database = new TemporaryDatabase();
 
     #endregion
 
@@ -46,7 +34,7 @@ public sealed class SchemaStepTests : IDisposable
     [Fact]
     public async Task TheRebuildOfThePlayersKeepsTheirCounter()
     {
-        string path = Path.Combine(this._directory, "luxdsp.sqlite3");
+        string path = this._database.File;
         SqliteDatabase before = new SqliteDatabase(path);
         await new EngineSchema().ApplyAsync(before);
         PlayerStore store = new PlayerStore(before);
@@ -81,7 +69,7 @@ public sealed class SchemaStepTests : IDisposable
     [Fact]
     public async Task TheCurvesStoredBeforeKeepTheirTaps()
     {
-        string path = Path.Combine(this._directory, "luxdsp.sqlite3");
+        string path = this._database.File;
         SqliteDatabase before = new SqliteDatabase(path);
         await new EngineSchema().ApplyAsync(before);
         await ExecuteAsync(
@@ -106,10 +94,7 @@ public sealed class SchemaStepTests : IDisposable
     [Fact]
     public async Task TheRaatTransportKeepsWhatWasStored()
     {
-        string path = Path.Combine(this._directory, "luxdsp.sqlite3");
-        SqliteDatabase before = new SqliteDatabase(path);
-        await new EngineSchema().ApplyAsync(before);
-        await new ServerSchema().ApplyAsync(before);
+        SqliteDatabase before = await this._database.OpenAsync();
         await new PlayerStore(before).RegisterAsync("player-a", null, false, Mac("player-a"), CancellationToken.None);
         await ExecuteAsync(
             before,
@@ -122,9 +107,7 @@ public sealed class SchemaStepTests : IDisposable
             "DELETE FROM transport_kinds WHERE name = 'raat'",
             "UPDATE schema_versions SET version = 1 WHERE name = 'server'");
 
-        SqliteDatabase after = new SqliteDatabase(path);
-        await new EngineSchema().ApplyAsync(after);
-        await new ServerSchema().ApplyAsync(after);
+        SqliteDatabase after = await this._database.OpenAsync();
 
         Assert.Equal(1, await ScalarAsync(
             after,
@@ -148,9 +131,7 @@ public sealed class SchemaStepTests : IDisposable
     [Fact]
     public async Task TheRaatConfigurationComesBackAsStored()
     {
-        SqliteDatabase database = new SqliteDatabase(Path.Combine(this._directory, "luxdsp.sqlite3"));
-        await new EngineSchema().ApplyAsync(database);
-        await new ServerSchema().ApplyAsync(database);
+        SqliteDatabase database = await this._database.OpenAsync();
         await new PlayerStore(database).RegisterAsync("player-a", null, false, Mac("player-a"), CancellationToken.None);
         RaatDeviceStore store = new RaatDeviceStore(database);
         const string Last = "{\"volume\":{}}";
@@ -164,12 +145,11 @@ public sealed class SchemaStepTests : IDisposable
     }
 
     /// <summary>
-    /// Deletes the directory of the database
+    /// Deletes the database
     /// </summary>
     public void Dispose()
     {
-        SqliteConnection.ClearAllPools();
-        Directory.Delete(this._directory, true);
+        this._database.Dispose();
     }
 
     #endregion

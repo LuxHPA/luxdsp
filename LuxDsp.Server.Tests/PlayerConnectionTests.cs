@@ -7,7 +7,6 @@ using System.Net;
 using System.Net.WebSockets;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
-using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -74,9 +73,9 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
     private PlayerRegistry _registry = null!;
 
     /// <summary>
-    /// The data directory of the test, deleted at the end
+    /// The file of the database, deleted at the end
     /// </summary>
-    private readonly string _directory = Path.Combine(Path.GetTempPath(), $"luxdsp-connections-{Guid.NewGuid():N}");
+    private readonly TemporaryDatabase _file = new TemporaryDatabase();
 
     /// <summary>
     /// Stops the transport
@@ -113,10 +112,7 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
     /// </summary>
     public async Task InitializeAsync()
     {
-        Directory.CreateDirectory(this._directory);
-        SqliteDatabase database = new SqliteDatabase(Path.Combine(this._directory, "luxdsp.sqlite3"));
-        await new EngineSchema().ApplyAsync(database);
-        await new ServerSchema().ApplyAsync(database);
+        SqliteDatabase database = await this._file.OpenAsync();
         this._database = database;
         this._registry = new PlayerRegistry(database, () => null, NullLogger.Instance, _ => { });
         PlayerTransport transport = new PlayerTransport(this._registry, TimeSpan.FromMilliseconds(250), TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), NullLogger.Instance);
@@ -152,7 +148,7 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// Stops the transport and the server and deletes the data directory
+    /// Stops the transport and the server and deletes the database
     /// </summary>
     public async Task DisposeAsync()
     {
@@ -160,8 +156,7 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
         await this._transport;
         await this._app.DisposeAsync();
         this._shutdown.Dispose();
-        SqliteConnection.ClearAllPools();
-        Directory.Delete(this._directory, true);
+        this._file.Dispose();
     }
 
     /// <summary>
