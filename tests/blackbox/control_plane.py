@@ -299,8 +299,8 @@ def run(root: Path, binary: Path, sox: Path) -> None:
         described = json.loads(body)
         check(status == 200 and described["server_name"] == "Roon" and described["zone_name"] is True
               and described["state"] == "unreachable"
-              and described["artist_image"] is True and described["editable_queue"] is False
-              and not {"tracks", "new_music", "services"} & described.keys(), (status, body))
+              and described["artist_image"] is True and described["editable_queue"] is True
+              and described["services"] is True and described["radio"] is True, (status, body))
         status, body, _ = request(server, "GET", "/api/player/players", cookie=server.cookie)
         check(status == 200 and json.loads(body) == [], (status, body))
         no_control = json.loads(json.dumps(changed))
