@@ -261,7 +261,7 @@
   <data name="source.roonProfilesRead" xml:space="preserve">
     <value>Read profiles</value>
   </data>
-  <data name="source.roonProfilesReading" xml:space="preserve">
+  <data name="source.reading" xml:space="preserve">
     <value>Reading…</value>
   </data>
   <data name="source.roonProfile" xml:space="preserve">
@@ -278,6 +278,36 @@
   </data>
   <data name="source.portInvalid" xml:space="preserve">
     <value>The port must be between 1 and 65535.</value>
+  </data>
+  <data name="source.address" xml:space="preserve">
+    <value>Address (URL)</value>
+  </data>
+  <data name="source.invalidAddress" xml:space="preserve">
+    <value>Invalid address: enter it in full, such as http://192.168.1.10:4533.</value>
+  </data>
+  <data name="source.user" xml:space="preserve">
+    <value>User</value>
+  </data>
+  <data name="source.credentialsRequired" xml:space="preserve">
+    <value>Enter the user and the password.</value>
+  </data>
+  <data name="source.libraries" xml:space="preserve">
+    <value>Libraries</value>
+  </data>
+  <data name="source.librariesRead" xml:space="preserve">
+    <value>Read libraries</value>
+  </data>
+  <data name="source.librariesFailed" xml:space="preserve">
+    <value>The libraries could not be read.</value>
+  </data>
+  <data name="source.librariesRequired" xml:space="preserve">
+    <value>Choose at least one library.</value>
+  </data>
+  <data name="source.librariesGone" xml:space="preserve">
+    <value>No longer on the server: {0}</value>
+  </data>
+  <data name="source.acceptCertificate" xml:space="preserve">
+    <value>Accept certificate</value>
   </data>
   <data name="engine.cpu" xml:space="preserve">
     <value>SoX CPU</value>
@@ -2093,6 +2123,18 @@
   </data>
   <data name="errors.codes.roon_unreachable" xml:space="preserve">
     <value>The Roon Core cannot be reached.</value>
+  </data>
+  <data name="errors.codes.opensubsonic_unreachable" xml:space="preserve">
+    <value>No Navidrome or OpenSubsonic server answers at this address.</value>
+  </data>
+  <data name="errors.codes.opensubsonic_credentials_refused" xml:space="preserve">
+    <value>The server refused the user or the password.</value>
+  </data>
+  <data name="errors.codes.opensubsonic_certificate_refused" xml:space="preserve">
+    <value>The certificate of the server is not recognized.</value>
+  </data>
+  <data name="errors.codes.opensubsonic_certificate_refused.changed" xml:space="preserve">
+    <value>The certificate of the server has changed.</value>
   </data>
   <data name="players.sourceErrors.disconnected" xml:space="preserve">
     <value>Source: disconnected</value>

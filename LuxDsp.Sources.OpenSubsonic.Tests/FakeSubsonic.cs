@@ -42,14 +42,27 @@ internal sealed class FakeSubsonic : IAsyncDisposable
     /// <summary>
     /// Starts the server and a source of it
     /// </summary>
-    /// <param name="musicFolders">The ids of the music libraries chosen</param>
+    /// <param name="musicFolders">The ids of the music libraries chosen, which the server has</param>
     /// <returns>The server</returns>
-    public static async Task<FakeSubsonic> StartAsync(params string[] musicFolders)
+    public static Task<FakeSubsonic> StartAsync(params string[] musicFolders) => StartAsync(musicFolders, musicFolders);
+
+    /// <summary>
+    /// Starts the server and a source of it
+    /// </summary>
+    /// <param name="musicFolders">The ids of the music libraries chosen</param>
+    /// <param name="present">The ids of the music libraries the server has</param>
+    /// <returns>The server</returns>
+    public static async Task<FakeSubsonic> StartAsync(string[] musicFolders, string[] present)
     {
         FakeSubsonic fake = new FakeSubsonic();
         fake._web = await LoopbackServer.StartAsync(fake.AnswerAsync);
         fake.Settings = new OpenSubsonicSourceSettings(
-            new Uri(fake._web.Address, "/music/"), new Credentials("lux", "pässword"), false, musicFolders);
+            new Uri(fake._web.Address, "/music/"), new Credentials("lux", "pässword"), null,
+            [.. musicFolders.Select(folder => new MusicFolder(folder, folder))]);
+        fake.Answers["getMusicFolders"] = _ =>
+            $$"""
+            "musicFolders":{"musicFolder":[{{string.Join(',', present.Select(id => $$"""{"id":"{{id}}"}"""))}}]}
+            """;
         fake._source = (IControlSource)new OpenSubsonicSourceProvider(NullLogger.Instance).Start(fake.Settings);
         return fake;
     }

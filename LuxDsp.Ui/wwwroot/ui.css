@@ -46,6 +46,14 @@
 /* A panel within a card, as a form that opens in it. */
 .sub-panel { padding: var(--lux-space-12) var(--lux-space-16); background: var(--lux-surface-2); border-radius: var(--lux-radius-12); }
 .field-help { margin: 0; color: var(--lux-text-2); font: var(--lux-type-caption); }
+/* Choices as filter chips, under a label like the one of a field, with an action at the end of their line. */
+.chip-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--lux-space-8); min-width: 0; margin: 0; padding: 0; border: 0; }
+.chip-list > legend { float: left; max-width: 100%; padding: 0; }
+.chip-list > .field-label { font: var(--lux-type-caption); color: var(--lux-text-2); }
+.chip-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--lux-space-12) var(--lux-space-24); }
+/* A name longer than its line scrolls in it. */
+:is(.chip-row, .graph-path-choice) :is(.lux-checkbox, .checkbox-label) { min-width: 0; }
+:is(.chip-row, .graph-path-choice) .checkbox-label > [data-marquee] { display: block; }
 /* Facts shown as label and value. */
 .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: var(--lux-space-8) var(--lux-space-16); margin: 0; }
 .facts > div { min-width: 0; }

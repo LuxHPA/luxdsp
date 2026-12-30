@@ -17,6 +17,20 @@ namespace LuxDsp.Server.Tests;
 /// </summary>
 public sealed class SchemaStepTests : IDisposable
 {
+    #region Static fields
+
+    /// <summary>
+    /// Takes away what the third step of the server schema adds
+    /// </summary>
+    private static readonly string[] s_undoOpenSubsonic =
+    [
+        "DROP TABLE opensubsonic_source_libraries",
+        "DROP TABLE opensubsonic_sources",
+        "DELETE FROM source_kinds WHERE name = 'opensubsonic'",
+    ];
+
+    #endregion
+
     #region Fields
 
     /// <summary>
@@ -96,6 +110,7 @@ public sealed class SchemaStepTests : IDisposable
     {
         SqliteDatabase before = await this._database.OpenAsync();
         await new PlayerStore(before).RegisterAsync("player-a", null, false, Mac("player-a"), CancellationToken.None);
+        await ExecuteAsync(before, s_undoOpenSubsonic);
         await ExecuteAsync(
             before,
             "UPDATE runtime_settings SET transport_kind_id = (SELECT id FROM transport_kinds WHERE name = 'slimproto'), slimproto_port = 3483",
@@ -123,6 +138,29 @@ public sealed class SchemaStepTests : IDisposable
         await new ServerSchema().ApplyAsync(after);
         Assert.NotEqual(Guid.Empty, server);
         Assert.Equal(server, await raat.ReadServerIdAsync(CancellationToken.None));
+    }
+
+    /// <summary>
+    /// The step that adds the OpenSubsonic source leaves the source stored before as it was
+    /// </summary>
+    [Fact]
+    public async Task TheOpenSubsonicSourceKeepsTheOneStored()
+    {
+        SqliteDatabase before = await this._database.OpenAsync();
+        await ExecuteAsync(before, s_undoOpenSubsonic);
+        await ExecuteAsync(
+            before,
+            "UPDATE runtime_settings SET source_kind_id = (SELECT id FROM source_kinds WHERE name = 'lms')",
+            "INSERT INTO lms_sources (settings_id, host) SELECT id, 'lms.example' FROM runtime_settings",
+            "UPDATE schema_versions SET version = 2 WHERE name = 'server'");
+
+        SqliteDatabase after = await this._database.OpenAsync();
+
+        Assert.Equal(1, await ScalarAsync(
+            after,
+            @"SELECT COUNT(*) FROM runtime_settings AS r JOIN source_kinds AS k ON k.id = r.source_kind_id
+            JOIN lms_sources AS l ON l.settings_id = r.id WHERE k.name = 'lms' AND l.host = 'lms.example'"));
+        Assert.Equal(1, await ScalarAsync(after, "SELECT COUNT(*) FROM source_kinds WHERE name = 'opensubsonic'"));
     }
 
     /// <summary>

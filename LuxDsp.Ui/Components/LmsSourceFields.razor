@@ -20,20 +20,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
                         Immediate
                         @bind-Value="Draft.WebPort"
                         @bind-Value:after="OnEdited.InvokeAsync" />
-        <LuxTextInput Label="@L["source.username"]"
-                      Name="lmsUsername"
-                      AutoComplete="off"
-                      spellcheck="false"
-                      Immediate
-                      @bind-Value="Draft.Username"
-                      @bind-Value:after="OnEdited.InvokeAsync" />
-        <LuxTextInput Label="@L["source.password"]"
-                      Name="lmsPassword"
-                      Type="password"
-                      AutoComplete="new-password"
-                      Placeholder="@(Draft.KeepsPassword ? L["source.passwordSet"].Value : null)"
-                      Immediate
-                      @bind-Value="Draft.Password"
-                      @bind-Value:after="OnEdited.InvokeAsync" />
+        <CredentialsFields Draft="Draft.Credentials"
+                           UsernameLabel="@L["source.username"]"
+                           PasswordLabel="@L["source.password"]"
+                           KeepsPassword="Draft.KeepsPassword"
+                           OnEdited="OnEdited" />
     </div>
 </HostSourceFields>

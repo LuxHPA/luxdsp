@@ -261,7 +261,7 @@
   <data name="source.roonProfilesRead" xml:space="preserve">
     <value>Leggi profili</value>
   </data>
-  <data name="source.roonProfilesReading" xml:space="preserve">
+  <data name="source.reading" xml:space="preserve">
     <value>Lettura…</value>
   </data>
   <data name="source.roonProfile" xml:space="preserve">
@@ -278,6 +278,36 @@
   </data>
   <data name="source.portInvalid" xml:space="preserve">
     <value>La porta deve essere fra 1 e 65535.</value>
+  </data>
+  <data name="source.address" xml:space="preserve">
+    <value>Indirizzo (URL)</value>
+  </data>
+  <data name="source.invalidAddress" xml:space="preserve">
+    <value>Indirizzo non valido: scrivilo per intero, per esempio http://192.168.1.10:4533.</value>
+  </data>
+  <data name="source.user" xml:space="preserve">
+    <value>Utente</value>
+  </data>
+  <data name="source.credentialsRequired" xml:space="preserve">
+    <value>Scrivi l'utente e la password.</value>
+  </data>
+  <data name="source.libraries" xml:space="preserve">
+    <value>Librerie</value>
+  </data>
+  <data name="source.librariesRead" xml:space="preserve">
+    <value>Leggi librerie</value>
+  </data>
+  <data name="source.librariesFailed" xml:space="preserve">
+    <value>Non è stato possibile leggere le librerie.</value>
+  </data>
+  <data name="source.librariesRequired" xml:space="preserve">
+    <value>Scegli almeno una libreria.</value>
+  </data>
+  <data name="source.librariesGone" xml:space="preserve">
+    <value>Non più sul server: {0}</value>
+  </data>
+  <data name="source.acceptCertificate" xml:space="preserve">
+    <value>Accetta certificato</value>
   </data>
   <data name="engine.cpu" xml:space="preserve">
     <value>SoX CPU</value>
@@ -2093,6 +2123,18 @@
   </data>
   <data name="errors.codes.roon_unreachable" xml:space="preserve">
     <value>Il Roon Core non è raggiungibile.</value>
+  </data>
+  <data name="errors.codes.opensubsonic_unreachable" xml:space="preserve">
+    <value>A questo indirizzo non risponde nessun server Navidrome o OpenSubsonic.</value>
+  </data>
+  <data name="errors.codes.opensubsonic_credentials_refused" xml:space="preserve">
+    <value>Il server ha rifiutato l'utente o la password.</value>
+  </data>
+  <data name="errors.codes.opensubsonic_certificate_refused" xml:space="preserve">
+    <value>Il certificato del server non è riconosciuto.</value>
+  </data>
+  <data name="errors.codes.opensubsonic_certificate_refused.changed" xml:space="preserve">
+    <value>Il certificato del server è cambiato.</value>
   </data>
   <data name="players.sourceErrors.disconnected" xml:space="preserve">
     <value>Sorgente: disconnessa</value>

@@ -67,7 +67,7 @@ internal sealed class OpenSubsonicClient : IDisposable
     {
         this._methods = new Uri(settings.Address.AbsoluteUri.TrimEnd('/') + "/rest/");
         this._credentials = settings.Credentials;
-        this.Http = ServerHttp.Create(settings.AcceptsUnrecognizedCertificate);
+        this.Http = ServerHttp.Create(settings.AcceptedCertificate);
     }
 
     #endregion
@@ -117,6 +117,18 @@ internal sealed class OpenSubsonicClient : IDisposable
     {
         using HttpResponseMessage response = await this.SendAsync(method, parameters, cancellationToken);
         return await ReadAsync(method, response, cancellationToken);
+    }
+
+    /// <summary>
+    /// The music libraries the user has access to
+    /// </summary>
+    /// <param name="cancellationToken">Stops the request</param>
+    /// <returns>The libraries; the failures are those of <see cref="CallAsync"/></returns>
+    public async Task<IReadOnlyList<MusicFolder>> GetMusicFoldersAsync(CancellationToken cancellationToken)
+    {
+        SubsonicResponse response = (await this.CallAsync("getMusicFolders", cancellationToken)).Response;
+        return [.. (response.MusicFolders?.Items ?? []).Select(
+            folder => new MusicFolder($"{folder.Id}", folder.Name ?? $"{folder.Id}"))];
     }
 
     /// <summary>

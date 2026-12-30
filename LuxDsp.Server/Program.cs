@@ -29,6 +29,7 @@ using LuxDsp.Server.Settings;
 using LuxDsp.Server.Sources;
 using LuxDsp.Sources;
 using LuxDsp.Sources.Lms;
+using LuxDsp.Sources.OpenSubsonic;
 using LuxDsp.Sources.Roon;
 using LuxDsp.Transports.Raat;
 using LuxDsp.Transports.SlimProto;
@@ -130,13 +131,20 @@ try
     [
         new LmsSourceProvider(slimProto, radioSources, serverLog.CreateLogger(typeof(LmsPlayerControl).FullName!)),
         new RoonSourceProvider(slimProto, raat, new RoonDeviceRecordStore(database), serverLog.CreateLogger(typeof(RoonPlayerControl).FullName!)),
+        new OpenSubsonicSourceProvider(serverLog.CreateLogger(typeof(OpenSubsonicSourceProvider).FullName!)),
     ];
     foreach (ISourceProvider provider in sourceProviders)
         builder.Services.AddSingleton(provider);
     builder.Services.AddSingleton<ISourceApi, LmsSourceApi>();
     builder.Services.AddSingleton<ISourceApi, RoonSourceApi>();
+    builder.Services.AddSingleton<ISourceApi, OpenSubsonicSourceApi>();
     builder.Services.AddSingleton<SourceApis>();
-    SourceSettingsRecords[] sourceRecords = [new LmsSourceSettingsRecords(database), new RoonSourceSettingsRecords(database)];
+    SourceSettingsRecords[] sourceRecords =
+    [
+        new LmsSourceSettingsRecords(database),
+        new RoonSourceSettingsRecords(database),
+        new OpenSubsonicSourceSettingsRecords(database),
+    ];
     SettingsStore settings = await SettingsStore.LoadAsync(database, sourceProviders, sourceRecords);
     if (settings.Current.Source is null)
         logger.LogWarning("no music server configured; the players connect but cannot play until one is set");

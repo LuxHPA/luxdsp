@@ -28,9 +28,9 @@ internal sealed class LibraryMemory
     private volatile ConcurrentDictionary<string, object> _values = new ConcurrentDictionary<string, object>();
 
     /// <summary>
-    /// The end of the last scan
+    /// The state of the scan the values are of; <see langword="null"/> before the first one
     /// </summary>
-    private string? _lastScan;
+    private SubsonicScanStatus? _scan;
 
     #endregion
 
@@ -57,18 +57,21 @@ internal sealed class LibraryMemory
     }
 
     /// <summary>
-    /// Forgets everything while the server scans its files, and when a scan ended since the last status
+    /// Whether the library changed since <see cref="Forget"/>: the server scans its files, or ended another scan
     /// </summary>
     /// <param name="status">The state of the scan</param>
     /// <returns>Whether the library changed</returns>
-    public bool TakeScan(SubsonicScanStatus status)
-    {
-        if (!status.Scanning && status.LastScan == this._lastScan)
-            return false;
+    public bool IsChanged(SubsonicScanStatus status) =>
+        this._scan is null || status.Scanning || status.LastScan != this._scan.LastScan;
 
-        this._lastScan = status.LastScan;
+    /// <summary>
+    /// Forgets everything
+    /// </summary>
+    /// <param name="status">The state of the scan from which the values are read again</param>
+    public void Forget(SubsonicScanStatus status)
+    {
+        this._scan = status;
         this._values = new ConcurrentDictionary<string, object>();
-        return true;
     }
 
     #endregion

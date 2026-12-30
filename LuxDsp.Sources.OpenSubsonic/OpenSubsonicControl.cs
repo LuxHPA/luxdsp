@@ -120,7 +120,8 @@ internal sealed partial class OpenSubsonicControl : QueueControl, IPlayerControl
         this._logger = logger;
         this._client = new OpenSubsonicClient(settings);
         this._calls = new ServerCalls("OpenSubsonic", this.State);
-        this._library = new OpenSubsonicLibrary(this._client, this._calls, settings.MusicFolders);
+        this._library = new OpenSubsonicLibrary(
+            this._client, this._calls, [.. settings.MusicFolders.Select(folder => folder.Id)]);
         this._connection = new ServerConnection("OpenSubsonic", logger, this.State.Publish);
         this._running = Task.WhenAll(
             Task.Run(() => this._connection.RunAsync(this.SessionAsync, this._stop.Token)),
@@ -324,8 +325,7 @@ internal sealed partial class OpenSubsonicControl : QueueControl, IPlayerControl
             return [.. (await this._library.GetSongsAsync(item, cancellationToken)).Select(this.QueueTrackOf)];
 
         SubsonicStation station = await this._library.GetStationAsync(item, cancellationToken);
-        if (!Uri.TryCreate(station.StreamUrl, UriKind.Absolute, out Uri? address)
-            || (address.Scheme != Uri.UriSchemeHttp && address.Scheme != Uri.UriSchemeHttps))
+        if (!Uri.TryCreate(station.StreamUrl, UriKind.Absolute, out Uri? address) || !ServerHttp.IsHttp(address))
             throw new ControlException(ControlErrorKind.Failed, $"the station {item.Term} has no HTTP address");
 
         Track track = new Track(
@@ -338,7 +338,8 @@ internal sealed partial class OpenSubsonicControl : QueueControl, IPlayerControl
             null,
             OpenSubsonicLibrary.ImageKeyOf(station.CoverArt),
             false);
-        HttpTrackFile stream = new HttpTrackFile(this._stations, () => new HttpRequestMessage(HttpMethod.Get, address));
+        HttpTrackFile stream = new HttpTrackFile(
+            this._stations, cancellation => StationAddress.RequestAsync(this._stations, address, cancellation));
         return [new QueueTrack(track, stream, SourceFormat.Encoded)];
     }
 
@@ -414,7 +415,8 @@ internal sealed partial class OpenSubsonicControl : QueueControl, IPlayerControl
         while (true)
         {
             SubsonicResult result = await this._client.CallAsync("getScanStatus", cancellationToken);
-            this._library.TakeScan(result.Response.ScanStatus ?? new SubsonicScanStatus());
+            await this._library.TakeScanAsync(
+                result.Response.ScanStatus ?? new SubsonicScanStatus(), cancellationToken);
             this._connection.Connected();
             await Task.Delay(s_pollInterval, cancellationToken);
         }

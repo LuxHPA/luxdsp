@@ -101,6 +101,17 @@ public sealed class LuxDspApi : ApiClient
         this.SendAsync<List<RoonProfile>>(HttpMethod.Post, "api/settings/roon-profiles", this.Json(new RoonProfilesRequest(host)), cancellationToken);
 
     /// <summary>
+    /// Reads the music libraries of an OpenSubsonic server
+    /// </summary>
+    /// <param name="server">The server, saved or not: without a password it is read with the stored one</param>
+    /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>The libraries</returns>
+    public Task<List<MusicLibrary>> GetOpenSubsonicLibrariesAsync(
+        SourceUpdate.OpenSubsonic server, CancellationToken cancellationToken = default) =>
+        this.SendAsync<List<MusicLibrary>>(
+            HttpMethod.Post, "api/settings/opensubsonic-libraries", this.Json(server), cancellationToken);
+
+    /// <summary>
     /// Records that the first-start procedure has been completed
     /// </summary>
     /// <param name="cancellationToken">Cancels the request</param>

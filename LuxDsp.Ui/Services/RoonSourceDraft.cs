@@ -13,14 +13,9 @@ public sealed class RoonSourceDraft : HostSourceDraft
     #region Fields
 
     /// <summary>
-    /// The profiles of the Core last read
+    /// The profiles of the Core, by its host
     /// </summary>
-    private IReadOnlyList<RoonProfile> _profiles = [];
-
-    /// <summary>
-    /// The host of the Core the profiles were read from
-    /// </summary>
-    private string _profilesHost = string.Empty;
+    private readonly ServerChoices<string, RoonProfile> _profiles = new ServerChoices<string, RoonProfile>();
 
     #endregion
 
@@ -54,19 +49,10 @@ public sealed class RoonSourceDraft : HostSourceDraft
             control && this.Connection.Control ? new RoonControl(this.ProfileId) : null);
 
     /// <inheritdoc/>
-    public override async Task ReadAsync(LuxDspApi api)
+    public override Task ReadAsync(LuxDspApi api)
     {
         string host = this.Host;
-        this.Reading = true;
-        try
-        {
-            this._profiles = await api.GetRoonProfilesAsync(host);
-            this._profilesHost = host;
-        }
-        finally
-        {
-            this.Reading = false;
-        }
+        return this._profiles.ReadAsync(host, () => api.GetRoonProfilesAsync(host));
     }
 
     #endregion
@@ -106,19 +92,19 @@ public sealed class RoonSourceDraft : HostSourceDraft
     /// <summary>
     /// The profiles read from the Core of the draft; none when they were read from another host or not at all
     /// </summary>
-    public IReadOnlyList<RoonProfile> Profiles => this._profilesHost == this.Address?.Host ? this._profiles : [];
+    public IReadOnlyList<RoonProfile> Profiles => this._profiles.Of(this.Address?.Host);
 
     /// <summary>
     /// A read of the profiles is in flight
     /// </summary>
-    public bool Reading { get; private set; }
+    public bool Reading => this._profiles.Reading;
 
     /// <inheritdoc/>
     public override bool Unread =>
         this.Connection.Control
         && !this.Reading
         && this.Address is SourceCheckRequest address
-        && address.Host != this._profilesHost;
+        && !this._profiles.IsRead(address.Host);
 
     /// <inheritdoc/>
     public override string ReadFailed => "source.roonProfilesFailed";

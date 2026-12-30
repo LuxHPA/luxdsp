@@ -15,6 +15,7 @@
   <ItemGroup>
     <ProjectReference Include="..\LuxDsp.Engine\LuxDsp.Engine.csproj" />
     <ProjectReference Include="..\LuxDsp.Sources.Lms\LuxDsp.Sources.Lms.csproj" />
+    <ProjectReference Include="..\LuxDsp.Sources.OpenSubsonic\LuxDsp.Sources.OpenSubsonic.csproj" />
     <ProjectReference Include="..\LuxDsp.Sources.Roon\LuxDsp.Sources.Roon.csproj" />
     <ProjectReference Include="..\LuxDsp.Transports.Raat\LuxDsp.Transports.Raat.csproj" />
     <ProjectReference Include="..\LuxDsp.Transports.SlimProto\LuxDsp.Transports.SlimProto.csproj" />

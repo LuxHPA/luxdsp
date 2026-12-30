@@ -43,6 +43,14 @@ public abstract class SourceDraft
     /// <param name="api">The API of the server, which asks the music server</param>
     public virtual Task ReadAsync(LuxDspApi api) => Task.CompletedTask;
 
+    /// <summary>
+    /// Accepts the certificate <see cref="ReadAsync"/> was refused for
+    /// </summary>
+    /// <param name="certificate">The fingerprint of the certificate</param>
+    public virtual void Accept(string certificate)
+    {
+    }
+
     #endregion
 
     #region Properties

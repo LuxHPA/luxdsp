@@ -52,9 +52,9 @@ public sealed class OpenSubsonicSourceProvider : ISourceProvider
     /// <param name="cancellationToken">Cancels the reading</param>
     /// <returns>The libraries the user has access to</returns>
     /// <exception cref="ControlException">
-    /// The server cannot be reached, with the code <c>opensubsonic_unreachable</c>, its certificate is not recognised,
-    /// <c>opensubsonic_certificate_refused</c>, or it refuses the credentials,
-    /// <c>opensubsonic_credentials_refused</c>
+    /// The server cannot be reached, with the code <c>opensubsonic_unreachable</c>, its certificate is not accepted,
+    /// <c>opensubsonic_certificate_refused</c> with a <see cref="CertificateRefusedException"/> as its base, or it
+    /// refuses the credentials, <c>opensubsonic_credentials_refused</c>
     /// </exception>
     public static async Task<IReadOnlyList<MusicFolder>> ReadMusicFoldersAsync(
         OpenSubsonicSourceSettings settings, CancellationToken cancellationToken)
@@ -62,9 +62,7 @@ public sealed class OpenSubsonicSourceProvider : ISourceProvider
         using OpenSubsonicClient client = new OpenSubsonicClient(settings);
         try
         {
-            SubsonicResponse response = (await client.CallAsync("getMusicFolders", cancellationToken)).Response;
-            return [.. (response.MusicFolders?.Items ?? []).Select(
-                folder => new MusicFolder($"{folder.Id}", folder.Name ?? $"{folder.Id}"))];
+            return await client.GetMusicFoldersAsync(cancellationToken);
         }
         catch (Exception error)
         {
@@ -74,7 +72,7 @@ public sealed class OpenSubsonicSourceProvider : ISourceProvider
             string code = error switch
             {
                 HttpRequestException { StatusCode: HttpStatusCode.Unauthorized } => "opensubsonic_credentials_refused",
-                HttpRequestException { HttpRequestError: HttpRequestError.SecureConnectionError } =>
+                HttpRequestException when error.GetBaseException() is CertificateRefusedException =>
                     "opensubsonic_certificate_refused",
                 _ => "opensubsonic_unreachable",
             };
@@ -97,11 +95,15 @@ public sealed class OpenSubsonicSourceProvider : ISourceProvider
     {
         if (settings is not OpenSubsonicSourceSettings server)
             return $"OpenSubsonic does not take the settings of {settings.Kind}";
-        if (!server.Address.IsAbsoluteUri || (
-            server.Address.Scheme != Uri.UriSchemeHttp && server.Address.Scheme != Uri.UriSchemeHttps))
+        if (!ServerHttp.IsHttp(server.Address))
             return "source.address must be an http or https address";
         if (server.Address.UserInfo.Length > 0 || server.Address.Query.Length > 0 || server.Address.Fragment.Length > 0)
             return "source.address must have no user, query or fragment";
+        if (server.AcceptedCertificate is string certificate && !CertificateFingerprint.IsValid(certificate))
+            return "source.accepted_certificate must be a SHA-256 fingerprint";
+        if (server.MusicFolders.Any(folder => string.IsNullOrEmpty(folder.Id))
+            || server.MusicFolders.DistinctBy(folder => folder.Id).Count() < server.MusicFolders.Count)
+            return "source.libraries must have different ids";
 
         return server.Credentials.Problem(this.Name, basic: false);
     }
@@ -121,10 +123,3 @@ public sealed class OpenSubsonicSourceProvider : ISourceProvider
 
     #endregion
 }
-
-/// <summary>
-/// A music library of the server
-/// </summary>
-/// <param name="Id">The id, as in <see cref="OpenSubsonicSourceSettings.MusicFolders"/></param>
-/// <param name="Name">The name</param>
-public sealed record MusicFolder(string Id, string Name);

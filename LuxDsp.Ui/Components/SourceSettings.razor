@@ -32,7 +32,16 @@ SPDX-License-Identifier: GPL-3.0-or-later
           Value="_source"
           ValueChanged="SourceChangedAsync" />
     <DynamicComponent Type="Draft.Fields" Parameters="FieldsParameters" />
-    @if (!string.IsNullOrEmpty(_error))
+    @if (_refusedCertificate is not null)
+    {
+        <LuxMessageBar Kind="LuxMessageKind.Error" role="alert">
+            <ChildContent>@_error</ChildContent>
+            <Actions>
+                <LuxButton Appearance="LuxButtonAppearance.GhostSmall" OnClick="AcceptCertificateAsync">@L["source.acceptCertificate"]</LuxButton>
+            </Actions>
+        </LuxMessageBar>
+    }
+    else if (!string.IsNullOrEmpty(_error))
     {
         <p class="field-error" role="alert" data-marquee><span class="marquee-text">@_error</span></p>
     }
@@ -105,6 +114,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
     /// Why the last action failed
     /// </summary>
     private string _error = string.Empty;
+
+    /// <summary>
+    /// The fingerprint of the certificate the last read was refused for, which the user can accept
+    /// </summary>
+    private string? _refusedCertificate;
 
     /// <summary>
     /// The last value raised by <see cref="ReadyChanged"/>
@@ -196,8 +210,27 @@ SPDX-License-Identifier: GPL-3.0-or-later
     private Task EditedAsync()
     {
         this._result = null;
-        this._error = string.Empty;
+        this.ClearError();
         return this.EmitReadyAsync();
+    }
+
+    /// <summary>
+    /// Takes away why the last action failed
+    /// </summary>
+    private void ClearError()
+    {
+        this._error = string.Empty;
+        this._refusedCertificate = null;
+    }
+
+    /// <summary>
+    /// Accepts the certificate the last read was refused for, and reads again
+    /// </summary>
+    private async Task AcceptCertificateAsync()
+    {
+        this.Draft.Accept(this._refusedCertificate!);
+        await this.EditedAsync();
+        await this.ReadAsync();
     }
 
     /// <summary>
@@ -235,7 +268,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
             return;
 
         this._checkedAddress = address;
-        this._error = string.Empty;
+        this.ClearError();
         this._result = null;
         this._checking = true;
         try
@@ -270,7 +303,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         if (draft.Address is null)
             return;
 
-        this._error = string.Empty;
+        this.ClearError();
         try
         {
             Task reading = draft.ReadAsync(this.Api);
@@ -284,6 +317,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
             if (!failure.IsRequestFailure())
                 throw;
             this._error = this.L.ApiErrorMessage(failure, this.L[draft.ReadFailed]);
+            this._refusedCertificate = (failure as ApiException)?.Parameters?.GetValueOrDefault("certificate");
         }
     }
 
@@ -298,6 +332,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         bool control = this.Offered is not null;
         if (this.Draft.Problem(control) is string problem)
         {
+            this.ClearError();
             this._error = this.L[problem];
             return;
         }
@@ -308,7 +343,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         }
 
         this._saving = true;
-        this._error = string.Empty;
+        this.ClearError();
         try
         {
             RuntimeSettings saved = await this.Api.UpdateSettingsAsync(new SettingsUpdate(

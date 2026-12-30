@@ -126,9 +126,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
                                             case OutputConfigField.RatesHz when (choices?.RatesHz.Count > 0 || config.RatesHz is not null):
                                                 IReadOnlyList<uint> chosen = config.RatesHz ?? [];
                                                 List<uint> rates = [.. (choices?.RatesHz ?? []).Union(chosen).Order()];
-                                                <fieldset class="rate-list wide">
+                                                <fieldset class="chip-list wide">
                                                     <legend class="field-label" data-marquee><span class="marquee-text">@L["output.device.rates"]</span></legend>
-                                                    <div class="rate-chips">
+                                                    <div class="chip-row">
                                                         @foreach (uint rate in rates)
                                                         {
                                                             <LuxCheckbox @key="rate"

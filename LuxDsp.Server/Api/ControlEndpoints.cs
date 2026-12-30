@@ -184,30 +184,21 @@ public static class ControlEndpoints
             }
         }
 
-        try
+        Settings.RuntimeSettings saved = await settings.UpdateAsync(current =>
         {
-            Settings.RuntimeSettings saved = await settings.UpdateAsync(current =>
-            {
-                SourceSettings source =sources.ToDomain(update.Source, current.Source);
-                return new Settings.RuntimeSettings(update.Revision, source, update.MaxPipelines, update.Engine.ToDomain());
-            });
-            // The settings of the source may hold its credentials: only its kind goes to the log
-            logger.LogInformation(
-                "settings saved revision={Revision} source={Source} max_pipelines={MaxPipelines} backend={Backend} multi_threaded={MultiThreaded} buffer_samples={BufferSamples}",
-                saved.Revision,
-                saved.Source?.Kind ?? "none",
-                saved.MaxPipelines,
-                saved.Engine.Backend,
-                saved.Engine.MultiThreaded,
-                saved.Engine.BufferSamples);
-            return TypedResults.Json(saved.ToModel(sources), ApiJsonContext.Relaxed.RuntimeSettings);
-        }
-        catch (SettingsUpdateException error)
-        {
-            if (error.Conflict)
-                throw ApiError.Conflict();
-            throw ApiError.Unprocessable("invalid_settings");
-        }
+            SourceSettings source = sources.ToDomain(update.Source, current.Source);
+            return new Settings.RuntimeSettings(update.Revision, source, update.MaxPipelines, update.Engine.ToDomain());
+        });
+        // The settings of the source may hold its credentials: only its kind goes to the log
+        logger.LogInformation(
+            "settings saved revision={Revision} source={Source} max_pipelines={MaxPipelines} backend={Backend} multi_threaded={MultiThreaded} buffer_samples={BufferSamples}",
+            saved.Revision,
+            saved.Source?.Kind ?? "none",
+            saved.MaxPipelines,
+            saved.Engine.Backend,
+            saved.Engine.MultiThreaded,
+            saved.Engine.BufferSamples);
+        return TypedResults.Json(saved.ToModel(sources), ApiJsonContext.Relaxed.RuntimeSettings);
     }
 
     /// <summary>

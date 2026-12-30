@@ -2,7 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using LuxDsp.Control;
+using LuxDsp.Sources.Tests;
+using Microsoft.AspNetCore.Http;
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 
 namespace LuxDsp.Sources.OpenSubsonic.Tests;
@@ -91,6 +94,36 @@ public sealed class OpenSubsonicControlTests
     }
 
     /// <summary>
+    /// A certificate that this machine does not recognise passes only when it is the one the user accepted
+    /// </summary>
+    [Fact]
+    public async Task OnlyTheAcceptedCertificatePasses()
+    {
+        using RSA key = RSA.Create(2048);
+        CertificateRequest request = new CertificateRequest(
+            "CN=127.0.0.1", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        using X509Certificate2 certificate = request.CreateSelfSigned(now.AddDays(-1), now.AddDays(1));
+        await using LoopbackServer web = await LoopbackServer.StartAsync(
+            context => context.Response.WriteAsync("""{"subsonic-response":{"status":"ok"}}"""), certificate);
+        OpenSubsonicSourceSettings settings =
+            new OpenSubsonicSourceSettings(web.Address, new Credentials("lux", "pässword"), null, []);
+
+        foreach (string? accepted in new string?[] { null, new string('A', 64) })
+        {
+            ControlException error = await Assert.ThrowsAsync<ControlException>(
+                () => OpenSubsonicSourceProvider.ReadMusicFoldersAsync(
+                    settings with { AcceptedCertificate = accepted }, CancellationToken.None));
+            Assert.Equal("opensubsonic_certificate_refused", error.Message);
+            CertificateRefusedException refused = Assert.IsType<CertificateRefusedException>(error.GetBaseException());
+            Assert.Equal(CertificateFingerprint.Of(certificate), refused.Fingerprint);
+        }
+
+        await OpenSubsonicSourceProvider.ReadMusicFoldersAsync(
+            settings with { AcceptedCertificate = CertificateFingerprint.Of(certificate) }, CancellationToken.None);
+    }
+
+    /// <summary>
     /// The server does not tell how many songs a search finds: each page has the total all the same
     /// </summary>
     /// <param name="total">The songs found</param>
@@ -167,6 +200,69 @@ public sealed class OpenSubsonicControlTests
         await server.Control.GetNewMusicAsync(0, 10, CancellationToken.None);
         Assert.Equal("2,5", $"{server.Of("search3")[0].Form["musicFolderId"]}");
         Assert.Equal("2,5", $"{server.Of("getAlbumList2")[0].Form["musicFolderId"]}");
+    }
+
+    /// <summary>
+    /// The server refuses a list restricted to a library it no longer has: the lists ask for the chosen ones left, and
+    /// never for all of them
+    /// </summary>
+    /// <param name="present">The library the server has</param>
+    /// <param name="asked">The libraries the lists ask for</param>
+    [Theory]
+    [InlineData("5", "5")]
+    [InlineData("7", "2,5")]
+    public async Task ARemovedLibraryLeavesTheOthers(string present, string asked)
+    {
+        await using FakeSubsonic server = await FakeSubsonic.StartAsync(["2", "5"], [present]);
+        await server.WaitAsync();
+        await server.Control.GetNewMusicAsync(0, 10, CancellationToken.None);
+        Assert.Equal(asked, $"{server.Of("getAlbumList2")[0].Form["musicFolderId"]}");
+    }
+
+    /// <summary>
+    /// A station whose address is a playlist plays the address inside; the playlist of an HLS stream does not play
+    /// </summary>
+    /// <param name="path">The path of the address of the station</param>
+    /// <param name="playlist">What the server answers there</param>
+    /// <param name="plays">Whether the audio plays</param>
+    [Theory]
+    [InlineData("/audio", "", true)]
+    [InlineData("/list.m3u", "#EXTM3U\r\n#EXTINF:-1,Radio\r\n\r\naudio\r\nother\r\n", true)]
+    [InlineData("/list.PLS?id=1", "[playlist]\nNumberOfEntries=1\nfile1=/audio\nTitle1=Radio\n", true)]
+    [InlineData("/list.m3u", "#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXTINF:10,\naudio\n", false)]
+    [InlineData("/list.pls", "[playlist]\nNumberOfEntries=0\n", false)]
+    public async Task AStationPlaysTheAddressOfItsPlaylist(string path, string playlist, bool plays)
+    {
+        await using LoopbackServer radio = await LoopbackServer.StartAsync(context =>
+        {
+            bool audio = context.Request.Path == "/audio";
+            context.Response.ContentType = audio ? "audio/mpeg" : "audio/x-mpegurl";
+            return context.Response.WriteAsync(audio ? "sound" : playlist);
+        });
+        await using FakeSubsonic server = await FakeSubsonic.StartAsync();
+        await server.WaitAsync();
+        server.Answers["getInternetRadioStations"] = _ =>
+            $$"""
+            "internetRadioStations":{"internetRadioStation":[
+                {"id":"r","name":"Radio","streamUrl":"{{new Uri(radio.Address, path)}}"}]}
+            """;
+        Session session = await server.ConnectAsync();
+        await server.Control.PlayAsync("p", new ItemPlay("station:r", ItemAction.PlayNow), CancellationToken.None);
+        SessionCommand? command;
+        do
+            command = await session.Commands.NextAsync(CancellationToken.None);
+        while (command is not SessionCommand.Start);
+
+        ITrackFile file = Assert.IsType<FileOrigin>(((SessionCommand.Start)command).Track.Origin).File;
+        if (!plays)
+        {
+            await Assert.ThrowsAsync<InvalidDataException>(() => file.OpenAsync(0, CancellationToken.None));
+            return;
+        }
+
+        await using Stream sound = (await file.OpenAsync(0, CancellationToken.None)).Audio;
+        using StreamReader reader = new StreamReader(sound);
+        Assert.Equal("sound", await reader.ReadToEndAsync());
     }
 
     /// <summary>

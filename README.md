@@ -1,8 +1,8 @@
 # LuxDSP
 
-The server of [Lux High Precision Audio](https://luxhpa.github.io). It receives music from Lyrion Music Server (LMS) or
-Roon, processes it with sox_ng2 on the CPU or on a Vulkan GPU, and streams it bit-perfect to LuxPlayer and LuxDroid. You
-configure it in its web interface.
+The server of [Lux High Precision Audio](https://luxhpa.github.io). It receives music from Lyrion Music Server (LMS),
+Roon or Navidrome, processes it with sox_ng2 on the CPU or on a Vulkan GPU, and streams it bit-perfect to LuxPlayer and
+LuxDroid. You configure it in its web interface.
 
 For downloads and the user guide, see [luxhpa.github.io](https://luxhpa.github.io). To run `luxdsp`, see its manual
 page, [docs/luxdsp.8](docs/luxdsp.8) ([PDF](docs/luxdsp.pdf)).

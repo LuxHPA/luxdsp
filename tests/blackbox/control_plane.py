@@ -252,6 +252,7 @@ def run(root: Path, binary: Path, sox: Path) -> None:
             and json.loads(body)["sources"] == [
                 {"kind": "lms", "name": "LMS", "transports": ["slimproto"]},
                 {"kind": "roon", "name": "Roon", "transports": ["slimproto", "raat"]},
+                {"kind": "opensubsonic", "name": "Navidrome / OpenSubsonic", "transports": []},
             ],
             body,
         )
