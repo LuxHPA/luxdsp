@@ -4,7 +4,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
 *@
 
 @inherits SourceFields<HostSourceDraft>
-@inject LiveState Live
 
 @*
     The fields of the music servers on a host: the transport of the stream when the source takes more than one, the host
@@ -55,10 +54,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                      Name="control"
                      @bind-Value="Draft.Connection.Control"
                      @bind-Value:after="ControlChangedAsync" />
-        @if (Draft.Connection.Control && Draft.SavedControl)
-        {
-            <ControlStateText State="@(Live.Snapshot?.Control ?? ControlState.None)" />
-        }
+        <SourceControlState Draft="Draft" />
     </div>
     @if (Draft.Connection.Control)
     {

@@ -137,16 +137,27 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
     /// <summary>
     /// Checks the music server the form names, when it was not checked at that address, and saves the form once it answers
+    /// and accepts the user and the certificate
     /// </summary>
-    /// <returns><see langword="true"/> when the saved source answered the check</returns>
+    /// <returns><see langword="true"/> when the source is saved</returns>
     public async Task<bool> CommitAsync()
     {
         if (this._result?.Reachable != true || this._checkedAddress != this.Draft.Address)
             await this.CheckAsync();
-        if (this._result?.Reachable != true || this._checkedAddress != this.Draft.Address)
-            return false;
-        await this.SaveAsync();
-        return !this.Dirty;
+        bool ready = this._result?.Reachable == true && this._checkedAddress == this.Draft.Address;
+        if (ready && this.Draft.Unaccepted)
+        {
+            await this.ReadAsync();
+            ready = !this.Draft.Unaccepted;
+        }
+        if (ready)
+        {
+            await this.SaveAsync();
+            ready = !this.Dirty;
+        }
+        // The page around calls this from an event of its own, which draws the page and leaves the form as it was
+        this.StateHasChanged();
+        return ready;
     }
 
     #endregion

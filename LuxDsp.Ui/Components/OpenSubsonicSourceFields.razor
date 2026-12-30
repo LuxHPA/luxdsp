@@ -6,8 +6,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
 @inherits SourceFields<OpenSubsonicSourceDraft>
 
 @*
-    An OpenSubsonic server, as Navidrome: its address, its user and the music libraries to show, all of them unless some
-    are left out, read from the server. A library chosen that the server no longer has stays until it is left out.
+    An OpenSubsonic server, as Navidrome: its address, its user, the state of the saved one and the music libraries to
+    show, all of them unless some are left out, read from the server. A library chosen that the server no longer has
+    stays until it is left out.
 *@
 <LuxTextInput Label="@L["source.address"]"
               Name="sourceAddress"
@@ -25,6 +26,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                        KeepsPassword="Draft.KeepsPassword"
                        OnEdited="OnEdited" />
 </div>
+<SourceControlState Draft="Draft" />
 <fieldset class="chip-list">
     <legend class="field-label" data-marquee><span class="marquee-text">@L["source.libraries"]</span></legend>
     <div class="chip-row">

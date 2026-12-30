@@ -28,6 +28,11 @@ public sealed class OpenSubsonicSourceDraft : SourceDraft
     /// </summary>
     private (string Server, string Fingerprint)? _certificate;
 
+    /// <summary>
+    /// What the server accepted at the last read; <see langword="null"/> when it refused it
+    /// </summary>
+    private Access? _accepted;
+
     #endregion
 
     #region Public methods
@@ -62,10 +67,13 @@ public sealed class OpenSubsonicSourceDraft : SourceDraft
     public override SourceUpdate? Update(bool control) => this.Update();
 
     /// <inheritdoc/>
-    public override Task ReadAsync(LuxDspApi api)
+    public override async Task ReadAsync(LuxDspApi api)
     {
         SourceUpdate.OpenSubsonic update = this.Update();
-        return this._read.ReadAsync(this.Asked!, () => api.GetOpenSubsonicLibrariesAsync(update));
+        Access? written = this.Written;
+        this._accepted = null;
+        await this._read.ReadAsync(this.Asked!, () => api.GetOpenSubsonicLibrariesAsync(update));
+        this._accepted = written;
     }
 
     /// <inheritdoc/>
@@ -180,6 +188,9 @@ public sealed class OpenSubsonicSourceDraft : SourceDraft
     public override bool Unread => this.CanRead && !this.Reading && !this._read.IsRead(this.Asked);
 
     /// <inheritdoc/>
+    public override bool Unaccepted => this.CanRead && this.Written != this._accepted;
+
+    /// <inheritdoc/>
     public override string ReadFailed => "source.librariesFailed";
 
     /// <inheritdoc/>
@@ -211,6 +222,12 @@ public sealed class OpenSubsonicSourceDraft : SourceDraft
     /// The server and the user whose libraries the fields choose among; <see langword="null"/> while they do not tell
     /// </summary>
     private Account? Asked => this.Server is Uri server ? new Account(server, this.Credentials.Username) : null;
+
+    /// <summary>
+    /// What the fields enter the server with; <see langword="null"/> while they do not tell the server
+    /// </summary>
+    private Access? Written =>
+        this.Asked is Account account ? new Access(account, this.Credentials.Password, this.Certificate) : null;
 
     /// <summary>
     /// The user has a password, written or kept
@@ -247,6 +264,14 @@ public sealed class OpenSubsonicSourceDraft : SourceDraft
     /// <param name="Server">The address of the server</param>
     /// <param name="Username">The user</param>
     private sealed record Account(Uri Server, string Username);
+
+    /// <summary>
+    /// What a user enters a server with
+    /// </summary>
+    /// <param name="Account">The user</param>
+    /// <param name="Password">The password, empty for the stored one</param>
+    /// <param name="Certificate">The fingerprint of the certificate accepted, if any</param>
+    private sealed record Access(Account Account, string Password, string? Certificate);
 
     #endregion
 }

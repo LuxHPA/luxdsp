@@ -76,6 +76,11 @@ public abstract class SourceDraft
     public abstract bool IsSaved { get; }
 
     /// <summary>
+    /// The draft has a control, as the saved source, which is of this kind: the state of that control shows
+    /// </summary>
+    public virtual bool ShowsControl => this.IsSaved;
+
+    /// <summary>
     /// The fields differ from the saved source
     /// </summary>
     public abstract bool Dirty { get; }
@@ -89,6 +94,12 @@ public abstract class SourceDraft
     /// The fields choose among values not read yet from the music server of the draft
     /// </summary>
     public virtual bool Unread => false;
+
+    /// <summary>
+    /// The music server has yet to accept the user and the certificate of the draft, which <see cref="ReadAsync"/>
+    /// tries
+    /// </summary>
+    public virtual bool Unaccepted => false;
 
     /// <summary>
     /// The key of the text of a failed <see cref="ReadAsync"/>
