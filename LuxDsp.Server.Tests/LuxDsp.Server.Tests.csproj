@@ -2,6 +2,9 @@
 
   <PropertyGroup>
     <IsPackable>false</IsPackable>
+    <!-- A background collection drops the unused part of a thread's allocation buffer without taking it off the bytes
+         the thread allocated, which the tests of the allocations read. -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
   </PropertyGroup>
 
   <ItemGroup>
