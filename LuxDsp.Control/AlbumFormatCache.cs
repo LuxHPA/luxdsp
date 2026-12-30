@@ -80,6 +80,23 @@ public sealed class AlbumFormatCache
     }
 
     /// <summary>
+    /// The formats of albums, as <see cref="IMusicLibrary.GetAlbumFormatsAsync"/> gives them
+    /// </summary>
+    /// <param name="albums">The references of the albums</param>
+    /// <param name="cancellationToken">Stops the readings</param>
+    /// <returns>The formats, in the order of the references</returns>
+    public async Task<IReadOnlyList<AlbumFormat>> GetAsync(
+        IReadOnlyList<LibraryRef> albums, CancellationToken cancellationToken)
+    {
+        TrackFormat[] formats = await Task.WhenAll(albums.Select(album => this.GetAsync(album.Id, cancellationToken)));
+        return
+        [
+            .. albums.Select((album, index) => new AlbumFormat(
+                album.Term, formats[index].Codec, formats[index].SampleRate, formats[index].BitDepth, false)),
+        ];
+    }
+
+    /// <summary>
     /// The format of an album when it was already read
     /// </summary>
     /// <param name="albumId">The id of the album</param>

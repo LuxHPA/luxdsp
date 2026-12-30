@@ -219,7 +219,7 @@ internal sealed class LmsLibrary
     /// <exception cref="ControlException">No such artist: <see cref="ControlErrorKind.NotFound"/></exception>
     public Task<ArtistDetail> GetArtistAsync(string artistRef, int offset, int count, CancellationToken cancellationToken)
     {
-        LmsLibraryRef artist = LmsLibraryRef.Parse(artistRef, LmsLibraryRef.Artist);
+        LibraryRef artist = LmsLibraryRef.Parse(artistRef, LmsLibraryRef.Artist);
         return this.ArtistAsync(artist.Term, new string[] { artist.Term }, offset, count, cancellationToken);
     }
 
@@ -236,10 +236,10 @@ internal sealed class LmsLibrary
     /// <exception cref="ControlException">No such album, or an album without artist: <see cref="ControlErrorKind.NotFound"/></exception>
     public async Task<ArtistDetail> GetArtistAlbumsAsync(string albumRef, int offset, int count, CancellationToken cancellationToken)
     {
-        LmsLibraryRef album = LmsLibraryRef.Parse(albumRef, LmsLibraryRef.Album);
+        LibraryRef album = LmsLibraryRef.Parse(albumRef, LmsLibraryRef.Album);
         LmsAlbumList found = await this._calls.CallAsync(token => this._calls.Rpc.GetAlbumsAsync(0, 1, new string[] { album.Term }, AlbumTags, token), cancellationToken);
         LmsAlbum first = found.Albums?.FirstOrDefault() ?? throw new ControlException(ControlErrorKind.NotFound, $"unknown album {albumRef}");
-        string artist = LmsLibraryRef.TermOf(LmsLibraryRef.Artist, first.ArtistId)
+        string artist = LibraryRef.TermOf(LmsLibraryRef.Artist, first.ArtistId)
                         ?? throw new ControlException(ControlErrorKind.NotFound, $"album {albumRef} has no artist");
         ArtistDetail detail = await this.ArtistAsync(
             artist, new string[] { artist, "role_id:ALBUMARTIST", "compilation:0", "sort:album" }, 0, offset + count + 1, cancellationToken);
@@ -257,7 +257,7 @@ internal sealed class LmsLibrary
     /// <exception cref="ControlException">No such album: <see cref="ControlErrorKind.NotFound"/></exception>
     public async Task<AlbumDetail> GetAlbumAsync(string albumRef, int offset, int count, CancellationToken cancellationToken)
     {
-        LmsLibraryRef album = LmsLibraryRef.Parse(albumRef, LmsLibraryRef.Album);
+        LibraryRef album = LmsLibraryRef.Parse(albumRef, LmsLibraryRef.Album);
         LmsAlbumList found = await this._calls.CallAsync(token => this._calls.Rpc.GetAlbumsAsync(0, 1, new string[] { album.Term }, AlbumTags, token), cancellationToken);
         LmsAlbum first = found.Albums?.FirstOrDefault() ?? throw new ControlException(ControlErrorKind.NotFound, $"unknown album {albumRef}");
         if (first.Id is not null)
@@ -278,7 +278,7 @@ internal sealed class LmsLibrary
     /// <exception cref="ControlException">No such album: <see cref="ControlErrorKind.NotFound"/></exception>
     public async Task<AlbumInfo> GetAlbumInfoAsync(string albumRef, CancellationToken cancellationToken)
     {
-        LmsLibraryRef album = LmsLibraryRef.Parse(albumRef, LmsLibraryRef.Album);
+        LibraryRef album = LmsLibraryRef.Parse(albumRef, LmsLibraryRef.Album);
         LmsAlbumList found = await this._calls.CallAsync(token => this._calls.Rpc.GetAlbumsAsync(0, 1, new string[] { album.Term }, AlbumTags, token), cancellationToken);
         LmsAlbum first = found.Albums?.FirstOrDefault() ?? throw new ControlException(ControlErrorKind.NotFound, $"unknown album {albumRef}");
         List<LmsTrack> tracks = new List<LmsTrack>();
@@ -310,7 +310,7 @@ internal sealed class LmsLibrary
     /// <exception cref="ControlException">No such genre: <see cref="ControlErrorKind.NotFound"/></exception>
     public async Task<GenreDetail> GetGenreAsync(string genreRef, int offset, int count, CancellationToken cancellationToken)
     {
-        LmsLibraryRef genre = LmsLibraryRef.Parse(genreRef, LmsLibraryRef.Genre);
+        LibraryRef genre = LmsLibraryRef.Parse(genreRef, LmsLibraryRef.Genre);
         LmsGenreList found = await this._calls.CallAsync(token => this._calls.Rpc.GetGenresAsync(0, 1, new string[] { genre.Term }, token), cancellationToken);
         LmsGenre first = found.Genres?.FirstOrDefault() ?? throw new ControlException(ControlErrorKind.NotFound, $"unknown genre {genreRef}");
         return new GenreDetail(GenreOf(first), await this.AlbumsAsync(new string[] { genre.Term }, offset, count, cancellationToken));
@@ -327,7 +327,7 @@ internal sealed class LmsLibrary
     /// <exception cref="ControlException">No such playlist: <see cref="ControlErrorKind.NotFound"/></exception>
     public async Task<PlaylistDetail> GetPlaylistAsync(string playlistRef, int offset, int count, CancellationToken cancellationToken)
     {
-        LmsLibraryRef playlist = LmsLibraryRef.Parse(playlistRef, LmsLibraryRef.Playlist);
+        LibraryRef playlist = LmsLibraryRef.Parse(playlistRef, LmsLibraryRef.Playlist);
         LmsPlaylistTrackList tracks = await this._calls.CallAsync(
             token => this._calls.Rpc.GetPlaylistTracksAsync(playlist.Id, offset, Math.Clamp(count, 0, LmsCalls.MaxPage), TrackTags, token), cancellationToken);
         string name = tracks.PlaylistTitle ?? throw new ControlException(ControlErrorKind.NotFound, $"unknown playlist {playlistRef}");
@@ -350,7 +350,7 @@ internal sealed class LmsLibrary
             throw new ControlException(ControlErrorKind.Failed, $"a playlist named {name} exists");
 
         string id = created.PlaylistId ?? throw new ControlException(ControlErrorKind.Failed, "LMS did not create the playlist");
-        return new Playlist(new LmsLibraryRef(LmsLibraryRef.Playlist, id).Term, name, 0, null, true, false);
+        return new Playlist(new LibraryRef(LmsLibraryRef.Playlist, id).Term, name, 0, null, true, false);
     }
 
     /// <summary>
@@ -446,12 +446,10 @@ internal sealed class LmsLibrary
     /// <param name="cancellationToken">Stops the queries</param>
     /// <returns>The formats, in the order of the references</returns>
     /// <exception cref="ControlException">A reference is not of an album: <see cref="ControlErrorKind.NotFound"/></exception>
-    public async Task<IReadOnlyList<AlbumFormat>> GetAlbumFormatsAsync(IReadOnlyList<string> albumRefs, CancellationToken cancellationToken)
+    public Task<IReadOnlyList<AlbumFormat>> GetAlbumFormatsAsync(IReadOnlyList<string> albumRefs, CancellationToken cancellationToken)
     {
-        LmsLibraryRef[] albums = [.. albumRefs.Select(albumRef => LmsLibraryRef.Parse(albumRef, LmsLibraryRef.Album))];
-        TrackFormat[] formats = await Task.WhenAll(
-            albums.Select(album => this._formats.GetAsync(album.Id, cancellationToken)));
-        return [.. albums.Select((album, index) => new AlbumFormat(album.Term, formats[index].Codec, formats[index].SampleRate, formats[index].BitDepth, false))];
+        LibraryRef[] albums = [.. albumRefs.Select(albumRef => LmsLibraryRef.Parse(albumRef, LmsLibraryRef.Album))];
+        return this._formats.GetAsync(albums, cancellationToken);
     }
 
     /// <summary>
@@ -516,7 +514,7 @@ internal sealed class LmsLibrary
         for (int index = 0; index < saved.Count; index++)
         {
             string id = saved[index].Id!;
-            playlists.Add(new Playlist(new LmsLibraryRef(LmsLibraryRef.Playlist, id).Term, saved[index].Name ?? id, counts[index].Count, null, true, false));
+            playlists.Add(new Playlist(new LibraryRef(LmsLibraryRef.Playlist, id).Term, saved[index].Name ?? id, counts[index].Count, null, true, false));
         }
         return new Page<Playlist>(offset, list.Count ?? 0, playlists);
     }
@@ -576,7 +574,7 @@ internal sealed class LmsLibrary
     /// <returns>The format</returns>
     private async Task<TrackFormat> ReadFormatAsync(string id, CancellationToken cancellationToken)
     {
-        string[] filters = { new LmsLibraryRef(LmsLibraryRef.Album, id).Term, "sort:tracknum" };
+        string[] filters = { new LibraryRef(LmsLibraryRef.Album, id).Term, "sort:tracknum" };
         LmsTrackList first = await this._calls.CallAsync(
             token => this._calls.Rpc.GetTracksAsync(0, 1, filters, FormatTags, token), cancellationToken);
         LmsTrack? track = first.Tracks?.FirstOrDefault();
@@ -590,7 +588,7 @@ internal sealed class LmsLibrary
     /// <param name="item">A track, an album, an artist or a saved playlist</param>
     /// <param name="cancellationToken">Stops the queries</param>
     /// <returns>The addresses</returns>
-    private async Task<IReadOnlyList<string>> UrlsAsync(LmsLibraryRef item, CancellationToken cancellationToken)
+    private async Task<IReadOnlyList<string>> UrlsAsync(LibraryRef item, CancellationToken cancellationToken)
     {
         string[] filters = item.Key switch
         {
@@ -685,7 +683,7 @@ internal sealed class LmsLibrary
     /// <returns>The artist</returns>
     private static Artist ArtistOf(LmsArtist artist)
     {
-        return new Artist(new LmsLibraryRef(LmsLibraryRef.Artist, artist.Id ?? "").Term, artist.Name ?? "", null, false);
+        return new Artist(new LibraryRef(LmsLibraryRef.Artist, artist.Id ?? "").Term, artist.Name ?? "", null, false);
     }
 
     /// <summary>
@@ -702,13 +700,13 @@ internal sealed class LmsLibrary
             year = parsed;
 
         return new Album(
-            new LmsLibraryRef(LmsLibraryRef.Album, album.Id ?? "").Term,
+            new LibraryRef(LmsLibraryRef.Album, album.Id ?? "").Term,
             album.Album ?? "",
             album.Artist,
             year,
             LmsImageKey.Of(album),
             false,
-            ArtistRef: LmsLibraryRef.TermOf(LmsLibraryRef.Artist, album.ArtistId),
+            ArtistRef: LibraryRef.TermOf(LmsLibraryRef.Artist, album.ArtistId),
             Codec: format?.Codec,
             SampleRate: format?.SampleRate,
             BitDepth: format?.BitDepth);
@@ -730,7 +728,7 @@ internal sealed class LmsLibrary
             disc = parsedDisc;
 
         return new Track(
-            new LmsLibraryRef(LmsLibraryRef.Track, track.Id ?? "").Term,
+            new LibraryRef(LmsLibraryRef.Track, track.Id ?? "").Term,
             track.Title ?? track.Url ?? "",
             track.Artist ?? track.AlbumArtist,
             track.Album,
@@ -739,8 +737,8 @@ internal sealed class LmsLibrary
             disc,
             LmsImageKey.Of(track),
             false,
-            LmsLibraryRef.TermOf(LmsLibraryRef.Album, track.AlbumId),
-            LmsLibraryRef.TermOf(LmsLibraryRef.Artist, track.ArtistId));
+            LibraryRef.TermOf(LmsLibraryRef.Album, track.AlbumId),
+            LibraryRef.TermOf(LmsLibraryRef.Artist, track.ArtistId));
     }
 
     /// <summary>
@@ -764,7 +762,7 @@ internal sealed class LmsLibrary
     /// <returns>The genre</returns>
     private static Genre GenreOf(LmsGenre genre)
     {
-        return new Genre(new LmsLibraryRef(LmsLibraryRef.Genre, genre.Id ?? "").Term, genre.Name ?? "", false);
+        return new Genre(new LibraryRef(LmsLibraryRef.Genre, genre.Id ?? "").Term, genre.Name ?? "", false);
     }
 
     /// <summary>

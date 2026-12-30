@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using LuxDsp.Control;
+
 namespace LuxDsp.Sources.Lms;
 
 /// <summary>
@@ -38,4 +40,4 @@ public sealed record LmsFavoritesChanged : LmsNotification;
 /// The connection to the Cometd interface changed state
 /// </summary>
 /// <param name="State">The new state</param>
-public sealed record LmsConnectionChanged(LmsConnectionState State) : LmsNotification;
+public sealed record LmsConnectionChanged(ControlState State) : LmsNotification;

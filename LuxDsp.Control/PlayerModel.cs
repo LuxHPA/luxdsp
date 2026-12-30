@@ -446,7 +446,31 @@ public sealed record IndexLetter(char Letter, int Offset)
 /// <param name="Offset">The index of the first item</param>
 /// <param name="Total">The number of items of the whole list</param>
 /// <param name="Items">The items</param>
-public sealed record Page<T>(int Offset, int Total, IReadOnlyList<T> Items);
+public sealed record Page<T>(int Offset, int Total, IReadOnlyList<T> Items)
+{
+    #region Public methods
+
+    /// <summary>
+    /// A page of a list read whole
+    /// </summary>
+    /// <param name="all">The whole list</param>
+    /// <param name="offset">The index of the first item</param>
+    /// <param name="count">Most items kept</param>
+    /// <returns>The page</returns>
+    public static Page<T> Of(IReadOnlyList<T> all, int offset, int count) =>
+        new Page<T>(offset, all.Count, [.. all.Skip(offset).Take(count)]);
+
+    /// <summary>
+    /// The page with each item as another one
+    /// </summary>
+    /// <typeparam name="TResult">The kind of the items of the result</typeparam>
+    /// <param name="map">Makes the item of the result</param>
+    /// <returns>The page</returns>
+    public Page<TResult> Map<TResult>(Func<T, TResult> map) =>
+        new Page<TResult>(this.Offset, this.Total, [.. this.Items.Select(map)]);
+
+    #endregion
+}
 
 /// <summary>
 /// An artist of the library or of an online service
@@ -581,7 +605,50 @@ public sealed record Playlist(
 /// </param>
 /// <param name="Album">The album of the library the item stands for, which opens in place of the item</param>
 public sealed record CatalogItem(
-    string Ref, CatalogKind Kind, string Title, string? Subtitle, string? ImageKey, bool Playable, bool Queues, Album? Album = null);
+    string Ref, CatalogKind Kind, string Title, string? Subtitle, string? ImageKey, bool Playable, bool Queues, Album? Album = null)
+{
+    #region Static fields
+
+    /// <summary>
+    /// The folders of the favorites of a music server that keeps apart those of each kind
+    /// </summary>
+    public static readonly IReadOnlyList<CatalogItem> FavoriteFolders =
+    [
+        new CatalogItem("favorites:albums", CatalogKind.Folder, "Albums", null, null, false, false),
+        new CatalogItem("favorites:artists", CatalogKind.Folder, "Artists", null, null, false, false),
+        new CatalogItem("favorites:tracks", CatalogKind.Folder, "Tracks", null, null, false, false),
+    ];
+
+    #endregion
+
+    #region Public methods
+
+    /// <summary>
+    /// An album as an item of a catalog, which stands for the album
+    /// </summary>
+    /// <param name="album">The album</param>
+    /// <returns>The item</returns>
+    public static CatalogItem Of(Album album) =>
+        new CatalogItem(album.Ref, CatalogKind.Folder, album.Title, album.Artist, album.ImageKey, true, true, album);
+
+    /// <summary>
+    /// An artist as a folder of its albums, which plays
+    /// </summary>
+    /// <param name="artist">The artist</param>
+    /// <returns>The item</returns>
+    public static CatalogItem Of(Artist artist) =>
+        new CatalogItem(artist.Ref, CatalogKind.Folder, artist.Name, null, artist.ImageKey, true, true);
+
+    /// <summary>
+    /// A track as an item of a catalog, which plays
+    /// </summary>
+    /// <param name="track">The track</param>
+    /// <returns>The item</returns>
+    public static CatalogItem Of(Track track) =>
+        new CatalogItem(track.Ref, CatalogKind.Content, track.Title, track.Artist, track.ImageKey, true, true);
+
+    #endregion
+}
 
 /// <summary>
 /// What an item of a catalog is

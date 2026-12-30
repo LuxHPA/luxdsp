@@ -272,7 +272,7 @@ public sealed partial class RoonPlayerControl
                 .Select(AlbumOf)
                 .ToList();
         }, cancellationToken);
-        return new Page<Album>(offset, albums.Count, [.. albums.Skip(offset).Take(count)]);
+        return Page<Album>.Of(albums, offset, count);
     }
 
     /// <inheritdoc/>

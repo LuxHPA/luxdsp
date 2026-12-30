@@ -31,16 +31,6 @@ public sealed partial class RoonPlayerControl
     #region Static fields
 
     /// <summary>
-    /// The folders of the favorites
-    /// </summary>
-    private static readonly CatalogItem[] s_favorites =
-    [
-        new CatalogItem("favorites:albums", CatalogKind.Folder, "Albums", null, null, false, false),
-        new CatalogItem("favorites:artists", CatalogKind.Folder, "Artists", null, null, false, false),
-        new CatalogItem("favorites:tracks", CatalogKind.Folder, "Tracks", null, null, false, false),
-    ];
-
-    /// <summary>
     /// The streaming services of the Core and their lists
     /// </summary>
     private static readonly StreamingService[] s_services =
@@ -126,7 +116,7 @@ public sealed partial class RoonPlayerControl
     public Task<Page<CatalogItem>> GetFavoritesAsync(string playerId, int offset, int count, CancellationToken cancellationToken)
     {
         this.KeyOf(playerId);
-        return Task.FromResult(new Page<CatalogItem>(offset, s_favorites.Length, [.. Slice(s_favorites, offset, count)]));
+        return Task.FromResult(Page<CatalogItem>.Of(CatalogItem.FavoriteFolders, offset, count));
     }
 
     /// <inheritdoc/>
@@ -139,9 +129,9 @@ public sealed partial class RoonPlayerControl
             case "favorites":
                 return new CatalogFolder(false, false, await this.FavoritesFolderAsync(folderRef, ValueOf(folderRef, kind), offset, count, cancellationToken));
             case "artist":
-                return new CatalogFolder(true, true, ItemsOf((await this.GetArtistAsync(folderRef, offset, count, cancellationToken)).Albums, AlbumItem));
+                return new CatalogFolder(true, true, (await this.GetArtistAsync(folderRef, offset, count, cancellationToken)).Albums.Map(CatalogItem.Of));
             case "playlist":
-                return new CatalogFolder(true, true, ItemsOf((await this.GetPlaylistAsync(folderRef, offset, count, cancellationToken)).Tracks, TrackItem));
+                return new CatalogFolder(true, true, (await this.GetPlaylistAsync(folderRef, offset, count, cancellationToken)).Tracks.Map(CatalogItem.Of));
             default:
                 StreamingService service = s_services.FirstOrDefault(service => service.Key == kind)
                                            ?? throw new ControlException(ControlErrorKind.NotFound, $"unknown folder {folderRef}");
@@ -185,16 +175,6 @@ public sealed partial class RoonPlayerControl
     #region Private methods
 
     /// <summary>
-    /// A page of the items of a library as items of a catalog
-    /// </summary>
-    /// <param name="page">The page</param>
-    /// <param name="item">The item of an item of the library</param>
-    /// <typeparam name="T">The items of the library</typeparam>
-    /// <returns>The page of items of the catalog</returns>
-    private static Page<CatalogItem> ItemsOf<T>(Page<T> page, Func<T, CatalogItem> item) =>
-        new Page<CatalogItem>(page.Offset, page.Total, [.. page.Items.Select(item)]);
-
-    /// <summary>
     /// A page of a list of a streaming service as items of a catalog
     /// </summary>
     /// <param name="read">Reads the page</param>
@@ -210,19 +190,11 @@ public sealed partial class RoonPlayerControl
     }
 
     /// <summary>
-    /// An album as an item of a catalog, which stands for the album
-    /// </summary>
-    /// <param name="album">The album</param>
-    /// <returns>The item</returns>
-    private static CatalogItem AlbumItem(Album album) =>
-        new CatalogItem(album.Ref, CatalogKind.Folder, album.Title, album.Artist, album.ImageKey, true, true, album);
-
-    /// <summary>
     /// An album of the library or of a streaming service as an item of a catalog, which stands for the album
     /// </summary>
     /// <param name="album">The album</param>
     /// <returns>The item</returns>
-    private static CatalogItem AlbumItem(AlbumLite album) => AlbumItem(AlbumOf(album));
+    private static CatalogItem AlbumItem(AlbumLite album) => CatalogItem.Of(AlbumOf(album));
 
     /// <summary>
     /// An artist of a streaming service as a folder of its albums on the service
@@ -240,19 +212,11 @@ public sealed partial class RoonPlayerControl
         false);
 
     /// <summary>
-    /// A track as an item of a catalog, which plays
-    /// </summary>
-    /// <param name="track">The track</param>
-    /// <returns>The item</returns>
-    private static CatalogItem TrackItem(Track track) =>
-        new CatalogItem(track.Ref, CatalogKind.Content, track.Title, track.Artist, track.ImageKey, true, true);
-
-    /// <summary>
     /// A track of the library or of a streaming service as an item of a catalog, which plays
     /// </summary>
     /// <param name="track">The track</param>
     /// <returns>The item</returns>
-    private static CatalogItem TrackItem(TrackLite track) => TrackItem(TrackOf(track));
+    private static CatalogItem TrackItem(TrackLite track) => CatalogItem.Of(TrackOf(track));
 
     /// <summary>
     /// A playlist of the Core or of a streaming service as a folder of its tracks, which plays
@@ -296,21 +260,21 @@ public sealed partial class RoonPlayerControl
             case "albums":
                 Page<Album> albums = await this.AlbumsAsync(
                     new AlbumQueryCriteria { Ordering = AlbumsBy(LibrarySort.Name), RequireIsFavorite = true }, offset, count, cancellationToken);
-                return ItemsOf(albums, AlbumItem);
+                return albums.Map(CatalogItem.Of);
             case "artists":
                 Page<Artist> artists = await this.ArtistsAsync(
                     new PerformerQueryCriteria { RequireIsFavorite = true, Ordering = new PerformerQueryOrdering { Ordering = PerformerOrdering.Name } },
                     offset,
                     count,
                     cancellationToken);
-                return ItemsOf(artists, artist => new CatalogItem(artist.Ref, CatalogKind.Folder, artist.Name, null, artist.ImageKey, true, true));
+                return artists.Map(CatalogItem.Of);
             case "tracks":
                 Page<Track> tracks = await this.TracksAsync(
                     new TrackQueryCriteria { RequireIsFavorite = true, Ordering = new TrackQueryOrdering { Ordering = TrackOrdering.TrackTitle } },
                     offset,
                     count,
                     cancellationToken);
-                return ItemsOf(tracks, TrackItem);
+                return tracks.Map(CatalogItem.Of);
             default:
                 throw new ControlException(ControlErrorKind.NotFound, $"unknown folder {folderRef}");
         }

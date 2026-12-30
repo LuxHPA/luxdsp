@@ -1,9 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-using System.Buffers.Text;
+using LuxDsp.Control;
 using System.Globalization;
-using System.Text;
 
 namespace LuxDsp.Sources.Lms;
 
@@ -37,9 +36,9 @@ internal static class LmsImageKey
     public static string? Of(LmsTrack track)
     {
         if (!string.IsNullOrEmpty(track.CoverId))
-            return Encode(Cover + track.CoverId);
+            return TextKey.Of(Cover + track.CoverId);
         if (!string.IsNullOrEmpty(track.ArtworkUrl))
-            return Encode(Address + track.ArtworkUrl);
+            return TextKey.Of(Address + track.ArtworkUrl);
         return null;
     }
 
@@ -51,9 +50,9 @@ internal static class LmsImageKey
     public static string? Of(LmsAlbum album)
     {
         if (!string.IsNullOrEmpty(album.ArtworkTrackId))
-            return Encode(Cover + album.ArtworkTrackId);
+            return TextKey.Of(Cover + album.ArtworkTrackId);
         if (!string.IsNullOrEmpty(album.ArtworkUrl))
-            return Encode(Address + album.ArtworkUrl);
+            return TextKey.Of(Address + album.ArtworkUrl);
         return null;
     }
 
@@ -72,7 +71,7 @@ internal static class LmsImageKey
         if (path.StartsWith("html/", StringComparison.Ordinal) || path.StartsWith("plugins/", StringComparison.Ordinal))
             return null;
 
-        return Encode(Address + item.Image);
+        return TextKey.Of(Address + item.Image);
     }
 
     /// <summary>
@@ -86,15 +85,9 @@ internal static class LmsImageKey
     /// <returns>The path, or <see langword="null"/> when the key is not one of these</returns>
     public static string? ServerPath(string key, int pixels)
     {
-        string text;
-        try
-        {
-            text = Encoding.UTF8.GetString(Base64Url.DecodeFromChars(key));
-        }
-        catch (FormatException)
-        {
+        string? text = TextKey.TextOf(key);
+        if (text is null)
             return null;
-        }
 
         string size = string.Create(CultureInfo.InvariantCulture, $"{pixels}x{pixels}");
         if (text.StartsWith(Cover, StringComparison.Ordinal))
@@ -117,20 +110,6 @@ internal static class LmsImageKey
 
         string extension = Path.GetExtension(path);
         return $"/{path.Substring(0, path.Length - extension.Length)}_{size}{extension}";
-    }
-
-    #endregion
-
-    #region Private methods
-
-    /// <summary>
-    /// <paramref name="text"/> in base64url
-    /// </summary>
-    /// <param name="text">The key before encoding</param>
-    /// <returns>The key</returns>
-    private static string Encode(string text)
-    {
-        return Base64Url.EncodeToString(Encoding.UTF8.GetBytes(text));
     }
 
     #endregion

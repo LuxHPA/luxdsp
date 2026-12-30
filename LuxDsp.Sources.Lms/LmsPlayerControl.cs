@@ -5,7 +5,6 @@ using Microsoft.Extensions.Logging;
 using LuxDsp.Control;
 using System.Data.Common;
 using System.Globalization;
-using System.Net;
 using System.Text.Json;
 
 namespace LuxDsp.Sources.Lms;
@@ -485,7 +484,7 @@ public sealed partial class LmsPlayerControl : IPlayerControl
         }
 
         // An item of the library plays through playlistcontrol
-        LmsLibraryRef item = LmsLibraryRef.Parse(
+        LibraryRef item = LmsLibraryRef.Parse(
             play.Ref, LmsLibraryRef.Artist, LmsLibraryRef.Album, LmsLibraryRef.Track, LmsLibraryRef.Genre, LmsLibraryRef.Playlist);
         if (play.Action == ItemAction.PlayShuffled)
         {
@@ -527,19 +526,13 @@ public sealed partial class LmsPlayerControl : IPlayerControl
     {
         string path = LmsImageKey.ServerPath(key, pixels)
             ?? throw new ControlException(ControlErrorKind.NotFound, $"unknown image {key}");
-        return this._calls.CallAsync(
+        return this._calls.GetImageAsync(
+            key,
             async token =>
             {
                 using HttpRequestMessage request = new HttpRequestMessage(HttpMethod.Get, this._server.Endpoint(path));
                 request.Headers.Authorization = this._server.Authorization();
-                using HttpResponseMessage response = await this._http.SendAsync(request, token);
-                if (response.StatusCode == HttpStatusCode.NotFound)
-                    throw new ControlException(ControlErrorKind.NotFound, $"LMS has no image {key}");
-
-                response.EnsureSuccessStatusCode();
-                string? type = response.Content.Headers.ContentType?.MediaType;
-                byte[] content = await response.Content.ReadAsByteArrayAsync(token);
-                return new ControlImage(content, type is not null && type.StartsWith("image/", StringComparison.Ordinal) ? type : "image/jpeg");
+                return await this._http.SendAsync(request, token);
             },
             cancellationToken);
     }
@@ -746,12 +739,7 @@ public sealed partial class LmsPlayerControl : IPlayerControl
                 switch (notification)
                 {
                     case LmsConnectionChanged changed:
-                        this.State.Publish(changed.State switch
-                        {
-                            LmsConnectionState.Connected => ControlState.Connected,
-                            LmsConnectionState.CredentialsRejected => ControlState.CredentialsRejected,
-                            _ => ControlState.Unreachable,
-                        });
+                        this.State.Publish(changed.State);
                         break;
                     case LmsServerStatusChanged serverStatus:
                         this._library.TakeServerStatus(serverStatus.Status);

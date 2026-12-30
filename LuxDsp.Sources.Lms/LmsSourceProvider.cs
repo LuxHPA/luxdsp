@@ -82,7 +82,7 @@ public sealed class LmsSourceProvider : ISourceProvider
         if (lms.Control is not null && lms.Control.Port == 0)
             return "source.control.port must be 1..65535";
 
-        return lms.Control?.Credentials?.Problem();
+        return lms.Control?.Credentials?.Problem("LMS", basic: true);
     }
 
     #endregion

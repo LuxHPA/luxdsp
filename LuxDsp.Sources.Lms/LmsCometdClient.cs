@@ -2,12 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using Microsoft.Extensions.Logging;
+using LuxDsp.Control;
 using LuxDsp.Sources.Lms.Cometd;
 using LuxDsp.Sources.Lms.Json;
 using System.Buffers;
 using System.Globalization;
 using System.IO.Pipelines;
-using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Threading.Channels;
@@ -43,16 +43,6 @@ public sealed partial class LmsCometdClient
     #region Static fields
 
     /// <summary>
-    /// What the wait before a new handshake grows by at each failure
-    /// </summary>
-    private static readonly TimeSpan s_backoffStep = TimeSpan.FromSeconds(1);
-
-    /// <summary>
-    /// Longest wait before a new handshake
-    /// </summary>
-    private static readonly TimeSpan s_maxBackoff = TimeSpan.FromSeconds(10);
-
-    /// <summary>
     /// Longest silence of the stream before the connection counts as broken: the server status comes at least once
     /// a minute
     /// </summary>
@@ -68,9 +58,9 @@ public sealed partial class LmsCometdClient
     private readonly HttpClient _http;
 
     /// <summary>
-    /// The log of the connection
+    /// Opens the sessions one after the other, and tells whether LMS is connected
     /// </summary>
-    private readonly ILogger _logger;
+    private readonly ServerConnection _connection;
 
     /// <summary>
     /// The address of <c>/cometd</c>
@@ -98,8 +88,8 @@ public sealed partial class LmsCometdClient
     private readonly Dictionary<string, string> _statusRequests = new Dictionary<string, string>();
 
     /// <summary>
-    /// Serializes the access to <see cref="_followed"/>, <see cref="_connectedPlayers"/>,
-    /// <see cref="_statusRequests"/>, <see cref="_state"/> and <see cref="_connected"/>
+    /// Serializes the access to <see cref="_followed"/>, <see cref="_connectedPlayers"/> and
+    /// <see cref="_statusRequests"/>
     /// </summary>
     private readonly Lock _gate = new Lock();
 
@@ -112,16 +102,6 @@ public sealed partial class LmsCometdClient
     /// The players the last server status of the session lists as connected; null before the first one
     /// </summary>
     private HashSet<string>? _connectedPlayers;
-
-    /// <summary>
-    /// The last state published
-    /// </summary>
-    private LmsConnectionState? _state;
-
-    /// <summary>
-    /// Whether the current session connected
-    /// </summary>
-    private bool _connected;
 
     /// <summary>
     /// The id of the last message sent
@@ -141,7 +121,8 @@ public sealed partial class LmsCometdClient
     public LmsCometdClient(WebServer server, HttpClient http, ILogger logger)
     {
         this._http = http;
-        this._logger = logger;
+        this._connection = new ServerConnection(
+            "LMS", logger, state => this._notifications.Writer.TryWrite(new LmsConnectionChanged(state)));
         this._endpoint = server.Endpoint("/cometd");
         this._authorization = server.Authorization();
     }
@@ -187,50 +168,9 @@ public sealed partial class LmsCometdClient
     /// <param name="cancellationToken">Ends the connection</param>
     public async Task RunAsync(CancellationToken cancellationToken)
     {
-        TimeSpan backoff = TimeSpan.Zero;
         try
         {
-            while (true)
-            {
-                try
-                {
-                    await this.SessionAsync(cancellationToken);
-                }
-                catch (Exception error)
-                {
-                    if (error is HttpRequestException refused && refused.StatusCode == HttpStatusCode.Unauthorized)
-                    {
-                        this.Publish(LmsConnectionState.CredentialsRejected, error.Message);
-                    }
-                    else if (!cancellationToken.IsCancellationRequested
-                        && (error is HttpRequestException || error is IOException || error is InvalidDataException || error is JsonException
-                            || error is TimeoutException || error is OperationCanceledException))
-                    {
-                        this.Publish(LmsConnectionState.Unreachable, error.Message);
-                    }
-                    else
-                    {
-                        throw;
-                    }
-                }
-
-                lock (this._gate)
-                {
-                    if (this._connected)
-                    {
-                        backoff = TimeSpan.Zero;
-                        this._connected = false;
-                    }
-                }
-                backoff = backoff + s_backoffStep < s_maxBackoff ? backoff + s_backoffStep : s_maxBackoff;
-                await Task.Delay(backoff, cancellationToken);
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            // Cancellation ends the connection
-            if (!cancellationToken.IsCancellationRequested)
-                throw;
+            await this._connection.RunAsync(this.SessionAsync, cancellationToken);
         }
         finally
         {
@@ -545,11 +485,7 @@ public sealed partial class LmsCometdClient
 
             if (message.Channel == "/meta/connect" && message.Successful == true)
             {
-                lock (this._gate)
-                {
-                    this._connected = true;
-                }
-                this.Publish(LmsConnectionState.Connected, string.Empty);
+                this._connection.Connected();
                 continue;
             }
 
@@ -618,33 +554,6 @@ public sealed partial class LmsCometdClient
         {
             this._notifications.Writer.TryWrite(new LmsFavoritesChanged());
         }
-    }
-
-    /// <summary>
-    /// Logs a change of the state of the connection to LMS
-    /// </summary>
-    /// <param name="logger">The log</param>
-    /// <param name="state">The new state</param>
-    /// <param name="reason">Why the connection is not up; empty when it is</param>
-    [LoggerMessage(Level = LogLevel.Information, Message = "LMS connection state={State} reason={Reason}")]
-    private static partial void LogConnectionChanged(ILogger logger, LmsConnectionState state, string reason);
-
-    /// <summary>
-    /// Publishes and logs <paramref name="state"/> when it differs from the last state published
-    /// </summary>
-    /// <param name="state">The state of the connection</param>
-    /// <param name="reason">Why the connection is not up; empty when it is</param>
-    private void Publish(LmsConnectionState state, string reason)
-    {
-        lock (this._gate)
-        {
-            if (this._state == state)
-                return;
-            this._state = state;
-        }
-
-        LogConnectionChanged(this._logger, state, reason);
-        this._notifications.Writer.TryWrite(new LmsConnectionChanged(state));
     }
 
     /// <summary>

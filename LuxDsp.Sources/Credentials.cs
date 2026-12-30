@@ -4,12 +4,12 @@
 using LuxHPA.Protocol;
 using System.Text;
 
-namespace LuxDsp.Sources.Lms;
+namespace LuxDsp.Sources;
 
 /// <summary>
-/// The user and password of the web interface of LMS, when its password protection is on
+/// The user and password of a music server
 /// </summary>
-/// <param name="Username">The user name, without <c>:</c></param>
+/// <param name="Username">The user name</param>
 /// <param name="Password">The password</param>
 public sealed record Credentials(string Username, string Password)
 {
@@ -26,20 +26,23 @@ public sealed record Credentials(string Username, string Password)
 
     /// <summary>
     /// Why the credentials are out of bounds, or <see langword="null"/> when they hold: both
-    /// non-empty, at most <see cref="MaxTextBytes"/> bytes and without control characters, and
-    /// the user name without <c>:</c>, which HTTP basic authentication puts between the two
+    /// non-empty, at most <see cref="MaxTextBytes"/> bytes and without control characters, and, for
+    /// HTTP basic authentication, the user name without <c>:</c>, which goes between the two
     /// </summary>
+    /// <param name="server">The name of the music server in the problem</param>
+    /// <param name="basic">Whether the credentials travel in HTTP basic authentication</param>
     /// <returns>The problem, or <see langword="null"/> when the credentials hold</returns>
-    public string? Problem()
+    public string? Problem(string server, bool basic)
     {
-        string problem = $"LMS username and password must be 1 to {MaxTextBytes} bytes without control characters, and the username without ':'";
+        string problem = $"{server} username and password must be 1 to {MaxTextBytes} bytes without control characters"
+                         + (basic ? ", and the username without ':'" : "");
         foreach (string text in new string[] { this.Username, this.Password })
         {
             if (string.IsNullOrEmpty(text) || Encoding.UTF8.GetByteCount(text) > MaxTextBytes || text.Any(char.IsControl))
                 return problem;
         }
 
-        return this.Username.Contains(':') ? problem : null;
+        return basic && this.Username.Contains(':') ? problem : null;
     }
 
     #endregion

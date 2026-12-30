@@ -1,10 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
+using LuxDsp.Sources.Tests;
 using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.Logging;
 using System.Net;
 
 namespace LuxDsp.Sources.Lms.Tests;
@@ -17,22 +15,22 @@ internal sealed class FakeLms : IAsyncDisposable
     #region Fields
 
     /// <summary>
-    /// The web application that serves the handlers
+    /// The web server that runs the handlers
     /// </summary>
-    private readonly WebApplication _app;
+    private readonly LoopbackServer _web;
 
     #endregion
 
     #region Constructor
 
     /// <summary>
-    /// Wraps a started web application
+    /// Wraps a started web server
     /// </summary>
-    /// <param name="app">The started web application</param>
-    /// <param name="server">The address of <paramref name="app"/> with the credentials the clients send</param>
-    private FakeLms(WebApplication app, WebServer server)
+    /// <param name="web">The started web server</param>
+    /// <param name="server">The address of <paramref name="web"/> with the credentials the clients send</param>
+    private FakeLms(LoopbackServer web, WebServer server)
     {
-        this._app = app;
+        this._web = web;
         this.Server = server;
     }
 
@@ -47,30 +45,22 @@ internal sealed class FakeLms : IAsyncDisposable
     /// <returns>The started server</returns>
     public static async Task<FakeLms> StartAsync(Credentials? credentials)
     {
-        WebApplicationBuilder builder = WebApplication.CreateSlimBuilder();
-        builder.WebHost.UseUrls("http://127.0.0.1:0");
-        builder.Logging.ClearProviders();
-        WebApplication app = builder.Build();
-
         // The routes read the handlers of the instance created once the port is known
         FakeLms? fake = null;
-        app.MapPost("/jsonrpc.js", context => fake!.JsonRpc(context));
-        app.MapPost("/cometd", context => fake!.Cometd(context));
-        await app.StartAsync();
-
-        int port = new Uri(app.Urls.Single()).Port;
-        fake = new FakeLms(app, new WebServer(IPAddress.Loopback.ToString(), (ushort)port, credentials));
+        LoopbackServer web = await LoopbackServer.StartAsync(context => context.Request.Path.Value switch
+        {
+            "/jsonrpc.js" => fake!.JsonRpc(context),
+            "/cometd" => fake!.Cometd(context),
+            _ => NotFound(context),
+        });
+        fake = new FakeLms(web, new WebServer(IPAddress.Loopback.ToString(), (ushort)web.Address.Port, credentials));
         return fake;
     }
 
     /// <summary>
-    /// Stops and releases the web application
+    /// Stops and releases the web server
     /// </summary>
-    public async ValueTask DisposeAsync()
-    {
-        await this._app.StopAsync();
-        await this._app.DisposeAsync();
-    }
+    public ValueTask DisposeAsync() => this._web.DisposeAsync();
 
     #endregion
 

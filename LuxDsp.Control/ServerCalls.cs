@@ -1,0 +1,131 @@
+// SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+using LuxDsp.Sources;
+using System.Net;
+using System.Text.Json;
+
+namespace LuxDsp.Control;
+
+/// <summary>
+/// The HTTP requests of a control to its music server, each run with its failures as <see cref="ControlException"/>.
+/// The server refuses the credentials with a failure of status 401, which a client raises itself for a server that
+/// tells it in the body of the answer.
+/// </summary>
+public class ServerCalls
+{
+    #region Fields
+
+    /// <summary>
+    /// The name of the music server in the messages
+    /// </summary>
+    private readonly string _server;
+
+    /// <summary>
+    /// The state of the connection of the control, which tells a request the server did not answer from a server out of
+    /// reach
+    /// </summary>
+    private readonly Watch<ControlState> _state;
+
+    #endregion
+
+    #region Constructor
+
+    /// <summary>
+    /// Runs the requests to <paramref name="server"/> while the control is in <paramref name="state"/>
+    /// </summary>
+    /// <param name="server">The name of the music server in the messages</param>
+    /// <param name="state">The state of the connection of the control</param>
+    public ServerCalls(string server, Watch<ControlState> state)
+    {
+        this._server = server;
+        this._state = state;
+    }
+
+    #endregion
+
+    #region Public methods
+
+    /// <summary>
+    /// Runs a request, its failures as <see cref="ControlException"/>
+    /// </summary>
+    /// <param name="call">The request</param>
+    /// <param name="cancellationToken">Stops the request</param>
+    public async Task CallAsync(Func<CancellationToken, Task> call, CancellationToken cancellationToken)
+    {
+        await this.CallAsync(
+            async token =>
+            {
+                await call(token);
+                return true;
+            },
+            cancellationToken);
+    }
+
+    /// <summary>
+    /// Runs a request that answers, its failures as <see cref="ControlException"/>: refused credentials and a request
+    /// not answered while the control is not connected make the server unavailable, any other failure of the request a
+    /// failed request
+    /// </summary>
+    /// <typeparam name="T">The type of the answer</typeparam>
+    /// <param name="call">The request</param>
+    /// <param name="cancellationToken">Stops the request</param>
+    /// <returns>The answer</returns>
+    public async Task<T> CallAsync<T>(Func<CancellationToken, Task<T>> call, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await call(cancellationToken);
+        }
+        catch (Exception error)
+        {
+            HttpRequestException? httpError = error as HttpRequestException;
+            if (httpError is not null && httpError.StatusCode == HttpStatusCode.Unauthorized)
+                throw new ControlException(
+                    ControlErrorKind.Unavailable, $"{this._server} refused the credentials", error);
+
+            // A connection lost or timed out while the control is not connected is a server out of reach
+            bool notAnswered = httpError is { StatusCode: null } || error is TaskCanceledException;
+            if (notAnswered && !cancellationToken.IsCancellationRequested
+                && this._state.Current.Value != ControlState.Connected)
+                throw new ControlException(ControlErrorKind.Unavailable, $"{this._server} cannot be reached", error);
+
+            if (httpError is not null || error is IOException || error is InvalidDataException || error is JsonException
+                || (error is TaskCanceledException && !cancellationToken.IsCancellationRequested))
+                throw new ControlException(
+                    ControlErrorKind.Failed, $"{this._server} failed the request: {error.Message}", error);
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Reads an image, its failures as <see cref="ControlException"/>
+    /// </summary>
+    /// <param name="key">The key of the image, for the messages</param>
+    /// <param name="send">Sends the request of the image</param>
+    /// <param name="cancellationToken">Stops the request</param>
+    /// <returns>The image</returns>
+    /// <exception cref="ControlException">
+    /// The server has no such image: <see cref="ControlErrorKind.NotFound"/>
+    /// </exception>
+    public Task<ControlImage> GetImageAsync(
+        string key, Func<CancellationToken, Task<HttpResponseMessage>> send, CancellationToken cancellationToken)
+    {
+        return this.CallAsync(
+            async token =>
+            {
+                using HttpResponseMessage response = await send(token);
+                if (response.StatusCode == HttpStatusCode.NotFound)
+                    throw new ControlException(ControlErrorKind.NotFound, $"{this._server} has no image {key}");
+
+                response.EnsureSuccessStatusCode();
+                string? type = response.Content.Headers.ContentType?.MediaType;
+                byte[] content = await response.Content.ReadAsByteArrayAsync(token);
+                return new ControlImage(
+                    content, type is not null && type.StartsWith("image/", StringComparison.Ordinal) ? type : "image/jpeg");
+            },
+            cancellationToken);
+    }
+
+    #endregion
+}

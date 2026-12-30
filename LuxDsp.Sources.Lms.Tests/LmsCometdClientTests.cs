@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using LuxDsp.Control;
 using Microsoft.Extensions.Logging.Abstractions;
 using System.Text;
 using System.Text.Json;
@@ -97,7 +98,7 @@ public sealed class LmsCometdClientTests : IAsyncLifetime
         FakeCometd cometd = new FakeCometd { WriteSize = 7 };
         LmsCometdClient client = this.Start(cometd, Studio);
 
-        Assert.Equal(LmsConnectionState.Connected, (await NextAsync<LmsConnectionChanged>(client)).State);
+        Assert.Equal(ControlState.Connected, (await NextAsync<LmsConnectionChanged>(client)).State);
         LmsServerStatus server = (await NextAsync<LmsServerStatusChanged>(client)).Status;
         Assert.Equal(new string[] { "Cucina", "Studio" }, server.Players!.Select(serverPlayer => serverPlayer.Name));
         LmsPlayerStatusChanged player = await NextAsync<LmsPlayerStatusChanged>(client);
@@ -135,7 +136,7 @@ public sealed class LmsCometdClientTests : IAsyncLifetime
         FakeCometd cometd = new FakeCometd { FirstConnectAnswer = answer };
         LmsCometdClient client = this.Start(cometd, Studio);
 
-        Assert.Equal(LmsConnectionState.Connected, (await NextAsync<LmsConnectionChanged>(client)).State);
+        Assert.Equal(ControlState.Connected, (await NextAsync<LmsConnectionChanged>(client)).State);
         await NextAsync<LmsServerStatusChanged>(client);
         Assert.Equal(Studio, (await NextAsync<LmsPlayerStatusChanged>(client)).PlayerId);
 

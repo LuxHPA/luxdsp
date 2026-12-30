@@ -72,8 +72,8 @@ internal sealed class LmsFollowedPlayer
             track.Duration,
             LmsImageKey.Of(track),
             LmsLibraryRef.TrackTermOf(track),
-            LmsLibraryRef.TermOf(LmsLibraryRef.Album, track.AlbumId),
-            LmsLibraryRef.TermOf(LmsLibraryRef.Artist, track.ArtistId));
+            LibraryRef.TermOf(LmsLibraryRef.Album, track.AlbumId),
+            LibraryRef.TermOf(LmsLibraryRef.Artist, track.ArtistId));
     }
 
     /// <summary>
@@ -161,8 +161,8 @@ internal sealed class LmsFollowedPlayer
                 null,
                 this.FavoriteTrack == this.TrackKey ? this.Favorite : null,
                 LmsLibraryRef.TrackTermOf(track),
-                LmsLibraryRef.TermOf(LmsLibraryRef.Album, track.AlbumId),
-                LmsLibraryRef.TermOf(LmsLibraryRef.Artist, track.ArtistId),
+                LibraryRef.TermOf(LmsLibraryRef.Album, track.AlbumId),
+                LibraryRef.TermOf(LmsLibraryRef.Artist, track.ArtistId),
                 false);
         }
 
