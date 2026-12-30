@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using LuxDsp.Control;
-using System.Diagnostics;
 using System.Globalization;
 
 namespace LuxDsp.Sources.Lms;
@@ -22,9 +21,9 @@ internal sealed class LmsFollowedPlayer
     private readonly string _id;
 
     /// <summary>
-    /// The <see cref="Stopwatch"/> timestamp <see cref="Status"/> came at
+    /// The position <see cref="Status"/> told; <see langword="null"/> when it told none
     /// </summary>
-    private long _receivedAt;
+    private PlayingPosition? _position;
 
     /// <summary>
     /// The whole queue, as of <see cref="QueueVersion"/>
@@ -84,7 +83,9 @@ internal sealed class LmsFollowedPlayer
     public void Take(LmsPlayerStatus status)
     {
         this.Status = status;
-        this._receivedAt = Stopwatch.GetTimestamp();
+        this._position = status.Time.HasValue
+            ? new PlayingPosition(status.Time.Value, status.Mode == LmsPlayMode.Play && status.WaitingToPlay != true)
+            : null;
     }
 
     /// <summary>
@@ -133,28 +134,17 @@ internal sealed class LmsFollowedPlayer
         if (status is null)
             return null;
 
-        bool playing = status.Mode == LmsPlayMode.Play && status.WaitingToPlay != true;
         LmsTrack? track = this.Track;
         double? duration = status.Duration > 0 ? status.Duration : track?.Duration;
-        double? position = null;
-        if (status.Time.HasValue)
-        {
-            position = Math.Max(0, status.Time.Value + (playing ? Stopwatch.GetElapsedTime(this._receivedAt).TotalSeconds : 0));
-            if (duration.HasValue)
-                position = Math.Min(position.Value, duration.Value);
-        }
+        double? position = this._position?.Now(duration);
 
         // The time left is known only from a queue as recent as the status
         int? current = status.PlaylistCurrentIndex;
         string queueVersion = this.StatusQueueVersion;
         double? remaining = null;
         if (current.HasValue && this.QueueVersion == queueVersion && current.Value < this._queue.Count)
-        {
-            double following = 0;
-            for (int index = current.Value + 1; index < this._queue.Count; index++)
-                following += this._queue[index].Duration ?? 0;
-            remaining = following + Math.Max(0, (duration ?? 0) - (position ?? 0));
-        }
+            remaining = QueueRules.Remaining(
+                duration, position, this._queue.Skip(current.Value + 1).Select(item => item.Duration));
 
         ControlPlayer player = this.PlayerOf(status, track, current, duration);
 
@@ -207,21 +197,6 @@ internal sealed class LmsFollowedPlayer
                 break;
         }
 
-        // The commands LMS acts on now: play out of play, pause in play, stop out of stop, seek in play or pause; next
-        // before the last track, or on it with repeat on, since on the last track with repeat off LMS goes back to the
-        // first one
-        PlayerCommands commands = PlayerCommands.None;
-        if (track is not null)
-        {
-            commands = (status.Mode == LmsPlayMode.Play ? PlayerCommands.Pause : PlayerCommands.Play) | PlayerCommands.Previous;
-            if (status.Mode != LmsPlayMode.Stop)
-                commands |= PlayerCommands.Stop;
-            if (current < status.PlaylistTracks - 1 || status.Repeat == LmsRepeat.Song || status.Repeat == LmsRepeat.All)
-                commands |= PlayerCommands.Next;
-            if (status.Mode != LmsPlayMode.Stop && status.CanSeek == true && duration > 0)
-                commands |= PlayerCommands.Seek;
-        }
-
         RepeatMode repeat;
         switch (status.Repeat)
         {
@@ -235,6 +210,11 @@ internal sealed class LmsFollowedPlayer
                 repeat = RepeatMode.Off;
                 break;
         }
+
+        PlayerCommands commands = track is null
+            ? PlayerCommands.None
+            : QueueRules.Commands(
+                state, current < status.PlaylistTracks - 1, repeat, status.CanSeek == true && duration > 0);
 
         RadioState radio;
         if (this.RadioProvider is not null)

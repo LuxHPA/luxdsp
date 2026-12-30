@@ -6,7 +6,6 @@ using LuxDsp.Sources;
 using LuxHPA.RoonBroker.Raat;
 using System.Diagnostics;
 using System.Text.Json.Nodes;
-using System.Threading.Channels;
 using Endianness = LuxHPA.Protocol.Messages.Endianness;
 
 namespace LuxDsp.Transports.Raat;
@@ -15,7 +14,7 @@ namespace LuxDsp.Transports.Raat;
 /// The session of a player as an audio device of the Core: what the Core asks of the device becomes a command to the
 /// engine
 /// </summary>
-internal sealed partial class RaatSession : ICommandSource, IReportSink, IVolumeReturn, IRaatPlayer
+internal sealed partial class RaatSession : InProcessSession, IVolumeReturn, IRaatPlayer
 {
     #region Constants
 
@@ -72,11 +71,6 @@ internal sealed partial class RaatSession : ICommandSource, IReportSink, IVolume
     private readonly ILogger _logger;
 
     /// <summary>
-    /// The commands the engine has not taken yet
-    /// </summary>
-    private readonly Channel<SessionCommand> _commands = Channel.CreateUnbounded<SessionCommand>();
-
-    /// <summary>
     /// Guards the fields below, which the Core and the engine change
     /// </summary>
     private readonly Lock _gate = new Lock();
@@ -87,9 +81,9 @@ internal sealed partial class RaatSession : ICommandSource, IReportSink, IVolume
     private Playback? _playback;
 
     /// <summary>
-    /// The last start or stop the engine took: a report belongs to the track of that command
+    /// The last start or stop the engine carried out: a report belongs to the track of that command
     /// </summary>
-    private SessionCommand? _taken;
+    private SessionCommand? _carriedOut;
 
     #endregion
 
@@ -129,33 +123,11 @@ internal sealed partial class RaatSession : ICommandSource, IReportSink, IVolume
     #region Public methods
 
     /// <inheritdoc/>
-    public async ValueTask<SessionCommand?> NextAsync(CancellationToken cancellation)
-    {
-        while (await this._commands.Reader.WaitToReadAsync(cancellation))
-        {
-            lock (this._gate)
-            {
-                if (!this._commands.Reader.TryRead(out SessionCommand? command))
-                    continue;
-
-                if (command is SessionCommand.Start || command == SessionCommand.Stop)
-                    this._taken = command;
-                return command;
-            }
-        }
-
-        return null;
-    }
-
-    /// <inheritdoc/>
-    public ValueTask ReserveAsync(CancellationToken cancellation) => ValueTask.CompletedTask;
-
-    /// <inheritdoc/>
-    public void Send(SessionEvent sessionEvent, in PlaybackReport report)
+    public override void Send(SessionEvent sessionEvent, in PlaybackReport report)
     {
         lock (this._gate)
         {
-            if (this._playback is not Playback playback || this._taken != playback.Command)
+            if (this._playback is not Playback playback || this._carriedOut != playback.Command)
                 return;
 
             // The report carries the player clock of this moment, which turns the instant of the Core into one of the player
@@ -168,7 +140,7 @@ internal sealed partial class RaatSession : ICommandSource, IReportSink, IVolume
 
                 // Zero would resume at once
                 uint at = unchecked((uint)(report.PlayerJiffies + (long)Math.Round(ahead)));
-                this._commands.Writer.TryWrite(new SessionCommand.Resume(at == 0 ? 1 : at));
+                this.Enqueue(new SessionCommand.Resume(at == 0 ? 1 : at));
                 playback.State = PlaybackPhase.Playing;
             }
         }
@@ -179,29 +151,14 @@ internal sealed partial class RaatSession : ICommandSource, IReportSink, IVolume
     }
 
     /// <inheritdoc/>
-    public void SourceResponse(ReadOnlySpan<byte> head)
-    {
-    }
+    public override void RefuseTrack() => this.OutputLost?.Invoke();
 
     /// <inheritdoc/>
-    public void Metadata(ReadOnlySpan<byte> bytes)
+    public override Task CloseAsync()
     {
-    }
-
-    /// <inheritdoc/>
-    public void RefuseTrack() => this.OutputLost?.Invoke();
-
-    /// <inheritdoc/>
-    public void Ir(uint code, uint playerJiffies)
-    {
-    }
-
-    /// <inheritdoc/>
-    public Task CloseAsync()
-    {
-        this._commands.Writer.TryComplete();
+        Task closed = base.CloseAsync();
         this._endpoint.Remove(this);
-        return Task.CompletedTask;
+        return closed;
     }
 
     /// <inheritdoc/>
@@ -230,7 +187,7 @@ internal sealed partial class RaatSession : ICommandSource, IReportSink, IVolume
                 paused.Sample = sample;
                 paused.Timestamp = timestamp;
                 paused.State = PlaybackPhase.Resuming;
-                this._commands.Writer.TryWrite(new SessionCommand.Status(0));
+                this.Enqueue(new SessionCommand.Status(0));
                 return;
             }
 
@@ -245,7 +202,7 @@ internal sealed partial class RaatSession : ICommandSource, IReportSink, IVolume
                 Autoplay: false,
                 AwaitsRelease: false));
             this._playback = playback;
-            this._commands.Writer.TryWrite(playback.Command);
+            this.Enqueue(playback.Command);
         }
     }
 
@@ -268,7 +225,7 @@ internal sealed partial class RaatSession : ICommandSource, IReportSink, IVolume
             playback.Sample += (long)((double)heard / Stopwatch.Frequency * playback.Stream.Format.SampleRate);
             playback.Revision = playback.Stream.Revision;
             playback.State = PlaybackPhase.Paused;
-            this._commands.Writer.TryWrite(new SessionCommand.Pause(0));
+            this.Enqueue(new SessionCommand.Pause(0));
         }
     }
 
@@ -296,6 +253,20 @@ internal sealed partial class RaatSession : ICommandSource, IReportSink, IVolume
     /// <param name="isPrivate">Whether to make it private</param>
     /// <returns><see langword="false"/> once the session is closed</returns>
     public bool SetPrivate(bool isPrivate) => this._endpoint.SetPrivate(this, isPrivate);
+
+    #endregion
+
+    #region Protected methods
+
+    /// <inheritdoc/>
+    protected override void CarriedOut(SessionCommand command)
+    {
+        lock (this._gate)
+        {
+            if (command is SessionCommand.Start || command == SessionCommand.Stop)
+                this._carriedOut = command;
+        }
+    }
 
     #endregion
 
@@ -328,11 +299,11 @@ internal sealed partial class RaatSession : ICommandSource, IReportSink, IVolume
             return;
 
         this._playback = null;
-        this._commands.Writer.TryWrite(SessionCommand.Stop);
+        this.Enqueue(SessionCommand.Stop);
     }
 
     /// <summary>
-    /// Changes the volume of the device and gives it to the player: a muted one is silence at the same volume
+    /// Changes the volume of the device and gives it to the player
     /// </summary>
     /// <param name="change">The change</param>
     private void ApplyVolume(Func<RaatVolume, RaatVolume> change)
@@ -340,9 +311,8 @@ internal sealed partial class RaatSession : ICommandSource, IReportSink, IVolume
         lock (this._gate)
         {
             RaatVolume volume = change(this._state.Volume);
-            uint gain = volume.IsMuted ? 0 : (uint)this._volumeCurve.GainForVolume(volume.Value);
             this._state.Volume = volume;
-            this._commands.Writer.TryWrite(new SessionCommand.Volume(gain, gain, volume.Value, false));
+            this.EnqueueVolume(this._volumeCurve, volume.Value, volume.IsMuted);
         }
 
         // Outside the lock, which the endpoint takes while it holds its own
@@ -358,9 +328,6 @@ internal sealed partial class RaatSession : ICommandSource, IReportSink, IVolume
     #endregion
 
     #region Properties
-
-    /// <inheritdoc/>
-    public Watch<string?> Failure { get; } = new Watch<string?>(null);
 
     /// <inheritdoc/>
     public Guid Id { get; }
