@@ -115,7 +115,8 @@ def configure_player(server: Server, player_id: str, rates_hz: list[int]) -> flo
     check(view["name"] == "E2E player" and view["config"]["rates_hz"] == rates_hz and view["issues"] == [], view)
 
     def active() -> bool:
-        return {item["id"]: item for item in server.players()}[player_id]["state"] == "active"
+        # A player configured for the first time opens a new session, and is off the list until then
+        return {item["id"]: item for item in server.players()}.get(player_id, {}).get("state") == "active"
 
     wait_until(active, 10, "player did not become active after its configuration")
     return time.monotonic() - started
