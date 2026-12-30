@@ -84,25 +84,31 @@ public sealed class QueueControlTests
     }
 
     /// <summary>
-    /// A track that fails is skipped, and the queue gives up once a whole round failed, repeat one included
+    /// A track that fails is skipped and told by its title, and the queue gives up once a whole round failed, repeat one
+    /// included
     /// </summary>
     /// <param name="repeat">The repeat mode</param>
     /// <param name="starts">The starts after the first failure</param>
+    /// <param name="failed">The failures told, each with its number</param>
     [Theory]
-    [InlineData(RepeatMode.Off, "stop B stop C stop")]
-    [InlineData(RepeatMode.All, "stop B stop C stop A stop")]
-    [InlineData(RepeatMode.One, "stop A stop B stop C stop")]
-    public async Task FailingTracksAreSkippedForOneRound(RepeatMode repeat, string starts)
+    [InlineData(RepeatMode.Off, "stop B stop C stop", "1A 2B 3C")]
+    [InlineData(RepeatMode.All, "stop B stop C stop A stop", "1A 2B 3C 4A")]
+    [InlineData(RepeatMode.One, "stop A stop B stop C stop", "1A 2A 3B 4C")]
+    public async Task FailingTracksAreSkippedForOneRound(RepeatMode repeat, string starts, string failed)
     {
         FakeEngine engine = await this.PlayAsync("ABC");
         await this.SendAsync(new PlayerCommand.SetRepeat(repeat));
+        Assert.Null(this.Snapshot().Failed);
         List<string> taken = new List<string>();
+        List<string> told = new List<string>();
         for (int failures = 0; failures < 6 && this.Snapshot().Player.State != PlayState.Stopped; failures++)
         {
             engine.Report(Failed);
             taken.Add(await engine.TakeAsync());
+            told.Add($"{this.Snapshot().Failed!.Id}{this.Snapshot().Failed!.Title}");
         }
         Assert.Equal(starts, string.Join(' ', taken));
+        Assert.Equal(failed, string.Join(' ', told));
         Assert.Equal(PlayState.Stopped, this.Snapshot().Player.State);
     }
 

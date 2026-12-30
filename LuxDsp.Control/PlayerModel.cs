@@ -19,7 +19,16 @@ public sealed record PlayerEntry(string Id, string Name, bool Playing, string Lu
 /// <param name="Player">The state of the player</param>
 /// <param name="NowPlaying">The current track, when there is one</param>
 /// <param name="Queue">The summary of the queue</param>
-public sealed record PlayerSnapshot(ControlPlayer Player, NowPlaying? NowPlaying, QueueSummary Queue);
+/// <param name="Failed">The last track that could not play, for a player whose queue LuxDSP keeps</param>
+public sealed record PlayerSnapshot(
+    ControlPlayer Player, NowPlaying? NowPlaying, QueueSummary Queue, FailedTrack? Failed = null);
+
+/// <summary>
+/// The last track a player could not play
+/// </summary>
+/// <param name="Id">Grows at each failure: a new value is a new failure, also of the same track</param>
+/// <param name="Title">The title of the track</param>
+public sealed record FailedTrack(ulong Id, string Title);
 
 /// <summary>
 /// The state of a player

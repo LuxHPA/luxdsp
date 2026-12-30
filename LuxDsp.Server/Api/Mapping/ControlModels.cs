@@ -136,7 +136,8 @@ public static class ControlModels
                 : null,
             new M.QueueSummary(
                 snapshot.Queue.Count, snapshot.Queue.CurrentIndex, snapshot.Queue.RemainingSeconds, snapshot.Queue.Version),
-            waveform);
+            waveform,
+            snapshot.Failed is FailedTrack failed ? new M.FailedTrack(failed.Id, failed.Title) : null);
 
     /// <summary>
     /// Maps <paramref name="page"/> to its API model

@@ -121,6 +121,11 @@ internal sealed class PlayerQueue : IPlayerLink
     /// </summary>
     private int _errors;
 
+    /// <summary>
+    /// The last track that failed; <see langword="null"/> before the first failure
+    /// </summary>
+    private FailedTrack? _failed;
+
     #endregion
 
     #region Constructor
@@ -407,6 +412,7 @@ internal sealed class PlayerQueue : IPlayerLink
                         return;
 
                     this._errors++;
+                    this._failed = new FailedTrack((this._failed?.Id ?? 0) + 1, playback.Entry.Track.Track.Title);
                     if (this._paused)
                         this.Stop();
                     else
@@ -470,7 +476,10 @@ internal sealed class PlayerQueue : IPlayerLink
                     this._order.Skip(this._current + 1).Select(entry => entry.Track.Track.Duration));
             int? current = track is null ? null : this._current;
             return new PlayerSnapshot(
-                player, nowPlaying, new QueueSummary(this._order.Count, current, remaining, this._version));
+                player,
+                nowPlaying,
+                new QueueSummary(this._order.Count, current, remaining, this._version),
+                this._failed);
         }
     }
 
