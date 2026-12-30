@@ -17,8 +17,9 @@ player. The audio a fake player receives is compared with direct runs of sox_ng2
 - The `sox_ng2` executable, passed with `--sox`; most scripts expect it to pass the startup check
   of the server.
 
-The scripts start everything they test themselves. `server_player_e2e.py` also needs a LuxPlayer
-executable.
+The scripts start everything they test themselves. `roon_raat.py` and
+`server_player_e2e.py` also need a LuxPlayer executable, and `roon_raat.py` the luxroonbroker repository next to this one and
+`lsof`.
 
 ## Options
 
@@ -30,7 +31,7 @@ executable.
 
 `--cwd` is required by `control_plane.py` and `lms_pre_prepare_controls.py`. `--server` is
 optional in `api_smoke.py`, `fir_phase.py`, `lms_pipeline.py`, `process_budget.py`,
-`profile_api_harness.py` and `server_player_e2e.py`, and required in the others. `--help` lists
+`profile_api_harness.py`, `roon_raat.py` and `server_player_e2e.py`, and required in the others. `--help` lists
 the options of each script. From the repository root:
 
 ```sh
@@ -44,7 +45,7 @@ Options of single scripts:
 | `api_smoke.py` | `--password` | The password of the remote access, set from the home network; a generated one by default |
 | `lms_pipeline.py` | `--case` | The case to run, `happy` by default; the cases are listed below |
 | `profile_channels.py` | `--sox-old` | A sox_ng2 without the `--channels` option, `work/sox-channel-before/sox` under `--cwd` by default; its checks are skipped when the file is missing |
-| `server_player_e2e.py` | `--player` | The LuxPlayer executable, required |
+| `roon_raat.py`, `server_player_e2e.py` | `--player` | The LuxPlayer executable, required |
 
 ## Scripts
 
@@ -66,6 +67,7 @@ Options of single scripts:
 | `profile_response.py` | The response analysis of every element type, alone and in a chain, against references computed in Python |
 | `profile_runtime.py` | EQ and FIR banks at runtime from PCM and DSD, PCM rate and depth conversion with and without dither, PCM to DSD64 and DSD64 to DSD128, each exact against an independent sox_ng2 run |
 | `profile_transfer.py` | Profile import, export and import preview, authentication and CSRF, malformed and oversized bodies, and the round trip of a profile larger than 64 KiB |
+| `roon_raat.py` | A fake Roon Core that sends the endpoint script of the luxroonbroker tests, a real LuxPlayer with its output on stdout: exact samples from the one asked for, at the instant asked for; pause and resume without a hole, seek, mute, a change of format, audio shorter than the output the engine wants ready, a session that ends and the next one, a changed source and a player that leaves |
 | `server_player_e2e.py` | A real LuxPlayer in middleware mode, configured by the server with its output on stdout: the player stays away from LMS until its configuration is saved through the API, a track through a FIR and a gain reaches stdout as the expected frames, the LMS events up to `STMu`, the end and stop of the playback, the player log read through the API, and a changed configuration that brings the player back active within 10 s |
 
 ### Cases of lms_pipeline.py

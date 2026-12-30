@@ -7,7 +7,7 @@ namespace LuxDsp.Sources.Roon;
 /// Roon, as the settings store it
 /// </summary>
 /// <param name="Host">The host of the Core, a name or an IP address</param>
-/// <param name="Transport">The stream transport, SlimProto</param>
+/// <param name="Transport">The stream transport, SlimProto or RAAT</param>
 /// <param name="Control">
 /// The control of the Core, which takes the volumes the players take on their devices; without it the players follow
 /// the volume of Roon one way

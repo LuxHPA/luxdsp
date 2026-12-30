@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using LuxDsp.Engine.Playback;
+using LuxDsp.Transports.Raat;
 using LuxDsp.Transports.SlimProto;
 using LuxHPA.Common.Converters;
 using System.Reflection;
@@ -22,6 +23,7 @@ public sealed class ArchitectureTests
     public void TheTransportsSeeOnlyTheSources()
     {
         Assert.Equal(["LuxDsp.Sources"], ProjectReferences(typeof(SlimProtoTransport).Assembly, "LuxDsp."));
+        Assert.Equal(["LuxDsp.Sources"], ProjectReferences(typeof(RaatTransport).Assembly, "LuxDsp."));
     }
 
     /// <summary>

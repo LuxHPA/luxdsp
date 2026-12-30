@@ -6,6 +6,7 @@
     <InvariantGlobalization>false</InvariantGlobalization>
   </PropertyGroup>
   <Import Project="..\..\luxdesign\LuxHPA.Web.Hosting\ServerApp.props" />
+  <Import Project="..\..\luxroonbroker\native\LuxRaat.targets" />
   <ItemGroup>
     <PackageReference Include="Konscious.Security.Cryptography.Argon2" Version="1.3.1" />
     <PackageReference Include="Otp.NET" Version="1.4.1" />
@@ -15,6 +16,7 @@
     <ProjectReference Include="..\LuxDsp.Engine\LuxDsp.Engine.csproj" />
     <ProjectReference Include="..\LuxDsp.Sources.Lms\LuxDsp.Sources.Lms.csproj" />
     <ProjectReference Include="..\LuxDsp.Sources.Roon\LuxDsp.Sources.Roon.csproj" />
+    <ProjectReference Include="..\LuxDsp.Transports.Raat\LuxDsp.Transports.Raat.csproj" />
     <ProjectReference Include="..\LuxDsp.Transports.SlimProto\LuxDsp.Transports.SlimProto.csproj" />
     <ProjectReference Include="..\..\luxprotocol\LuxHPA.Protocol\LuxHPA.Protocol.csproj" />
     <ProjectReference Include="..\LuxDsp.Ui\LuxDsp.Ui.csproj" />

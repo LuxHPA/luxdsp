@@ -5,6 +5,7 @@ using LuxDsp.Engine;
 using LuxDsp.Server.Settings;
 using LuxDsp.Sources.Lms;
 using LuxDsp.Sources.Roon;
+using LuxDsp.Transports.Raat;
 using LuxDsp.Transports.SlimProto;
 using LuxHPA.Common.Database;
 using M = LuxHPA.Api;
@@ -170,6 +171,10 @@ public sealed class ServerSchema : DatabaseSchema
                 remote_device_id INTEGER REFERENCES remote_devices(id) ON DELETE CASCADE
             ) STRICT",
         ]),
+        new SchemaStep(
+        [
+            "INSERT INTO transport_kinds (name) VALUES ('raat')",
+        ]),
     ];
 
     /// <inheritdoc/>
@@ -178,7 +183,7 @@ public sealed class ServerSchema : DatabaseSchema
         new DomainTable(EngineBackends, [BackendCpu, BackendCpuReference, BackendVulkan]),
         DomainTable.Of<VulkanProfile>(VulkanProfiles),
         new DomainTable(SourceKinds, [LmsSourceProvider.SourceKind, RoonSourceProvider.SourceKind]),
-        new DomainTable(TransportKinds, [SlimProtoTransport.Kind.Kind]),
+        new DomainTable(TransportKinds, [SlimProtoTransport.Kind.Kind, RaatTransport.Kind.Kind]),
         DomainTable.Of<M.ServerLogLevel>(LogLevels),
         DomainTable.Of<SessionKind>(SessionKinds),
     ];

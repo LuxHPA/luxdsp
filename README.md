@@ -11,7 +11,9 @@ page, [docs/luxdsp.8](docs/luxdsp.8) ([PDF](docs/luxdsp.pdf)).
 
 The projects reference `luxprotocol`, the protocol between LuxDSP and its players, `luxapi`, the types of the HTTP API,
 `luxslimproto`, the SlimProto codec, `luxroonbroker`, the client of the Roon Core, and `luxdesign`, the design system of
-the interface, by relative path, so clone the six repositories side by side. The build requires the .NET 10 SDK.
+the interface, by relative path, so clone the six repositories side by side. The build requires the .NET 10 SDK
+and a C compiler, for the Lua library of `luxroonbroker`: `cc`, or on Windows `cl` in a developer shell of Visual
+Studio.
 
 ```sh
 for repo in luxdsp luxprotocol luxapi luxslimproto luxroonbroker luxdesign; do git clone https://github.com/LuxHPA/$repo.git; done

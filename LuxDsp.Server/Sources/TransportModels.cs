@@ -3,6 +3,7 @@
 
 using LuxDsp.Server.Api;
 using LuxDsp.Sources;
+using LuxDsp.Transports.Raat;
 using LuxDsp.Transports.SlimProto;
 using M = LuxHPA.Api;
 
@@ -23,6 +24,7 @@ public static class TransportModels
     public static M.TransportSettings ToModel(this TransportSettings transport) => transport switch
     {
         SlimProtoSettings slimProto => new M.TransportSettings.SlimProto(slimProto.Port),
+        RaatSettings => new M.TransportSettings.Raat(),
         _ => throw new InvalidOperationException($"transport {transport.Kind} has no model"),
     };
 
@@ -35,6 +37,7 @@ public static class TransportModels
     public static TransportSettings ToDomain(this M.TransportSettings transport) => transport switch
     {
         M.TransportSettings.SlimProto slimProto => new SlimProtoSettings(slimProto.Port),
+        M.TransportSettings.Raat => new RaatSettings(),
         _ => throw ApiError.BadField("source.transport"),
     };
 

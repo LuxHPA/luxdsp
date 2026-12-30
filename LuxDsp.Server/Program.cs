@@ -30,6 +30,7 @@ using LuxDsp.Server.Sources;
 using LuxDsp.Sources;
 using LuxDsp.Sources.Lms;
 using LuxDsp.Sources.Roon;
+using LuxDsp.Transports.Raat;
 using LuxDsp.Transports.SlimProto;
 using LuxDsp.Ui;
 using LuxHPA.Api.Json;
@@ -119,11 +120,12 @@ try
     // The sources of the server, one provider per kind, each with the transports it uses; built before the settings,
     // which only take the sources they register
     SlimProtoTransport slimProto = new SlimProtoTransport(serverLog.CreateLogger(typeof(SlimProtoTransport).FullName!));
+    RaatTransport raat = new RaatTransport(serverLog.CreateLogger(typeof(RaatTransport).FullName!));
     LmsRadioSourceStore radioSources = new LmsRadioSourceStore(database);
     ISourceProvider[] sourceProviders =
     [
         new LmsSourceProvider(slimProto, radioSources, serverLog.CreateLogger(typeof(LmsPlayerControl).FullName!)),
-        new RoonSourceProvider(slimProto, new RoonDeviceRecordStore(database), serverLog.CreateLogger(typeof(RoonPlayerControl).FullName!)),
+        new RoonSourceProvider(slimProto, raat, new RoonDeviceRecordStore(database), serverLog.CreateLogger(typeof(RoonPlayerControl).FullName!)),
     ];
     foreach (ISourceProvider provider in sourceProviders)
         builder.Services.AddSingleton(provider);

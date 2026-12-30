@@ -6,6 +6,7 @@ using LuxDsp.Engine;
 using LuxDsp.Engine.Playback;
 using LuxDsp.Server.Data;
 using LuxDsp.Sources;
+using LuxDsp.Transports.Raat;
 using LuxDsp.Transports.SlimProto;
 using LuxHPA.Common.BaseModels;
 using LuxHPA.Common.Database;
@@ -146,6 +147,7 @@ public sealed class SettingsStore : SqliteStore
                 TransportSettings transport = domains.Name(ServerSchema.TransportKinds, reader.GetInt64(8)) switch
                 {
                     string kind when kind == SlimProtoTransport.Kind.Kind => new SlimProtoSettings(checked((ushort)reader.GetInt64(9))),
+                    string kind when kind == RaatTransport.Kind.Kind => new RaatSettings(),
                     string other => throw new InvalidOperationException($"transport {other} has no settings"),
                 };
                 string sourceKind = domains.Name(ServerSchema.SourceKinds, reader.GetInt64(7));
@@ -232,6 +234,7 @@ public sealed class SettingsStore : SqliteStore
         {
             null => null,
             SlimProtoSettings slimProto => slimProto.Port,
+            RaatSettings => null,
             TransportSettings other => throw new InvalidOperationException($"transport {other.Kind} has no column"),
         };
 

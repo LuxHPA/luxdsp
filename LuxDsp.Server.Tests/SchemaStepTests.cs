@@ -4,15 +4,16 @@
 using Microsoft.Data.Sqlite;
 using LuxDsp.Engine;
 using LuxDsp.Engine.Players;
+using LuxDsp.Server.Data;
 using LuxHPA.Common.Database;
 using LuxHPA.Protocol.Identity;
 
 namespace LuxDsp.Server.Tests;
 
 /// <summary>
-/// The steps of the engine schema applied to a database that already holds data
+/// The steps of the schemas applied to a database that already holds data
 /// </summary>
-public sealed class EngineSchemaTests : IDisposable
+public sealed class SchemaStepTests : IDisposable
 {
     #region Fields
 
@@ -28,7 +29,7 @@ public sealed class EngineSchemaTests : IDisposable
     /// <summary>
     /// Creates the directory of the database
     /// </summary>
-    public EngineSchemaTests()
+    public SchemaStepTests()
     {
         Directory.CreateDirectory(this._directory);
     }
@@ -69,6 +70,32 @@ public sealed class EngineSchemaTests : IDisposable
         await new PlayerStore(after).RegisterAsync("player-d", null, false, Mac("player-d"), CancellationToken.None);
 
         Assert.Equal(4, await ScalarAsync(after, "SELECT id FROM registered_players WHERE player_key = 'player-d'"));
+    }
+
+    /// <summary>
+    /// The transport added by the second step of the server schema leaves the source stored before on its transport
+    /// </summary>
+    [Fact]
+    public async Task TheNewTransportKeepsTheStoredOne()
+    {
+        string path = Path.Combine(this._directory, "luxdsp.sqlite3");
+        SqliteDatabase before = new SqliteDatabase(path);
+        await new EngineSchema().ApplyAsync(before);
+        await new ServerSchema().ApplyAsync(before);
+        await ExecuteAsync(
+            before,
+            "UPDATE runtime_settings SET transport_kind_id = (SELECT id FROM transport_kinds WHERE name = 'slimproto'), slimproto_port = 3483",
+            "DELETE FROM transport_kinds WHERE name = 'raat'",
+            "UPDATE schema_versions SET version = 1 WHERE name = 'server'");
+
+        SqliteDatabase after = new SqliteDatabase(path);
+        await new EngineSchema().ApplyAsync(after);
+        await new ServerSchema().ApplyAsync(after);
+
+        Assert.Equal(1, await ScalarAsync(after, "SELECT COUNT(*) FROM transport_kinds WHERE name = 'raat'"));
+        Assert.Equal(1, await ScalarAsync(
+            after,
+            "SELECT COUNT(*) FROM runtime_settings JOIN transport_kinds ON transport_kinds.id = transport_kind_id WHERE name = 'slimproto' AND slimproto_port = 3483"));
     }
 
     /// <summary>

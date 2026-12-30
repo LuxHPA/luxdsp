@@ -16,6 +16,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\LuxDsp.Engine\LuxDsp.Engine.csproj" />
+    <ProjectReference Include="..\LuxDsp.Transports.Raat\LuxDsp.Transports.Raat.csproj" />
     <ProjectReference Include="..\LuxDsp.Transports.SlimProto\LuxDsp.Transports.SlimProto.csproj" />
   </ItemGroup>
 
