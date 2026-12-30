@@ -90,7 +90,7 @@ Options of single scripts:
 | `group-crossfade-src` | Tracks back to back through one rate conversion, with the crossfade and replay gain of LMS ignored |
 | `group-delayed-next` | A next track that takes longer than the 500 ms grace |
 | `group-three-track` | Three short tracks through the bounded queue of the group |
-| `group-withdraw-next` | A Flush withdrawing the next track while it opens, before the chain and on the player, in PCM and DSD: the track being heard plays to its end and the track sent instead follows |
+| `group-withdraw-next` | A Flush withdrawing the next track while it opens, before the chain and on the player, twice at once, and with the whole stream on a player that drains it, playing or paused, in PCM and DSD: the track being heard plays to its end and the track sent instead follows |
 | `group-flush-encoded-reap` | A Flush reaping a slow encoded next decoder while the playing stream takes the track sent instead |
 | `group-rate-boundary` | A track of another rate starting a new epoch |
 | `fir-generated` | A stage at 96 kHz filtering with the variant generated from a 48 kHz upload |
