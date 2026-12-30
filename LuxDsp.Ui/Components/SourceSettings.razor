@@ -295,7 +295,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
         if (this._settings is null || !this.Dirty || this._saving)
             return;
 
-        bool control = this.Offered is not null;
+        // Until what the server offers is read, only the saved source can be chosen, and its control goes with it
+        bool control = this._system is null || this.Offered is not null;
         if (this.Draft.Problem(control) is string problem)
         {
             this._error = this.L[problem];
