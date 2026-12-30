@@ -73,7 +73,8 @@ public abstract record SessionCommand
     public static SessionCommand Stop { get; } = new StopCommand();
 
     /// <summary>
-    /// Drops the audio not played yet
+    /// Withdraws what was sent after the track being heard, which plays to its end: a track that starts next follows
+    /// it. A track not heard yet is dropped as well.
     /// </summary>
     public static SessionCommand Flush { get; } = new FlushCommand();
 

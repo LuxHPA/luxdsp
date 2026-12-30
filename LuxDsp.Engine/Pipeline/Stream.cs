@@ -184,6 +184,19 @@ internal sealed class StreamHandle
     }
 
     /// <summary>
+    /// See <see cref="Feeder.WithdrawAsync"/>
+    /// </summary>
+    /// <param name="epoch">The epoch of the position</param>
+    /// <param name="position">The output position</param>
+    /// <returns>What is left of the stream</returns>
+    /// <exception cref="InvalidOperationException">The stream has not started</exception>
+    public Task<Withdrawal> WithdrawAsync(WireU64 epoch, ulong position)
+    {
+        Feeder feeder = this.Feeder ?? throw new InvalidOperationException("stream feeder not started");
+        return feeder.WithdrawAsync(epoch, position);
+    }
+
+    /// <summary>
     /// Asks the stream to continue in <paramref name="epoch"/> with <paramref name="plan"/>, starting playback when
     /// <paramref name="start"/>
     /// </summary>
@@ -260,6 +273,11 @@ internal sealed class StreamHandle
     /// The live measurements of the stream
     /// </summary>
     public StreamMeters Meters { get; }
+
+    /// <summary>
+    /// The feeder of the stream, once it runs
+    /// </summary>
+    internal Feeder? Feeder { get; set; }
 
     #endregion
 }
@@ -419,7 +437,19 @@ internal sealed class Stream
     {
         Channel<StreamEvent> feedEvents = Channel.CreateBounded<StreamEvent>(16);
         JoinHandle<ulong> feeder = JoinHandle<ulong>.Spawn(
-            token => new Feeder(this._buffer, this._timeline, this._meters.Waveform, this._feed.Reader, this.Handle, feedEvents.Writer, token).RunAsync(this._first),
+            token =>
+            {
+                Feeder feeding = new Feeder(
+                    this._buffer,
+                    this._timeline,
+                    this._meters.Waveform,
+                    this._feed.Reader,
+                    this.Handle,
+                    feedEvents.Writer,
+                    token);
+                this.Handle.Feeder = feeding;
+                return feeding.RunAsync(this._first);
+            },
             this._cancel);
         // Ends the waits on the channels that are pending when the stream ends
         using CancellationTokenSource waits = CancellationTokenSource.CreateLinkedTokenSource(this._cancel);

@@ -273,7 +273,7 @@ def run_group_notification_stress(root: Path, server_binary: Path, sox: Path) ->
 
 
 def run_flush_with_pending_stat_case(root: Path, server_binary: Path, sox: Path) -> None:
-    """Flush must reach the player before a slow LMS STAT reader drains old events."""
+    """A Flush and the track after it are taken before a slow LMS STAT reader drains old events."""
     track_count = 100
     frames_per_track = 1024
     sources = [
@@ -380,23 +380,12 @@ def run_flush_with_pending_stat_case(root: Path, server_binary: Path, sox: Path)
             replacement_thread = threading.Thread(target=replacement.serve, daemon=True)
             replacement_thread.start()
             threads.append(replacement_thread)
-            before_flush = player.messages.count("flush") if player is not None else 0
-            before_prepare = player.messages.count("prepare") if player is not None else 0
             started = time.monotonic()
             lms.sendall(strm_flush() + strm_start(replacement.port, b"p3421"))
-            wait_until(
-                lambda: player is not None and player.messages.count("flush") > before_flush,
-                10,
-                f"Flush was not forwarded with pending STATs: {player.messages if player is not None else None!r}",
-            )
-            wait_until(
-                lambda: player is not None and player.messages.count("prepare") > before_prepare,
-                10,
-                f"replacement Prepare was not forwarded with pending STATs: {player.messages if player is not None else None!r}",
-            )
+            wait_until(lambda: bool(replacement.request), 10, "replacement source was not opened with pending STATs")
             elapsed = time.monotonic() - started
-            check(elapsed < 10, elapsed)
-            check(replacement.request, "replacement source was not opened")
+            check(pending_snapshot()[1] < track_count, f"the STATs were drained first: {pending_snapshot()!r}")
+            check("flush" not in player.messages, player.messages)
             check(player is not None and player.error is None, repr(player.error if player else None))
             print(
                 f"PASS Flush with pending STAT backlog ({pending_at_flush[3]}/{track_count} STMu observed; {elapsed:.2f}s)"

@@ -806,7 +806,7 @@ internal static class TrackTask
         }
         catch (Exception error)
         {
-            await PublishGroupBreakAsync(events, stream, start, new OpenedSource(null, null, error), cancel);
+            await PublishGroupBreakAsync(events, request, new OpenedSource(null, null, error), cancel);
             return;
         }
 
@@ -832,7 +832,7 @@ internal static class TrackTask
             // The source closes before the wait for the metadata task
             source.Dispose();
             await PreparedTrack.JoinMetadataTaskAsync(metadataTask);
-            await PublishGroupBreakAsync(events, stream, start, new OpenedSource(connection, null, error), cancel);
+            await PublishGroupBreakAsync(events, request, new OpenedSource(connection, null, error), cancel);
             return;
         }
 
@@ -852,7 +852,7 @@ internal static class TrackTask
         catch (Exception error)
         {
             await track.ShutdownAsync();
-            await PublishGroupBreakAsync(events, stream, start, new OpenedSource(connection, null, error), cancel);
+            await PublishGroupBreakAsync(events, request, new OpenedSource(connection, null, error), cancel);
             return;
         }
 
@@ -862,7 +862,7 @@ internal static class TrackTask
         if (compatibility != request.Expected)
         {
             OpenedSource opened = new OpenedSource(connection, new OpenedInput(track, input.Source, input.Label, input.Reading, metadataStream), null);
-            await PublishGroupBreakAsync(events, stream, start, opened, cancel);
+            await PublishGroupBreakAsync(events, request, opened, cancel);
             return;
         }
 
@@ -907,22 +907,21 @@ internal static class TrackTask
     /// Hands the actor a track that starts its own stream, with what was opened for it
     /// </summary>
     /// <param name="events">The events of the track tasks</param>
-    /// <param name="stream">The stream the track could not join</param>
-    /// <param name="start">The request of the track</param>
+    /// <param name="request">The track that could not join the stream</param>
     /// <param name="opened">What was opened for the track</param>
     /// <param name="cancel">Stops the preparation</param>
     /// <returns>A task that completes once the actor has the track</returns>
     /// <exception cref="InvalidOperationException">The actor did not take it</exception>
     private static async Task PublishGroupBreakAsync(
         ChannelWriter<TrackEvent> events,
-        WireU64 stream,
-        TrackRequest start,
+        PendingGroupRequest request,
         OpenedSource opened,
         CancellationToken cancel)
     {
         try
         {
-            await events.WriteAsync(new TrackEvent.GroupBreak(stream, start, opened), cancel);
+            await events.WriteAsync(
+                new TrackEvent.GroupBreak(request.Stream, request.TrackId, request.Start, opened), cancel);
         }
         catch (OperationCanceledException)
         {

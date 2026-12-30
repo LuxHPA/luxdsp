@@ -55,7 +55,7 @@ Options of single scripts:
 | `control_plane.py` | The control-plane API against a fake LMS: session and CSRF on every mutating route, settings and their revisions, sources and transports of unknown kinds, a Roon source without a Core, a profile change applied to an active track in a new epoch, profile assignment to a second player, deletion of an assigned profile, the live hub closed when the session is revoked, logout and restart |
 | `fir_library.py` | FIR impulse import from text and WAV, peak offset, variants of several files, 2x2 matrices, generation from the nearest upload, deletion guards and persistence across a restart |
 | `fir_phase.py` | Variants generated at another rate (31 and 32 taps, 48 to 96 kHz and 96 to 44.1 kHz), played through the fake LMS and player and compared in phase and gain with a CPU run of sox_ng2 on the stored variant |
-| `group_notifications.py` | 140 gapless tracks with a slow LMS reader: one `STMs` per track, one `STMu`, and a Flush that reaches the player ahead of the pending events |
+| `group_notifications.py` | 140 gapless tracks with a slow LMS reader: one `STMs` per track, one `STMu`, a Flush that drops a track not heard yet, and one taken ahead of the pending events |
 | `live_hub.py` | The client of the live hub `/hubs/live` that `control_plane.py` uses: SignalR JSON over a WebSocket |
 | `lms_pipeline.py` | One case per run of the path LMS → HTTP source → sox_ng2 → player, and the fixtures the other scripts import (see below) |
 | `lms_pre_prepare_controls.py` | A volume and a Quit from LMS that arrive before the player has the `prepare` of the track, and the volume of a new output: 0 until LMS is set to another level than the one it held |
@@ -90,7 +90,8 @@ Options of single scripts:
 | `group-crossfade-src` | Tracks back to back through one rate conversion, with the crossfade and replay gain of LMS ignored |
 | `group-delayed-next` | A next track that takes longer than the 500 ms grace |
 | `group-three-track` | Three short tracks through the bounded queue of the group |
-| `group-flush-encoded-reap` | A Flush reaping a slow encoded next decoder before the new `prepare` |
+| `group-withdraw-next` | A Flush withdrawing the next track while it opens, before the chain and on the player, in PCM and DSD: the track being heard plays to its end and the track sent instead follows |
+| `group-flush-encoded-reap` | A Flush reaping a slow encoded next decoder while the playing stream takes the track sent instead |
 | `group-rate-boundary` | A track of another rate starting a new epoch |
 | `fir-generated` | A stage at 96 kHz filtering with the variant generated from a 48 kHz upload |
 | `fir-symlink` | A variant file replaced by a symbolic link, refused |

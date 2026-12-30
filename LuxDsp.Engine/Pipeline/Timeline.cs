@@ -148,6 +148,16 @@ internal sealed record Observation(List<TimelineEvent> Events, bool HasMore);
 internal readonly record struct ElapsedUnits(ulong Units, uint Rate);
 
 /// <summary>
+/// Where the tracks not heard yet were taken off the timeline
+/// </summary>
+/// <param name="Kept">The last track left; <see langword="null"/> when every track left has been played past</param>
+/// <param name="Start">
+/// The front unit the first track taken off started at; <see langword="null"/> when none was
+/// </param>
+/// <param name="Output">The output position of that unit; <see langword="null"/> outside the playing epoch</param>
+internal readonly record struct TimelineCut(ulong? Kept, ulong? Start, ulong? Output);
+
+/// <summary>
 /// Boundaries of the tracks of a stream, in units of its front, and where the playing epoch puts them: its chain
 /// reads the tracks one after the other, so the anchor maps every one of them. Safe to share between tasks.
 /// </summary>
@@ -277,6 +287,29 @@ internal sealed class Timeline
             if (boundary is null || boundary.End is not null || boundary.TrackId != trackId)
                 throw new InvalidOperationException("stream completion is not the active source");
             boundary.End = end;
+        }
+    }
+
+    /// <summary>
+    /// Takes off the tracks that <paramref name="position"/> of <paramref name="epoch"/> has not reached
+    /// </summary>
+    /// <param name="epoch">The epoch of the position</param>
+    /// <param name="position">The output position</param>
+    /// <returns>Where the timeline was cut</returns>
+    public TimelineCut Withdraw(WireU64 epoch, ulong position)
+    {
+        lock (this._gate)
+        {
+            Anchor? anchor = this._anchor is Anchor playing && playing.Epoch == epoch ? playing : null;
+            int kept = this._boundaries.FindLastIndex(boundary =>
+                boundary.Started
+                || (boundary.HasAudio && anchor is Anchor mapped && position > mapped.OutputOf(boundary.Start)));
+            ulong? last = kept >= 0 ? this._boundaries[kept].TrackId : null;
+            if (kept + 1 == this._boundaries.Count)
+                return new TimelineCut(last, null, null);
+            ulong start = this._boundaries[kept + 1].Start;
+            this._boundaries.RemoveRange(kept + 1, this._boundaries.Count - kept - 1);
+            return new TimelineCut(last, start, anchor?.OutputAfter(start));
         }
     }
 
