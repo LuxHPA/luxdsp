@@ -3,6 +3,7 @@
 
 using Microsoft.AspNetCore.SignalR;
 using LuxDsp.Control;
+using LuxDsp.Engine.Players;
 using LuxDsp.Server.Api;
 using LuxDsp.Server.Settings;
 using LuxDsp.Sources;
@@ -41,6 +42,11 @@ public sealed class PlayerFeed : BackgroundService
     /// The source of the server, whose control has the players
     /// </summary>
     private readonly SourceHost _sources;
+
+    /// <summary>
+    /// The LuxDSP players, some with a fixed volume
+    /// </summary>
+    private readonly PlayerRegistry _registry;
 
     /// <summary>
     /// The envelopes of the tracks the LuxDSP players play
@@ -97,12 +103,19 @@ public sealed class PlayerFeed : BackgroundService
     /// Creates the feed
     /// </summary>
     /// <param name="sources">The source of the server</param>
+    /// <param name="registry">The LuxDSP players</param>
     /// <param name="waveforms">The envelopes of the tracks the LuxDSP players play</param>
     /// <param name="hub">The clients of the live hub</param>
     /// <param name="lifetime">The lifetime of the application</param>
-    public PlayerFeed(SourceHost sources, WaveformFeed waveforms, IHubContext<LiveHub> hub, IHostApplicationLifetime lifetime)
+    public PlayerFeed(
+        SourceHost sources,
+        PlayerRegistry registry,
+        WaveformFeed waveforms,
+        IHubContext<LiveHub> hub,
+        IHostApplicationLifetime lifetime)
     {
         this._sources = sources;
+        this._registry = registry;
         this._waveforms = waveforms;
         this._hub = hub;
         this._stopping = lifetime.ApplicationStopping;
@@ -162,11 +175,20 @@ public sealed class PlayerFeed : BackgroundService
             follower.PlayerId = playerId;
             follower.Control = control;
             follower.Handle = playerId is not null ? control?.Follow(playerId) : null;
-            live = this.Enqueue(follower, playerId is null ? null : control?.Snapshot(playerId)?.ToModel(this._waveforms.OfControlPlayer(playerId)));
+            live = this.Enqueue(follower, playerId is null ? null : control?.Snapshot(playerId));
         }
         await SentAsync(follower, live.Revision, cancellationToken);
         return live;
     }
+
+    /// <summary>
+    /// A player of the music server with what LuxDSP knows of it, when it is a LuxDSP player
+    /// </summary>
+    /// <param name="control">The control of the music server</param>
+    /// <param name="snapshot">The player on the music server</param>
+    /// <returns>Its API model</returns>
+    public M.PlayerSnapshot ModelOf(IPlayerControl control, PlayerSnapshot snapshot) => snapshot.ToModel(
+        this._waveforms.OfControlPlayer(snapshot.Player.Id), this.HasFixedVolume(control, snapshot.Player.Id));
 
     /// <summary>
     /// The players of the music server now, published first to every connection when they changed, then sent to
@@ -202,6 +224,7 @@ public sealed class PlayerFeed : BackgroundService
         CancellationToken token = stop.Token;
         try
         {
+            Task presence = this._registry.WaitForPresenceChangeAsync(this._registry.PresenceVersion, token);
             while (true)
             {
                 ulong sources = this._sources.Changed.Current.Version;
@@ -209,6 +232,7 @@ public sealed class PlayerFeed : BackgroundService
                 Task changed = await Task.WhenAny(
                     this._sources.Changed.ChangedSince(sources),
                     this._changedPlayers.Reader.WaitToReadAsync(token).AsTask(),
+                    presence,
                     tick);
                 await changed;
                 if (changed == tick)
@@ -220,6 +244,17 @@ public sealed class PlayerFeed : BackgroundService
 
                 this.PublishPlayers();
                 this.SendChangedPlayers();
+                if (presence.IsCompleted)
+                {
+                    presence = this._registry.WaitForPresenceChangeAsync(this._registry.PresenceVersion, token);
+                    foreach (Follower follower in this._followers.Values)
+                    {
+                        this.Send(
+                            follower,
+                            snapshot => snapshot is not null
+                                && this.HasFixedVolume(follower.Control!, snapshot.Player.Id) != follower.FixedVolume);
+                    }
+                }
             }
         }
         catch (OperationCanceledException)
@@ -313,9 +348,19 @@ public sealed class PlayerFeed : BackgroundService
         {
             PlayerSnapshot? snapshot = follower.PlayerId is string id ? follower.Control?.Snapshot(id) : null;
             if (when(snapshot))
-                this.Enqueue(follower, follower.PlayerId is string followed ? snapshot?.ToModel(this._waveforms.OfControlPlayer(followed)) : null);
+                this.Enqueue(follower, snapshot);
         }
     }
+
+    /// <summary>
+    /// Whether a player of the music server is a LuxDSP player with a fixed volume
+    /// </summary>
+    /// <param name="control">The control of the music server</param>
+    /// <param name="playerId">The id of the player on the music server</param>
+    /// <returns>True when it is</returns>
+    private bool HasFixedVolume(IPlayerControl control, string playerId) =>
+        control.Players.Current.Value.FirstOrDefault(player => player.Id == playerId) is PlayerEntry entry
+        && this._registry.HasFixedVolume(entry.LuxDspPlayerId);
 
     /// <summary>
     /// Puts <paramref name="snapshot"/> in the outbox of <paramref name="follower"/> with the next revision
@@ -323,11 +368,17 @@ public sealed class PlayerFeed : BackgroundService
     /// <param name="follower">The connection</param>
     /// <param name="snapshot">The player to send, or <see langword="null"/> for none</param>
     /// <returns>The player with its revision</returns>
-    private M.PlayerLive Enqueue(Follower follower, M.PlayerSnapshot? snapshot)
+    private M.PlayerLive Enqueue(Follower follower, PlayerSnapshot? snapshot)
     {
+        M.PlayerSnapshot? model = null;
+        if (snapshot is not null)
+        {
+            follower.FixedVolume = this.HasFixedVolume(follower.Control!, snapshot.Player.Id);
+            model = this.ModelOf(follower.Control!, snapshot);
+        }
         lock (this._publishing)
         {
-            M.PlayerLive live = new M.PlayerLive(snapshot, ++this._revision);
+            M.PlayerLive live = new M.PlayerLive(model, ++this._revision);
             follower.Player = live;
             follower.Wake.Writer.TryWrite(true);
             return live;
@@ -400,6 +451,11 @@ public sealed class PlayerFeed : BackgroundService
         /// Ends the following of the player on <see cref="Control"/>
         /// </summary>
         public IDisposable? Handle { get; set; }
+
+        /// <summary>
+        /// Whether the player was last sent with the fixed volume of its LuxDSP player
+        /// </summary>
+        public bool FixedVolume { get; set; }
 
         /// <summary>
         /// The latest player waiting for the sender, under <see cref="_publishing"/>

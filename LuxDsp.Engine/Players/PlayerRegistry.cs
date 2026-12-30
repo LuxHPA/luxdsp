@@ -910,6 +910,22 @@ public sealed partial class PlayerRegistry
     }
 
     /// <summary>
+    /// Whether a player plays at full level whatever the volume of the music server: its output has a fixed volume, and
+    /// is not the one of an application, which owns its volume
+    /// </summary>
+    /// <param name="playerId">The player</param>
+    /// <returns>True for a connected player with a fixed volume</returns>
+    public bool HasFixedVolume(string playerId)
+    {
+        lock (this._state)
+        {
+            return this._byPlayer.TryGetValue(playerId, out Entry? entry)
+                && entry.Info.Options?.Volume == VolumeControl.Fixed
+                && entry.Info.Device?.Backend.Kind != OutputBackendKind.External;
+        }
+    }
+
+    /// <summary>
     /// The output the player plays on: the device it declares, whatever its formats
     /// </summary>
     /// <param name="playerId">The player</param>

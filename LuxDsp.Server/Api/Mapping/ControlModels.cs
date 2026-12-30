@@ -103,8 +103,11 @@ public static class ControlModels
     /// </summary>
     /// <param name="snapshot">The value to map</param>
     /// <param name="waveform">The envelope of the track, when the player is a LuxDSP player that measures it</param>
+    /// <param name="fixedVolume">
+    /// Whether the player is a LuxDSP player with a fixed volume, which the volume of the music server does not move
+    /// </param>
     /// <returns>The API model</returns>
-    public static M.PlayerSnapshot ToModel(this PlayerSnapshot snapshot, M.Waveform? waveform) =>
+    public static M.PlayerSnapshot ToModel(this PlayerSnapshot snapshot, M.Waveform? waveform, bool fixedVolume) =>
         new M.PlayerSnapshot(
             new M.ControlPlayer(
                 snapshot.Player.Id,
@@ -114,11 +117,13 @@ public static class ControlModels
                 snapshot.Player.Shuffle,
                 EnumModels.Map<RepeatMode, M.RepeatMode>(snapshot.Player.Repeat),
                 EnumModels.Map<RadioState, M.RadioState>(snapshot.Player.Radio),
-                new M.PlayerVolume(
-                    EnumModels.Map<VolumeKind, M.VolumeKind>(snapshot.Player.Volume.Kind),
-                    snapshot.Player.Volume.Value,
-                    snapshot.Player.Volume.Scale is IReadOnlyList<double?> scale ? [.. scale] : null,
-                    snapshot.Player.Volume.Muted)),
+                fixedVolume
+                    ? new M.PlayerVolume(M.VolumeKind.Fixed, null, null, false)
+                    : new M.PlayerVolume(
+                        EnumModels.Map<VolumeKind, M.VolumeKind>(snapshot.Player.Volume.Kind),
+                        snapshot.Player.Volume.Value,
+                        snapshot.Player.Volume.Scale is IReadOnlyList<double?> scale ? [.. scale] : null,
+                        snapshot.Player.Volume.Muted)),
             snapshot.NowPlaying is NowPlaying track
                 ? new M.NowPlaying(
                     track.Line1,

@@ -373,9 +373,11 @@ public static class PlayerControlEndpoints
     /// </summary>
     /// <param name="id">The id of the player</param>
     /// <param name="sources">The source of the server</param>
+    /// <param name="players">Gives the player what LuxDSP knows of it</param>
     /// <param name="http">The request</param>
     /// <returns>The state of the player</returns>
-    private static async Task<IResult> GetSnapshotAsync(string id, SourceHost sources, WaveformFeed waveforms, HttpContext http)
+    private static async Task<IResult> GetSnapshotAsync(
+        string id, SourceHost sources, PlayerFeed players, HttpContext http)
     {
         IPlayerControl control = Active(sources);
         if (!control.Players.Current.Value.Any(player => player.Id == id))
@@ -395,7 +397,7 @@ public static class PlayerControlEndpoints
                 throw;
             throw ApiError.Unavailable("control_unavailable");
         }
-        return TypedResults.Json(snapshot.ToModel(waveforms.OfControlPlayer(id)), ApiJsonContext.Relaxed.PlayerSnapshot);
+        return TypedResults.Json(players.ModelOf(control, snapshot), ApiJsonContext.Relaxed.PlayerSnapshot);
     }
 
     /// <summary>

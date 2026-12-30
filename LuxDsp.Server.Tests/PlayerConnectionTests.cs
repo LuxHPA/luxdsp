@@ -735,6 +735,27 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
     }
 
     /// <summary>
+    /// The volume of a player is fixed while the output it declares has a fixed volume of its own
+    /// </summary>
+    [Fact]
+    public async Task TheVolumeIsFixedAsThePlayerDeclaresIt()
+    {
+        await using Session player = await this.ConnectAsync("player-fixed", await this.LoginAsync(), null);
+        PlayerInfo software = Hello("player-fixed").Info;
+        PlayerInfo full = software with { Options = software.Options! with { Volume = VolumeControl.Fixed } };
+        PlayerInfo application = full with { Device = full.Device! with { Backend = OutputBackend.External("Phone") } };
+        Assert.False(this._registry.HasFixedVolume("player-fixed"));
+
+        foreach (PlayerInfo info in new PlayerInfo[] { full, application, full, software })
+        {
+            bool expected = info == full;
+            await player.Control.SendAsync(
+                new ControlMessage.PlayerInfoChanged { Session = player.Welcome.Session, Info = info });
+            await WaitForAsync(() => Task.FromResult(this._registry.HasFixedVolume("player-fixed") == expected));
+        }
+    }
+
+    /// <summary>
     /// A music server that cannot be told a volume is set to another level only when one stands that is not the one it
     /// held: a fade that comes back to it is none
     /// </summary>
