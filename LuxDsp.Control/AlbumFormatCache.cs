@@ -97,11 +97,19 @@ public sealed class AlbumFormatCache
     }
 
     /// <summary>
-    /// The format of an album when it was already read
+    /// An album with its format, when it was already read
     /// </summary>
-    /// <param name="albumId">The id of the album</param>
-    /// <returns>The format; <see langword="null"/> before it is read</returns>
-    public TrackFormat? Known(string albumId) => this._formats.GetValueOrDefault(albumId);
+    /// <param name="album">The album</param>
+    /// <param name="albumId">Its id, if it has one</param>
+    /// <param name="format">Its format; <see langword="null"/> for the one read before, if any</param>
+    /// <returns>The album</returns>
+    public Album WithFormat(Album album, string? albumId, TrackFormat? format = null)
+    {
+        format ??= albumId is null ? null : this._formats.GetValueOrDefault(albumId);
+        return format is null
+            ? album
+            : album with { Codec = format.Codec, SampleRate = format.SampleRate, BitDepth = format.BitDepth };
+    }
 
     /// <summary>
     /// Forgets the formats read, as the library changed

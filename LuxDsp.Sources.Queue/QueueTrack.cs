@@ -17,4 +17,17 @@ namespace LuxDsp.Sources.Queue;
 /// <param name="Favorite">
 /// Whether the track is among the favorites of the music server; <see langword="null"/> when it cannot be one
 /// </param>
-public sealed record QueueTrack(Track Track, ITrackFile File, SourceFormat Format, bool? Favorite = null);
+public sealed record QueueTrack(Track Track, ITrackFile File, SourceFormat Format, bool? Favorite = null)
+{
+    #region Public methods
+
+    /// <summary>
+    /// The <see cref="Format"/> of a file as it is on the music server
+    /// </summary>
+    /// <param name="extension">The extension of the file, with or without its dot</param>
+    /// <returns>The format</returns>
+    public static SourceFormat FormatOf(string? extension) =>
+        extension?.TrimStart('.').ToLowerInvariant() is "dsf" or "dff" ? SourceFormat.Dsd : SourceFormat.Encoded;
+
+    #endregion
+}

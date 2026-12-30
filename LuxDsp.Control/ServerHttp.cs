@@ -29,11 +29,14 @@ public static class ServerHttp
     /// The <see cref="CertificateFingerprint"/> of the certificate to accept although this machine does not recognise
     /// it; <see langword="null"/> for none
     /// </param>
+    /// <param name="step">
+    /// What each request goes through before it leaves, and its answer after it; <see langword="null"/> for nothing
+    /// </param>
     /// <returns>
     /// The client; a certificate it does not accept fails the request with a <see cref="CertificateRefusedException"/>
     /// inside
     /// </returns>
-    public static HttpClient Create(string? acceptedCertificate)
+    public static HttpClient Create(string? acceptedCertificate, DelegatingHandler? step = null)
     {
         SocketsHttpHandler handler = new SocketsHttpHandler
         {
@@ -52,7 +55,8 @@ public static class ServerHttp
                 ? true
                 : throw new CertificateRefusedException(fingerprint, errors);
         };
-        return new HttpClient(handler) { Timeout = s_requestTimeout };
+        step?.InnerHandler = handler;
+        return new HttpClient(step ?? (HttpMessageHandler)handler) { Timeout = s_requestTimeout };
     }
 
     /// <summary>

@@ -87,16 +87,6 @@ internal sealed class JellyfinLists
     /// </summary>
     private const int MaxIds = 100;
 
-    /// <summary>
-    /// The items of a request that reads a whole list
-    /// </summary>
-    private const int WholePage = 1000;
-
-    /// <summary>
-    /// The items before a page that are read and put together rather than counted
-    /// </summary>
-    private const int MaxSkipped = 100;
-
     #endregion
 
     #region Fields
@@ -159,8 +149,13 @@ internal sealed class JellyfinLists
         return libraries.Count switch
         {
             1 => await this.ReadAsync(list, libraries[0], offset, count, cancellationToken),
-            _ when list.Path == "Items" =>
-                await this.MergeAsync(list, libraries, offset, count, cancellationToken),
+            _ when list.Path == "Items" => await new MergedList<JellyfinItem>(
+                list.Key,
+                !list.IsPersonal,
+                [.. libraries.OfType<string>()],
+                (library, first, most, token) => this.ReadAsync(list, library, first, most, token),
+                (_, _) => Task.FromResult<IComparer<JellyfinItem>>(list.Order!))
+                .ReadAsync(this._memory, offset, count, cancellationToken),
             _ => Page<JellyfinItem>.Of(await this.UniteAsync(list, libraries, cancellationToken), offset, count),
         };
     }
@@ -171,18 +166,8 @@ internal sealed class JellyfinLists
     /// <param name="list">The list</param>
     /// <param name="cancellationToken">Stops the requests</param>
     /// <returns>The items</returns>
-    public async Task<IReadOnlyList<JellyfinItem>> ReadAllAsync(JellyfinList list, CancellationToken cancellationToken)
-    {
-        List<JellyfinItem> items = new List<JellyfinItem>();
-        Page<JellyfinItem> page;
-        do
-        {
-            page = await this.ReadAsync(list, items.Count, WholePage, cancellationToken);
-            items.AddRange(page.Items);
-        }
-        while (page.Items.Count > 0 && items.Count < page.Total);
-        return items;
-    }
+    public Task<IReadOnlyList<JellyfinItem>> ReadAllAsync(JellyfinList list, CancellationToken cancellationToken) =>
+        LibraryLists.AllAsync((offset, count) => this.ReadAsync(list, offset, count, cancellationToken));
 
     /// <summary>
     /// Where each initial letter starts in a list sorted by the sort name, from how many items come before each letter
@@ -318,13 +303,11 @@ internal sealed class JellyfinLists
                 new Parameter("excludeItemIds", item.Id),
                 .. parameters,
             ]);
-        IReadOnlyList<Page<JellyfinItem>> pages = await LibraryLists.EachAsync(
+        return await LibraryLists.PickAsync(
             await this.LibrariesOfAsync(random, cancellationToken),
             (library, token) => this.ReadAsync(random, library, 0, count, token),
+            count,
             cancellationToken);
-        JellyfinItem[] picked = [.. pages.SelectMany(page => page.Items)];
-        Random.Shared.Shuffle(picked);
-        return [.. picked.Take(count)];
     }
 
     #endregion
@@ -418,96 +401,6 @@ internal sealed class JellyfinLists
                     .Order(list.Order),
             ];
         }
-    }
-
-    /// <summary>
-    /// A page of a sorted list put together from those of more libraries, which are sorted the same
-    /// </summary>
-    /// <param name="list">The list</param>
-    /// <param name="libraries">The ids of the libraries</param>
-    /// <param name="offset">The index of the first item</param>
-    /// <param name="count">Most items returned; none for the total alone</param>
-    /// <param name="cancellationToken">Stops the requests</param>
-    /// <returns>The page</returns>
-    private async Task<Page<JellyfinItem>> MergeAsync(
-        JellyfinList list, IReadOnlyList<string?> libraries, int offset, int count, CancellationToken cancellationToken)
-    {
-        IReadOnlyList<int> totals = await LibraryLists.EachAsync(
-            libraries,
-            async (library, token) => (await this.ReadAsync(list, library, 0, 0, token)).Total,
-            cancellationToken);
-        int total = totals.Sum();
-        if (count == 0 || offset >= total)
-            return new Page<JellyfinItem>(offset, total, []);
-
-        // The items of each library before the page; the page before this one left them when it was read
-        string cut = $"cut:{list.Key}:";
-        Task<int[]> CutAsync() => this.CutAsync(list, libraries, totals, offset, cancellationToken);
-        int[] before = list.IsPersonal
-            ? await CutAsync()
-            : await this._memory.GetAsync($"{cut}{offset}", CutAsync);
-        int skipped = offset - before.Sum();
-        IReadOnlyList<Page<JellyfinItem>> pages = await LibraryLists.EachAsync(
-            [.. Enumerable.Range(0, libraries.Count)],
-            (index, token) => this.ReadAsync(list, libraries[index], before[index], skipped + count, token),
-            cancellationToken);
-        // Each library keeps its own order, so that the next page starts where this one ends
-        List<JellyfinItem> items = new List<JellyfinItem>(skipped + count);
-        int[] taken = new int[libraries.Count];
-        while (items.Count < Math.Min(skipped + count, total - before.Sum()))
-        {
-            int next = Enumerable.Range(0, libraries.Count)
-                .Where(index => taken[index] < pages[index].Items.Count)
-                .MinBy(index => pages[index].Items[taken[index]], list.Order);
-            items.Add(pages[next].Items[taken[next]++]);
-        }
-        if (!list.IsPersonal)
-        {
-            int[] after = [.. before.Zip(taken, (read, more) => read + more)];
-            await this._memory.GetAsync($"{cut}{offset + count}", () => Task.FromResult(after));
-        }
-        return new Page<JellyfinItem>(offset, total, [.. items.Skip(skipped)]);
-    }
-
-    /// <summary>
-    /// Finds how many of the items before a page each library has, without reading them. Of the items left to place,
-    /// each library gives its share, and the share that ends first in the order comes whole before the page: at every
-    /// turn only the last item of each share is read.
-    /// </summary>
-    /// <param name="list">The list</param>
-    /// <param name="libraries">The ids of the libraries</param>
-    /// <param name="totals">The items of each library</param>
-    /// <param name="offset">The items before the page</param>
-    /// <param name="cancellationToken">Stops the requests</param>
-    /// <returns>
-    /// The items of each library, up to <see cref="MaxSkipped"/> less than <paramref name="offset"/> all together
-    /// </returns>
-    private async Task<int[]> CutAsync(
-        JellyfinList list,
-        IReadOnlyList<string?> libraries,
-        IReadOnlyList<int> totals,
-        int offset,
-        CancellationToken cancellationToken)
-    {
-        int[] before = new int[libraries.Count];
-        while (offset - before.Sum() is int left && left > MaxSkipped)
-        {
-            int[] open = [.. Enumerable.Range(0, libraries.Count).Where(index => before[index] < totals[index])];
-            int share = left / open.Length;
-            IReadOnlyList<(int Library, int End, JellyfinItem Last)> ends = await LibraryLists.EachAsync(
-                open,
-                async (index, token) =>
-                {
-                    int end = Math.Min(before[index] + share, totals[index]);
-                    Page<JellyfinItem> last = await this.ReadAsync(list, libraries[index], end - 1, 1, token);
-                    return (index, end, last.Items.FirstOrDefault() ?? throw new ControlException(
-                        ControlErrorKind.Failed, "the library changed while it was read"));
-                },
-                cancellationToken);
-            (int library, int first, _) = ends.MinBy(end => end.Last, list.Order);
-            before[library] = first;
-        }
-        return before;
     }
 
     #endregion

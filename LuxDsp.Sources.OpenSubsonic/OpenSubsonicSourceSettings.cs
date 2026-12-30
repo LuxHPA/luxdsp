@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using LuxDsp.Control;
+using LuxDsp.Sources.Queue;
 
 namespace LuxDsp.Sources.OpenSubsonic;
 
@@ -21,24 +22,8 @@ public sealed record OpenSubsonicSourceSettings(
     Uri Address,
     Credentials Credentials,
     string? AcceptedCertificate,
-    IReadOnlyList<MusicFolder> MusicFolders) : SourceSettings
+    IReadOnlyList<MusicFolder> MusicFolders) : MusicServerSettings(MusicFolders)
 {
-    #region Public methods
-
-    /// <inheritdoc/>
-    public bool Equals(OpenSubsonicSourceSettings? other) =>
-        other is not null
-        && this.Address == other.Address
-        && this.Credentials == other.Credentials
-        && this.AcceptedCertificate == other.AcceptedCertificate
-        && this.MusicFolders.SequenceEqual(other.MusicFolders);
-
-    /// <inheritdoc/>
-    public override int GetHashCode() =>
-        HashCode.Combine(this.Address, this.Credentials, this.AcceptedCertificate, this.MusicFolders.Count);
-
-    #endregion
-
     #region Properties
 
     /// <inheritdoc/>

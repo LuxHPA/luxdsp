@@ -13,6 +13,15 @@ public sealed record LibraryRef(string Key, string Id)
     #region Public methods
 
     /// <summary>
+    /// The id of the item, as the music server writes its ids
+    /// </summary>
+    /// <param name="valid">Whether the music server writes an id so</param>
+    /// <returns>The id</returns>
+    /// <exception cref="ControlException">It is not an id: <see cref="ControlErrorKind.NotFound"/></exception>
+    public string IdWhen(Predicate<string> valid) =>
+        valid(this.Id) ? this.Id : throw new ControlException(ControlErrorKind.NotFound, $"unknown item {this.Term}");
+
+    /// <summary>
     /// Reads a reference
     /// </summary>
     /// <param name="text">The text of the reference</param>

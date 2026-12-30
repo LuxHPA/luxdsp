@@ -11,7 +11,7 @@ namespace LuxDsp.Sources.OpenSubsonic;
 
 /// <summary>
 /// The control of an OpenSubsonic server: its library, and the queues LuxDSP keeps for the players. The server sends
-/// nothing by itself: its state is asked every <see cref="s_pollInterval"/>, which also tells when the library changed.
+/// nothing by itself: its state is asked again and again, which also tells when the library changed.
 /// </summary>
 internal sealed class OpenSubsonicControl : MusicServerControl
 {
@@ -27,11 +27,6 @@ internal sealed class OpenSubsonicControl : MusicServerControl
     #endregion
 
     #region Static fields
-
-    /// <summary>
-    /// How often the state of the server is asked
-    /// </summary>
-    private static readonly TimeSpan s_pollInterval = TimeSpan.FromSeconds(10);
 
     /// <summary>
     /// What the server offers
@@ -130,14 +125,7 @@ internal sealed class OpenSubsonicControl : MusicServerControl
     protected override async Task<IReadOnlyList<QueueTrack>> GetQueueTracksAsync(
         string itemRef, CancellationToken cancellationToken)
     {
-        LibraryRef item = LibraryRef.Parse(
-            itemRef,
-            OpenSubsonicLibrary.Track,
-            OpenSubsonicLibrary.Album,
-            OpenSubsonicLibrary.Artist,
-            OpenSubsonicLibrary.Genre,
-            OpenSubsonicLibrary.Playlist,
-            OpenSubsonicLibrary.Station);
+        LibraryRef item = LibraryKeys.ParsePlayed(itemRef, OpenSubsonicLibrary.Station);
         if (item.Key != OpenSubsonicLibrary.Station)
             return [.. (await this._library.GetSongsAsync(item, cancellationToken)).Select(this.QueueTrackOf)];
 
@@ -165,7 +153,7 @@ internal sealed class OpenSubsonicControl : MusicServerControl
         this._library.CallAsync(
             favorite ? "star" : "unstar",
             cancellationToken,
-            new Parameter("id", LibraryRef.Parse(trackRef, OpenSubsonicLibrary.Track).Id));
+            new Parameter("id", LibraryRef.Parse(trackRef, LibraryKeys.Track).Id));
 
     /// <inheritdoc/>
     /// <remarks>
@@ -207,21 +195,14 @@ internal sealed class OpenSubsonicControl : MusicServerControl
         }
     }
 
-    /// <summary>
-    /// Asks the state of the server until a request fails
-    /// </summary>
-    /// <param name="cancellationToken">Ends the session</param>
-    protected override async Task SessionAsync(CancellationToken cancellationToken)
-    {
-        while (true)
+    /// <inheritdoc/>
+    protected override Task SessionAsync(CancellationToken cancellationToken) => this.PollAsync(
+        async token =>
         {
-            SubsonicResult result = await this._client.CallAsync("getScanStatus", cancellationToken);
-            await this._library.TakeScanAsync(
-                result.Response.ScanStatus ?? new SubsonicScanStatus(), cancellationToken);
-            this.Connection.Connected();
-            await Task.Delay(s_pollInterval, cancellationToken);
-        }
-    }
+            SubsonicResult result = await this._client.CallAsync("getScanStatus", token);
+            await this._library.TakeScanAsync(result.Response.ScanStatus ?? new SubsonicScanStatus(), token);
+        },
+        cancellationToken);
 
     #endregion
 
@@ -232,17 +213,13 @@ internal sealed class OpenSubsonicControl : MusicServerControl
     /// </summary>
     /// <param name="song">The song</param>
     /// <returns>The track</returns>
-    private QueueTrack QueueTrackOf(SubsonicSong song)
-    {
-        bool dsd = song.Suffix is "dsf" or "dff";
-        return new QueueTrack(
-            OpenSubsonicLibrary.TrackOf(song),
-            new HttpTrackFile(
-                this._client.Http,
-                () => this._client.Request("stream", new Parameter("id", song.Id), new Parameter("format", "raw"))),
-            dsd ? SourceFormat.Dsd : SourceFormat.Encoded,
-            song.Starred is not null);
-    }
+    private QueueTrack QueueTrackOf(SubsonicSong song) => new QueueTrack(
+        OpenSubsonicLibrary.TrackOf(song),
+        new HttpTrackFile(
+            this._client.Http,
+            () => this._client.Request("stream", new Parameter("id", song.Id), new Parameter("format", "raw"))),
+        QueueTrack.FormatOf(song.Suffix),
+        song.Starred is not null);
 
     #endregion
 

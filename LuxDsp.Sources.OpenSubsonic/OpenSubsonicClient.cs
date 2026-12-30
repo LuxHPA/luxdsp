@@ -32,11 +32,6 @@ internal sealed class OpenSubsonicClient : IDisposable
     private const string Version = "1.16.1";
 
     /// <summary>
-    /// The name the server lists LuxDSP under
-    /// </summary>
-    private const string ClientName = "LuxDSP";
-
-    /// <summary>
     /// The error of an item that does not exist
     /// </summary>
     private const int NotFound = 70;
@@ -93,7 +88,7 @@ internal sealed class OpenSubsonicClient : IDisposable
                 new KeyValuePair<string, string>("t", token),
                 new KeyValuePair<string, string>("s", salt),
                 new KeyValuePair<string, string>("v", Version),
-                new KeyValuePair<string, string>("c", ClientName),
+                new KeyValuePair<string, string>("c", ServerClient.ClientName),
                 new KeyValuePair<string, string>("f", "json"),
                 .. parameters,
             ]),

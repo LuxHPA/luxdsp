@@ -246,7 +246,7 @@ public sealed partial class RoonPlayerControl
         {
             await using RoonResult<AlbumLite> album = await session.Service<Library>().GetAlbumLiteAsync(id, token);
             AlbumLite value = album.Value ?? throw new ControlException(ControlErrorKind.NotFound, $"unknown album {albumRef}");
-            return ArtistRef(value) ?? throw new ControlException(ControlErrorKind.NotFound, $"album {albumRef} has no artist");
+            return ArtistRef(value) ?? throw LibraryLists.NoArtist(albumRef);
         }, cancellationToken);
         return (await this.GetArtistAsync(artistRef, 0, offset + count + 1, cancellationToken)).Without(albumRef, offset, count);
     }
@@ -747,7 +747,7 @@ public sealed partial class RoonPlayerControl
     /// <returns>The item</returns>
     /// <exception cref="ControlException">The playlist has no item at <paramref name="index"/></exception>
     private static PlaylistItem PlaylistItemAt(IReadOnlyList<PlaylistItem> items, int index) =>
-        items.ElementAtOrDefault(index) ?? throw new ControlException(ControlErrorKind.NotFound, $"the playlist has no track {index}");
+        items.ElementAtOrDefault(index) ?? throw LibraryLists.NoTrack(index);
 
     /// <summary>
     /// What the Core knows of an album, for its sheet of information. The album gives its year, the original release
@@ -979,7 +979,7 @@ public sealed partial class RoonPlayerControl
             ?? throw new ControlException(ControlErrorKind.NotFound, $"unknown playlist {playlistRef}"))
             .OpenItemsQueryAsync(this._profileId, new PlaylistItemQueryCriteria(), cancellationToken);
         return items.Items.ElementAtOrDefault(index)?.PlaylistItemId
-               ?? throw new ControlException(ControlErrorKind.NotFound, $"the playlist has no track {index}");
+               ?? throw LibraryLists.NoTrack(index);
     }
 
     /// <summary>

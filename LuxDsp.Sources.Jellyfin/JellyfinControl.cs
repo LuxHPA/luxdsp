@@ -121,13 +121,7 @@ internal sealed class JellyfinControl : MusicServerControl
     protected override async Task<IReadOnlyList<QueueTrack>> GetQueueTracksAsync(
         string itemRef, CancellationToken cancellationToken)
     {
-        LibraryRef item = LibraryRef.Parse(
-            itemRef,
-            JellyfinLibrary.Track,
-            JellyfinLibrary.Album,
-            JellyfinLibrary.Artist,
-            JellyfinLibrary.Genre,
-            JellyfinLibrary.Playlist);
+        LibraryRef item = LibraryKeys.ParsePlayed(itemRef);
         return [.. (await this._library.GetTracksAsync(item, cancellationToken)).Select(this.QueueTrackOf)];
     }
 
@@ -138,9 +132,10 @@ internal sealed class JellyfinControl : MusicServerControl
 
     /// <inheritdoc/>
     protected override Task SetFavoriteAsync(string trackRef, bool favorite, CancellationToken cancellationToken) =>
-        this._library.SendAsync(
+        this.Calls.SendAsync(
+            this._client,
             favorite ? HttpMethod.Post : HttpMethod.Delete,
-            $"UserFavoriteItems/{LibraryRef.Parse(trackRef, JellyfinLibrary.Track).Id}",
+            $"UserFavoriteItems/{LibraryRef.Parse(trackRef, LibraryKeys.Track).Id}",
             cancellationToken);
 
     /// <inheritdoc/>
@@ -239,7 +234,7 @@ internal sealed class JellyfinControl : MusicServerControl
                 JellyfinUserDataChange? change = message.Data?.Deserialize(
                     JellyfinJsonContext.Default.JellyfinUserDataChange);
                 foreach (JellyfinUserData item in change?.UserDataList ?? [])
-                    this.TakeFavorite($"{JellyfinLibrary.Track}:{item.ItemId}", item.IsFavorite);
+                    this.TakeFavorite($"{LibraryKeys.Track}:{item.ItemId}", item.IsFavorite);
                 break;
         }
     }
@@ -266,18 +261,14 @@ internal sealed class JellyfinControl : MusicServerControl
     /// </summary>
     /// <param name="track">The track</param>
     /// <returns>The track</returns>
-    private QueueTrack QueueTrackOf(JellyfinItem track)
-    {
-        bool dsd = Path.GetExtension(track.Path)?.ToLowerInvariant() is ".dsf" or ".dff";
-        return new QueueTrack(
-            JellyfinLibrary.TrackOf(track),
-            new HttpTrackFile(
-                this._client.Http,
-                () => this._client.Request(
-                    HttpMethod.Get, $"Audio/{track.Id}/stream", new Parameter("static", "true"))),
-            dsd ? SourceFormat.Dsd : SourceFormat.Encoded,
-            track.UserData?.IsFavorite == true);
-    }
+    private QueueTrack QueueTrackOf(JellyfinItem track) => new QueueTrack(
+        JellyfinLibrary.TrackOf(track),
+        new HttpTrackFile(
+            this._client.Http,
+            () => this._client.Request(
+                HttpMethod.Get, $"Audio/{track.Id}/stream", new Parameter("static", "true"))),
+        QueueTrack.FormatOf(Path.GetExtension(track.Path)),
+        track.UserData?.IsFavorite == true);
 
     #endregion
 

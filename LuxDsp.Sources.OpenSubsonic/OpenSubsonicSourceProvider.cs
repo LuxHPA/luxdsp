@@ -10,7 +10,7 @@ namespace LuxDsp.Sources.OpenSubsonic;
 /// <summary>
 /// The provider of the music servers with the OpenSubsonic interface, of which Navidrome is the one tested
 /// </summary>
-public sealed class OpenSubsonicSourceProvider : ISourceProvider
+public sealed class OpenSubsonicSourceProvider : MusicServerProvider<OpenSubsonicSourceSettings>
 {
     #region Constants
 
@@ -61,39 +61,28 @@ public sealed class OpenSubsonicSourceProvider : ISourceProvider
         return await ServerCalls.AskAsync(SourceKind, client.GetMusicFoldersAsync, cancellationToken);
     }
 
-    /// <inheritdoc/>
-    public ISource Start(SourceSettings settings)
-    {
-        if (settings is not OpenSubsonicSourceSettings server)
-            throw new ArgumentException(
-                $"OpenSubsonic does not take the settings of {settings.Kind}", nameof(settings));
+    #endregion
 
-        return new MusicServerSource(SourceKind, new OpenSubsonicControl(server, this._logger));
-    }
+    #region Protected methods
 
     /// <inheritdoc/>
-    public string? Problem(SourceSettings settings)
-    {
-        if (settings is not OpenSubsonicSourceSettings server)
-            return $"OpenSubsonic does not take the settings of {settings.Kind}";
+    protected override MusicServerControl StartControl(OpenSubsonicSourceSettings settings) =>
+        new OpenSubsonicControl(settings, this._logger);
 
-        return ServerAddress.Problem(server.Address, server.AcceptedCertificate)
-            ?? MusicFolder.Problem(server.MusicFolders)
-            ?? server.Credentials.Problem(this.Name, basic: false);
-    }
+    /// <inheritdoc/>
+    protected override string? ServerProblem(OpenSubsonicSourceSettings settings) =>
+        ServerAddress.Problem(settings.Address, settings.AcceptedCertificate)
+        ?? settings.Credentials.Problem(this.Name, basic: false);
 
     #endregion
 
     #region Properties
 
     /// <inheritdoc/>
-    public string Kind => SourceKind;
+    public override string Kind => SourceKind;
 
     /// <inheritdoc/>
-    public string Name => "Navidrome / OpenSubsonic";
-
-    /// <inheritdoc/>
-    public IReadOnlyList<TransportKind> Transports { get; } = [];
+    public override string Name => "Navidrome / OpenSubsonic";
 
     #endregion
 }

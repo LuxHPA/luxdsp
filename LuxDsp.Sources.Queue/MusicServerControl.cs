@@ -13,6 +13,15 @@ namespace LuxDsp.Sources.Queue;
 /// </summary>
 public abstract partial class MusicServerControl : QueueControl, IPlayerControl
 {
+    #region Static fields
+
+    /// <summary>
+    /// How often the state of a server that tells no changes is asked
+    /// </summary>
+    private static readonly TimeSpan s_pollInterval = TimeSpan.FromSeconds(10);
+
+    #endregion
+
     #region Fields
 
     /// <summary>
@@ -98,7 +107,7 @@ public abstract partial class MusicServerControl : QueueControl, IPlayerControl
 
     /// <inheritdoc/>
     public Task<Page<Album>> GetNewMusicAsync(int offset, int count, CancellationToken cancellationToken) =>
-        this.Library.GetNewMusicAsync(offset, count, cancellationToken);
+        this.Library.GetAlbumsAsync(offset, count, LibrarySort.Added, null, cancellationToken);
 
     /// <inheritdoc/>
     public Task<Page<Album>> GetRecentlyPlayedAsync(int offset, int count, CancellationToken cancellationToken) =>
@@ -256,6 +265,21 @@ public abstract partial class MusicServerControl : QueueControl, IPlayerControl
     /// </summary>
     /// <param name="cancellationToken">Ends the session</param>
     protected abstract Task SessionAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The session of a server that tells no changes: its state is asked until a request fails
+    /// </summary>
+    /// <param name="ask">Asks the state of the server and takes it</param>
+    /// <param name="cancellationToken">Ends the session</param>
+    protected async Task PollAsync(Func<CancellationToken, Task> ask, CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            await ask(cancellationToken);
+            this.Connection.Connected();
+            await Task.Delay(s_pollInterval, cancellationToken);
+        }
+    }
 
     /// <summary>
     /// Tells the music server what a player hears, as <see cref="QueueControl.ReportAsync"/>

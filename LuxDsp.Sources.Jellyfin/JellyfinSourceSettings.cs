@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using LuxDsp.Control;
+using LuxDsp.Sources.Queue;
 using System.Text;
 
 namespace LuxDsp.Sources.Jellyfin;
@@ -14,22 +15,9 @@ namespace LuxDsp.Sources.Jellyfin;
 /// <param name="Login">The access to it</param>
 /// <param name="MusicFolders">The music libraries of the server to show; none for all of them</param>
 public sealed record JellyfinSourceSettings(
-    JellyfinServer Server, JellyfinLogin Login, IReadOnlyList<MusicFolder> MusicFolders) : SourceSettings
+    JellyfinServer Server, JellyfinLogin Login, IReadOnlyList<MusicFolder> MusicFolders)
+    : MusicServerSettings(MusicFolders)
 {
-    #region Public methods
-
-    /// <inheritdoc/>
-    public bool Equals(JellyfinSourceSettings? other) =>
-        other is not null
-        && this.Server == other.Server
-        && this.Login == other.Login
-        && this.MusicFolders.SequenceEqual(other.MusicFolders);
-
-    /// <inheritdoc/>
-    public override int GetHashCode() => HashCode.Combine(this.Server, this.Login, this.MusicFolders.Count);
-
-    #endregion
-
     #region Properties
 
     /// <inheritdoc/>

@@ -3,6 +3,7 @@
 
 using LuxDsp.Control;
 using Microsoft.AspNetCore.Http;
+using System.Collections.Concurrent;
 using System.Globalization;
 
 namespace LuxDsp.Sources.Tests;
@@ -127,6 +128,45 @@ internal abstract class FakeMusicServer : IAsyncDisposable
     /// The control under test
     /// </summary>
     public IPlayerControl Control => this._source.Control!;
+
+    #endregion
+}
+
+/// <summary>
+/// A request a music server took
+/// </summary>
+/// <param name="Path">What it asks for</param>
+internal abstract record ServerRequest(string Path);
+
+/// <summary>
+/// A <see cref="FakeMusicServer"/> that keeps the requests it takes: each test sets the answers it needs
+/// </summary>
+/// <typeparam name="TRequest">The requests</typeparam>
+internal abstract class FakeMusicServer<TRequest> : FakeMusicServer where TRequest : ServerRequest
+{
+    #region Public methods
+
+    /// <summary>
+    /// The requests of a path so far
+    /// </summary>
+    /// <param name="path">The path</param>
+    /// <returns>The requests, in order</returns>
+    public IReadOnlyList<TRequest> Of(string path) => [.. this.Requests.Where(request => request.Path == path)];
+
+    #endregion
+
+    #region Properties
+
+    /// <summary>
+    /// The requests taken, in order
+    /// </summary>
+    public ConcurrentQueue<TRequest> Requests { get; } = new ConcurrentQueue<TRequest>();
+
+    /// <summary>
+    /// What each path answers with; a path without one answers that it is done
+    /// </summary>
+    public ConcurrentDictionary<string, Func<TRequest, string>> Answers { get; } =
+        new ConcurrentDictionary<string, Func<TRequest, string>>();
 
     #endregion
 }

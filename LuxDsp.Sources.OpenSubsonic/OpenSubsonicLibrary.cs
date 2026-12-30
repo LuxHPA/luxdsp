@@ -18,31 +18,6 @@ internal sealed class OpenSubsonicLibrary : IServerLibrary
     #region Constants
 
     /// <summary>
-    /// The key of the reference of an artist
-    /// </summary>
-    public const string Artist = "artist";
-
-    /// <summary>
-    /// The key of the reference of an album
-    /// </summary>
-    public const string Album = "album";
-
-    /// <summary>
-    /// The key of the reference of a song
-    /// </summary>
-    public const string Track = "track";
-
-    /// <summary>
-    /// The key of the reference of a genre, whose id is the <see cref="TextKey"/> of its name
-    /// </summary>
-    public const string Genre = "genre";
-
-    /// <summary>
-    /// The key of the reference of a playlist
-    /// </summary>
-    public const string Playlist = "playlist";
-
-    /// <summary>
     /// The key of the reference of an internet station
     /// </summary>
     public const string Station = "station";
@@ -159,7 +134,8 @@ internal sealed class OpenSubsonicLibrary : IServerLibrary
     {
         return filter is null
             ? Page<SubsonicArtist>.Of(await this.ReadArtistsAsync(cancellationToken), offset, count).Map(ArtistOf)
-            : await this.SearchAsync(Artist, filter, offset, count, found => found.Artist, ArtistOf, cancellationToken);
+            : await this.SearchAsync(
+                LibraryKeys.Artist, filter, offset, count, found => found.Artist, ArtistOf, cancellationToken);
     }
 
     /// <summary>
@@ -176,7 +152,13 @@ internal sealed class OpenSubsonicLibrary : IServerLibrary
     {
         if (filter is not null)
             return this.SearchAsync(
-                Album, filter, offset, count, found => found.Album, album => this.AlbumOf(album), cancellationToken);
+                LibraryKeys.Album,
+                filter,
+                offset,
+                count,
+                found => found.Album,
+                album => this.AlbumOf(album),
+                cancellationToken);
 
         return sort switch
         {
@@ -191,8 +173,7 @@ internal sealed class OpenSubsonicLibrary : IServerLibrary
                 cancellationToken,
                 new Parameter("fromYear", "0"),
                 new Parameter("toYear", "9999")),
-            _ => throw new ControlException(
-                ControlErrorKind.NotSupported, $"the server does not sort the albums by {sort}"),
+            _ => throw LibraryLists.NotSorted(sort),
         };
     }
 
@@ -224,7 +205,13 @@ internal sealed class OpenSubsonicLibrary : IServerLibrary
     public Task<Page<Track>> GetTracksAsync(
         int offset, int count, LibrarySort? sort, string? filter, CancellationToken cancellationToken) =>
         this.SearchAsync(
-            Track, filter ?? Everything, offset, count, found => found.Song, song => TrackOf(song), cancellationToken);
+            LibraryKeys.Track,
+            filter ?? Everything,
+            offset,
+            count,
+            found => found.Song,
+            song => TrackOf(song),
+            cancellationToken);
 
     /// <summary>
     /// A page of the genres, by name
@@ -337,10 +324,6 @@ internal sealed class OpenSubsonicLibrary : IServerLibrary
     }
 
     /// <inheritdoc/>
-    public Task<Page<Album>> GetNewMusicAsync(int offset, int count, CancellationToken cancellationToken) =>
-        this.AlbumsAsync("newest", offset, count, cancellationToken);
-
-    /// <inheritdoc/>
     public Task<Page<Album>> GetRecentlyPlayedAsync(int offset, int count, CancellationToken cancellationToken) =>
         this.AlbumsAsync("recent", offset, count, cancellationToken);
 
@@ -411,7 +394,8 @@ internal sealed class OpenSubsonicLibrary : IServerLibrary
     public async Task<ArtistDetail> GetArtistAsync(
         string artistRef, int offset, int count, CancellationToken cancellationToken)
     {
-        SubsonicArtist artist = await this.ReadArtistAsync(LibraryRef.Parse(artistRef, Artist).Id, cancellationToken);
+        SubsonicArtist artist = await this.ReadArtistAsync(
+            LibraryRef.Parse(artistRef, LibraryKeys.Artist).Id, cancellationToken);
         return new ArtistDetail(
             ArtistOf(artist), Page<SubsonicAlbum>.Of(artist.Album ?? [], offset, count).Map(
                 album => this.AlbumOf(album)));
@@ -431,9 +415,10 @@ internal sealed class OpenSubsonicLibrary : IServerLibrary
     public async Task<ArtistDetail> GetArtistAlbumsAsync(
         string albumRef, int offset, int count, CancellationToken cancellationToken)
     {
-        SubsonicAlbum album = await this.ReadAlbumAsync(LibraryRef.Parse(albumRef, Album).Id, cancellationToken);
-        string artist = LibraryRef.TermOf(Artist, album.ArtistId)
-            ?? throw new ControlException(ControlErrorKind.NotFound, $"album {albumRef} has no artist");
+        SubsonicAlbum album = await this.ReadAlbumAsync(
+            LibraryRef.Parse(albumRef, LibraryKeys.Album).Id, cancellationToken);
+        string artist = LibraryRef.TermOf(LibraryKeys.Artist, album.ArtistId)
+            ?? throw LibraryLists.NoArtist(albumRef);
         return (await this.GetArtistAsync(artist, 0, int.MaxValue, cancellationToken)).Without(albumRef, offset, count);
     }
 
@@ -449,9 +434,10 @@ internal sealed class OpenSubsonicLibrary : IServerLibrary
     public async Task<AlbumDetail> GetAlbumAsync(
         string albumRef, int offset, int count, CancellationToken cancellationToken)
     {
-        SubsonicAlbum album = await this.ReadAlbumAsync(LibraryRef.Parse(albumRef, Album).Id, cancellationToken);
+        SubsonicAlbum album = await this.ReadAlbumAsync(
+            LibraryRef.Parse(albumRef, LibraryKeys.Album).Id, cancellationToken);
         IReadOnlyList<SubsonicSong> songs = album.Song ?? [];
-        bool discs = DiscsOf(songs) > 1;
+        bool discs = LibraryLists.DiscsOf(songs.Select(song => song.DiscNumber)) > 1;
         return new AlbumDetail(
             this.AlbumOf(album, FormatOf(songs.FirstOrDefault())),
             Page<SubsonicSong>.Of(songs, offset, count).Map(song => TrackOf(song, discs)));
@@ -467,11 +453,12 @@ internal sealed class OpenSubsonicLibrary : IServerLibrary
     /// <exception cref="ControlException">No such album: <see cref="ControlErrorKind.NotFound"/></exception>
     public async Task<AlbumInfo> GetAlbumInfoAsync(string albumRef, CancellationToken cancellationToken)
     {
-        SubsonicAlbum album = await this.ReadAlbumAsync(LibraryRef.Parse(albumRef, Album).Id, cancellationToken);
+        SubsonicAlbum album = await this.ReadAlbumAsync(
+            LibraryRef.Parse(albumRef, LibraryKeys.Album).Id, cancellationToken);
         IReadOnlyList<SubsonicSong> songs = album.Song ?? [];
         return AlbumInfo.FromTracks(
             Known(album.Year),
-            DiscsOf(songs),
+            LibraryLists.DiscsOf(songs.Select(song => song.DiscNumber)),
             [.. songs.Select(song => new TrackInfo(FormatOf(song), song.Duration, song.Created, null))]);
     }
 
@@ -483,7 +470,8 @@ internal sealed class OpenSubsonicLibrary : IServerLibrary
     /// <returns>The formats, in the order of the references</returns>
     public Task<IReadOnlyList<AlbumFormat>> GetAlbumFormatsAsync(
         IReadOnlyList<string> albumRefs, CancellationToken cancellationToken) =>
-        this._formats.GetAsync([.. albumRefs.Select(albumRef => LibraryRef.Parse(albumRef, Album))], cancellationToken);
+        this._formats.GetAsync(
+            [.. albumRefs.Select(albumRef => LibraryRef.Parse(albumRef, LibraryKeys.Album))], cancellationToken);
 
     /// <summary>
     /// A genre with a page of its albums, by title
@@ -499,7 +487,7 @@ internal sealed class OpenSubsonicLibrary : IServerLibrary
     public async Task<GenreDetail> GetGenreAsync(
         string genreRef, int offset, int count, CancellationToken cancellationToken)
     {
-        string genre = GenreNameOf(LibraryRef.Parse(genreRef, Genre));
+        string genre = GenreNameOf(LibraryRef.Parse(genreRef, LibraryKeys.Genre));
         return new GenreDetail(
             GenreOf(genre), await this.AlbumsAsync(
                 "byGenre", offset, count, cancellationToken, new Parameter("genre", genre)));
@@ -518,7 +506,7 @@ internal sealed class OpenSubsonicLibrary : IServerLibrary
         string playlistRef, int offset, int count, CancellationToken cancellationToken)
     {
         SubsonicPlaylist playlist = await this.ReadPlaylistAsync(
-            LibraryRef.Parse(playlistRef, Playlist), cancellationToken);
+            LibraryRef.Parse(playlistRef, LibraryKeys.Playlist), cancellationToken);
         return new PlaylistDetail(
             PlaylistOf(playlist),
             Page<SubsonicSong>.Of(playlist.Entry ?? [], offset, count).Map(song => TrackOf(song)));
@@ -528,7 +516,8 @@ internal sealed class OpenSubsonicLibrary : IServerLibrary
     public async Task<Playlist> CreatePlaylistAsync(
         string name, IReadOnlyList<Track> tracks, CancellationToken cancellationToken)
     {
-        await this.CheckFreeAsync(name, cancellationToken);
+        LibraryLists.CheckFree(
+            (await this.ReadPlaylistsAsync(cancellationToken)).Select(playlist => playlist.Name), name);
         SubsonicResult created = await this.CallAsync(
             "createPlaylist",
             cancellationToken,
@@ -549,12 +538,13 @@ internal sealed class OpenSubsonicLibrary : IServerLibrary
     /// </exception>
     public async Task EditPlaylistAsync(PlaylistEdit edit, CancellationToken cancellationToken)
     {
-        LibraryRef playlist = LibraryRef.Parse(edit.PlaylistRef, Playlist);
+        LibraryRef playlist = LibraryRef.Parse(edit.PlaylistRef, LibraryKeys.Playlist);
         Parameter id = new Parameter("playlistId", playlist.Id);
         switch (edit)
         {
             case PlaylistEdit.Rename rename:
-                await this.CheckFreeAsync(rename.Name, cancellationToken);
+                LibraryLists.CheckFree(
+                    (await this.ReadPlaylistsAsync(cancellationToken)).Select(playlist => playlist.Name), rename.Name);
                 await this.CallAsync("updatePlaylist", cancellationToken, id, new Parameter("name", rename.Name));
                 break;
             case PlaylistEdit.Delete:
@@ -576,13 +566,12 @@ internal sealed class OpenSubsonicLibrary : IServerLibrary
                 break;
             case PlaylistEdit.AddTracks add:
                 IReadOnlyList<SubsonicSong> songs = await this.GetSongsAsync(
-                    LibraryRef.Parse(add.Ref, Track, Album, Artist, Playlist), cancellationToken);
+                    LibraryKeys.ParseAdded(add), cancellationToken);
                 await this.CallAsync(
                     "updatePlaylist", cancellationToken, [id, .. Songs("songIdToAdd", songs.Select(song => song.Id))]);
                 break;
             default:
-                throw new ControlException(
-                    ControlErrorKind.NotSupported, $"the server does not take {edit.GetType().Name}");
+                throw LibraryLists.NotEdited(edit);
         }
     }
 
@@ -600,13 +589,13 @@ internal sealed class OpenSubsonicLibrary : IServerLibrary
         IReadOnlyList<SubsonicSong> songs;
         switch (item.Key)
         {
-            case Track:
+            case LibraryKeys.Track:
                 songs = [await this.GetSongAsync(item.Id, cancellationToken)];
                 break;
-            case Album:
+            case LibraryKeys.Album:
                 songs = (await this.ReadAlbumAsync(item.Id, cancellationToken)).Song ?? [];
                 break;
-            case Artist:
+            case LibraryKeys.Artist:
                 SubsonicArtist artist = await this.ReadArtistAsync(item.Id, cancellationToken);
                 songs =
                 [
@@ -615,15 +604,14 @@ internal sealed class OpenSubsonicLibrary : IServerLibrary
                         .SelectMany(album => album.Song ?? []),
                 ];
                 break;
-            case Genre:
+            case LibraryKeys.Genre:
                 songs = await this.ReadGenreSongsAsync(GenreNameOf(item), cancellationToken);
                 break;
             default:
                 songs = (await this.ReadPlaylistAsync(item, cancellationToken)).Entry ?? [];
                 break;
         }
-        return songs.Count > 0 ? songs : throw new ControlException(
-            ControlErrorKind.NotFound, $"{item.Term} has no tracks");
+        return LibraryLists.NotEmpty(item, songs);
     }
 
     /// <summary>
@@ -659,7 +647,7 @@ internal sealed class OpenSubsonicLibrary : IServerLibrary
         // The page of an artist that has only songs on the albums of others would be empty
         bool hasPage = song.AlbumArtists?.Any(artist => artist.Id == song.ArtistId) == true;
         return new Track(
-            new LibraryRef(Track, song.Id).Term,
+            new LibraryRef(LibraryKeys.Track, song.Id).Term,
             song.Title ?? "",
             song.Artist,
             song.Album,
@@ -668,8 +656,8 @@ internal sealed class OpenSubsonicLibrary : IServerLibrary
             discs ? song.DiscNumber : null,
             ImageKeyOf(song.CoverArt),
             false,
-            LibraryRef.TermOf(Album, song.AlbumId),
-            hasPage ? LibraryRef.TermOf(Artist, song.ArtistId) : null);
+            LibraryRef.TermOf(LibraryKeys.Album, song.AlbumId),
+            hasPage ? LibraryRef.TermOf(LibraryKeys.Artist, song.ArtistId) : null);
     }
 
     /// <summary>
@@ -679,8 +667,8 @@ internal sealed class OpenSubsonicLibrary : IServerLibrary
     /// <returns>The id; <see langword="null"/> for a station</returns>
     public static string? SongIdOf(Track track)
     {
-        LibraryRef item = LibraryRef.Parse(track.Ref, Track, Station);
-        return item.Key == Track ? item.Id : null;
+        LibraryRef item = LibraryRef.Parse(track.Ref, LibraryKeys.Track, Station);
+        return item.Key == LibraryKeys.Track ? item.Id : null;
     }
 
     /// <summary>
@@ -833,7 +821,8 @@ internal sealed class OpenSubsonicLibrary : IServerLibrary
         int read = 0;
         do
         {
-            page = (await this.FindAsync(Album, artist.Name ?? "", read, MaxPage, cancellationToken)).Album ?? [];
+            page = (await this.FindAsync(
+                LibraryKeys.Album, artist.Name ?? "", read, MaxPage, cancellationToken)).Album ?? [];
             chosen.UnionWith(page.Select(album => album.Id));
             read += page.Count;
         }
@@ -890,18 +879,6 @@ internal sealed class OpenSubsonicLibrary : IServerLibrary
         ?? [];
 
     /// <summary>
-    /// Refuses the name of another playlist, which the server would take
-    /// </summary>
-    /// <param name="name">The name</param>
-    /// <param name="cancellationToken">Stops the request</param>
-    /// <exception cref="ControlException">The name is taken: <see cref="ControlErrorKind.Failed"/></exception>
-    private async Task CheckFreeAsync(string name, CancellationToken cancellationToken)
-    {
-        if ((await this.ReadPlaylistsAsync(cancellationToken)).Any(playlist => playlist.Name == name))
-            throw new ControlException(ControlErrorKind.Failed, $"a playlist named {name} exists");
-    }
-
-    /// <summary>
     /// Searches one kind of items
     /// </summary>
     /// <param name="kind">The key of the references of the items</param>
@@ -918,11 +895,11 @@ internal sealed class OpenSubsonicLibrary : IServerLibrary
             cancellationToken,
             [
                 new Parameter("query", text),
-                new Parameter("artistCount", kind == Artist ? $"{count}" : "0"),
+                new Parameter("artistCount", kind == LibraryKeys.Artist ? $"{count}" : "0"),
                 new Parameter("artistOffset", $"{offset}"),
-                new Parameter("albumCount", kind == Album ? $"{count}" : "0"),
+                new Parameter("albumCount", kind == LibraryKeys.Album ? $"{count}" : "0"),
                 new Parameter("albumOffset", $"{offset}"),
-                new Parameter("songCount", kind == Track ? $"{count}" : "0"),
+                new Parameter("songCount", kind == LibraryKeys.Track ? $"{count}" : "0"),
                 new Parameter("songOffset", $"{offset}"),
                 .. this._folders,
             ]);
@@ -1017,7 +994,8 @@ internal sealed class OpenSubsonicLibrary : IServerLibrary
     /// <param name="artist">The artist</param>
     /// <returns>The artist</returns>
     private static Artist ArtistOf(SubsonicArtist artist) =>
-        new Artist(new LibraryRef(Artist, artist.Id).Term, artist.Name ?? "", ImageKeyOf(artist.CoverArt), false);
+        new Artist(
+            new LibraryRef(LibraryKeys.Artist, artist.Id).Term, artist.Name ?? "", ImageKeyOf(artist.CoverArt), false);
 
     /// <summary>
     /// An album as the clients show it
@@ -1025,28 +1003,25 @@ internal sealed class OpenSubsonicLibrary : IServerLibrary
     /// <param name="album">The album</param>
     /// <param name="format">Its format; <see langword="null"/> for the one read before, if any</param>
     /// <returns>The album</returns>
-    private Album AlbumOf(SubsonicAlbum album, TrackFormat? format = null)
-    {
-        format ??= this._formats.Known(album.Id);
-        return new Album(
-            new LibraryRef(Album, album.Id).Term,
+    private Album AlbumOf(SubsonicAlbum album, TrackFormat? format = null) => this._formats.WithFormat(
+        new Album(
+            new LibraryRef(LibraryKeys.Album, album.Id).Term,
             album.Name ?? "",
             album.Artist,
             Known(album.Year),
             ImageKeyOf(album.CoverArt),
             false,
-            ArtistRef: LibraryRef.TermOf(Artist, album.ArtistId),
-            Codec: format?.Codec,
-            SampleRate: format?.SampleRate,
-            BitDepth: format?.BitDepth);
-    }
+            ArtistRef: LibraryRef.TermOf(LibraryKeys.Artist, album.ArtistId)),
+        album.Id,
+        format);
 
     /// <summary>
     /// A genre as the clients show it
     /// </summary>
     /// <param name="name">The name of the genre</param>
     /// <returns>The genre</returns>
-    private static Genre GenreOf(string name) => new Genre(new LibraryRef(Genre, TextKey.Of(name)).Term, name, false);
+    private static Genre GenreOf(string name) =>
+        new Genre(new LibraryRef(LibraryKeys.Genre, TextKey.Of(name)).Term, name, false);
 
     /// <summary>
     /// The name of a genre
@@ -1062,7 +1037,7 @@ internal sealed class OpenSubsonicLibrary : IServerLibrary
     /// <param name="playlist">The playlist</param>
     /// <returns>The playlist</returns>
     private static Playlist PlaylistOf(SubsonicPlaylist playlist) => new Playlist(
-        new LibraryRef(Playlist, playlist.Id).Term,
+        new LibraryRef(LibraryKeys.Playlist, playlist.Id).Term,
         playlist.Name ?? "",
         playlist.SongCount,
         ImageKeyOf(playlist.CoverArt),
@@ -1088,14 +1063,6 @@ internal sealed class OpenSubsonicLibrary : IServerLibrary
         };
         return new TrackFormat(codec, Known(song?.SamplingRate), depth);
     }
-
-    /// <summary>
-    /// The number of discs of an album
-    /// </summary>
-    /// <param name="songs">The songs of the album</param>
-    /// <returns>The number; <see langword="null"/> when the songs do not tell their disc</returns>
-    private static int? DiscsOf(IReadOnlyList<SubsonicSong> songs) =>
-        Known(songs.Select(song => song.DiscNumber).OfType<int>().Distinct().Count());
 
     /// <summary>
     /// A number the server gives as 0 when it does not have it

@@ -4,6 +4,7 @@
 using LuxDsp.Sources;
 using System.Net;
 using System.Text.Json;
+using Parameter = System.Collections.Generic.KeyValuePair<string, string>;
 
 namespace LuxDsp.Control;
 
@@ -97,6 +98,22 @@ public class ServerCalls
             throw;
         }
     }
+
+    /// <summary>
+    /// Sends a request without a body, its failures as <see cref="ControlException"/>
+    /// </summary>
+    /// <param name="client">The interface of the server</param>
+    /// <param name="method">The HTTP method</param>
+    /// <param name="path">The path</param>
+    /// <param name="cancellationToken">Stops the request</param>
+    /// <param name="parameters">The parameters of the address</param>
+    public Task SendAsync(
+        ServerClient client,
+        HttpMethod method,
+        string path,
+        CancellationToken cancellationToken,
+        params IEnumerable<Parameter> parameters) =>
+        this.CallAsync(token => client.SendAsync(method, path, token, parameters), cancellationToken);
 
     /// <summary>
     /// Reads an image, its failures as <see cref="ControlException"/>

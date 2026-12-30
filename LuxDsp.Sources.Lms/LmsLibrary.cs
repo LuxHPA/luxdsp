@@ -240,7 +240,7 @@ internal sealed class LmsLibrary
         LmsAlbumList found = await this._calls.CallAsync(token => this._calls.Rpc.GetAlbumsAsync(0, 1, new string[] { album.Term }, AlbumTags, token), cancellationToken);
         LmsAlbum first = found.Albums?.FirstOrDefault() ?? throw new ControlException(ControlErrorKind.NotFound, $"unknown album {albumRef}");
         string artist = LibraryRef.TermOf(LmsLibraryRef.Artist, first.ArtistId)
-                        ?? throw new ControlException(ControlErrorKind.NotFound, $"album {albumRef} has no artist");
+                        ?? throw LibraryLists.NoArtist(albumRef);
         ArtistDetail detail = await this.ArtistAsync(
             artist, new string[] { artist, "role_id:ALBUMARTIST", "compilation:0", "sort:album" }, 0, offset + count + 1, cancellationToken);
         return detail.Without(album.Term, offset, count);
@@ -694,22 +694,20 @@ internal sealed class LmsLibrary
     /// <returns>The album</returns>
     private Album AlbumOf(LmsAlbum album)
     {
-        TrackFormat? format = album.Id is null ? null : this._formats.Known(album.Id);
         int? year = null;
         if (int.TryParse(album.Year, NumberStyles.None, CultureInfo.InvariantCulture, out int parsed) && parsed > 0)
             year = parsed;
 
-        return new Album(
-            new LibraryRef(LmsLibraryRef.Album, album.Id ?? "").Term,
-            album.Album ?? "",
-            album.Artist,
-            year,
-            LmsImageKey.Of(album),
-            false,
-            ArtistRef: LibraryRef.TermOf(LmsLibraryRef.Artist, album.ArtistId),
-            Codec: format?.Codec,
-            SampleRate: format?.SampleRate,
-            BitDepth: format?.BitDepth);
+        return this._formats.WithFormat(
+            new Album(
+                new LibraryRef(LmsLibraryRef.Album, album.Id ?? "").Term,
+                album.Album ?? "",
+                album.Artist,
+                year,
+                LmsImageKey.Of(album),
+                false,
+                ArtistRef: LibraryRef.TermOf(LmsLibraryRef.Artist, album.ArtistId)),
+            album.Id);
     }
 
     /// <summary>

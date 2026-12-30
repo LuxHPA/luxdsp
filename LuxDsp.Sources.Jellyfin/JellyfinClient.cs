@@ -6,7 +6,6 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Net.WebSockets;
-using System.Reflection;
 using System.Text.Json.Serialization.Metadata;
 using Parameter = System.Collections.Generic.KeyValuePair<string, string>;
 
@@ -16,7 +15,7 @@ namespace LuxDsp.Sources.Jellyfin;
 /// The interface of a Jellyfin server over HTTP. The token goes in the header <c>Authorization</c>, so that neither the
 /// addresses nor the logs of a proxy hold it.
 /// </summary>
-internal sealed class JellyfinClient : IDisposable
+internal sealed class JellyfinClient : ServerClient
 {
     #region Constants
 
@@ -25,19 +24,9 @@ internal sealed class JellyfinClient : IDisposable
     /// </summary>
     private const int OldestVersion = 12;
 
-    /// <summary>
-    /// The name the server lists LuxDSP under, as a program and as a device
-    /// </summary>
-    private const string ClientName = "LuxDSP";
-
     #endregion
 
     #region Fields
-
-    /// <summary>
-    /// The address the paths are under
-    /// </summary>
-    private readonly Uri _root;
 
     /// <summary>
     /// The content of the header <c>Authorization</c>
@@ -54,15 +43,14 @@ internal sealed class JellyfinClient : IDisposable
     /// <param name="server">The server</param>
     /// <param name="token">The token of the user; <see langword="null"/> before the login</param>
     public JellyfinClient(JellyfinServer server, string? token)
+        : base("Jellyfin", server.Address, ServerHttp.Create(server.AcceptedCertificate))
     {
-        this._root = ServerAddress.Under(server.Address, "");
-        string version = Assembly.GetExecutingAssembly().GetName().Version!.ToString(3);
         string identity =
             $"Client=\"{ClientName}\", Device=\"{ClientName}\", DeviceId=\"{Uri.EscapeDataString(server.DeviceId)}\""
-            + $", Version=\"{version}\"";
+            + $", Version=\"{ClientVersion}\"";
         this._authorization = new AuthenticationHeaderValue(
             "MediaBrowser", token is null ? identity : $"{identity}, Token=\"{Uri.EscapeDataString(token)}\"");
-        this.Http = ServerHttp.Create(server.AcceptedCertificate);
+        this.Http.DefaultRequestHeaders.Authorization = this._authorization;
     }
 
     #endregion
@@ -70,48 +58,7 @@ internal sealed class JellyfinClient : IDisposable
     #region Public methods
 
     /// <summary>
-    /// Creates a request
-    /// </summary>
-    /// <param name="method">The HTTP method</param>
-    /// <param name="path">The path</param>
-    /// <param name="parameters">The parameters of the address</param>
-    /// <returns>The request</returns>
-    public HttpRequestMessage Request(HttpMethod method, string path, params IEnumerable<Parameter> parameters)
-    {
-        string query = string.Join('&', parameters.Select(
-            parameter => $"{parameter.Key}={Uri.EscapeDataString(parameter.Value)}"));
-        HttpRequestMessage request = new HttpRequestMessage(
-            method, new Uri(this._root, query.Length > 0 ? $"{path}?{query}" : path));
-        request.Headers.Authorization = this._authorization;
-        return request;
-    }
-
-    /// <summary>
-    /// Reads something
-    /// </summary>
-    /// <typeparam name="T">What is read</typeparam>
-    /// <param name="path">The path</param>
-    /// <param name="type">The JSON of the answer</param>
-    /// <param name="cancellationToken">Stops the request</param>
-    /// <param name="parameters">The parameters of the address</param>
-    /// <returns>The answer</returns>
-    /// <exception cref="HttpRequestException">
-    /// The server cannot be reached or refused the request; the token, with status 401
-    /// </exception>
-    /// <exception cref="ControlException">No such item: <see cref="ControlErrorKind.NotFound"/></exception>
-    public async Task<T> GetAsync<T>(
-        string path,
-        JsonTypeInfo<T> type,
-        CancellationToken cancellationToken,
-        params IEnumerable<Parameter> parameters)
-    {
-        using HttpRequestMessage request = this.Request(HttpMethod.Get, path, parameters);
-        using HttpResponseMessage response = await this.SendAsync(request, cancellationToken);
-        return await ReadAsync(path, response, type, cancellationToken);
-    }
-
-    /// <summary>
-    /// Sends something that answers with data; the failures are those of <see cref="GetAsync"/>
+    /// Sends something that answers with data; the failures are those of <see cref="ServerClient.GetAsync"/>
     /// </summary>
     /// <typeparam name="TBody">What is sent</typeparam>
     /// <typeparam name="T">What is read</typeparam>
@@ -121,21 +68,16 @@ internal sealed class JellyfinClient : IDisposable
     /// <param name="type">The JSON of the answer</param>
     /// <param name="cancellationToken">Stops the request</param>
     /// <returns>The answer</returns>
-    public async Task<T> PostAsync<TBody, T>(
+    public Task<T> PostAsync<TBody, T>(
         string path,
         TBody body,
         JsonTypeInfo<TBody> bodyType,
         JsonTypeInfo<T> type,
-        CancellationToken cancellationToken)
-    {
-        using HttpRequestMessage request = this.Request(HttpMethod.Post, path);
-        request.Content = JsonContent.Create(body, bodyType);
-        using HttpResponseMessage response = await this.SendAsync(request, cancellationToken);
-        return await ReadAsync(path, response, type, cancellationToken);
-    }
+        CancellationToken cancellationToken) =>
+        this.AskAsync(HttpMethod.Post, path, JsonContent.Create(body, bodyType), type, cancellationToken);
 
     /// <summary>
-    /// Sends something whose answer has no data; the failures are those of <see cref="GetAsync"/>
+    /// Sends something whose answer has no data; the failures are those of <see cref="ServerClient.GetAsync"/>
     /// </summary>
     /// <typeparam name="TBody">What is sent</typeparam>
     /// <param name="path">The path</param>
@@ -148,34 +90,6 @@ internal sealed class JellyfinClient : IDisposable
         using HttpRequestMessage request = this.Request(HttpMethod.Post, path);
         request.Content = JsonContent.Create(body, bodyType);
         using HttpResponseMessage response = await this.SendAsync(request, cancellationToken);
-    }
-
-    /// <summary>
-    /// Sends a request without a body; the failures are those of <see cref="GetAsync"/>
-    /// </summary>
-    /// <param name="method">The HTTP method</param>
-    /// <param name="path">The path</param>
-    /// <param name="cancellationToken">Stops the request</param>
-    /// <param name="parameters">The parameters of the address</param>
-    public async Task SendAsync(
-        HttpMethod method, string path, CancellationToken cancellationToken, params IEnumerable<Parameter> parameters)
-    {
-        using HttpRequestMessage request = this.Request(method, path, parameters);
-        using HttpResponseMessage response = await this.SendAsync(request, cancellationToken);
-    }
-
-    /// <summary>
-    /// Reads a file
-    /// </summary>
-    /// <param name="path">The path</param>
-    /// <param name="cancellationToken">Stops the request</param>
-    /// <param name="parameters">The parameters of the address</param>
-    /// <returns>The answer, whatever its status, which the caller disposes</returns>
-    public async Task<HttpResponseMessage> GetFileAsync(
-        string path, CancellationToken cancellationToken, params IEnumerable<Parameter> parameters)
-    {
-        using HttpRequestMessage request = this.Request(HttpMethod.Get, path, parameters);
-        return await ServerCalls.SendAsync(this.Http, request, cancellationToken);
     }
 
     /// <summary>
@@ -218,7 +132,7 @@ internal sealed class JellyfinClient : IDisposable
     /// The music libraries the user has access to
     /// </summary>
     /// <param name="cancellationToken">Stops the request</param>
-    /// <returns>The libraries; the failures are those of <see cref="GetAsync"/></returns>
+    /// <returns>The libraries; the failures are those of <see cref="ServerClient.GetAsync"/></returns>
     public async Task<IReadOnlyList<MusicFolder>> GetMusicFoldersAsync(CancellationToken cancellationToken)
     {
         JellyfinPage views = await this.GetAsync(
@@ -239,7 +153,7 @@ internal sealed class JellyfinClient : IDisposable
     /// <exception cref="WebSocketException">The server cannot be reached or refused it</exception>
     public async Task<ClientWebSocket> OpenSocketAsync(CancellationToken cancellationToken)
     {
-        UriBuilder address = new UriBuilder(new Uri(this._root, "socket"));
+        UriBuilder address = new UriBuilder(new Uri(this.Root, "socket"));
         address.Scheme = address.Scheme == Uri.UriSchemeHttps ? Uri.UriSchemeWss : Uri.UriSchemeWs;
         ClientWebSocket socket = new ClientWebSocket();
         try
@@ -254,58 +168,6 @@ internal sealed class JellyfinClient : IDisposable
             throw;
         }
     }
-
-    /// <inheritdoc/>
-    public void Dispose() => this.Http.Dispose();
-
-    #endregion
-
-    #region Private methods
-
-    /// <summary>
-    /// Sends a request and checks its answer
-    /// </summary>
-    /// <param name="request">The request</param>
-    /// <param name="cancellationToken">Stops the request</param>
-    /// <returns>The answer of a request that succeeded</returns>
-    private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-    {
-        HttpResponseMessage response = await ServerCalls.SendAsync(this.Http, request, cancellationToken);
-        if (response.IsSuccessStatusCode)
-            return response;
-
-        using (response)
-        {
-            if (response.StatusCode == HttpStatusCode.NotFound)
-                throw new ControlException(ControlErrorKind.NotFound, "Jellyfin has no such item");
-
-            throw new HttpRequestException(
-                $"{request.RequestUri!.AbsolutePath} answered {(int)response.StatusCode}", null, response.StatusCode);
-        }
-    }
-
-    /// <summary>
-    /// Reads the data of an answer
-    /// </summary>
-    /// <typeparam name="T">What is read</typeparam>
-    /// <param name="path">The path of the request</param>
-    /// <param name="response">The answer</param>
-    /// <param name="type">The JSON of the answer</param>
-    /// <param name="cancellationToken">Stops the reading</param>
-    /// <returns>The data</returns>
-    private static async Task<T> ReadAsync<T>(
-        string path, HttpResponseMessage response, JsonTypeInfo<T> type, CancellationToken cancellationToken) =>
-        await response.Content.ReadFromJsonAsync(type, cancellationToken)
-        ?? throw new InvalidDataException($"{path} answered without data");
-
-    #endregion
-
-    #region Properties
-
-    /// <summary>
-    /// The client the requests go through
-    /// </summary>
-    public HttpClient Http { get; }
 
     #endregion
 }

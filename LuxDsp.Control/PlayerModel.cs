@@ -828,7 +828,32 @@ public sealed record AlbumInfo(
 /// <param name="Codec">The codec, such as <c>FLAC</c></param>
 /// <param name="SampleRate">The sample rate in Hz</param>
 /// <param name="BitDepth">The bits per sample</param>
-public sealed record TrackFormat(string? Codec, int? SampleRate, int? BitDepth);
+public sealed record TrackFormat(string? Codec, int? SampleRate, int? BitDepth)
+{
+    #region Public methods
+
+    /// <summary>
+    /// The format of a track as FFmpeg tells it. It names PCM and DSD by how the samples are written: the name is the
+    /// one of the file. It counts DSD in bytes of 8 samples of 1 bit.
+    /// </summary>
+    /// <param name="codec">The codec</param>
+    /// <param name="path">The path of the file</param>
+    /// <param name="sampleRate">The sample rate in Hz; of DSD, in bytes per second and channel</param>
+    /// <param name="bitDepth">The bits per sample; absent for a lossy codec</param>
+    /// <returns>The format</returns>
+    public static TrackFormat FromFfmpeg(string? codec, string? path, int? sampleRate, int? bitDepth)
+    {
+        codec = codec?.ToUpperInvariant();
+        bool dsd = codec?.StartsWith("DSD_", StringComparison.Ordinal) == true;
+        if (dsd || codec?.StartsWith("PCM", StringComparison.Ordinal) == true)
+            codec = Path.GetExtension(path)?.TrimStart('.').ToUpperInvariant();
+        else if (codec?.StartsWith("WMA", StringComparison.Ordinal) == true)
+            codec = "WMA";
+        return dsd ? new TrackFormat(codec, sampleRate * 8, 1) : new TrackFormat(codec, sampleRate, bitDepth);
+    }
+
+    #endregion
+}
 
 /// <summary>
 /// What the information of an album gathers from one of its tracks

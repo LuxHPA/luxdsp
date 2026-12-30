@@ -40,9 +40,6 @@ public interface IServerLibrary
     /// <inheritdoc cref="IMusicLibrary.GetGenreIndexAsync"/>
     Task<IReadOnlyList<IndexLetter>> GetGenreIndexAsync(LibrarySort? sort, CancellationToken cancellationToken);
 
-    /// <inheritdoc cref="IMusicLibrary.GetNewMusicAsync"/>
-    Task<Page<Album>> GetNewMusicAsync(int offset, int count, CancellationToken cancellationToken);
-
     /// <inheritdoc cref="IMusicLibrary.GetRecentlyPlayedAsync"/>
     Task<Page<Album>> GetRecentlyPlayedAsync(int offset, int count, CancellationToken cancellationToken);
 
@@ -80,7 +77,8 @@ public interface IServerLibrary
     /// <param name="count">Most stations returned</param>
     /// <param name="cancellationToken">Cancels the request</param>
     /// <returns>The page; empty without <see cref="ControlCapabilities.Radio"/></returns>
-    Task<CatalogDetail> GetRadioAsync(int offset, int count, CancellationToken cancellationToken);
+    Task<CatalogDetail> GetRadioAsync(int offset, int count, CancellationToken cancellationToken) =>
+        Task.FromResult(new CatalogDetail(new Page<CatalogItem>(offset, 0, [])));
 
     /// <inheritdoc cref="IMusicLibrary.GetArtistAsync"/>
     Task<ArtistDetail> GetArtistAsync(string artistRef, int offset, int count, CancellationToken cancellationToken);

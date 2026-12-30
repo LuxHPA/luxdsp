@@ -5,7 +5,6 @@ using LuxDsp.Control;
 using LuxDsp.Sources.Tests;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging.Abstractions;
-using System.Collections.Concurrent;
 
 namespace LuxDsp.Sources.OpenSubsonic.Tests;
 
@@ -15,12 +14,12 @@ namespace LuxDsp.Sources.OpenSubsonic.Tests;
 /// <param name="Method">The method</param>
 /// <param name="Query">The query of the address</param>
 /// <param name="Form">The parameters of the body</param>
-internal sealed record SubsonicRequest(string Method, string Query, IFormCollection Form);
+internal sealed record SubsonicRequest(string Method, string Query, IFormCollection Form) : ServerRequest(Method);
 
 /// <summary>
 /// A music server with the OpenSubsonic interface: each test sets the answers of the methods it needs
 /// </summary>
-internal sealed class FakeSubsonic : FakeMusicServer
+internal sealed class FakeSubsonic : FakeMusicServer<SubsonicRequest>
 {
     #region Public methods
 
@@ -56,14 +55,6 @@ internal sealed class FakeSubsonic : FakeMusicServer
         return fake;
     }
 
-    /// <summary>
-    /// The requests of a method so far
-    /// </summary>
-    /// <param name="method">The method</param>
-    /// <returns>The requests, in order</returns>
-    public IReadOnlyList<SubsonicRequest> Of(
-        string method) => [.. this.Requests.Where(request => request.Method == method)];
-
     #endregion
 
     #region Protected methods
@@ -94,17 +85,6 @@ internal sealed class FakeSubsonic : FakeMusicServer
     /// The settings of the source
     /// </summary>
     public OpenSubsonicSourceSettings Settings { get; private set; } = null!;
-
-    /// <summary>
-    /// The requests taken, in order
-    /// </summary>
-    public ConcurrentQueue<SubsonicRequest> Requests { get; } = new ConcurrentQueue<SubsonicRequest>();
-
-    /// <summary>
-    /// The part each method answers with, by its name; a method without one answers that it is done
-    /// </summary>
-    public ConcurrentDictionary<string, Func<SubsonicRequest, string>> Answers { get; } =
-        new ConcurrentDictionary<string, Func<SubsonicRequest, string>>();
 
     /// <summary>
     /// The error every method answers with, if any

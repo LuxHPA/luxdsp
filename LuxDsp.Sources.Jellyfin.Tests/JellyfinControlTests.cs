@@ -43,7 +43,7 @@ public sealed class JellyfinControlTests
         Assert.Contains(server.Requests, request => request.Path == "GET socket");
         Assert.All(server.Requests, request =>
         {
-            Assert.Contains($"Token=\"{FakeJellyfin.Token}\"", request.Authorization);
+            Assert.Contains($"Token=\"{FakeJellyfin.Token}\"", $"{request.Headers.Authorization}");
             Assert.DoesNotContain(request.Query, parameter => $"{parameter.Value}".Contains(FakeJellyfin.Token));
         });
         Assert.DoesNotContain(FakeJellyfin.Token, server.Settings.ToString());
@@ -90,7 +90,7 @@ public sealed class JellyfinControlTests
     {
         await using FakeJellyfin server = await FakeJellyfin.StartAsync();
         await server.WaitAsync();
-        server.Refusal = status;
+        server.Refusal = request => request.Path == "GET System/Info/Public" ? null : status;
         await using ISource refused = new JellyfinSourceProvider(NullLogger.Instance).Start(server.Settings);
         IPlayerControl control = ((IControlSource)refused).Control!;
         await FakeJellyfin.UntilAsync(() => control.State.Current.Value == ControlState.CredentialsRejected);

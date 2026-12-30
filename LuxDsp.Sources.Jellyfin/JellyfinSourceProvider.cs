@@ -10,7 +10,7 @@ namespace LuxDsp.Sources.Jellyfin;
 /// <summary>
 /// The provider of the Jellyfin music servers
 /// </summary>
-public sealed class JellyfinSourceProvider : ISourceProvider
+public sealed class JellyfinSourceProvider : MusicServerProvider<JellyfinSourceSettings>
 {
     #region Constants
 
@@ -43,29 +43,21 @@ public sealed class JellyfinSourceProvider : ISourceProvider
 
     #endregion
 
-    #region Public methods
+    #region Protected methods
 
     /// <inheritdoc/>
-    public ISource Start(SourceSettings settings)
-    {
-        if (settings is not JellyfinSourceSettings server)
-            throw new ArgumentException($"Jellyfin does not take the settings of {settings.Kind}", nameof(settings));
-
-        return new MusicServerSource(SourceKind, new JellyfinControl(server, this._logger));
-    }
+    protected override MusicServerControl StartControl(JellyfinSourceSettings settings) =>
+        new JellyfinControl(settings, this._logger);
 
     /// <inheritdoc/>
-    public string? Problem(SourceSettings settings)
+    protected override string? ServerProblem(JellyfinSourceSettings settings)
     {
-        if (settings is not JellyfinSourceSettings server)
-            return $"Jellyfin does not take the settings of {settings.Kind}";
-        if (server.Server.DeviceId.Length == 0)
+        if (settings.Server.DeviceId.Length == 0)
             return "source.device_id must not be empty";
-        if (server.Login.Token.Length == 0 || server.Login.UserId.Length == 0)
+        if (settings.Login.Token.Length == 0 || settings.Login.UserId.Length == 0)
             return "source.login must have a user and a token";
 
-        return ServerAddress.Problem(server.Server.Address, server.Server.AcceptedCertificate)
-            ?? MusicFolder.Problem(server.MusicFolders);
+        return ServerAddress.Problem(settings.Server.Address, settings.Server.AcceptedCertificate);
     }
 
     #endregion
@@ -73,13 +65,10 @@ public sealed class JellyfinSourceProvider : ISourceProvider
     #region Properties
 
     /// <inheritdoc/>
-    public string Kind => SourceKind;
+    public override string Kind => SourceKind;
 
     /// <inheritdoc/>
-    public string Name => "Jellyfin";
-
-    /// <inheritdoc/>
-    public IReadOnlyList<TransportKind> Transports { get; } = [];
+    public override string Name => "Jellyfin";
 
     #endregion
 }
