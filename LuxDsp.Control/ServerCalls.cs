@@ -127,5 +127,64 @@ public class ServerCalls
             cancellationToken);
     }
 
+    /// <summary>
+    /// Sends a request. A failure of the secure connection says why, which HTTP keeps in the failure inside its own.
+    /// </summary>
+    /// <param name="http">The client</param>
+    /// <param name="request">The request</param>
+    /// <param name="cancellationToken">Stops the request</param>
+    /// <returns>The answer, read whole</returns>
+    public static async Task<HttpResponseMessage> SendAsync(
+        HttpClient http, HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await http.SendAsync(request, cancellationToken);
+        }
+        catch (HttpRequestException error)
+        {
+            if (error.HttpRequestError != HttpRequestError.SecureConnectionError)
+                throw;
+
+            throw new HttpRequestException(
+                error.HttpRequestError, error.InnerException?.Message ?? error.Message, error);
+        }
+    }
+
+    /// <summary>
+    /// Asks a server something with settings not saved yet
+    /// </summary>
+    /// <typeparam name="T">The type of the answer</typeparam>
+    /// <param name="kind">The kind of the source, which begins the codes</param>
+    /// <param name="call">The requests</param>
+    /// <param name="cancellationToken">Stops the requests</param>
+    /// <returns>The answer</returns>
+    /// <exception cref="ControlException">
+    /// The server cannot be reached, with the code <c>{kind}_unreachable</c>, its certificate is not recognised,
+    /// <c>{kind}_certificate_refused</c>, or it refuses the credentials, <c>{kind}_credentials_refused</c>
+    /// </exception>
+    public static async Task<T> AskAsync<T>(
+        string kind, Func<CancellationToken, Task<T>> call, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await call(cancellationToken);
+        }
+        catch (Exception error)
+        {
+            if (cancellationToken.IsCancellationRequested || !ServerConnection.IsFailure(error))
+                throw;
+
+            string reason = error switch
+            {
+                HttpRequestException { StatusCode: HttpStatusCode.Unauthorized } => "credentials_refused",
+                HttpRequestException { HttpRequestError: HttpRequestError.SecureConnectionError } =>
+                    "certificate_refused",
+                _ => "unreachable",
+            };
+            throw new ControlException(ControlErrorKind.Unavailable, $"{kind}_{reason}", error);
+        }
+    }
+
     #endregion
 }

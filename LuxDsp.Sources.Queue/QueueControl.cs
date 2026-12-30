@@ -102,15 +102,15 @@ public abstract class QueueControl
     public async Task<PlayResult> PlayAsync(string playerId, ItemPlay play, CancellationToken cancellationToken)
     {
         PlayerQueue queue = this.KnownPlayer(playerId);
-        if (play.Action == ItemAction.StartRadio)
-            throw new ControlException(ControlErrorKind.NotSupported, $"the queue does not take {play.Action}");
         if (play.From.HasValue && play.Action != ItemAction.PlayNow)
             throw new ControlException(ControlErrorKind.NotSupported, "only playing now starts from a track");
 
         await queue.Plays.WaitAsync(cancellationToken);
         try
         {
-            IReadOnlyList<QueueTrack> tracks = await this.GetQueueTracksAsync(play.Ref, cancellationToken);
+            IReadOnlyList<QueueTrack> tracks = play.Action == ItemAction.StartRadio
+                ? await this.GetRadioTracksAsync(play.Ref, cancellationToken)
+                : await this.GetQueueTracksAsync(play.Ref, cancellationToken);
             switch (play.Action)
             {
                 case ItemAction.PlayNext:
@@ -119,6 +119,10 @@ public abstract class QueueControl
                 case ItemAction.AddToQueue:
                     queue.Add(tracks);
                     return new PlayResult(ActionOutcome.None);
+                case ItemAction.StartRadio:
+                    // The track the radio starts from plays first, also when the player shuffles
+                    queue.Load(tracks, 0, false);
+                    return new PlayResult(ActionOutcome.NowPlaying);
                 default:
                     queue.Load(tracks, play.From, play.Action == ItemAction.PlayShuffled);
                     return new PlayResult(ActionOutcome.NowPlaying);
@@ -143,6 +147,17 @@ public abstract class QueueControl
     /// <exception cref="ControlException">The music server does not give them</exception>
     protected abstract Task<IReadOnlyList<QueueTrack>> GetQueueTracksAsync(
         string itemRef, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The tracks of the radio the music server makes from an item whose reference starts one
+    /// </summary>
+    /// <param name="itemRef">The reference of the item</param>
+    /// <param name="cancellationToken">Stops the requests</param>
+    /// <returns>The tracks, in the order they play</returns>
+    /// <exception cref="ControlException">The music server does not give them</exception>
+    protected virtual Task<IReadOnlyList<QueueTrack>> GetRadioTracksAsync(
+        string itemRef, CancellationToken cancellationToken) =>
+        throw new ControlException(ControlErrorKind.NotSupported, "the music server makes no radio");
 
     /// <summary>
     /// Adds a track to the favorites of the music server, or takes it from them

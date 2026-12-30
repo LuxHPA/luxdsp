@@ -3,13 +3,13 @@
 
 using System.Collections.Concurrent;
 
-namespace LuxDsp.Sources.OpenSubsonic;
+namespace LuxDsp.Control;
 
 /// <summary>
-/// What was read of a library and holds until the server scans its files again: the lists the server gives only whole
-/// and the counts it does not tell
+/// What was read of a library and holds until the library changes: the lists the server gives only whole and the counts
+/// it does not tell
 /// </summary>
-internal sealed class LibraryMemory
+public sealed class LibraryMemory
 {
     #region Constants
 
@@ -26,11 +26,6 @@ internal sealed class LibraryMemory
     /// The values, by what they are; a new dictionary once the library changed, so that a value being read is not kept
     /// </summary>
     private volatile ConcurrentDictionary<string, object> _values = new ConcurrentDictionary<string, object>();
-
-    /// <summary>
-    /// The end of the last scan
-    /// </summary>
-    private string? _lastScan;
 
     #endregion
 
@@ -57,19 +52,9 @@ internal sealed class LibraryMemory
     }
 
     /// <summary>
-    /// Forgets everything while the server scans its files, and when a scan ended since the last status
+    /// Forgets everything, as the library changed
     /// </summary>
-    /// <param name="status">The state of the scan</param>
-    /// <returns>Whether the library changed</returns>
-    public bool TakeScan(SubsonicScanStatus status)
-    {
-        if (!status.Scanning && status.LastScan == this._lastScan)
-            return false;
-
-        this._lastScan = status.LastScan;
-        this._values = new ConcurrentDictionary<string, object>();
-        return true;
-    }
+    public void Forget() => this._values = new ConcurrentDictionary<string, object>();
 
     #endregion
 }

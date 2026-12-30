@@ -201,27 +201,10 @@ public sealed class OpenSubsonicControlTests
         await server.WaitAsync();
         server.Answers["getSong"] = _ =>
             """ "song":{"id":"x","title":"X","duration":60,"starred":"2026-01-01T00:00:00Z"} """;
-        Session session = await server.ConnectAsync();
-        await server.Control.PlayAsync("p", new ItemPlay("track:x", ItemAction.PlayNow), CancellationToken.None);
-        while (await session.Commands.NextAsync(CancellationToken.None) is not SessionCommand.Start)
-        {
-        }
-        // The start is carried out once the engine asks for the command after it
-        using CancellationTokenSource limit = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-        Task<SessionCommand?> next = session.Commands.NextAsync(limit.Token).AsTask();
-        session.Reports.Send(new SessionEvent(SessionEventKind.Started), new PlaybackReport());
-        foreach (uint seconds in new uint[] { 12, 24, 36, 48 })
-        {
-            session.Reports.Send(
-                new SessionEvent(SessionEventKind.Status),
-                new PlaybackReport { HeardMs = seconds * 1000, ElapsedMs = seconds * 1000 });
-        }
-
-        while (server.Of("scrobble").Count < 2)
-            await Task.Delay(5, limit.Token);
+        await server.HearAsync(new ItemPlay("track:x", ItemAction.PlayNow), 12, 24, 36, 48);
+        await FakeSubsonic.UntilAsync(() => server.Of("scrobble").Count == 2);
         Assert.Equal(["false", "true"], server.Of("scrobble").Select(request => $"{request.Form["submission"]}"));
         Assert.True(server.Control.Snapshot("p")!.NowPlaying!.Favorite);
-        Assert.False(next.IsCompleted);
     }
 
     #endregion

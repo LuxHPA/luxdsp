@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using LuxDsp.Control;
+using LuxDsp.Sources.Queue;
 using Microsoft.Extensions.Logging;
-using System.Net;
 
 namespace LuxDsp.Sources.OpenSubsonic;
 
@@ -52,34 +52,21 @@ public sealed class OpenSubsonicSourceProvider : ISourceProvider
     /// <param name="cancellationToken">Cancels the reading</param>
     /// <returns>The libraries the user has access to</returns>
     /// <exception cref="ControlException">
-    /// The server cannot be reached, with the code <c>opensubsonic_unreachable</c>, its certificate is not recognised,
-    /// <c>opensubsonic_certificate_refused</c>, or it refuses the credentials,
-    /// <c>opensubsonic_credentials_refused</c>
+    /// The failures of <see cref="ServerCalls.AskAsync"/>
     /// </exception>
     public static async Task<IReadOnlyList<MusicFolder>> ReadMusicFoldersAsync(
         OpenSubsonicSourceSettings settings, CancellationToken cancellationToken)
     {
         using OpenSubsonicClient client = new OpenSubsonicClient(settings);
-        try
-        {
-            SubsonicResponse response = (await client.CallAsync("getMusicFolders", cancellationToken)).Response;
-            return [.. (response.MusicFolders?.Items ?? []).Select(
-                folder => new MusicFolder($"{folder.Id}", folder.Name ?? $"{folder.Id}"))];
-        }
-        catch (Exception error)
-        {
-            if (cancellationToken.IsCancellationRequested || !ServerConnection.IsFailure(error))
-                throw;
-
-            string code = error switch
+        return await ServerCalls.AskAsync(
+            SourceKind,
+            async token =>
             {
-                HttpRequestException { StatusCode: HttpStatusCode.Unauthorized } => "opensubsonic_credentials_refused",
-                HttpRequestException { HttpRequestError: HttpRequestError.SecureConnectionError } =>
-                    "opensubsonic_certificate_refused",
-                _ => "opensubsonic_unreachable",
-            };
-            throw new ControlException(ControlErrorKind.Unavailable, code, error);
-        }
+                SubsonicResponse response = (await client.CallAsync("getMusicFolders", token)).Response;
+                return (IReadOnlyList<MusicFolder>)[.. (response.MusicFolders?.Items ?? []).Select(
+                    folder => new MusicFolder($"{folder.Id}", folder.Name ?? $"{folder.Id}"))];
+            },
+            cancellationToken);
     }
 
     /// <inheritdoc/>
@@ -89,7 +76,7 @@ public sealed class OpenSubsonicSourceProvider : ISourceProvider
             throw new ArgumentException(
                 $"OpenSubsonic does not take the settings of {settings.Kind}", nameof(settings));
 
-        return new OpenSubsonicSource(server, this._logger);
+        return new MusicServerSource(SourceKind, new OpenSubsonicControl(server, this._logger));
     }
 
     /// <inheritdoc/>
@@ -97,13 +84,7 @@ public sealed class OpenSubsonicSourceProvider : ISourceProvider
     {
         if (settings is not OpenSubsonicSourceSettings server)
             return $"OpenSubsonic does not take the settings of {settings.Kind}";
-        if (!server.Address.IsAbsoluteUri || (
-            server.Address.Scheme != Uri.UriSchemeHttp && server.Address.Scheme != Uri.UriSchemeHttps))
-            return "source.address must be an http or https address";
-        if (server.Address.UserInfo.Length > 0 || server.Address.Query.Length > 0 || server.Address.Fragment.Length > 0)
-            return "source.address must have no user, query or fragment";
-
-        return server.Credentials.Problem(this.Name, basic: false);
+        return ServerAddress.Problem(server.Address) ?? server.Credentials.Problem(this.Name, basic: false);
     }
 
     #endregion
@@ -121,10 +102,3 @@ public sealed class OpenSubsonicSourceProvider : ISourceProvider
 
     #endregion
 }
-
-/// <summary>
-/// A music library of the server
-/// </summary>
-/// <param name="Id">The id, as in <see cref="OpenSubsonicSourceSettings.MusicFolders"/></param>
-/// <param name="Name">The name</param>
-public sealed record MusicFolder(string Id, string Name);

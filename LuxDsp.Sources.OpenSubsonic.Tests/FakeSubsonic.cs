@@ -1,12 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-using LuxDsp.Control;
 using LuxDsp.Sources.Tests;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging.Abstractions;
 using System.Collections.Concurrent;
-using System.Globalization;
 
 namespace LuxDsp.Sources.OpenSubsonic.Tests;
 
@@ -21,22 +19,8 @@ internal sealed record SubsonicRequest(string Method, string Query, IFormCollect
 /// <summary>
 /// A music server with the OpenSubsonic interface: each test sets the answers of the methods it needs
 /// </summary>
-internal sealed class FakeSubsonic : IAsyncDisposable
+internal sealed class FakeSubsonic : FakeMusicServer
 {
-    #region Fields
-
-    /// <summary>
-    /// The web server that answers
-    /// </summary>
-    private LoopbackServer _web = null!;
-
-    /// <summary>
-    /// The source under test
-    /// </summary>
-    private IControlSource? _source;
-
-    #endregion
-
     #region Public methods
 
     /// <summary>
@@ -47,30 +31,14 @@ internal sealed class FakeSubsonic : IAsyncDisposable
     public static async Task<FakeSubsonic> StartAsync(params string[] musicFolders)
     {
         FakeSubsonic fake = new FakeSubsonic();
-        fake._web = await LoopbackServer.StartAsync(fake.AnswerAsync);
-        fake.Settings = new OpenSubsonicSourceSettings(
-            new Uri(fake._web.Address, "/music/"), new Credentials("lux", "pässword"), false, musicFolders);
-        fake._source = (IControlSource)new OpenSubsonicSourceProvider(NullLogger.Instance).Start(fake.Settings);
+        await fake.StartAsync(address =>
+        {
+            fake.Settings = new OpenSubsonicSourceSettings(
+                new Uri(address, "/music/"), new Credentials("lux", "pässword"), false, musicFolders);
+            return new OpenSubsonicSourceProvider(NullLogger.Instance).Start(fake.Settings);
+        });
         return fake;
     }
-
-    /// <summary>
-    /// Waits until the control is connected
-    /// </summary>
-    public async Task WaitAsync()
-    {
-        using CancellationTokenSource limit = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-        while (this.Control.State.Current.Value != ControlState.Connected)
-            await Task.Delay(5, limit.Token);
-    }
-
-    /// <summary>
-    /// Connects a player
-    /// </summary>
-    /// <returns>Its session</returns>
-    public Task<Session> ConnectAsync() =>
-        this._source!.Attach(new PlayerIdentity("p", "Player", new MacAddress(new byte[6]), true))
-            .ConnectAsync(CancellationToken.None);
 
     /// <summary>
     /// The requests of a method so far
@@ -80,37 +48,12 @@ internal sealed class FakeSubsonic : IAsyncDisposable
     public IReadOnlyList<SubsonicRequest> Of(
         string method) => [.. this.Requests.Where(request => request.Method == method)];
 
-    /// <summary>
-    /// The items of a page of a list
-    /// </summary>
-    /// <param name="total">The items of the list</param>
-    /// <param name="offset">The index of the first item, as in the request</param>
-    /// <param name="count">Most items, as in the request</param>
-    /// <param name="item">The JSON of the item of an index</param>
-    /// <returns>The items, separated by commas</returns>
-    public static string Page(int total, string? offset, string? count, Func<int, string> item)
-    {
-        int first = int.Parse(offset!, CultureInfo.InvariantCulture);
-        int most = int.Parse(count!, CultureInfo.InvariantCulture);
-        return string.Join(',', Enumerable.Range(0, total).Skip(first).Take(most).Select(item));
-    }
-
-    /// <inheritdoc/>
-    public async ValueTask DisposeAsync()
-    {
-        await this._source!.DisposeAsync();
-        await this._web.DisposeAsync();
-    }
-
     #endregion
 
-    #region Private methods
+    #region Protected methods
 
-    /// <summary>
-    /// Answers a request
-    /// </summary>
-    /// <param name="context">The request</param>
-    private async Task AnswerAsync(HttpContext context)
+    /// <inheritdoc/>
+    protected override async Task AnswerAsync(HttpContext context)
     {
         string method = context.Request.Path.Value!.Replace("/music/rest/", "");
         SubsonicRequest request = new SubsonicRequest(
@@ -135,11 +78,6 @@ internal sealed class FakeSubsonic : IAsyncDisposable
     /// The settings of the source
     /// </summary>
     public OpenSubsonicSourceSettings Settings { get; private set; } = null!;
-
-    /// <summary>
-    /// The control under test
-    /// </summary>
-    public IPlayerControl Control => this._source!.Control!;
 
     /// <summary>
     /// The requests taken, in order

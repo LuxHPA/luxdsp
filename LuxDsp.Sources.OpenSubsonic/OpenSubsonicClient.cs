@@ -65,7 +65,7 @@ internal sealed class OpenSubsonicClient : IDisposable
     /// <param name="settings">The settings of the server</param>
     public OpenSubsonicClient(OpenSubsonicSourceSettings settings)
     {
-        this._methods = new Uri(settings.Address.AbsoluteUri.TrimEnd('/') + "/rest/");
+        this._methods = ServerAddress.Under(settings.Address, "rest/");
         this._credentials = settings.Credentials;
         this.Http = ServerHttp.Create(settings.AcceptsUnrecognizedCertificate);
     }
@@ -148,7 +148,7 @@ internal sealed class OpenSubsonicClient : IDisposable
     #region Private methods
 
     /// <summary>
-    /// Sends a request. A failure of the secure connection says why, which HTTP keeps in the failure inside its own.
+    /// Sends the request of a method
     /// </summary>
     /// <param name="method">The name of the method</param>
     /// <param name="parameters">Its parameters</param>
@@ -157,19 +157,8 @@ internal sealed class OpenSubsonicClient : IDisposable
     private async Task<HttpResponseMessage> SendAsync(
         string method, IEnumerable<KeyValuePair<string, string>> parameters, CancellationToken cancellationToken)
     {
-        try
-        {
-            using HttpRequestMessage request = this.Request(method, parameters);
-            return await this.Http.SendAsync(request, cancellationToken);
-        }
-        catch (HttpRequestException error)
-        {
-            if (error.HttpRequestError != HttpRequestError.SecureConnectionError)
-                throw;
-
-            throw new HttpRequestException(
-                error.HttpRequestError, error.InnerException?.Message ?? error.Message, error);
-        }
+        using HttpRequestMessage request = this.Request(method, parameters);
+        return await ServerCalls.SendAsync(this.Http, request, cancellationToken);
     }
 
     /// <summary>

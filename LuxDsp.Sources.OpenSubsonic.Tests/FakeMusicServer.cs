@@ -1,0 +1,125 @@
+// SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+using LuxDsp.Control;
+using Microsoft.AspNetCore.Http;
+using System.Globalization;
+
+namespace LuxDsp.Sources.Tests;
+
+/// <summary>
+/// An in-process music server with a source of it under test, for the servers whose queues LuxDSP keeps
+/// </summary>
+internal abstract class FakeMusicServer : IAsyncDisposable
+{
+    #region Fields
+
+    /// <summary>
+    /// The web server that answers
+    /// </summary>
+    private LoopbackServer _web = null!;
+
+    /// <summary>
+    /// The source under test
+    /// </summary>
+    private IControlSource _source = null!;
+
+    #endregion
+
+    #region Public methods
+
+    /// <summary>
+    /// Waits until the control is connected
+    /// </summary>
+    public Task WaitAsync() => UntilAsync(() => this.Control.State.Current.Value == ControlState.Connected);
+
+    /// <summary>
+    /// Waits until something is so
+    /// </summary>
+    /// <param name="holds">Whether it is so</param>
+    public static async Task UntilAsync(Func<bool> holds)
+    {
+        using CancellationTokenSource limit = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        while (!holds())
+            await Task.Delay(5, limit.Token);
+    }
+
+    /// <summary>
+    /// The items of a page of a list
+    /// </summary>
+    /// <param name="total">The items of the list</param>
+    /// <param name="offset">The index of the first item, as in the request</param>
+    /// <param name="count">Most items, as in the request</param>
+    /// <param name="item">The JSON of the item of an index</param>
+    /// <returns>The items, separated by commas</returns>
+    public static string Page(int total, string? offset, string? count, Func<int, string> item)
+    {
+        int first = int.Parse(offset!, CultureInfo.InvariantCulture);
+        int most = int.Parse(count!, CultureInfo.InvariantCulture);
+        return string.Join(',', Enumerable.Range(0, total).Skip(first).Take(most).Select(item));
+    }
+
+    /// <summary>
+    /// Plays an item on a player whose engine then hears its first track
+    /// </summary>
+    /// <param name="play">The item</param>
+    /// <param name="seconds">The seconds heard at each report of the engine</param>
+    /// <returns>The session of the player</returns>
+    public async Task<Session> HearAsync(ItemPlay play, params uint[] seconds)
+    {
+        PlayerIdentity player = new PlayerIdentity("p", "Player", new MacAddress(new byte[6]), true);
+        Session session = await this._source.Attach(player).ConnectAsync(CancellationToken.None);
+        await this.Control.PlayAsync("p", play, CancellationToken.None);
+        while (await session.Commands.NextAsync(CancellationToken.None) is not SessionCommand.Start)
+        {
+        }
+        // The start is carried out once the engine asks for the command after it
+        _ = session.Commands.NextAsync(CancellationToken.None).AsTask();
+        session.Reports.Send(new SessionEvent(SessionEventKind.Started), new PlaybackReport());
+        foreach (uint heard in seconds)
+        {
+            session.Reports.Send(
+                new SessionEvent(SessionEventKind.Status),
+                new PlaybackReport { HeardMs = heard * 1000, ElapsedMs = heard * 1000 });
+        }
+        return session;
+    }
+
+    /// <inheritdoc/>
+    public async ValueTask DisposeAsync()
+    {
+        await this._source.DisposeAsync();
+        await this._web.DisposeAsync();
+    }
+
+    #endregion
+
+    #region Protected methods
+
+    /// <summary>
+    /// Starts the server and a source of it
+    /// </summary>
+    /// <param name="start">Starts the source from the address of the server</param>
+    protected async Task StartAsync(Func<Uri, ISource> start)
+    {
+        this._web = await LoopbackServer.StartAsync(this.AnswerAsync);
+        this._source = (IControlSource)start(this._web.Address);
+    }
+
+    /// <summary>
+    /// Answers a request
+    /// </summary>
+    /// <param name="context">The request</param>
+    protected abstract Task AnswerAsync(HttpContext context);
+
+    #endregion
+
+    #region Properties
+
+    /// <summary>
+    /// The control under test
+    /// </summary>
+    public IPlayerControl Control => this._source.Control!;
+
+    #endregion
+}

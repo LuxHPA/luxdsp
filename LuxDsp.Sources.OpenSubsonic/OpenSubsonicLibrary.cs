@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using LuxDsp.Control;
+using LuxDsp.Sources.Queue;
 using Parameter = System.Collections.Generic.KeyValuePair<string, string>;
 
 namespace LuxDsp.Sources.OpenSubsonic;
@@ -12,7 +13,7 @@ namespace LuxDsp.Sources.OpenSubsonic;
 /// by asking for single items further on. The lists hold the music libraries of the settings; a playlist keeps the
 /// songs it has. The albums have no format: each takes the one of its first song.
 /// </summary>
-internal sealed class OpenSubsonicLibrary
+internal sealed class OpenSubsonicLibrary : IServerLibrary
 {
     #region Constants
 
@@ -50,11 +51,6 @@ internal sealed class OpenSubsonicLibrary
     /// The items the server gives in a page at most
     /// </summary>
     private const int MaxPage = 500;
-
-    /// <summary>
-    /// The requests for the parts of one item at the same time at most
-    /// </summary>
-    private const int MaxReads = 4;
 
     /// <summary>
     /// The search that finds everything
@@ -95,6 +91,11 @@ internal sealed class OpenSubsonicLibrary
     /// </summary>
     private volatile SubsonicPlaylist? _opened;
 
+    /// <summary>
+    /// The end of the last scan
+    /// </summary>
+    private string? _lastScan;
+
     #endregion
 
     #region Constructor
@@ -119,14 +120,16 @@ internal sealed class OpenSubsonicLibrary
     #region Public methods
 
     /// <summary>
-    /// Forgets what was read when the library changed
+    /// Forgets what was read while the server scans its files, and when a scan ended since the last status
     /// </summary>
     /// <param name="status">The state of the scan</param>
     public void TakeScan(SubsonicScanStatus status)
     {
-        if (!this._memory.TakeScan(status))
+        if (!status.Scanning && status.LastScan == this._lastScan)
             return;
 
+        this._lastScan = status.LastScan;
+        this._memory.Forget();
         this._formats.Clear();
         this._opened = null;
     }
@@ -136,11 +139,12 @@ internal sealed class OpenSubsonicLibrary
     /// </summary>
     /// <param name="offset">The index of the first artist</param>
     /// <param name="count">Most artists returned</param>
+    /// <param name="sort">The order, which is always the name</param>
     /// <param name="filter">The text searched; <see langword="null"/> for all</param>
     /// <param name="cancellationToken">Stops the requests</param>
     /// <returns>The page</returns>
     public async Task<Page<Artist>> GetArtistsAsync(
-        int offset, int count, string? filter, CancellationToken cancellationToken)
+        int offset, int count, LibrarySort? sort, string? filter, CancellationToken cancellationToken)
     {
         return filter is null
             ? Page<SubsonicArtist>.Of(await this.ReadArtistsAsync(cancellationToken), offset, count).Map(ArtistOf)
@@ -202,11 +206,12 @@ internal sealed class OpenSubsonicLibrary
     /// </summary>
     /// <param name="offset">The index of the first song</param>
     /// <param name="count">Most songs returned</param>
+    /// <param name="sort">The order, which is always the name</param>
     /// <param name="filter">The text searched; <see langword="null"/> for all</param>
     /// <param name="cancellationToken">Stops the requests</param>
     /// <returns>The page</returns>
     public Task<Page<Track>> GetTracksAsync(
-        int offset, int count, string? filter, CancellationToken cancellationToken) =>
+        int offset, int count, LibrarySort? sort, string? filter, CancellationToken cancellationToken) =>
         this.SearchAsync(
             Track, filter ?? Everything, offset, count, found => found.Song, song => TrackOf(song), cancellationToken);
 
@@ -215,14 +220,15 @@ internal sealed class OpenSubsonicLibrary
     /// </summary>
     /// <param name="offset">The index of the first genre</param>
     /// <param name="count">Most genres returned</param>
+    /// <param name="sort">The order, which is always the name</param>
     /// <param name="filter">The text the names hold; <see langword="null"/> for all</param>
     /// <param name="cancellationToken">Stops the requests</param>
     /// <returns>The page</returns>
     public async Task<Page<Genre>> GetGenresAsync(
-        int offset, int count, string? filter, CancellationToken cancellationToken)
+        int offset, int count, LibrarySort? sort, string? filter, CancellationToken cancellationToken)
     {
         IReadOnlyList<string> genres = await this.ReadGenresAsync(cancellationToken);
-        return Page<string>.Of(Holding(genres, genre => genre, filter), offset, count).Map(GenreOf);
+        return Page<string>.Of(LibraryLists.Holding(genres, genre => genre, filter), offset, count).Map(GenreOf);
     }
 
     /// <summary>
@@ -230,32 +236,40 @@ internal sealed class OpenSubsonicLibrary
     /// </summary>
     /// <param name="offset">The index of the first playlist</param>
     /// <param name="count">Most playlists returned</param>
+    /// <param name="sort">The order, which is always the name</param>
     /// <param name="filter">The text the names hold; <see langword="null"/> for all</param>
     /// <param name="cancellationToken">Stops the request</param>
     /// <returns>The page</returns>
     public async Task<Page<Playlist>> GetPlaylistsAsync(
-        int offset, int count, string? filter, CancellationToken cancellationToken)
+        int offset, int count, LibrarySort? sort, string? filter, CancellationToken cancellationToken)
     {
         IReadOnlyList<SubsonicPlaylist> playlists = await this.ReadPlaylistsAsync(cancellationToken);
-        return Page<SubsonicPlaylist>.Of(Holding(playlists, playlist => playlist.Name, filter), offset, count)
-            .Map(PlaylistOf);
+        playlists = LibraryLists.Holding(playlists, playlist => playlist.Name, filter);
+        return Page<SubsonicPlaylist>.Of(playlists, offset, count).Map(PlaylistOf);
     }
 
     /// <summary>
     /// Where each initial letter starts in the artists
     /// </summary>
+    /// <param name="sort">The order, which is always the name</param>
     /// <param name="cancellationToken">Stops the request</param>
     /// <returns>The letters</returns>
-    public async Task<IReadOnlyList<IndexLetter>> GetArtistIndexAsync(CancellationToken cancellationToken) =>
-        IndexOf((await this.ReadArtistsAsync(cancellationToken)).Select(artist => artist.SortName ?? artist.Name));
+    public async Task<IReadOnlyList<IndexLetter>> GetArtistIndexAsync(
+        LibrarySort? sort, CancellationToken cancellationToken)
+    {
+        IReadOnlyList<SubsonicArtist> artists = await this.ReadArtistsAsync(cancellationToken);
+        return LibraryLists.LettersOf(artists.Select(artist => artist.SortName ?? artist.Name));
+    }
 
     /// <summary>
     /// Where each initial letter starts in the genres
     /// </summary>
+    /// <param name="sort">The order, which is always the name</param>
     /// <param name="cancellationToken">Stops the requests</param>
     /// <returns>The letters</returns>
-    public async Task<IReadOnlyList<IndexLetter>> GetGenreIndexAsync(CancellationToken cancellationToken) =>
-        IndexOf(await this.ReadGenresAsync(cancellationToken));
+    public async Task<IReadOnlyList<IndexLetter>> GetGenreIndexAsync(
+        LibrarySort? sort, CancellationToken cancellationToken) =>
+        LibraryLists.LettersOf(await this.ReadGenresAsync(cancellationToken));
 
     /// <summary>
     /// Where each initial letter starts in the albums by title: the list is halved between two albums of different
@@ -311,40 +325,35 @@ internal sealed class OpenSubsonicLibrary
         }
     }
 
-    /// <summary>
-    /// A page of a folder: the favorites of a kind, the last added first, or the albums of an artist
-    /// </summary>
-    /// <param name="folderRef">
-    /// One of <see cref="CatalogItem.FavoriteFolders"/>, or the reference of an artist, whose folder holds its albums
-    /// </param>
-    /// <param name="offset">The index of the first item</param>
-    /// <param name="count">Most items returned</param>
-    /// <param name="cancellationToken">Stops the request</param>
-    /// <returns>The folder</returns>
-    /// <exception cref="ControlException">No such folder: <see cref="ControlErrorKind.NotFound"/></exception>
-    public async Task<CatalogFolder> GetFolderAsync(
-        string folderRef, int offset, int count, CancellationToken cancellationToken)
-    {
-        switch (folderRef)
-        {
-            case "favorites:albums":
-                Page<Album> albums = await this.AlbumsAsync("starred", offset, count, cancellationToken);
-                return new CatalogFolder(false, false, albums.Map(CatalogItem.Of));
-            case "favorites:artists":
-                IReadOnlyList<SubsonicArtist> artists = (await this.ReadFavoritesAsync(cancellationToken)).Artist ?? [];
-                return new CatalogFolder(
-                    false, false, Page<SubsonicArtist>.Of(artists, offset, count).Map(
-                        artist => CatalogItem.Of(ArtistOf(artist))));
-            case "favorites:tracks":
-                IReadOnlyList<SubsonicSong> songs = (await this.ReadFavoritesAsync(cancellationToken)).Song ?? [];
-                return new CatalogFolder(
-                    false, false, Page<SubsonicSong>.Of(songs, offset, count).Map(
-                        song => CatalogItem.Of(TrackOf(song))));
-            default:
-                ArtistDetail detail = await this.GetArtistAsync(folderRef, offset, count, cancellationToken);
-                return new CatalogFolder(true, true, detail.Albums.Map(CatalogItem.Of));
-        }
-    }
+    /// <inheritdoc/>
+    public Task<Page<Album>> GetNewMusicAsync(int offset, int count, CancellationToken cancellationToken) =>
+        this.AlbumsAsync("newest", offset, count, cancellationToken);
+
+    /// <inheritdoc/>
+    public Task<Page<Album>> GetRecentlyPlayedAsync(int offset, int count, CancellationToken cancellationToken) =>
+        this.AlbumsAsync("recent", offset, count, cancellationToken);
+
+    /// <inheritdoc/>
+    public Task<Page<Album>> GetFavoriteAlbumsAsync(int offset, int count, CancellationToken cancellationToken) =>
+        this.AlbumsAsync("starred", offset, count, cancellationToken);
+
+    /// <inheritdoc/>
+    public async Task<Page<Artist>> GetFavoriteArtistsAsync(
+        int offset, int count, CancellationToken cancellationToken) =>
+        Page<SubsonicArtist>.Of((await this.ReadFavoritesAsync(cancellationToken)).Artist ?? [], offset, count)
+            .Map(ArtistOf);
+
+    /// <inheritdoc/>
+    public async Task<Page<Track>> GetFavoriteTracksAsync(
+        int offset, int count, CancellationToken cancellationToken) =>
+        Page<SubsonicSong>.Of((await this.ReadFavoritesAsync(cancellationToken)).Song ?? [], offset, count)
+            .Map(song => TrackOf(song));
+
+    /// <inheritdoc/>
+    /// <remarks>The server knows no similar albums</remarks>
+    public Task<Page<Album>> GetSimilarAlbumsAsync(
+        string albumRef, int offset, int count, CancellationToken cancellationToken) =>
+        Task.FromResult(new Page<Album>(offset, 0, []));
 
     /// <summary>
     /// A page of the internet stations, by name
@@ -504,20 +513,15 @@ internal sealed class OpenSubsonicLibrary
             Page<SubsonicSong>.Of(playlist.Entry ?? [], offset, count).Map(song => TrackOf(song)));
     }
 
-    /// <summary>
-    /// Creates a playlist
-    /// </summary>
-    /// <param name="name">The name, which no other playlist has</param>
-    /// <param name="songs">The ids of its songs, in order</param>
-    /// <param name="cancellationToken">Stops the requests</param>
-    /// <returns>The playlist</returns>
-    /// <exception cref="ControlException">The name is taken: <see cref="ControlErrorKind.Failed"/></exception>
+    /// <inheritdoc/>
     public async Task<Playlist> CreatePlaylistAsync(
-        string name, IEnumerable<string> songs, CancellationToken cancellationToken)
+        string name, IReadOnlyList<Track> tracks, CancellationToken cancellationToken)
     {
         await this.CheckFreeAsync(name, cancellationToken);
         SubsonicResult created = await this.CallAsync(
-            "createPlaylist", cancellationToken, [new Parameter("name", name), .. Songs("songId", songs)]);
+            "createPlaylist",
+            cancellationToken,
+            [new Parameter("name", name), .. Songs("songId", tracks.Select(SongIdOf).OfType<string>())]);
         return PlaylistOf(created.Response.Playlist
             ?? throw new ControlException(ControlErrorKind.Failed, "the server did not create the playlist"));
     }
@@ -595,7 +599,7 @@ internal sealed class OpenSubsonicLibrary
                 SubsonicArtist artist = await this.ReadArtistAsync(item.Id, cancellationToken);
                 songs =
                 [
-                    .. (await EachAsync(
+                    .. (await LibraryLists.EachAsync(
                         artist.Album ?? [], (album, token) => this.ReadAlbumAsync(album.Id, token), cancellationToken))
                         .SelectMany(album => album.Song ?? []),
                 ];
@@ -658,6 +662,17 @@ internal sealed class OpenSubsonicLibrary
     }
 
     /// <summary>
+    /// The id of a track of the queue on the server
+    /// </summary>
+    /// <param name="track">The track</param>
+    /// <returns>The id; <see langword="null"/> for a station</returns>
+    public static string? SongIdOf(Track track)
+    {
+        LibraryRef item = LibraryRef.Parse(track.Ref, Track, Station);
+        return item.Key == Track ? item.Id : null;
+    }
+
+    /// <summary>
     /// The key of an image
     /// </summary>
     /// <param name="coverArt">The id of the image on the server, if any</param>
@@ -703,7 +718,7 @@ internal sealed class OpenSubsonicLibrary
             if (this._folders.Length == 0)
                 return genres;
 
-            IReadOnlyList<Page<SubsonicAlbum>> albums = await EachAsync(
+            IReadOnlyList<Page<SubsonicAlbum>> albums = await LibraryLists.EachAsync(
                 genres,
                 (genre, token) => this.ReadAlbumsAsync("byGenre", 0, 0, token, new Parameter("genre", genre)),
                 cancellationToken);
@@ -947,50 +962,6 @@ internal sealed class OpenSubsonicLibrary
         async Task<int> CountAtAsync(int index, int most) =>
             items(await this.FindAsync(kind, text, index, most, cancellationToken))?.Count ?? 0;
     }
-
-    /// <summary>
-    /// Reads something of each item, a few at a time
-    /// </summary>
-    /// <typeparam name="T">The items</typeparam>
-    /// <typeparam name="TResult">What is read</typeparam>
-    /// <param name="items">The items</param>
-    /// <param name="read">Reads an item</param>
-    /// <param name="cancellationToken">Stops the readings</param>
-    /// <returns>What was read, in the order of the items</returns>
-    private static async Task<IReadOnlyList<TResult>> EachAsync<T, TResult>(
-        IReadOnlyList<T> items, Func<T, CancellationToken, Task<TResult>> read, CancellationToken cancellationToken)
-    {
-        TResult[] results = new TResult[items.Count];
-        ParallelOptions options = new ParallelOptions
-        {
-            MaxDegreeOfParallelism = MaxReads,
-            CancellationToken = cancellationToken,
-        };
-        await Parallel.ForAsync(
-            0, items.Count, options, async (index, token) => results[index] = await read(items[index], token));
-        return results;
-    }
-
-    /// <summary>
-    /// The items whose name holds a text
-    /// </summary>
-    /// <typeparam name="T">The items</typeparam>
-    /// <param name="items">The items</param>
-    /// <param name="name">The name of an item</param>
-    /// <param name="filter">The text; <see langword="null"/> for all the items</param>
-    /// <returns>The items</returns>
-    private static IReadOnlyList<T> Holding<T>(IReadOnlyList<T> items, Func<T, string?> name, string? filter) =>
-        filter is null
-            ? items
-            : [.. items.Where(item => name(item)?.Contains(filter, StringComparison.OrdinalIgnoreCase) == true)];
-
-    /// <summary>
-    /// Where each initial letter starts in a list of names
-    /// </summary>
-    /// <param name="names">The names the list is sorted by</param>
-    /// <returns>The letters</returns>
-    private static IReadOnlyList<IndexLetter> IndexOf(IEnumerable<string?> names) =>
-        IndexLetter.FromCounts(names.Select(name => new KeyValuePair<string, int>(name ?? "", 1)));
 
     /// <summary>
     /// The title an album is sorted by

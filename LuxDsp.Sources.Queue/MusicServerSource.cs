@@ -2,35 +2,34 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using LuxDsp.Control;
-using LuxDsp.Sources.Queue;
-using Microsoft.Extensions.Logging;
 
-namespace LuxDsp.Sources.OpenSubsonic;
+namespace LuxDsp.Sources.Queue;
 
 /// <summary>
-/// A running OpenSubsonic server: LuxDSP keeps the queues of the players and reads the files from the server
+/// A running music server whose players LuxDSP keeps the queues of, reading the files from the server
 /// </summary>
-internal sealed class OpenSubsonicSource : IControlSource
+public sealed class MusicServerSource : IControlSource
 {
     #region Fields
 
     /// <summary>
     /// The control, which has the queues
     /// </summary>
-    private readonly OpenSubsonicControl _control;
+    private readonly MusicServerControl _control;
 
     #endregion
 
     #region Constructor
 
     /// <summary>
-    /// Starts the source of <paramref name="settings"/>, whose control connects in the background
+    /// Makes a source of a control, which it disposes
     /// </summary>
-    /// <param name="settings">The settings, without a problem</param>
-    /// <param name="logger">The log of the control</param>
-    public OpenSubsonicSource(OpenSubsonicSourceSettings settings, ILogger logger)
+    /// <param name="kind">The kind of the source</param>
+    /// <param name="control">The control, which connects in the background</param>
+    public MusicServerSource(string kind, MusicServerControl control)
     {
-        this._control = new OpenSubsonicControl(settings, logger);
+        this.Kind = kind;
+        this._control = control;
     }
 
     #endregion
@@ -49,7 +48,7 @@ internal sealed class OpenSubsonicSource : IControlSource
     #region Properties
 
     /// <inheritdoc/>
-    public string Kind => OpenSubsonicSourceProvider.SourceKind;
+    public string Kind { get; }
 
     /// <inheritdoc/>
     public VolumeCurve VolumeCurve => QueueControl.VolumeCurve;

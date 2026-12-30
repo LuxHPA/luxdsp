@@ -13,7 +13,7 @@ namespace LuxDsp.Sources.OpenSubsonic;
 /// The control of an OpenSubsonic server: its library, and the queues LuxDSP keeps for the players. The server sends
 /// nothing by itself: its state is asked every <see cref="s_pollInterval"/>, which also tells when the library changed.
 /// </summary>
-internal sealed partial class OpenSubsonicControl : QueueControl, IPlayerControl
+internal sealed class OpenSubsonicControl : MusicServerControl
 {
     #region Constants
 
@@ -61,11 +61,6 @@ internal sealed partial class OpenSubsonicControl : QueueControl, IPlayerControl
     #region Fields
 
     /// <summary>
-    /// The log of the control
-    /// </summary>
-    private readonly ILogger _logger;
-
-    /// <summary>
     /// The interface of the server
     /// </summary>
     private readonly OpenSubsonicClient _client;
@@ -76,35 +71,15 @@ internal sealed partial class OpenSubsonicControl : QueueControl, IPlayerControl
     private readonly HttpClient _stations = ServerHttp.CreatePublic();
 
     /// <summary>
-    /// Runs the requests with their failures as <see cref="ControlException"/>
-    /// </summary>
-    private readonly ServerCalls _calls;
-
-    /// <summary>
     /// The library
     /// </summary>
     private readonly OpenSubsonicLibrary _library;
-
-    /// <summary>
-    /// Keeps the control connected
-    /// </summary>
-    private readonly ServerConnection _connection;
 
     /// <summary>
     /// The start of the last listening of each player that counted as played
     /// </summary>
     private readonly Dictionary<string, DateTimeOffset> _played =
         new Dictionary<string, DateTimeOffset>(StringComparer.Ordinal);
-
-    /// <summary>
-    /// Stops the control
-    /// </summary>
-    private readonly CancellationTokenSource _stop = new CancellationTokenSource();
-
-    /// <summary>
-    /// The connection and the reports of what the players hear
-    /// </summary>
-    private readonly Task _running;
 
     #endregion
 
@@ -115,16 +90,11 @@ internal sealed partial class OpenSubsonicControl : QueueControl, IPlayerControl
     /// </summary>
     /// <param name="settings">The settings of the server</param>
     /// <param name="logger">The log of the control</param>
-    public OpenSubsonicControl(OpenSubsonicSourceSettings settings, ILogger logger)
+    public OpenSubsonicControl(OpenSubsonicSourceSettings settings, ILogger logger) : base("OpenSubsonic", logger)
     {
-        this._logger = logger;
         this._client = new OpenSubsonicClient(settings);
-        this._calls = new ServerCalls("OpenSubsonic", this.State);
-        this._library = new OpenSubsonicLibrary(this._client, this._calls, settings.MusicFolders);
-        this._connection = new ServerConnection("OpenSubsonic", logger, this.State.Publish);
-        this._running = Task.WhenAll(
-            Task.Run(() => this._connection.RunAsync(this.SessionAsync, this._stop.Token)),
-            Task.Run(() => this.ReportListeningAsync(this._stop.Token)));
+        this._library = new OpenSubsonicLibrary(this._client, this.Calls, settings.MusicFolders);
+        this.Start();
     }
 
     #endregion
@@ -132,162 +102,11 @@ internal sealed partial class OpenSubsonicControl : QueueControl, IPlayerControl
     #region Public methods
 
     /// <inheritdoc/>
-    public Task<Page<Artist>> GetArtistsAsync(
-        int offset, int count, LibrarySort? sort, string? filter, CancellationToken cancellationToken) =>
-        this._library.GetArtistsAsync(offset, count, filter, cancellationToken);
-
-    /// <inheritdoc/>
-    public Task<Page<Album>> GetAlbumsAsync(
-        int offset, int count, LibrarySort? sort, string? filter, CancellationToken cancellationToken) =>
-        this._library.GetAlbumsAsync(offset, count, sort, filter, cancellationToken);
-
-    /// <inheritdoc/>
-    public Task<Page<Track>> GetTracksAsync(
-        int offset, int count, LibrarySort? sort, string? filter, CancellationToken cancellationToken) =>
-        this._library.GetTracksAsync(offset, count, filter, cancellationToken);
-
-    /// <inheritdoc/>
-    public Task<Page<Genre>> GetGenresAsync(
-        int offset, int count, LibrarySort? sort, string? filter, CancellationToken cancellationToken) =>
-        this._library.GetGenresAsync(offset, count, filter, cancellationToken);
-
-    /// <inheritdoc/>
-    public Task<IReadOnlyList<IndexLetter>> GetArtistIndexAsync(
-        LibrarySort? sort, CancellationToken cancellationToken) =>
-        this._library.GetArtistIndexAsync(cancellationToken);
-
-    /// <inheritdoc/>
-    public Task<IReadOnlyList<IndexLetter>> GetAlbumIndexAsync(
-        LibrarySort? sort, CancellationToken cancellationToken) =>
-        this._library.GetAlbumIndexAsync(sort, cancellationToken);
-
-    /// <inheritdoc/>
-    public Task<IReadOnlyList<IndexLetter>> GetGenreIndexAsync(
-        LibrarySort? sort, CancellationToken cancellationToken) =>
-        this._library.GetGenreIndexAsync(cancellationToken);
-
-    /// <inheritdoc/>
-    public Task<Page<Playlist>> GetPlaylistsAsync(
-        int offset, int count, LibrarySort? sort, string? filter, CancellationToken cancellationToken) =>
-        this._library.GetPlaylistsAsync(offset, count, filter, cancellationToken);
-
-    /// <inheritdoc/>
-    public Task<Page<Album>> GetNewMusicAsync(int offset, int count, CancellationToken cancellationToken) =>
-        this._library.AlbumsAsync("newest", offset, count, cancellationToken);
-
-    /// <inheritdoc/>
-    public Task<Page<Album>> GetRecentlyPlayedAsync(int offset, int count, CancellationToken cancellationToken) =>
-        this._library.AlbumsAsync("recent", offset, count, cancellationToken);
-
-    /// <inheritdoc/>
-    public Task<Page<CatalogItem>> GetFavoritesAsync(
-        string playerId, int offset, int count, CancellationToken cancellationToken) =>
-        Task.FromResult(Page<CatalogItem>.Of(CatalogItem.FavoriteFolders, offset, count));
-
-    /// <inheritdoc/>
-    public Task<Page<Album>> GetFavoriteAlbumsAsync(
-        string playerId, int offset, int count, CancellationToken cancellationToken) =>
-        this._library.AlbumsAsync("starred", offset, count, cancellationToken);
-
-    /// <inheritdoc/>
-    public Task<CatalogFolder> GetFolderAsync(
-        string playerId, string folderRef, int offset, int count, CancellationToken cancellationToken) =>
-        this._library.GetFolderAsync(folderRef, offset, count, cancellationToken);
-
-    /// <inheritdoc/>
-    public Task<Page<Service>> GetServicesAsync(
-        string playerId, int offset, int count, CancellationToken cancellationToken) =>
-        Task.FromResult(new Page<Service>(offset, 0, []));
-
-    /// <inheritdoc/>
-    public Task<CatalogDetail> GetServiceAsync(
-        string playerId, string serviceRef, int offset, int count, CancellationToken cancellationToken) =>
-        throw new ControlException(ControlErrorKind.NotFound, $"unknown service {serviceRef}");
-
-    /// <inheritdoc/>
-    public Task<CatalogDetail> GetRadioAsync(
-        string playerId, int offset, int count, CancellationToken cancellationToken) =>
-        this._library.GetRadioAsync(offset, count, cancellationToken);
-
-    /// <inheritdoc/>
-    public Task<ArtistDetail> GetArtistAsync(
-        string artistRef, int offset, int count, CancellationToken cancellationToken) =>
-        this._library.GetArtistAsync(artistRef, offset, count, cancellationToken);
-
-    /// <inheritdoc/>
-    public Task<AlbumDetail> GetAlbumAsync(
-        string albumRef, int offset, int count, CancellationToken cancellationToken) =>
-        this._library.GetAlbumAsync(albumRef, offset, count, cancellationToken);
-
-    /// <inheritdoc/>
-    public Task<ArtistDetail> GetArtistAlbumsAsync(
-        string albumRef, int offset, int count, CancellationToken cancellationToken) =>
-        this._library.GetArtistAlbumsAsync(albumRef, offset, count, cancellationToken);
-
-    /// <inheritdoc/>
-    /// <remarks>The server knows no similar albums</remarks>
-    public Task<Page<Album>> GetSimilarAlbumsAsync(
-        string albumRef, int offset, int count, CancellationToken cancellationToken) =>
-        Task.FromResult(new Page<Album>(offset, 0, []));
-
-    /// <inheritdoc/>
-    public Task<AlbumInfo> GetAlbumInfoAsync(string albumRef, CancellationToken cancellationToken) =>
-        this._library.GetAlbumInfoAsync(albumRef, cancellationToken);
-
-    /// <inheritdoc/>
-    public Task<IReadOnlyList<AlbumFormat>> GetAlbumFormatsAsync(
-        IReadOnlyList<string> albumRefs, CancellationToken cancellationToken) =>
-        this._library.GetAlbumFormatsAsync(albumRefs, cancellationToken);
-
-    /// <inheritdoc/>
-    public Task<GenreDetail> GetGenreAsync(
-        string genreRef, int offset, int count, CancellationToken cancellationToken) =>
-        this._library.GetGenreAsync(genreRef, offset, count, cancellationToken);
-
-    /// <inheritdoc/>
-    public Task<PlaylistDetail> GetPlaylistAsync(
-        string playlistRef, int offset, int count, CancellationToken cancellationToken) =>
-        this._library.GetPlaylistAsync(playlistRef, offset, count, cancellationToken);
-
-    /// <inheritdoc/>
-    public Task<Page<Artist>> SearchArtistsAsync(
-        string playerId, string text, int offset, int count, CancellationToken cancellationToken) =>
-        this._library.GetArtistsAsync(offset, count, text, cancellationToken);
-
-    /// <inheritdoc/>
-    public Task<Page<Album>> SearchAlbumsAsync(
-        string playerId, string text, int offset, int count, CancellationToken cancellationToken) =>
-        this._library.GetAlbumsAsync(offset, count, null, text, cancellationToken);
-
-    /// <inheritdoc/>
-    public Task<Page<Track>> SearchTracksAsync(
-        string playerId, string text, int offset, int count, CancellationToken cancellationToken) =>
-        this._library.GetTracksAsync(offset, count, text, cancellationToken);
-
-    /// <inheritdoc/>
-    public Task<Page<Playlist>> SearchPlaylistsAsync(
-        string playerId, string text, int offset, int count, CancellationToken cancellationToken) =>
-        this._library.GetPlaylistsAsync(offset, count, text, cancellationToken);
-
-    /// <inheritdoc/>
-    public Task<Page<Genre>> SearchGenresAsync(
-        string playerId, string text, int offset, int count, CancellationToken cancellationToken) =>
-        this._library.GetGenresAsync(offset, count, text, cancellationToken);
-
-    /// <inheritdoc/>
-    public Task<Playlist> CreatePlaylistAsync(string name, CancellationToken cancellationToken) =>
-        this._library.CreatePlaylistAsync(name, [], cancellationToken);
-
-    /// <inheritdoc/>
-    public Task EditPlaylistAsync(PlaylistEdit edit, CancellationToken cancellationToken) =>
-        this._library.EditPlaylistAsync(edit, cancellationToken);
-
-    /// <inheritdoc/>
-    public Task<ControlImage> GetImageAsync(string key, int pixels, CancellationToken cancellationToken)
+    public override Task<ControlImage> GetImageAsync(string key, int pixels, CancellationToken cancellationToken)
     {
         string id = TextKey.TextOf(key) ?? throw new ControlException(
             ControlErrorKind.NotFound, $"unknown image {key}");
-        return this._calls.GetImageAsync(
+        return this.Calls.GetImageAsync(
             key,
             token => this._client.GetFileAsync(
                 "getCoverArt", token, new Parameter("id", id), new Parameter("size", $"{pixels}")),
@@ -295,13 +114,11 @@ internal sealed partial class OpenSubsonicControl : QueueControl, IPlayerControl
     }
 
     /// <inheritdoc/>
-    public async ValueTask DisposeAsync()
+    public override async ValueTask DisposeAsync()
     {
-        await this._stop.CancelAsync();
-        await this._running;
+        await base.DisposeAsync();
         this._client.Dispose();
         this._stations.Dispose();
-        this._stop.Dispose();
     }
 
     #endregion
@@ -350,75 +167,52 @@ internal sealed partial class OpenSubsonicControl : QueueControl, IPlayerControl
             new Parameter("id", LibraryRef.Parse(trackRef, OpenSubsonicLibrary.Track).Id));
 
     /// <inheritdoc/>
-    protected override Task SaveQueueAsync(
-        string name, IReadOnlyList<Track> tracks, CancellationToken cancellationToken) =>
-        this._library.CreatePlaylistAsync(name, tracks.Select(SongIdOf).OfType<string>(), cancellationToken);
-
-    /// <inheritdoc/>
-    protected override async Task ReportAsync(Listening listening, CancellationToken cancellationToken)
+    protected override async Task TellAsync(Listening listening, CancellationToken cancellationToken)
     {
-        if (SongIdOf(listening.Track) is not string id)
+        if (OpenSubsonicLibrary.SongIdOf(listening.Track) is not string id)
             return;
 
-        try
+        if (listening.Stage == ListeningStage.Started)
         {
-            if (listening.Stage == ListeningStage.Started)
-            {
-                await this._library.CallAsync(
-                    "scrobble", cancellationToken, new Parameter("id", id), new Parameter("submission", "false"));
-                // Another client may have changed the favorite since the track entered the queue
-                this.TakeFavorite(
-                    listening.Track.Ref, (await this._library.GetSongAsync(id, cancellationToken)).Starred is not null);
-            }
-
-            double enough = Math.Min(listening.Track.Duration / 2 ?? PlayedSeconds, PlayedSeconds);
-            if (listening.Listened >= enough
-                && this._played.GetValueOrDefault(listening.PlayerId) != listening.StartedAt)
-            {
-                this._played[listening.PlayerId] = listening.StartedAt;
-                await this._library.CallAsync(
-                    "scrobble",
-                    cancellationToken,
-                    new Parameter("id", id),
-                    new Parameter(
-                        "time", listening.StartedAt.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture)),
-                    new Parameter("submission", "true"));
-            }
+            await this._library.CallAsync(
+                "scrobble", cancellationToken, new Parameter("id", id), new Parameter("submission", "false"));
+            // Another client may have changed the favorite since the track entered the queue
+            this.TakeFavorite(
+                listening.Track.Ref, (await this._library.GetSongAsync(id, cancellationToken)).Starred is not null);
         }
-        catch (ControlException error)
+
+        double enough = Math.Min(listening.Track.Duration / 2 ?? PlayedSeconds, PlayedSeconds);
+        if (listening.Listened >= enough && this._played.GetValueOrDefault(listening.PlayerId) != listening.StartedAt)
         {
-            LogNotReported(this._logger, listening.Track.Ref, error.Message);
+            this._played[listening.PlayerId] = listening.StartedAt;
+            await this._library.CallAsync(
+                "scrobble",
+                cancellationToken,
+                new Parameter("id", id),
+                new Parameter(
+                    "time", listening.StartedAt.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture)),
+                new Parameter("submission", "true"));
+        }
+    }
+
+    /// <summary>
+    /// Asks the state of the server until a request fails
+    /// </summary>
+    /// <param name="cancellationToken">Ends the session</param>
+    protected override async Task SessionAsync(CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            SubsonicResult result = await this._client.CallAsync("getScanStatus", cancellationToken);
+            this._library.TakeScan(result.Response.ScanStatus ?? new SubsonicScanStatus());
+            this.Connection.Connected();
+            await Task.Delay(s_pollInterval, cancellationToken);
         }
     }
 
     #endregion
 
     #region Private methods
-
-    /// <summary>
-    /// Logs a listening the server did not take
-    /// </summary>
-    /// <param name="logger">The log</param>
-    /// <param name="track">The reference of the track</param>
-    /// <param name="reason">Why</param>
-    [LoggerMessage(
-        Level = LogLevel.Warning, Message = "OpenSubsonic listening not reported track={Track} reason={Reason}")]
-    private static partial void LogNotReported(ILogger logger, string track, string reason);
-
-    /// <summary>
-    /// Asks the state of the server until a request fails
-    /// </summary>
-    /// <param name="cancellationToken">Ends the session</param>
-    private async Task SessionAsync(CancellationToken cancellationToken)
-    {
-        while (true)
-        {
-            SubsonicResult result = await this._client.CallAsync("getScanStatus", cancellationToken);
-            this._library.TakeScan(result.Response.ScanStatus ?? new SubsonicScanStatus());
-            this._connection.Connected();
-            await Task.Delay(s_pollInterval, cancellationToken);
-        }
-    }
 
     /// <summary>
     /// A song as a track of the queue, whose file comes as it is on the server
@@ -437,26 +231,15 @@ internal sealed partial class OpenSubsonicControl : QueueControl, IPlayerControl
             song.Starred is not null);
     }
 
-    /// <summary>
-    /// The id of a track of the queue on the server
-    /// </summary>
-    /// <param name="track">The track</param>
-    /// <returns>The id; <see langword="null"/> for a station</returns>
-    private static string? SongIdOf(Track track)
-    {
-        LibraryRef item = LibraryRef.Parse(track.Ref, OpenSubsonicLibrary.Track, OpenSubsonicLibrary.Station);
-        return item.Key == OpenSubsonicLibrary.Track ? item.Id : null;
-    }
-
     #endregion
 
     #region Properties
 
     /// <inheritdoc/>
-    public ControlCapabilities Capabilities => s_capabilities;
+    public override ControlCapabilities Capabilities => s_capabilities;
 
     /// <inheritdoc/>
-    public Watch<ControlState> State { get; } = new Watch<ControlState>(ControlState.Unreachable);
+    protected override IServerLibrary Library => this._library;
 
     #endregion
 }
