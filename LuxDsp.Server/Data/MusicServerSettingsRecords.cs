@@ -4,6 +4,7 @@
 using Microsoft.Data.Sqlite;
 using LuxDsp.Control;
 using LuxDsp.Sources;
+using LuxDsp.Sources.Queue;
 using LuxHPA.Common.Database;
 
 namespace LuxDsp.Server.Data;
@@ -12,7 +13,9 @@ namespace LuxDsp.Server.Data;
 /// The settings of a music server LuxDSP plays the files of, without a transport: its music libraries, when only some
 /// of them show, are in <c>source_libraries</c>
 /// </summary>
-public abstract class MusicServerSettingsRecords : SourceSettingsRecords
+/// <typeparam name="TSettings">The settings of the source</typeparam>
+public abstract class MusicServerSettingsRecords<TSettings> : SourceSettingsRecords
+    where TSettings : MusicServerSettings
 {
     #region Constructor
 
@@ -28,6 +31,33 @@ public abstract class MusicServerSettingsRecords : SourceSettingsRecords
     #endregion
 
     #region Public methods
+
+    /// <inheritdoc/>
+    public override async Task<SourceSettings> ReadAsync(
+        SqliteConnection connection, SqliteTransaction? transaction, long settingsId, TransportSettings? transport)
+    {
+        IReadOnlyList<MusicFolder> folders = await ReadLibrariesAsync(connection, transaction, settingsId);
+        return await this.ReadRowAsync(
+            connection, transaction, settingsId, string.Join(", ", this.Columns), row => this.Read(row, folders));
+    }
+
+    /// <inheritdoc/>
+    public override async Task WriteAsync(
+        SqliteConnection connection, SqliteTransaction transaction, long settingsId, SourceSettings settings)
+    {
+        TSettings source = (TSettings)settings;
+        await using SqliteCommand command = Command(
+            connection,
+            transaction,
+            $@"INSERT INTO {this.Table} (settings_id, {string.Join(", ", this.Columns)})
+            VALUES ($settings_id, {string.Join(", ", this.Columns.Select(column => $"${column}"))})",
+            [
+                new CommandParameter("$settings_id", settingsId),
+                .. this.Columns.Zip(this.Values(source), (column, value) => new CommandParameter($"${column}", value)),
+            ]);
+        await command.ExecuteNonQueryAsync();
+        await WriteLibrariesAsync(connection, transaction, settingsId, source.MusicFolders);
+    }
 
     /// <inheritdoc/>
     public override TransportSettings? TransportOf(SourceSettings settings) => null;
@@ -49,13 +79,32 @@ public abstract class MusicServerSettingsRecords : SourceSettingsRecords
     #region Protected methods
 
     /// <summary>
+    /// The settings of a row
+    /// </summary>
+    /// <param name="row">The row, with the <see cref="Columns"/> in their order</param>
+    /// <param name="folders">The music libraries of the source</param>
+    /// <returns>The settings</returns>
+    protected abstract TSettings Read(SqliteDataReader row, IReadOnlyList<MusicFolder> folders);
+
+    /// <summary>
+    /// The values of a row
+    /// </summary>
+    /// <param name="settings">The settings</param>
+    /// <returns>The values of the <see cref="Columns"/>, in their order</returns>
+    protected abstract IReadOnlyList<object?> Values(TSettings settings);
+
+    #endregion
+
+    #region Private methods
+
+    /// <summary>
     /// The music libraries of the source of the row <paramref name="settingsId"/> of <c>runtime_settings</c>
     /// </summary>
     /// <param name="connection">The open connection</param>
     /// <param name="transaction">The transaction of the read, if any</param>
     /// <param name="settingsId">The id of the row of <c>runtime_settings</c></param>
     /// <returns>The libraries, in the order they were written</returns>
-    protected static async Task<IReadOnlyList<MusicFolder>> ReadLibrariesAsync(
+    private static async Task<IReadOnlyList<MusicFolder>> ReadLibrariesAsync(
         SqliteConnection connection, SqliteTransaction? transaction, long settingsId)
     {
         List<MusicFolder> folders = new List<MusicFolder>();
@@ -77,7 +126,7 @@ public abstract class MusicServerSettingsRecords : SourceSettingsRecords
     /// <param name="transaction">The transaction of the write</param>
     /// <param name="settingsId">The id of the row of <c>runtime_settings</c></param>
     /// <param name="folders">The libraries</param>
-    protected static async Task WriteLibrariesAsync(
+    private static async Task WriteLibrariesAsync(
         SqliteConnection connection,
         SqliteTransaction transaction,
         long settingsId,
@@ -95,6 +144,15 @@ public abstract class MusicServerSettingsRecords : SourceSettingsRecords
             await command.ExecuteNonQueryAsync();
         }
     }
+
+    #endregion
+
+    #region Properties
+
+    /// <summary>
+    /// The columns of the table that hold the settings, without the row of <c>runtime_settings</c>
+    /// </summary>
+    protected abstract IReadOnlyList<string> Columns { get; }
 
     #endregion
 }

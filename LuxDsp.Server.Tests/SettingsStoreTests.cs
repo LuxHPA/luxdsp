@@ -3,15 +3,14 @@
 
 using LuxDsp.Control;
 using LuxDsp.Server.Api;
-using LuxDsp.Server.Data;
 using LuxDsp.Server.Settings;
 using LuxDsp.Server.Sources;
 using LuxDsp.Sources;
 using LuxDsp.Sources.Jellyfin;
 using LuxDsp.Sources.Lms;
 using LuxDsp.Sources.OpenSubsonic;
+using LuxDsp.Sources.Plex;
 using LuxDsp.Transports.SlimProto;
-using LuxHPA.Common.Database;
 using Microsoft.Extensions.Logging.Abstractions;
 using M = LuxHPA.Api;
 
@@ -22,15 +21,6 @@ namespace LuxDsp.Server.Tests;
 /// </summary>
 public sealed class SettingsStoreTests : IDisposable
 {
-    #region Constants
-
-    /// <summary>
-    /// The id of LuxDSP among the devices of the Jellyfin server
-    /// </summary>
-    private const string DeviceId = "device";
-
-    #endregion
-
     #region Static fields
 
     /// <summary>
@@ -46,8 +36,16 @@ public sealed class SettingsStoreTests : IDisposable
     /// The settings of a Jellyfin source with the same libraries
     /// </summary>
     private static readonly JellyfinSourceSettings s_jellyfin = new JellyfinSourceSettings(
-        new JellyfinServer(s_server.Address, s_server.AcceptedCertificate, DeviceId),
+        new JellyfinServer(s_server.Address, s_server.AcceptedCertificate, TemporaryDatabase.DeviceId),
         new JellyfinLogin("user", "lux", "token"),
+        s_server.MusicFolders);
+
+    /// <summary>
+    /// The settings of a Plex source with the same libraries
+    /// </summary>
+    private static readonly PlexSourceSettings s_plex = new PlexSourceSettings(
+        new PlexServer(s_server.Address, s_server.AcceptedCertificate, "key", "Home", TemporaryDatabase.DeviceId),
+        new PlexLogin("account", "server"),
         s_server.MusicFolders);
 
     #endregion
@@ -77,11 +75,13 @@ public sealed class SettingsStoreTests : IDisposable
             s_server with { MusicFolders = one },
             s_jellyfin,
             s_jellyfin with { MusicFolders = one },
+            s_plex,
+            s_plex with { Login = null, MusicFolders = one },
         ];
         foreach (SourceSettings source in sources)
         {
             await this.StoreAsync(source);
-            Assert.Equal(source, (await this.LoadAsync()).Current.Source);
+            Assert.Equal(source, (await this._database.LoadSettingsAsync()).Current.Source);
         }
     }
 
@@ -116,12 +116,29 @@ public sealed class SettingsStoreTests : IDisposable
     [Fact]
     public void TheLoginStaysWithItsAddress()
     {
-        JellyfinSourceApi api = new JellyfinSourceApi([new JellyfinSourceProvider(NullLogger.Instance)], DeviceId);
+        JellyfinSourceApi api = new JellyfinSourceApi(
+            [new JellyfinSourceProvider(NullLogger.Instance)], TemporaryDatabase.DeviceId);
         M.SourceUpdate same = new M.SourceUpdate.Jellyfin(s_jellyfin.Server.Address.OriginalString, null, []);
         Assert.Equal(s_jellyfin.Login, ((JellyfinSourceSettings)api.ToDomain(same, s_jellyfin)).Login);
         M.SourceUpdate other = new M.SourceUpdate.Jellyfin("https://other.example", null, []);
         ApiError refused = Assert.Throws<ApiError>(() => api.ToDomain(other, s_jellyfin));
         Assert.Equal("jellyfin_login_required", refused.Code);
+    }
+
+    /// <summary>
+    /// A save keeps the server and the login of Plex stored, and without them it needs a login
+    /// </summary>
+    [Fact]
+    public void ASaveKeepsTheServerOfPlex()
+    {
+        PlexSourceApi api = new PlexSourceApi(
+            [new PlexSourceProvider(NullLogger.Instance)], new PlexAccess(TemporaryDatabase.DeviceId));
+        M.SourceUpdate update =
+            new M.SourceUpdate.Plex(s_server.AcceptedCertificate, [new M.MusicLibrary("2", "Classical")]);
+        Assert.Equal(
+            s_plex with { MusicFolders = [s_server.MusicFolders[1]] }, api.ToDomain(update, s_plex));
+        ApiError refused = Assert.Throws<ApiError>(() => api.ToDomain(update, s_jellyfin));
+        Assert.Equal("plex_login_required", refused.Code);
     }
 
     /// <summary>
@@ -137,34 +154,12 @@ public sealed class SettingsStoreTests : IDisposable
     #region Private methods
 
     /// <summary>
-    /// Loads the settings from the file, as a start of the server does
-    /// </summary>
-    /// <returns>The store</returns>
-    private async Task<SettingsStore> LoadAsync()
-    {
-        SqliteDatabase database = await this._database.OpenAsync();
-        SlimProtoTransport slimProto = new SlimProtoTransport(NullLogger.Instance);
-        return await SettingsStore.LoadAsync(
-            database,
-            [
-                new LmsSourceProvider(slimProto, new LmsRadioSourceStore(database), NullLogger.Instance),
-                new OpenSubsonicSourceProvider(NullLogger.Instance),
-                new JellyfinSourceProvider(NullLogger.Instance),
-            ],
-            [
-                new LmsSourceSettingsRecords(database),
-                new OpenSubsonicSourceSettingsRecords(database),
-                new JellyfinSourceSettingsRecords(database, DeviceId),
-            ]);
-    }
-
-    /// <summary>
     /// Stores <paramref name="source"/> in the settings of the file
     /// </summary>
     /// <param name="source">The source</param>
     private async Task StoreAsync(SourceSettings source)
     {
-        SettingsStore store = await this.LoadAsync();
+        SettingsStore store = await this._database.LoadSettingsAsync();
         await store.UpdateAsync(current => current with { Source = source });
     }
 

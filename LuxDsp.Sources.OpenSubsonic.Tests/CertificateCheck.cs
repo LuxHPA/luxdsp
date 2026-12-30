@@ -25,11 +25,7 @@ internal static class CertificateCheck
     /// <param name="ask">Asks the server at an address, with the fingerprint of the accepted certificate</param>
     public static async Task RunAsync(string kind, string answer, Func<Uri, string?, Task> ask)
     {
-        using RSA key = RSA.Create(2048);
-        CertificateRequest request = new CertificateRequest(
-            "CN=127.0.0.1", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-        DateTimeOffset now = DateTimeOffset.UtcNow;
-        using X509Certificate2 certificate = request.CreateSelfSigned(now.AddDays(-1), now.AddDays(1));
+        using X509Certificate2 certificate = CreateCertificate();
         await using LoopbackServer web = await LoopbackServer.StartAsync(
             context => context.Response.WriteAsync(answer), certificate);
 
@@ -42,6 +38,19 @@ internal static class CertificateCheck
         }
 
         await ask(web.Address, CertificateFingerprint.Of(certificate));
+    }
+
+    /// <summary>
+    /// A self-signed certificate, which this machine does not recognise
+    /// </summary>
+    /// <returns>The certificate</returns>
+    public static X509Certificate2 CreateCertificate()
+    {
+        using RSA key = RSA.Create(2048);
+        CertificateRequest request = new CertificateRequest(
+            "CN=127.0.0.1", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        return request.CreateSelfSigned(now.AddDays(-1), now.AddDays(1));
     }
 
     #endregion

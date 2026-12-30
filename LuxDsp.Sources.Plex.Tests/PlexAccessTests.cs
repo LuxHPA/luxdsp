@@ -30,13 +30,13 @@ public sealed class PlexAccessTests
     {
         await using FakePlex server = await FakePlex.StartAsync();
         PlexAccess access = new PlexAccess("lux", server.PlexTvAddresses);
-        server.Answers["POST plex.tv/api/v2/pins"] = _ => """{"id":7,"code":"AB2D","authToken":null}""";
+        server.Answers[FakePlex.StartPin] = _ => FakePlex.Pin(null);
         PlexPin pin = await access.StartPinAsync(CancellationToken.None);
         Assert.Equal("AB2D", pin.Code);
 
-        server.Answers["GET plex.tv/api/v2/pins/7"] = _ => """{"id":7,"code":"AB2D","authToken":null}""";
+        server.Answers[FakePlex.ReadPin] = _ => FakePlex.Pin(null);
         Assert.Null(await access.FinishPinAsync(pin.Id, CancellationToken.None));
-        server.Answers["GET plex.tv/api/v2/pins/7"] = _ => """{"id":7,"code":"AB2D","authToken":"given"}""";
+        server.Answers[FakePlex.ReadPin] = _ => FakePlex.Pin("given");
         Assert.Equal("given", await access.FinishPinAsync(pin.Id, CancellationToken.None));
         Assert.All(
             server.Requests.Where(request => request.Path.Contains("pins")),
@@ -57,16 +57,19 @@ public sealed class PlexAccessTests
     {
         await using FakePlex server = await FakePlex.StartAsync();
         await using FakePlex other = await FakePlex.StartAsync();
-        other.Answers["GET identity"] = _ => FakePlex.Container("\"machineIdentifier\":\"x\",\"version\":\"1.43.6\"");
-        server.Answers["GET plex.tv/api/v2/resources"] = _ =>
+        other.Answers["GET identity"] = _ => FakePlex.Identity("1.43.6", "x");
+        string home = FakePlex.Device(
+            FakePlex.Id,
+            FakePlex.Name,
+            FakePlex.ServerToken,
+            FakePlex.Connection($"{server.Address}?relay", relay: true),
+            FakePlex.Connection($"{server.Address}"),
+            FakePlex.Connection("http://127.0.0.1:1", local: true),
+            FakePlex.Connection($"{other.Address}", local: true));
+        server.Answers[FakePlex.Resources] = _ =>
             $$"""
             [{"name":"Phone","clientIdentifier":"p","provides":"client,player","accessToken":"t","connections":[]},
-            {"name":"Home","clientIdentifier":"{{FakePlex.Id}}","provides":"server","owned":true,
-            "accessToken":"{{FakePlex.ServerToken}}","httpsRequired":true,"connections":[
-            {"uri":"{{server.Address}}?relay","address":"r","port":1,"local":false,"relay":true},
-            {"uri":"{{server.Address}}","address":"a","port":1,"local":false,"relay":false},
-            {"uri":"http://127.0.0.1:1","address":"127.0.0.1","port":1,"local":true,"relay":false},
-            {"uri":"{{other.Address}}","address":"b","port":1,"local":true,"relay":false}]}]
+            {{home}}]
             """;
         PlexAccess access = new PlexAccess("lux", server.PlexTvAddresses);
         PlexAccountServer found = Assert.Single(

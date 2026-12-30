@@ -4,6 +4,7 @@
 using LuxDsp.Control;
 using LuxDsp.Sources.Tests;
 using Microsoft.Extensions.Logging.Abstractions;
+using System.Text.Json;
 
 namespace LuxDsp.Sources.Plex.Tests;
 
@@ -20,6 +21,11 @@ internal sealed class FakePlex : FakeRestServer
     public const string Id = "0a1b2c";
 
     /// <summary>
+    /// The name of the server
+    /// </summary>
+    public const string Name = "Home";
+
+    /// <summary>
     /// The token of the account
     /// </summary>
     public const string AccountToken = "account-token";
@@ -33,6 +39,21 @@ internal sealed class FakePlex : FakeRestServer
     /// The path <c>plex.tv</c> is under
     /// </summary>
     public const string PlexTv = "plex.tv/";
+
+    /// <summary>
+    /// The start of a login
+    /// </summary>
+    public const string StartPin = $"POST {PlexTv}api/v2/pins";
+
+    /// <summary>
+    /// The read of the PIN of <see cref="Pin"/>
+    /// </summary>
+    public const string ReadPin = $"GET {PlexTv}api/v2/pins/7";
+
+    /// <summary>
+    /// The read of the devices of the account
+    /// </summary>
+    public const string Resources = $"GET {PlexTv}api/v2/resources";
 
     #endregion
 
@@ -67,7 +88,7 @@ internal sealed class FakePlex : FakeRestServer
         {
             fake.Address = new Uri(address, Under);
             fake.Settings = new PlexSourceSettings(
-                new PlexServer(fake.Address, null, Id, "lux"),
+                new PlexServer(fake.Address, null, Id, Name, "lux"),
                 new PlexLogin(AccountToken, ServerToken),
                 [.. musicFolders.Select(id => new MusicFolder(id, id))]);
             return fake.StartSource();
@@ -93,9 +114,45 @@ internal sealed class FakePlex : FakeRestServer
     /// The JSON of who the server is
     /// </summary>
     /// <param name="version">Its version</param>
+    /// <param name="id">Its id</param>
     /// <returns>The answer</returns>
-    public static string Identity(string version) =>
-        Container($"\"machineIdentifier\":\"{Id}\",\"version\":\"{version}\"");
+    public static string Identity(string version, string id = Id) =>
+        Container($"\"machineIdentifier\":\"{id}\",\"version\":\"{version}\"");
+
+    /// <summary>
+    /// The JSON of a PIN
+    /// </summary>
+    /// <param name="token">The token of the account; <see langword="null"/> until the user approves</param>
+    /// <returns>The answer</returns>
+    public static string Pin(string? token) =>
+        $$"""{"id":7,"code":"AB2D","authToken":{{JsonSerializer.Serialize(token)}} }""";
+
+    /// <summary>
+    /// The JSON of a server among the devices of the account
+    /// </summary>
+    /// <param name="id">The id</param>
+    /// <param name="name">The name</param>
+    /// <param name="token">The token of the account for it</param>
+    /// <param name="connections">The JSON of its addresses</param>
+    /// <returns>The device</returns>
+    public static string Device(string id, string name, string token, params IEnumerable<string> connections) =>
+        $$"""
+        {"name":"{{name}}","clientIdentifier":"{{id}}","provides":"server","owned":true,"accessToken":"{{token}}",
+        "httpsRequired":true,"connections":[{{string.Join(',', connections)}}]}
+        """;
+
+    /// <summary>
+    /// The JSON of an address of a device
+    /// </summary>
+    /// <param name="address">The address</param>
+    /// <param name="local">Whether it is in the network of the device</param>
+    /// <param name="relay">Whether it goes through the servers of Plex</param>
+    /// <returns>The address</returns>
+    public static string Connection(string address, bool local = false, bool relay = false) =>
+        $$"""
+        {"uri":"{{address}}","address":"a","port":1,"local":{{JsonSerializer.Serialize(local)}},
+        "relay":{{JsonSerializer.Serialize(relay)}} }
+        """;
 
     /// <summary>
     /// The JSON of a page of a list

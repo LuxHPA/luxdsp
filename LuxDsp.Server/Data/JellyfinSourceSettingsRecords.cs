@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using Microsoft.Data.Sqlite;
-using LuxDsp.Sources;
+using LuxDsp.Control;
 using LuxDsp.Sources.Jellyfin;
 using LuxHPA.Common.Database;
 
@@ -11,7 +11,7 @@ namespace LuxDsp.Server.Data;
 /// <summary>
 /// The settings of a Jellyfin source, in the <c>jellyfin_sources</c> table
 /// </summary>
-public sealed class JellyfinSourceSettingsRecords : MusicServerSettingsRecords
+public sealed class JellyfinSourceSettingsRecords : MusicServerSettingsRecords<JellyfinSourceSettings>
 {
     #region Fields
 
@@ -37,44 +37,24 @@ public sealed class JellyfinSourceSettingsRecords : MusicServerSettingsRecords
 
     #endregion
 
-    #region Public methods
+    #region Protected methods
 
     /// <inheritdoc/>
-    public override async Task<SourceSettings> ReadAsync(
-        SqliteConnection connection, SqliteTransaction? transaction, long settingsId, TransportSettings? transport)
-    {
-        JellyfinSourceSettings source = await this.ReadRowAsync(
-            connection,
-            transaction,
-            settingsId,
-            "address, accepted_certificate, user_key, username, token",
-            row => new JellyfinSourceSettings(
-                new JellyfinServer(
-                    new Uri(row.GetString(0)), row.IsDBNull(1) ? null : row.GetString(1), this._deviceId),
-                new JellyfinLogin(row.GetString(2), row.GetString(3), row.GetString(4)),
-                []));
-        return source with { MusicFolders = await ReadLibrariesAsync(connection, transaction, settingsId) };
-    }
+    protected override JellyfinSourceSettings Read(SqliteDataReader row, IReadOnlyList<MusicFolder> folders) =>
+        new JellyfinSourceSettings(
+            new JellyfinServer(new Uri(row.GetString(0)), row.IsDBNull(1) ? null : row.GetString(1), this._deviceId),
+            new JellyfinLogin(row.GetString(2), row.GetString(3), row.GetString(4)),
+            folders);
 
     /// <inheritdoc/>
-    public override async Task WriteAsync(
-        SqliteConnection connection, SqliteTransaction transaction, long settingsId, SourceSettings settings)
-    {
-        JellyfinSourceSettings source = (JellyfinSourceSettings)settings;
-        await using SqliteCommand command = Command(
-            connection,
-            transaction,
-            @"INSERT INTO jellyfin_sources (settings_id, address, accepted_certificate, user_key, username, token)
-            VALUES ($settings, $address, $certificate, $user, $username, $token)",
-            new CommandParameter("$settings", settingsId),
-            new CommandParameter("$address", source.Server.Address.OriginalString),
-            new CommandParameter("$certificate", source.Server.AcceptedCertificate),
-            new CommandParameter("$user", source.Login.UserId),
-            new CommandParameter("$username", source.Login.Username),
-            new CommandParameter("$token", source.Login.Token));
-        await command.ExecuteNonQueryAsync();
-        await WriteLibrariesAsync(connection, transaction, settingsId, source.MusicFolders);
-    }
+    protected override IReadOnlyList<object?> Values(JellyfinSourceSettings settings) =>
+    [
+        settings.Server.Address.OriginalString,
+        settings.Server.AcceptedCertificate,
+        settings.Login.UserId,
+        settings.Login.Username,
+        settings.Login.Token,
+    ];
 
     #endregion
 
@@ -85,6 +65,10 @@ public sealed class JellyfinSourceSettingsRecords : MusicServerSettingsRecords
 
     /// <inheritdoc/>
     protected override string Table => "jellyfin_sources";
+
+    /// <inheritdoc/>
+    protected override IReadOnlyList<string> Columns { get; } =
+        ["address", "accepted_certificate", "user_key", "username", "token"];
 
     #endregion
 }

@@ -34,8 +34,9 @@ public sealed record PlexSourceSettings(PlexServer Server, PlexLogin? Login, IRe
 /// as a self-signed one; <see langword="null"/> for none
 /// </param>
 /// <param name="Id">The id of the server, the same at each of its addresses</param>
+/// <param name="Name">Its name in the account; empty for a server without one</param>
 /// <param name="ClientId">The id LuxDSP has among the devices of the account</param>
-public sealed record PlexServer(Uri Address, string? AcceptedCertificate, string Id, string ClientId);
+public sealed record PlexServer(Uri Address, string? AcceptedCertificate, string Id, string Name, string ClientId);
 
 /// <summary>
 /// The access of an account to a Plex server

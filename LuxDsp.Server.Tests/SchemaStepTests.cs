@@ -27,7 +27,8 @@ public sealed class SchemaStepTests : IDisposable
         "DROP TABLE source_libraries",
         "DROP TABLE opensubsonic_sources",
         "DROP TABLE jellyfin_sources",
-        "DELETE FROM source_kinds WHERE name IN ('opensubsonic', 'jellyfin')",
+        "DROP TABLE plex_sources",
+        "DELETE FROM source_kinds WHERE name IN ('opensubsonic', 'jellyfin', 'plex')",
     ];
 
     #endregion
@@ -142,7 +143,7 @@ public sealed class SchemaStepTests : IDisposable
     }
 
     /// <summary>
-    /// The steps that add the OpenSubsonic and the Jellyfin source leave the source stored before as it was
+    /// The steps that add the OpenSubsonic, the Jellyfin and the Plex source leave the source stored before as it was
     /// </summary>
     [Fact]
     public async Task TheNewSourcesKeepTheOneStored()
@@ -161,8 +162,8 @@ public sealed class SchemaStepTests : IDisposable
             after,
             @"SELECT COUNT(*) FROM runtime_settings AS r JOIN source_kinds AS k ON k.id = r.source_kind_id
             JOIN lms_sources AS l ON l.settings_id = r.id WHERE k.name = 'lms' AND l.host = 'lms.example'"));
-        Assert.Equal(2, await ScalarAsync(
-            after, "SELECT COUNT(*) FROM source_kinds WHERE name IN ('opensubsonic', 'jellyfin')"));
+        Assert.Equal(3, await ScalarAsync(
+            after, "SELECT COUNT(*) FROM source_kinds WHERE name IN ('opensubsonic', 'jellyfin', 'plex')"));
     }
 
     /// <summary>

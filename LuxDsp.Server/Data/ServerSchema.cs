@@ -6,6 +6,7 @@ using LuxDsp.Server.Settings;
 using LuxDsp.Sources.Jellyfin;
 using LuxDsp.Sources.Lms;
 using LuxDsp.Sources.OpenSubsonic;
+using LuxDsp.Sources.Plex;
 using LuxDsp.Sources.Roon;
 using LuxDsp.Transports.Raat;
 using LuxDsp.Transports.SlimProto;
@@ -226,6 +227,20 @@ public sealed class ServerSchema : DatabaseSchema
                 token TEXT NOT NULL
             ) STRICT",
         ]),
+        new SchemaStep(
+        [
+            "INSERT INTO source_kinds (name) VALUES ('plex')",
+            @"CREATE TABLE IF NOT EXISTS plex_sources (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                settings_id INTEGER NOT NULL UNIQUE REFERENCES runtime_settings(id) ON DELETE CASCADE,
+                address TEXT NOT NULL,
+                accepted_certificate TEXT,
+                server_key TEXT NOT NULL,
+                server_name TEXT NOT NULL,
+                account_token TEXT,
+                server_token TEXT
+            ) STRICT",
+        ]),
     ];
 
     /// <inheritdoc/>
@@ -240,6 +255,7 @@ public sealed class ServerSchema : DatabaseSchema
                 RoonSourceProvider.SourceKind,
                 OpenSubsonicSourceProvider.SourceKind,
                 JellyfinSourceProvider.SourceKind,
+                PlexSourceProvider.SourceKind,
             ]),
         new DomainTable(TransportKinds, [SlimProtoTransport.Kind.Kind, RaatTransport.Kind.Kind]),
         DomainTable.Of<M.ServerLogLevel>(LogLevels),

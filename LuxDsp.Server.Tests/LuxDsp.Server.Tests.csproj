@@ -21,4 +21,12 @@
     <ProjectReference Include="..\LuxDsp.Server\LuxDsp.Server.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="..\LuxDsp.Sources.Lms.Tests\LoopbackServer.cs" Link="LoopbackServer.cs" />
+    <Compile Include="..\LuxDsp.Sources.Jellyfin.Tests\FakeRestServer.cs" Link="FakeRestServer.cs" />
+    <Compile Include="..\LuxDsp.Sources.OpenSubsonic.Tests\CertificateCheck.cs" Link="CertificateCheck.cs" />
+    <Compile Include="..\LuxDsp.Sources.OpenSubsonic.Tests\FakeMusicServer.cs" Link="FakeMusicServer.cs" />
+    <Compile Include="..\LuxDsp.Sources.Plex.Tests\FakePlex.cs" Link="FakePlex.cs" />
+  </ItemGroup>
+
 </Project>

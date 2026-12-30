@@ -3,6 +3,7 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="LuxDsp.Server.Tests" />
     <InternalsVisibleTo Include="LuxDsp.Sources.Plex.Tests" />
   </ItemGroup>
   <ItemGroup>

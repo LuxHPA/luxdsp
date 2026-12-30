@@ -31,6 +31,7 @@ using LuxDsp.Sources;
 using LuxDsp.Sources.Jellyfin;
 using LuxDsp.Sources.Lms;
 using LuxDsp.Sources.OpenSubsonic;
+using LuxDsp.Sources.Plex;
 using LuxDsp.Sources.Roon;
 using LuxDsp.Transports.Raat;
 using LuxDsp.Transports.SlimProto;
@@ -135,21 +136,25 @@ try
         new RoonSourceProvider(slimProto, raat, new RoonDeviceRecordStore(database), serverLog.CreateLogger(typeof(RoonPlayerControl).FullName!)),
         new OpenSubsonicSourceProvider(serverLog.CreateLogger(typeof(OpenSubsonicSourceProvider).FullName!)),
         new JellyfinSourceProvider(serverLog.CreateLogger(typeof(JellyfinSourceProvider).FullName!)),
+        new PlexSourceProvider(serverLog.CreateLogger(typeof(PlexSourceProvider).FullName!)),
     ];
     foreach (ISourceProvider provider in sourceProviders)
         builder.Services.AddSingleton(provider);
     builder.Services.AddSingleton<ISourceApi, LmsSourceApi>();
     builder.Services.AddSingleton<ISourceApi, RoonSourceApi>();
     builder.Services.AddSingleton<ISourceApi, OpenSubsonicSourceApi>();
-    string jellyfinDevice = serverId.ToString("N");
-    builder.Services.AddSingleton<ISourceApi>(new JellyfinSourceApi(sourceProviders, jellyfinDevice));
+    // The id of LuxDSP among the devices of a Jellyfin server and of a Plex account
+    string deviceId = serverId.ToString("N");
+    builder.Services.AddSingleton<ISourceApi>(new JellyfinSourceApi(sourceProviders, deviceId));
+    builder.Services.AddSingleton<ISourceApi>(new PlexSourceApi(sourceProviders, new PlexAccess(deviceId)));
     builder.Services.AddSingleton<SourceApis>();
     SourceSettingsRecords[] sourceRecords =
     [
         new LmsSourceSettingsRecords(database),
         new RoonSourceSettingsRecords(database),
         new OpenSubsonicSourceSettingsRecords(database),
-        new JellyfinSourceSettingsRecords(database, jellyfinDevice),
+        new JellyfinSourceSettingsRecords(database, deviceId),
+        new PlexSourceSettingsRecords(database, deviceId),
     ];
     SettingsStore settings = await SettingsStore.LoadAsync(database, sourceProviders, sourceRecords);
     if (settings.Current.Source is null)

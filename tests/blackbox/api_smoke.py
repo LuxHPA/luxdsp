@@ -322,6 +322,7 @@ def main() -> None:
                     {"kind": "roon", "name": "Roon", "transports": ["slimproto", "raat"]},
                     {"kind": "opensubsonic", "name": "Navidrome / OpenSubsonic", "transports": []},
                     {"kind": "jellyfin", "name": "Jellyfin", "transports": []},
+                    {"kind": "plex", "name": "Plex", "transports": []},
                 ],
                 f"sources mismatch: {sources!r}",
             )

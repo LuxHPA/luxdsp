@@ -40,13 +40,12 @@ public sealed class PlexControlTests
     {
         await using FakePlex server = await FakePlex.StartAsync();
         await server.WaitAsync();
-        string resources = "GET plex.tv/api/v2/resources";
-        server.Refusal = request => request.Path == resources || request.Headers["X-Plex-Token"] == "new" ? null : 401;
-        server.Answers[resources] = _ =>
-            $$"""[{"name":"Home","clientIdentifier":"{{FakePlex.Id}}","provides":"server","accessToken":"new"}]""";
+        server.Refusal = request =>
+            request.Path == FakePlex.Resources || request.Headers["X-Plex-Token"] == "new" ? null : 401;
+        server.Answers[FakePlex.Resources] = _ => $"[{FakePlex.Device(FakePlex.Id, FakePlex.Name, "new")}]";
         await Task.WhenAll(Enumerable.Range(0, 4).Select(
             _ => server.Control.GetPlaylistsAsync(0, 10, null, null, CancellationToken.None)));
-        RestRequest asked = Assert.Single(server.Of(resources));
+        RestRequest asked = Assert.Single(server.Of(FakePlex.Resources));
         Assert.Equal(FakePlex.AccountToken, asked.Headers["X-Plex-Token"]);
 
         server.Refusal = _ => 401;
@@ -63,8 +62,7 @@ public sealed class PlexControlTests
     {
         await using FakePlex server = await FakePlex.StartAsync();
         await server.WaitAsync();
-        server.Answers["GET identity"] = _ =>
-            FakePlex.Container("\"machineIdentifier\":\"other\",\"version\":\"1.43.6\"");
+        server.Answers["GET identity"] = _ => FakePlex.Identity("1.43.6", "other");
         int asked = server.Of("GET library/sections").Count;
         await using ISource other = server.StartSource();
         await FakePlex.UntilAsync(() => server.Of("GET identity").Count >= 3);

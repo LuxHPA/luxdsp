@@ -27,9 +27,10 @@ public sealed class JellyfinSourceApi : MusicServerSourceApi<JellyfinSourceSetti
     private readonly string _deviceId;
 
     /// <summary>
-    /// The Quick Connect started last
+    /// The Quick Connects the user approves
     /// </summary>
-    private volatile StartedQuickConnect? _started;
+    private readonly StartedLogins<StartedQuickConnect> _logins =
+        new StartedLogins<StartedQuickConnect>("jellyfin_quick_connect_expired");
 
     #endregion
 
@@ -100,13 +101,14 @@ public sealed class JellyfinSourceApi : MusicServerSourceApi<JellyfinSourceSetti
             JellyfinServer server = this.CheckedServerOf(request.Source);
             Credentials credentials =
                 new Credentials(request.Credentials.Username, request.Credentials.Password ?? string.Empty);
-            RuntimeSettings saved = await SaveLoginAsync(
+            M.RuntimeSettings saved = await SaveLoginAsync(
                 server,
                 request.Source,
+                () => JellyfinAccess.LogInAsync(server, credentials, CancellationToken.None),
                 settings,
-                () => JellyfinAccess.LogInAsync(server, credentials, CancellationToken.None));
-            return TypedResults.Json(
-                ControlEndpoints.Saved(saved, sources, logger), ApiJsonContext.Relaxed.RuntimeSettings);
+                sources,
+                logger);
+            return TypedResults.Json(saved, ApiJsonContext.Relaxed.RuntimeSettings);
         });
 
         // The code of a Quick Connect, which the user types on a device where they are logged in
@@ -116,7 +118,7 @@ public sealed class JellyfinSourceApi : MusicServerSourceApi<JellyfinSourceSetti
             JellyfinServer server = this.CheckedServerOf(source);
             QuickConnect quickConnect = await AskAsync(
                 server.AcceptedCertificate, () => JellyfinAccess.StartQuickConnectAsync(server, http.RequestAborted));
-            this._started = new StartedQuickConnect(server, source, quickConnect);
+            this._logins.Start(new StartedQuickConnect(server, source, quickConnect));
             return TypedResults.Json(
                 new M.JellyfinQuickConnect(quickConnect.Code), ApiJsonContext.Relaxed.JellyfinQuickConnect);
         });
@@ -127,24 +129,21 @@ public sealed class JellyfinSourceApi : MusicServerSourceApi<JellyfinSourceSetti
         {
             M.JellyfinQuickConnect request =
                 await ApiJson.ReadAsync(http, ApiJsonContext.Relaxed.JellyfinQuickConnect);
-            StartedQuickConnect? started = this._started;
-            if (started?.QuickConnect.Code != request.Code)
-                throw ApiError.Unprocessable("jellyfin_quick_connect_expired");
-
+            StartedQuickConnect started = this._logins.Of(request.Code);
             JellyfinServer server = started.Server;
             string secret = started.QuickConnect.Secret;
-            RuntimeSettings? saved = null;
+            M.RuntimeSettings? saved = null;
             if (await AskAsync(
                 server.AcceptedCertificate,
                 () => JellyfinAccess.IsQuickConnectApprovedAsync(server, secret, http.RequestAborted)))
                 saved = await SaveLoginAsync(
                     server,
                     started.Source,
+                    () => JellyfinAccess.FinishQuickConnectAsync(server, secret, CancellationToken.None),
                     settings,
-                    () => JellyfinAccess.FinishQuickConnectAsync(server, secret, CancellationToken.None));
-            return TypedResults.Json(
-                new M.JellyfinLogin(saved is null ? null : ControlEndpoints.Saved(saved, sources, logger)),
-                ApiJsonContext.Relaxed.JellyfinLogin);
+                    sources,
+                    logger);
+            return TypedResults.Json(new M.JellyfinLogin(saved), ApiJsonContext.Relaxed.JellyfinLogin);
         });
     }
 
@@ -193,22 +192,24 @@ public sealed class JellyfinSourceApi : MusicServerSourceApi<JellyfinSourceSetti
     /// </summary>
     /// <param name="server">The server</param>
     /// <param name="source">The source</param>
-    /// <param name="settings">The stored settings</param>
     /// <param name="logIn">
     /// Logs in, to the end also when the client leaves: the server revokes the token in use all the same
     /// </param>
+    /// <param name="settings">The stored settings</param>
+    /// <param name="sources">The sources, which map the settings of their kind</param>
+    /// <param name="logger">The log of the saves</param>
     /// <returns>The settings saved</returns>
-    private static async Task<RuntimeSettings> SaveLoginAsync(
+    private static async Task<M.RuntimeSettings> SaveLoginAsync(
         JellyfinServer server,
         M.SourceUpdate.Jellyfin source,
+        Func<Task<JellyfinLogin>> logIn,
         SettingsStore settings,
-        Func<Task<JellyfinLogin>> logIn)
+        SourceApis sources,
+        ILogger<SettingsStore> logger)
     {
         JellyfinLogin login = await AskAsync(server.AcceptedCertificate, logIn);
-        return await settings.UpdateAsync(current => current with
-        {
-            Source = new JellyfinSourceSettings(server, login, ToFolders(source.Libraries)),
-        });
+        return await SaveAsync(
+            _ => new JellyfinSourceSettings(server, login, ToFolders(source.Libraries)), settings, sources, logger);
     }
 
     #endregion
@@ -232,7 +233,8 @@ public sealed class JellyfinSourceApi : MusicServerSourceApi<JellyfinSourceSetti
     /// <param name="Source">The source the login saves</param>
     /// <param name="QuickConnect">The Quick Connect, with its secret</param>
     private sealed record StartedQuickConnect(
-        JellyfinServer Server, M.SourceUpdate.Jellyfin Source, QuickConnect QuickConnect);
+        JellyfinServer Server, M.SourceUpdate.Jellyfin Source, QuickConnect QuickConnect)
+        : StartedLogin(QuickConnect.Code);
 
     #endregion
 }

@@ -160,7 +160,7 @@ public sealed class PlexAccess
                 (address, token) => this.TryAsync(server.Id, address.Address, acceptedCertificate, token),
                 cancellationToken);
             if (answers.FirstOrDefault(answer => answer.Found is not null).Found is PlexServer found)
-                return found;
+                return found with { Name = server.Name };
 
             failures.AddRange(answers.Select(answer => answer.Failure).OfType<ControlException>());
         }
@@ -181,7 +181,7 @@ public sealed class PlexAccess
     public async Task<PlexServer> GetServerAsync(
         Uri address, string? acceptedCertificate, CancellationToken cancellationToken)
     {
-        PlexServer server = new PlexServer(address, acceptedCertificate, "", this._clientId);
+        PlexServer server = new PlexServer(address, acceptedCertificate, "", "", this._clientId);
         PlexContainer identity = await this.AskAsync(
             server, null, (client, token) => client.GetIdentityAsync(token), cancellationToken);
         if (PlexClient.VersionProblem(identity) is string problem)
