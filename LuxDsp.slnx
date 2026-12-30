@@ -4,6 +4,8 @@
   <Project Path="LuxDsp.Server/LuxDsp.Server.csproj" />
   <Project Path="LuxDsp.Server.Tests/LuxDsp.Server.Tests.csproj" />
   <Project Path="LuxDsp.Sources/LuxDsp.Sources.csproj" />
+  <Project Path="LuxDsp.Sources.Jellyfin/LuxDsp.Sources.Jellyfin.csproj" />
+  <Project Path="LuxDsp.Sources.Jellyfin.Tests/LuxDsp.Sources.Jellyfin.Tests.csproj" />
   <Project Path="LuxDsp.Sources.Lms/LuxDsp.Sources.Lms.csproj" />
   <Project Path="LuxDsp.Sources.Lms.Tests/LuxDsp.Sources.Lms.Tests.csproj" />
   <Project Path="LuxDsp.Sources.OpenSubsonic/LuxDsp.Sources.OpenSubsonic.csproj" />

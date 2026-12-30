@@ -1,0 +1,271 @@
+// SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+using LuxDsp.Control;
+using Microsoft.Extensions.Logging.Abstractions;
+using System.Globalization;
+using System.Net;
+using System.Net.Sockets;
+
+namespace LuxDsp.Sources.Jellyfin.Tests;
+
+/// <summary>
+/// The control of a Jellyfin server, from the clients to the requests
+/// </summary>
+public sealed class JellyfinControlTests
+{
+    #region Constants
+
+    /// <summary>
+    /// The libraries of the server: three of music and one of films
+    /// </summary>
+    private const string Views =
+        """
+        {"Items":[{"Id":"one","Name":"One","CollectionType":"music"},
+        {"Id":"two","Name":"Two","CollectionType":"music"},{"Id":"three","Name":"Three","CollectionType":"music"},
+        {"Id":"films","Name":"Films","CollectionType":"movies"}],"TotalRecordCount":4}
+        """;
+
+    #endregion
+
+    #region Public methods
+
+    /// <summary>
+    /// The token goes out in the header, and never in an address or in what the settings print
+    /// </summary>
+    [Fact]
+    public async Task TheTokenGoesOutInTheHeader()
+    {
+        await using FakeJellyfin server = await FakeJellyfin.StartAsync();
+        await server.WaitAsync();
+        await server.Control.GetAlbumsAsync(0, 10, null, null, CancellationToken.None);
+        Assert.Contains(server.Requests, request => request.Path == "GET socket");
+        Assert.All(server.Requests, request =>
+        {
+            Assert.Contains($"Token=\"{FakeJellyfin.Token}\"", request.Authorization);
+            Assert.DoesNotContain(request.Query, parameter => $"{parameter.Value}".Contains(FakeJellyfin.Token));
+        });
+        Assert.DoesNotContain(FakeJellyfin.Token, server.Settings.ToString());
+    }
+
+    /// <summary>
+    /// A server too old is told apart from one that is not there, and is not connected to
+    /// </summary>
+    [Fact]
+    public async Task AnOldServerIsRefused()
+    {
+        await using FakeJellyfin server = await FakeJellyfin.StartAsync();
+        await server.WaitAsync();
+        server.Answers["GET System/Info/Public"] = _ => """{"ProductName":"Jellyfin Server","Version":"10.11.6"}""";
+        ControlException error = await Assert.ThrowsAsync<ControlException>(() => JellyfinAccess.ReadMusicFoldersAsync(
+            server.Settings.Server, server.Settings.Login, CancellationToken.None));
+        Assert.Equal("jellyfin_version_unsupported", error.Message);
+
+        await using ISource old = new JellyfinSourceProvider(NullLogger.Instance).Start(server.Settings);
+        IPlayerControl control = ((IControlSource)old).Control!;
+        await FakeJellyfin.UntilAsync(() => control.State.Current.Value == ControlState.Unreachable);
+    }
+
+    /// <summary>
+    /// A token revoked on the server and a disabled user both ask for a new login
+    /// </summary>
+    /// <param name="status">The status the server refuses the requests with</param>
+    [Theory]
+    [InlineData(401)]
+    [InlineData(403)]
+    public async Task ARefusedTokenAsksForALogin(int status)
+    {
+        await using FakeJellyfin server = await FakeJellyfin.StartAsync();
+        await server.WaitAsync();
+        server.Refusal = status;
+        await using ISource refused = new JellyfinSourceProvider(NullLogger.Instance).Start(server.Settings);
+        IPlayerControl control = ((IControlSource)refused).Control!;
+        await FakeJellyfin.UntilAsync(() => control.State.Current.Value == ControlState.CredentialsRejected);
+    }
+
+    /// <summary>
+    /// The server refuses a list of a library it no longer has: the others are shown all the same, and without any of
+    /// them the libraries that are not chosen stay hidden
+    /// </summary>
+    [Fact]
+    public async Task ALibraryThatIsGoneLeavesTheOthers()
+    {
+        await using FakeJellyfin server = await FakeJellyfin.StartAsync("gone", "two");
+        await server.WaitAsync();
+        server.Answers["GET UserViews"] = _ => Views;
+        server.Answers["GET Items"] = request => FakeJellyfin.List(
+            request, 3, index => $$"""{"Id":"{{FakeJellyfin.Id(index)}}","Name":"{{index}}"}""");
+        Page<Album> page = await server.Control.GetAlbumsAsync(0, 10, null, null, CancellationToken.None);
+        Assert.Equal(3, page.Total);
+        Assert.Equal(["two"], server.Of("GET Items").Select(request => $"{request.Query["parentId"]}"));
+
+        await using FakeJellyfin none = await FakeJellyfin.StartAsync("gone");
+        await none.WaitAsync();
+        none.Answers["GET UserViews"] = _ => Views;
+        await none.Control.GetAlbumsAsync(0, 10, null, null, CancellationToken.None);
+        Assert.Equal(["gone"], none.Of("GET Items").Select(request => $"{request.Query["parentId"]}"));
+    }
+
+    /// <summary>
+    /// The server gives a list of one library or of all: the pages of the chosen ones are those of a single sorted
+    /// list, and reading one far in the list does not read those before it
+    /// </summary>
+    [Fact]
+    public async Task ThePagesOfMoreLibrariesAreOfOneList()
+    {
+        // Titles that repeat in a library and in both
+        int[] one = [.. Enumerable.Range(0, 3000).Select(index => index / 3)];
+        int[] two = [.. Enumerable.Range(0, 500).Select(index => index * 2)];
+        await using FakeJellyfin server = await FakeJellyfin.StartAsync("one", "two");
+        await server.WaitAsync();
+        server.Answers["GET UserViews"] = _ => Views;
+        server.Answers["GET Items"] = request =>
+        {
+            bool first = request.Query["parentId"] == "one";
+            int[] titles = first ? one : two;
+            return FakeJellyfin.List(request, titles.Length, index =>
+            {
+                string id = FakeJellyfin.Id(first ? index : 10000 + index);
+                return $$"""{"Id":"{{id}}","Name":"{{titles[index]:D5}}","SortName":"{{titles[index]:D5}}"}""";
+            });
+        };
+        Page<Album> far = await server.Control.GetAlbumsAsync(2000, 50, null, null, CancellationToken.None);
+        Assert.InRange(
+            server.Of("GET Items").Sum(request => int.Parse(
+                request.Query["limit"]!, CultureInfo.InvariantCulture)),
+            1,
+            400);
+
+        List<Album> all = new List<Album>();
+        while (all.Count < 3500)
+        {
+            Page<Album> page = await server.Control.GetAlbumsAsync(all.Count, 130, null, null, CancellationToken.None);
+            Assert.Equal(3500, page.Total);
+            all.AddRange(page.Items);
+        }
+        Assert.Equal(one.Concat(two).Order().Select(title => $"{title:D5}"), all.Select(album => album.Title));
+        Assert.Equal(3500, all.Select(album => album.Ref).Distinct().Count());
+        Assert.Equal(all.Skip(2000).Take(50), far.Items);
+    }
+
+    /// <summary>
+    /// The letters come from the counts of the server, and are read again once it tells that the library changed
+    /// </summary>
+    [Fact]
+    public async Task TheLettersHoldUntilTheLibraryChanges()
+    {
+        await using FakeJellyfin server = await FakeJellyfin.StartAsync();
+        await server.WaitAsync();
+        // 2 albums before A, 5 of B, 1 after Z
+        server.Answers["GET Items"] = request => FakeJellyfin.List(
+            request,
+            $"{request.Query["nameLessThan"]}" switch { "" => 8, "a" or "b" => 2, _ => 7 },
+            index => $$"""{"Id":"{{FakeJellyfin.Id(index)}}"}""");
+        IReadOnlyList<IndexLetter> letters =
+            await server.Control.GetAlbumIndexAsync(LibrarySort.Name, CancellationToken.None);
+        Assert.Equal(('B', 2), (letters[1].Letter, letters[1].Offset));
+        int read = server.Of("GET Items").Count;
+        await server.Control.GetAlbumIndexAsync(LibrarySort.Name, CancellationToken.None);
+        Assert.Equal(read, server.Of("GET Items").Count);
+
+        await server.TellAsync("""{"MessageType":"LibraryChanged","Data":{}}""");
+        using CancellationTokenSource limit = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        while (server.Of("GET Items").Count == read)
+            await server.Control.GetAlbumIndexAsync(LibrarySort.Name, limit.Token);
+    }
+
+    /// <summary>
+    /// The server cuts what a search finds by the size of the page and counts only that: the total is the same on every
+    /// page all the same
+    /// </summary>
+    [Fact]
+    public async Task ASearchTellsTheSameTotalOnEveryPage()
+    {
+        await using FakeJellyfin server = await FakeJellyfin.StartAsync();
+        await server.WaitAsync();
+        server.Answers["GET Items"] = request =>
+        {
+            if (request.Query["ids"].Count > 0)
+            {
+                // The items come in an order of the server
+                string[] ids = [.. $"{request.Query["ids"]}".Split(',').Order()];
+                return FakeJellyfin.List(
+                    request, ids.Length, index => $$"""{"Id":"{{ids[index]}}","Name":"{{ids[index]}}"}""");
+            }
+            int limit = int.Parse(request.Query["limit"]!, CultureInfo.InvariantCulture);
+            return FakeJellyfin.List(
+                request, Math.Min(250, limit * 3), index => $$"""{"Id":"{{FakeJellyfin.Id(250 - index)}}"}""");
+        };
+        foreach (int offset in new int[] { 0, 240 })
+        {
+            Page<Track> page = await server.Control.SearchTracksAsync(
+                "p", "text", offset, 20, CancellationToken.None);
+            Assert.Equal(250, page.Total);
+            Assert.Equal(
+                Enumerable.Range(offset, 20).Where(index => index < 250).Select(index => FakeJellyfin.Id(250 - index)),
+                page.Items.Select(track => track.Title));
+        }
+    }
+
+    /// <summary>
+    /// The server takes what is heard with the position, and tells the favorites added with other programs
+    /// </summary>
+    [Fact]
+    public async Task ThePlayedTrackIsToldAndItsFavoriteFollowed()
+    {
+        string id = FakeJellyfin.Id(7);
+        await using FakeJellyfin server = await FakeJellyfin.StartAsync();
+        await server.WaitAsync();
+        server.Answers[$"GET Items/{id}"] = _ => $$"""{"Id":"{{id}}","Name":"Song","RunTimeTicks":600000000}""";
+        await server.HearAsync(new ItemPlay($"track:{id}", ItemAction.PlayNow), 0, 1, 35);
+        await FakeJellyfin.UntilAsync(() => server.Of("POST Sessions/Playing/Progress").Count > 0);
+        Assert.Contains($"\"ItemId\":\"{id}\"", Assert.Single(server.Of("POST Sessions/Playing")).Body);
+        Assert.Contains("\"PositionTicks\":350000000", server.Of("POST Sessions/Playing/Progress")[^1].Body);
+
+        await server.TellAsync(
+            $$$"""
+            {"MessageType":"UserDataChanged","Data":{"UserDataList":[{"ItemId":"{{{id}}}","IsFavorite":true}]}}
+            """);
+        await FakeJellyfin.UntilAsync(() => server.Control.Snapshot("p")!.NowPlaying!.Favorite == true);
+    }
+
+    /// <summary>
+    /// A reference goes in the path of a request: one that is not an id of the server never leaves
+    /// </summary>
+    [Fact]
+    public async Task AReferenceThatIsNoIdIsNotSent()
+    {
+        await using FakeJellyfin server = await FakeJellyfin.StartAsync();
+        await server.WaitAsync();
+        int sent = server.Requests.Count;
+        ControlException error = await Assert.ThrowsAsync<ControlException>(
+            () => server.Control.GetAlbumAsync("album:../Users", 0, 1, CancellationToken.None));
+        Assert.Equal(ControlErrorKind.NotFound, error.Kind);
+        Assert.Equal(sent, server.Requests.Count);
+    }
+
+    /// <summary>
+    /// The servers that answer on the network are listed once each, without what is not an address to connect to
+    /// </summary>
+    [Fact]
+    public async Task TheServersOfTheNetworkAreFound()
+    {
+        using UdpClient network = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+        Task<IReadOnlyList<FoundServer>> search = JellyfinAccess.SearchAsync(
+            [(IPEndPoint)network.Client.LocalEndPoint!], CancellationToken.None);
+        UdpReceiveResult question = await network.ReceiveAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal("Who is JellyfinServer?"u8.ToArray(), question.Buffer);
+        byte[][] answers =
+        [
+            """{"Address":"http://127.0.0.1:8096","Id":"a","Name":"Attic"}"""u8.ToArray(),
+            """{"Address":"http://127.0.0.1:8096","Id":"a","Name":"Attic"}"""u8.ToArray(),
+            """{"Address":"file:///etc","Id":"b","Name":"Other"}"""u8.ToArray(),
+            "not a server"u8.ToArray(),
+        ];
+        foreach (byte[] answer in answers)
+            await network.SendAsync(answer, question.RemoteEndPoint);
+        Assert.Equal([new FoundServer("a", "Attic", new Uri("http://127.0.0.1:8096"))], await search);
+    }
+
+    #endregion
+}
