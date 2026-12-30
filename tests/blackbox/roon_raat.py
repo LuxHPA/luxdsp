@@ -325,10 +325,12 @@ def run_case(root: Path, server_binary: Path, player_binary: Path, sox: Path) ->
             device = open_session(port)
             links.append(device)
             feed = set_up(device, 48_000, 24, 2, 1)
-            feed.send(48_000 * 2)
             output.take()
+            # The audio comes after the start
             device.command(f"start 0 {delay}")
             device.answer("started")
+            time.sleep(0.2)
+            feed.send(48_000 * 2)
             output.wait(48_000, delay / 1e9 + 10, "the new session did not play")
             device.command("stop")
             device.answer("stopped")

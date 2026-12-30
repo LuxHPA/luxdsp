@@ -236,7 +236,7 @@ internal sealed partial class RaatSession : ICommandSource, IReportSink, IRaatPl
             PcmLayout layout = new PcmLayout((ushort)format.BitsPerSample, (uint)format.SampleRate, (ushort)format.Channels, Endianness.Little);
             Playback playback = new Playback(stream) { Sample = sample, Timestamp = timestamp, Revision = stream.Revision };
             playback.Command = new SessionCommand.Start(new TrackRequest(
-                new PushedOrigin(new RaatAudio(stream, sample, next => this.UntilHeard(playback, next))),
+                new PushedOrigin(new RaatAudio(stream, sample, next => this.UntilHeard(playback, next), this._logger)),
                 new SourceFormat.Pcm(layout),
                 Autoplay: false,
                 AwaitsRelease: false));
