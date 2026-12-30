@@ -30,14 +30,16 @@ internal sealed partial class RaatSession : ICommandSource, IReportSink, IRaatPl
     #region Static fields
 
     /// <summary>
-    /// The formats a device takes: the raw PCM the engine reads
+    /// The formats a device takes: the raw PCM and DSD the engine reads
     /// </summary>
     private static readonly RaatFormat[] s_formats =
     [
-        .. from rate in new[] { 44100, 48000, 88200, 96000, 176400, 192000, 352800, 384000, 705600, 768000 }
+        .. from rate in SourceFormat.PcmRatesHz
            from bits in new[] { 16, 24, 32 }
            from channels in new[] { 1, 2 }
-           select new RaatFormat(false, rate, bits, channels),
+           select new RaatFormat(false, (int)rate, bits, channels),
+        .. from rate in SourceFormat.DsdRatesHz
+           select new RaatFormat(true, (int)rate, 1, 2),
     ];
 
     #endregion
@@ -233,11 +235,13 @@ internal sealed partial class RaatSession : ICommandSource, IReportSink, IRaatPl
             }
 
             this.StopTrack();
-            PcmLayout layout = new PcmLayout((ushort)format.BitsPerSample, (uint)format.SampleRate, (ushort)format.Channels, Endianness.Little);
+            SourceFormat source = format.IsDsd
+                ? new SourceFormat.RawDsd((uint)format.SampleRate)
+                : new SourceFormat.Pcm(new PcmLayout((ushort)format.BitsPerSample, (uint)format.SampleRate, (ushort)format.Channels, Endianness.Little));
             Playback playback = new Playback(stream) { Sample = sample, Timestamp = timestamp, Revision = stream.Revision };
             playback.Command = new SessionCommand.Start(new TrackRequest(
                 new PushedOrigin(new RaatAudio(stream, sample, next => this.UntilHeard(playback, next), this._logger)),
-                new SourceFormat.Pcm(layout),
+                source,
                 Autoplay: false,
                 AwaitsRelease: false));
             this._playback = playback;

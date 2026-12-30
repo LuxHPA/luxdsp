@@ -44,6 +44,8 @@ internal sealed record Compatibility(ProfileAssignment? Profile, string Identity
     {
         if (format is SourceFormat.Pcm pcm)
             return this.Front == new Front.Pcm(pcm.Layout.Rate);
+        if (format is SourceFormat.RawDsd dsd)
+            return this.Front == new Front.Dsd(dsd.BitRateHz);
         if (format == SourceFormat.Dsd)
             return this.Front is Front.Dsd;
         return this.Front is Front.Pcm;

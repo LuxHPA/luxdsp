@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using LuxDsp.Sources;
 using LuxHPA.Common.BaseModels;
 using System.Runtime.CompilerServices;
 
@@ -33,8 +34,7 @@ internal static class VariantGeneration
     /// <summary>
     /// Rates at which the library offers to generate missing variants
     /// </summary>
-    public static readonly uint[] ReferenceRates =
-        [44_100, 48_000, 88_200, 96_000, 176_400, 192_000, 352_800, 384_000, 705_600, 768_000];
+    public static readonly IReadOnlyList<uint> ReferenceRates = SourceFormat.PcmRatesHz;
 
     /// <summary>
     /// The machine epsilon of a double, the distance from 1 to the next value

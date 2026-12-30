@@ -120,7 +120,7 @@ internal abstract record TrackInput
     public sealed record Pcm(Decoder Decoder) : TrackInput;
 
     /// <summary>
-    /// A DSF or DFF source, read as a DSD bitstream
+    /// A DSD source, read as a bitstream
     /// </summary>
     /// <param name="Reader">The reader of the source</param>
     /// <param name="BitRateHz">The DSD bit rate</param>

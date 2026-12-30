@@ -691,7 +691,7 @@ class FakePlayer:
         """The units the output has played: it never passes what it accepted."""
         if self.anchor is None:
             return self.played_base
-        return min(self.accepted_end, self.played_base + int((now - self.anchor) * self.unit_rate))
+        return min(self.accepted_end, self.played_base + max(0, int((now - self.anchor) * self.unit_rate)))
 
     def _prepare_output(self, message: dict[str, Any]) -> None:
         transport = message["format"]
@@ -719,13 +719,13 @@ class FakePlayer:
             self.last_state = None
             self.last_buffered = None
 
-    def _set_running(self, epoch: str, running: bool) -> None:
+    def _set_running(self, epoch: str, running: bool, delay: float = 0.0) -> None:
         with self.output_lock:
             if epoch != self.epoch or self.state in ("buffering", "ended"):
                 return
             now = time.monotonic()
             self.played_base = self._played(now)
-            self.anchor = now if running else None
+            self.anchor = now + delay if running else None
             self.state = "playing" if running else "paused"
         self._report()
 
@@ -737,7 +737,7 @@ class FakePlayer:
             now = time.monotonic()
             if self.anchor is not None:
                 self.played_base = self._played(now)
-                self.anchor = now
+                self.anchor = max(self.anchor, now)
             self.accepted_end = max(self.accepted_end, position + units)
             self.epoch_bytes += length
 
@@ -830,6 +830,13 @@ class FakePlayer:
                     self._set_running(str(message["epoch"]), False)
                 elif kind == "resume":
                     self._set_running(str(message["epoch"]), True)
+                elif kind == "resume_at":
+                    # It starts a prepared epoch as well, at an instant of the player clock
+                    with self.output_lock:
+                        if str(message["epoch"]) == self.epoch and self.state == "buffering":
+                            self.state = "paused"
+                    ahead = (int(message["deadline_jiffies"]) - jiffies()) & 0xFFFF_FFFF
+                    self._set_running(str(message["epoch"]), True, ahead / 1000 if ahead < 0x8000_0000 else 0.0)
                 elif kind == "end_of_stream":
                     target = self.eos_targets[min(self.eos_count, len(self.eos_targets) - 1)]
                     self.eos_count += 1

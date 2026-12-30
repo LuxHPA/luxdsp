@@ -31,7 +31,8 @@ public abstract record TrackOrigin
 public sealed record HttpOrigin(IPEndPoint Endpoint, ReadOnlyMemory<byte> Request) : TrackOrigin;
 
 /// <summary>
-/// Raw PCM samples the source sends on its own, in the declared <see cref="SourceFormat.Pcm"/> layout
+/// Raw samples the source sends on its own, declared as <see cref="SourceFormat.Pcm"/> or
+/// <see cref="SourceFormat.RawDsd"/>
 /// </summary>
 /// <param name="Audio">
 /// The samples, up to the end of the track. The engine disposes the stream once it has opened the track; the stream

@@ -33,12 +33,23 @@ public abstract record SourceFormat
     #region Properties
 
     /// <summary>
+    /// The PCM sample rates a source can announce, 44.1 kHz through 768 kHz
+    /// </summary>
+    public static IReadOnlyList<uint> PcmRatesHz { get; } =
+        [44_100, 48_000, 88_200, 96_000, 176_400, 192_000, 352_800, 384_000, 705_600, 768_000];
+
+    /// <summary>
+    /// The DSD bit rates of one channel, DSD64 through DSD1024
+    /// </summary>
+    public static IReadOnlyList<uint> DsdRatesHz { get; } = [2_822_400, 5_644_800, 11_289_600, 22_579_200, 45_158_400];
+
+    /// <summary>
     /// A compressed or container stream recognized from its first bytes
     /// </summary>
     public static SourceFormat Encoded { get; } = new EncodedFormat();
 
     /// <summary>
-    /// A DSD stream
+    /// A DSD stream in its container
     /// </summary>
     public static SourceFormat Dsd { get; } = new DsdFormat();
 
@@ -50,7 +61,7 @@ public abstract record SourceFormat
     /// <summary>
     /// Whether the track can start with this format
     /// </summary>
-    public bool IsPlayable => this is Pcm || this is EncodedFormat || this is DsdFormat;
+    public bool IsPlayable => this is Pcm || this is RawDsd || this is EncodedFormat || this is DsdFormat;
 
     /// <summary>
     /// Short name for logs
@@ -59,7 +70,7 @@ public abstract record SourceFormat
     {
         Pcm => "pcm",
         EncodedFormat => "encoded",
-        DsdFormat => "dsd",
+        DsdFormat or RawDsd => "dsd",
         _ => "unknown",
     };
 
@@ -72,6 +83,12 @@ public abstract record SourceFormat
     /// </summary>
     /// <param name="Layout">The declared layout</param>
     public sealed record Pcm(PcmLayout Layout) : SourceFormat;
+
+    /// <summary>
+    /// DSD without a container: stereo, one byte per channel interleaved, most significant bit first
+    /// </summary>
+    /// <param name="BitRateHz">The bits per second of one channel</param>
+    public sealed record RawDsd(uint BitRateHz) : SourceFormat;
 
     /// <summary>
     /// The track cannot be played; the reason fails that track only

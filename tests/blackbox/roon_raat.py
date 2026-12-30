@@ -3,7 +3,8 @@
 # SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""Fake Roon Core -> RAAT endpoint of a real LuxDSP -> LuxPlayer middleware -> stdout acceptance case.
+"""Fake Roon Core -> RAAT endpoint of a real LuxDSP -> LuxPlayer middleware -> stdout acceptance case. DSD goes to fake
+players: one that takes the bitstream and one that takes PCM.
 
 The fake Core sends the endpoint script of the luxroonbroker tests. On macOS the server runs in a sandbox without
 outgoing UDP, so that no Roon of the network hears of the endpoint."""
@@ -15,6 +16,7 @@ import bisect
 import json
 import os
 from pathlib import Path
+import random
 import re
 import socket
 import struct
@@ -27,7 +29,7 @@ import time
 TESTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(TESTS))
 
-from lms_pipeline import Server, check, wait_until  # noqa: E402
+from lms_pipeline import PCM, FakePlayer, Server, check, dff_payload, dsd_format, run_sox, wait_until  # noqa: E402
 from server_player_e2e import OutputCapture, configure_player, spawn_player, stop_player  # noqa: E402
 
 FRAME_BYTES = 8
@@ -37,6 +39,8 @@ WORDS = (
     "for word in text:gmatch('%S+') do list[#list + 1] = word end return list end return words"
 )
 STREAM_SECONDS = 20
+DSD_RATES = [2_822_400 << power for power in range(5)]
+DSD_SILENCE = b"\x69"
 
 
 class CoreLink:
@@ -126,7 +130,8 @@ class PacedOutput(OutputCapture):
 
 
 class Feed:
-    """The audio connection of a stream, whose sample n is n + `base` on the left and its opposite on the right."""
+    """The audio connection of a stream. `send` makes the samples of a PCM one, whose sample n is n + `base` on the left
+    and its opposite on the right."""
 
     def __init__(self, port: int, bits: int, channels: int, base: int) -> None:
         self.socket = socket.create_connection(("127.0.0.1", port), timeout=15)
@@ -141,8 +146,17 @@ class Feed:
             data += value.to_bytes(size, "little", signed=True)
             if self.channels == 2:
                 data += (-value).to_bytes(size, "little", signed=True)
+        self.write(count, data)
+
+    def write(self, count: int, data: bytes) -> None:
         self.socket.sendall(struct.pack(">BII", 0, count, len(data)) + data)
         self.sample += count
+
+    def send_dsd(self, data: bytes) -> None:
+        """Stereo DSD in the pieces of the Core, whose scripts have little memory."""
+        for piece in range(0, len(data), 60_000):
+            part = data[piece : piece + 60_000]
+            self.write(len(part) * 4, part)
 
 
 def endpoint_port(server: Server) -> int:
@@ -185,7 +199,7 @@ def open_session(port: int) -> CoreLink:
 
 
 def set_up(device: CoreLink, rate: int, bits: int, channels: int, base: int) -> Feed:
-    device.command(f"setup pcm {rate} {bits} {channels} {rate * STREAM_SECONDS}")
+    device.command(f"setup {'dsd' if bits == 1 else 'pcm'} {rate} {bits} {channels} {rate * STREAM_SECONDS}")
     _, port = device.answer("ready")
     return Feed(int(port), bits, channels, base)
 
@@ -202,6 +216,127 @@ def consecutive(frames: list[tuple[int, float, int, int]], first: int, bits: int
             (offset, index - start, (left >> shift, right >> shift), value),
         )
     return first + len(frames) - 1
+
+
+def attach(manager: CoreLink, server: Server, name: str, formats: list[dict[str, object]]) -> tuple[FakePlayer, CoreLink]:
+    """A fake player with `formats`, and the session of its device with the volume up."""
+    player = FakePlayer(server, name, b"", formats=formats)
+    while (added := manager.response())["status"] != "DeviceAdded":
+        pass
+    device = open_session(open_device(manager, added["device"]))
+    device.command("volume 100")
+    check(device.answer("volume") == ["100"], "volume")
+    return player, device
+
+
+def run_dsd(manager: CoreLink, server: Server, sox: Path, delay: int) -> None:
+    """DSD as the Core sends it, one byte per channel interleaved, with other bits on the left and on the right."""
+    noise = random.Random(1)
+    players: list[FakePlayer] = []
+    links: list[CoreLink] = []
+
+    def last_epoch(player: FakePlayer) -> bytes:
+        epoch = player.blocks[-1][0]
+        return b"".join(data for number, _, data in list(player.blocks) if number == epoch)
+
+    def wait_bytes(player: FakePlayer, count: int, why: str) -> None:
+        wait_until(lambda: len(player.received) >= count, 15, why)
+
+    try:
+        player, device = attach(manager, server, "raat-dsd", [PCM] + [dsd_format() | {"bit_rate_hz": rate} for rate in DSD_RATES])
+        players.append(player)
+        links.append(device)
+
+        # Every rate reaches a player that takes it bit for bit; the change of rate is a change of format
+        for rate in DSD_RATES:
+            second = rate // 4
+            payload = noise.randbytes(second * 3)
+            feed = set_up(device, rate, 1, 2, 0)
+            feed.send_dsd(payload)
+            before = len(player.received)
+            device.command(f"start {rate // 2 + 4} {delay}")
+            device.answer("started")
+            wait_bytes(player, before + second, f"DSD at {rate} Hz did not play")
+            played = bytes(player.received[before:])[: second * 2]
+            check(played == payload[second // 2 :][: len(played)], f"DSD at {rate} Hz is not the bitstream of the Core")
+            device.command("stop")
+            device.answer("stopped")
+
+        # A pause inside a byte goes on without a hole, and audio the Core sends late is DSD silence until its place
+        rate = DSD_RATES[0]
+        second = rate // 4
+        payload = noise.randbytes(second * 3)
+        feed = set_up(device, rate, 1, 2, 0)
+        feed.send_dsd(payload)
+        epoch = player.blocks[-1][0]
+        asked = time.monotonic()
+        device.command(f"start 0 {delay}")
+        device.answer("started")
+        wait_until(lambda: player.blocks[-1][0] != epoch and player.state == "playing", 10, "DSD did not play")
+        time.sleep(delay / 1e9 + 0.5)
+        device.command("stop")
+        heard = int((time.monotonic() - asked - delay / 1e9) * rate) // 8 * 8 + 4
+        device.answer("stopped")
+        wait_until(lambda: player.state == "paused", 5, "DSD did not pause")
+        epoch = player.blocks[-1][0]
+        device.command(f"start {heard} {delay}")
+        device.answer("started")
+        wait_until(lambda: len(last_epoch(player)) >= second * 4, 15, "nothing after the audio of the Core")
+        played = last_epoch(player)
+        check(player.blocks[-1][0] == epoch, "the resume started the track again")
+        check(played[: len(payload)] == payload, "the resume is not the bitstream of the Core")
+        check(played[len(payload) :].strip(DSD_SILENCE) == b"", "missing DSD is not silence")
+        late = noise.randbytes(second * 8)
+        feed.send_dsd(late)
+        wait_until(lambda: last_epoch(player)[-1:] not in (b"", DSD_SILENCE), 10, "the late audio did not play")
+        time.sleep(0.5)
+        played = last_epoch(player)[len(payload) :]
+        lost = next(place for place in range(0, len(played) - 64, 2) if played[place : place + 64] == late[place : place + 64])
+        check(played == DSD_SILENCE * lost + late[lost : len(played)], "the late audio is not at its place")
+        device.command("mute true")
+        wait_until(
+            lambda: [message for message in list(player.wire_messages) if message["type"] == "volume"][-1]["left_gain_q16_16"] == 0,
+            5,
+            "DSD is not muted",
+        )
+        device.command("stop")
+        dropped = int(device.answer("stopped")[0])
+        check(dropped == lost * 4, ("dropout", dropped, lost * 4))
+
+        # PCM in the same session, then the same DSD through the conversion of a player without DSD
+        feed = set_up(device, 48_000, 24, 2, 1)
+        feed.send(48_000 * 3)
+        epoch = player.blocks[-1][0]
+        device.command(f"start 0 {delay}")
+        device.answer("started")
+        wait_until(lambda: player.blocks[-1][0] != epoch and len(last_epoch(player)) >= 48_000 * 8, 10, "PCM did not play after DSD")
+        frames = [(index, 0.0, *frame) for index, frame in enumerate(struct.iter_unpack("<ii", last_epoch(player)[: 48_000 * 8]))]
+        consecutive(frames, 1, 24, 2)
+
+        player, device = attach(manager, server, "raat-dsd-pcm", [PCM])
+        players.append(player)
+        links.append(device)
+        expected = run_sox(
+            sox,
+            ["-t", "dff", "-", "-t", "raw", "-e", "signed-integer", "-b", "32", "-c", "2", "-L", "-", "rate", "-v", "352800", "rate", "-v", "48000"],
+            dff_payload(payload),
+        )
+        feed = set_up(device, rate, 1, 2, 0)
+        feed.send_dsd(payload)
+        device.command(f"start 0 {delay}")
+        device.answer("started")
+        compared = 48_000 * 8 * 2
+        wait_bytes(player, compared, "DSD did not play through the conversion")
+        check(bytes(player.received[:compared]) == expected[:compared], "the conversion is not that of the DSD of the Core")
+        for item, link in zip(players, links):
+            link.command("stop")
+            link.answer("stopped")
+            check(item.error is None, item.error)
+    finally:
+        for link in links:
+            link.close()
+        for item in players:
+            item.close()
 
 
 def run_case(root: Path, server_binary: Path, player_binary: Path, sox: Path) -> None:
@@ -376,13 +511,14 @@ def run_case(root: Path, server_binary: Path, player_binary: Path, sox: Path) ->
                 again = [manager.response()["device"]]
             check([item["device_id"] for item in again] == [devices[0]["device_id"]], again)
 
+            run_dsd(manager, server, sox, delay)
+
             # A player that leaves takes its device away
             stop_player(player, output.thread)
-            while (left := manager.response())["status"] != "DeviceRemoved":
+            while (left := manager.response())["status"] != "DeviceRemoved" or left["device"]["device_id"] != devices[0]["device_id"]:
                 pass
-            check(left["device"]["device_id"] == devices[0]["device_id"], left)
 
-            print("PASS fake Core -> RAAT -> LuxPlayer exact PCM/start/pause/seek/mute/format/session/source/leave")
+            print("PASS fake Core -> RAAT -> LuxPlayer exact PCM and DSD/start/pause/seek/mute/format/session/source/leave")
         except Exception as error:
             log = server.log_path.read_text(errors="replace") if server is not None else ""
             raise AssertionError(f"roon raat failed: {error!r}; server_log_tail={log[-6000:]}") from error

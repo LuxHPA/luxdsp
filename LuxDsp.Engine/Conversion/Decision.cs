@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using LuxDsp.Engine.Pipeline;
+using LuxDsp.Sources;
 using LuxHPA.Protocol.Messages;
 using System.Numerics;
 
@@ -195,7 +196,7 @@ internal sealed class Dac
     /// Declared DSD rates the modulator can produce, ascending
     /// </summary>
     /// <returns>The rates</returns>
-    public List<uint> ModulatedRates() => [.. Conversions.DsdRatesHz.Where(rate => this.DsdFormat(rate) is not null)];
+    public List<uint> ModulatedRates() => [.. SourceFormat.DsdRatesHz.Where(rate => this.DsdFormat(rate) is not null)];
 
     #endregion
 
@@ -679,11 +680,11 @@ internal static partial class Conversions
     /// <returns>The sources</returns>
     private static IEnumerable<Source> Sources()
     {
-        foreach (uint rate in PcmSourceRatesHz)
+        foreach (uint rate in SourceFormat.PcmRatesHz)
         {
             yield return new Source.Pcm(rate, null);
         }
-        foreach (uint rate in DsdRatesHz)
+        foreach (uint rate in SourceFormat.DsdRatesHz)
         {
             yield return new Source.Dsd(rate);
         }

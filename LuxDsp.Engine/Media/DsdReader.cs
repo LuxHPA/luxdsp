@@ -24,8 +24,8 @@ internal sealed record OpenedDsd(DsdReader Reader, AudioFormat Format);
 internal readonly record struct DsdRead(int Bytes, uint Bits);
 
 /// <summary>
-/// Reads the DSD payload of a DSF or DFF stream: it parses the container header and yields the payload as
-/// interleaved stereo bytes, most significant bit first
+/// Reads the DSD payload of a DSF or DFF stream, whose container header it parses, or of a stream without one: it
+/// yields the payload as interleaved stereo bytes, most significant bit first
 /// </summary>
 /// <remarks>
 /// The payload goes into the caller's buffer; the block buffers are rented once and the state machines of the reads
@@ -65,9 +65,9 @@ internal sealed class DsdReader : IDisposable
     #region Fields
 
     /// <summary>
-    /// The HTTP source, when the stream comes from the music server
+    /// The source of the track, when the stream comes from the music server
     /// </summary>
-    private readonly HttpSource? _http;
+    private readonly TrackSource? _source;
 
     /// <summary>
     /// The standard output of a SoX process, when the stream comes from one
@@ -85,7 +85,7 @@ internal sealed class DsdReader : IDisposable
     private byte[]? _scratch = ArrayPool<byte>.Shared.Rent(ScratchBytes);
 
     /// <summary>
-    /// The container is DSF; otherwise DFF
+    /// The container is DSF, whose payload is planar; otherwise the payload is interleaved
     /// </summary>
     private bool _dsf;
 
@@ -105,8 +105,8 @@ internal sealed class DsdReader : IDisposable
     private bool _reverse;
 
     /// <summary>
-    /// DSF: bits per channel still to read; DFF: payload bytes still to read. <see langword="null"/> when unknown, as in
-    /// a file still being written.
+    /// DSF: bits per channel still to read; otherwise payload bytes still to read. <see langword="null"/> when unknown, as
+    /// in a file still being written.
     /// </summary>
     private ulong? _remaining;
 
@@ -135,14 +135,14 @@ internal sealed class DsdReader : IDisposable
     #region Constructor
 
     /// <summary>
-    /// A reader of the stream that comes from <paramref name="http"/> or, when it is <see langword="null"/>, from <paramref name="pipe"/>
+    /// A reader of the stream that comes from <paramref name="source"/> or, when it is <see langword="null"/>, from <paramref name="pipe"/>
     /// </summary>
-    /// <param name="http">The HTTP source, when the stream comes from the music server</param>
+    /// <param name="source">The source of the track, when the stream comes from the music server</param>
     /// <param name="pipe">The standard output of a SoX process, when the stream comes from one</param>
     /// <param name="cancel">Stops every read of the pipe</param>
-    private DsdReader(HttpSource? http, Stream? pipe, CancellationToken cancel)
+    private DsdReader(TrackSource? source, Stream? pipe, CancellationToken cancel)
     {
-        this._http = http;
+        this._source = source;
         this._pipe = pipe;
         this._cancel = cancel;
     }
@@ -172,6 +172,14 @@ internal sealed class DsdReader : IDisposable
         new DsdReader(null, stdout, cancel).OpenSourceAsync();
 
     /// <summary>
+    /// The reader of a source without a container, whose bytes are already those the reader yields. The reader owns the
+    /// source.
+    /// </summary>
+    /// <param name="source">The source of the stream</param>
+    /// <returns>The reader</returns>
+    public static DsdReader OfRaw(TrackSource source) => new DsdReader(source, null, CancellationToken.None) { _channels = 2 };
+
+    /// <summary>
     /// Reads whole channel frames into <paramref name="destination"/>, at most its length
     /// </summary>
     /// <param name="destination">Where the frames go</param>
@@ -187,7 +195,7 @@ internal sealed class DsdReader : IDisposable
         if (this._remaining == 0)
             return new DsdRead(0, 0);
         if (!this._dsf)
-            return await this.ReadDffAsync(destination);
+            return await this.ReadInterleavedAsync(destination);
         int physical = this._block * this._channels;
         this._planar ??= ArrayPool<byte>.Shared.Rent(physical);
         this._pending ??= ArrayPool<byte>.Shared.Rent(physical);
@@ -217,14 +225,14 @@ internal sealed class DsdReader : IDisposable
     }
 
     /// <summary>
-    /// Ends the wait of an HTTP source on the network in progress and every later one; see <see cref="TrackSource.Abort"/>
+    /// Ends the read of a source in progress and every later one; see <see cref="TrackSource.Abort"/>
     /// </summary>
-    public void Abort() => this._http?.Abort();
+    public void Abort() => this._source?.Abort();
 
     /// <inheritdoc/>
     public void Dispose()
     {
-        this._http?.Dispose();
+        this._source?.Dispose();
         this._pipe?.Dispose();
         foreach (byte[]? buffer in new byte[]?[] { this._scratch, this._planar, this._pending })
         {
@@ -469,12 +477,12 @@ internal sealed class DsdReader : IDisposable
     }
 
     /// <summary>
-    /// Reads DFF payload, already interleaved, straight into <paramref name="destination"/>
+    /// Reads payload already interleaved straight into <paramref name="destination"/>
     /// </summary>
     /// <param name="destination">Where the frames go</param>
     /// <returns>The bytes written and the bits per channel they hold</returns>
     [AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder<>))]
-    private async ValueTask<DsdRead> ReadDffAsync(Memory<byte> destination)
+    private async ValueTask<DsdRead> ReadInterleavedAsync(Memory<byte> destination)
     {
         int limit = destination.Length / this._channels * this._channels;
         if (limit == 0)
@@ -496,7 +504,7 @@ internal sealed class DsdReader : IDisposable
             }
             catch (InvalidDataException)
             {
-                throw new InvalidDataException("DFF channel truncation");
+                throw new InvalidDataException("DSD channel truncation");
             }
             count = end;
         }
@@ -526,12 +534,12 @@ internal sealed class DsdReader : IDisposable
     }
 
     /// <summary>
-    /// Reads from the HTTP source or from the pipe
+    /// Reads from the source or from the pipe
     /// </summary>
     /// <param name="destination">Where the bytes go</param>
     /// <returns>The bytes read; 0 at the end of the stream</returns>
     private ValueTask<int> ReadSourceAsync(Memory<byte> destination) =>
-        this._http is not null ? this._http.ReadAsync(destination) : this._pipe!.ReadAsync(destination, this._cancel);
+        this._source is not null ? this._source.ReadAsync(destination) : this._pipe!.ReadAsync(destination, this._cancel);
 
     /// <summary>
     /// Fills <paramref name="target"/> completely, failing at the end of the stream
@@ -587,9 +595,9 @@ internal sealed class DsdReader : IDisposable
     #region Properties
 
     /// <summary>
-    /// Body bytes received by an HTTP source, ICY metadata included; 0 for a pipe
+    /// Body bytes received by a source, ICY metadata included; 0 for a pipe
     /// </summary>
-    public ulong TransportBytes => this._http?.TransportBytes ?? 0;
+    public ulong TransportBytes => this._source?.TransportBytes ?? 0;
 
     #endregion
 

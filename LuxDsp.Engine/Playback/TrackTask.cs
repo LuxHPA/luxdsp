@@ -619,8 +619,12 @@ internal static class TrackTask
         {
             if (source is not HttpSource http)
             {
-                PcmLayout pushed = (format as SourceFormat.Pcm)?.Layout ?? throw new InvalidOperationException("a pushed track requires a PCM layout");
-                return await OpenRawAsync(engine, source, pushed, logger, cancel);
+                return format switch
+                {
+                    SourceFormat.Pcm samples => await OpenRawAsync(engine, source, samples.Layout, logger, cancel),
+                    SourceFormat.RawDsd raw => BitstreamInput(DsdReader.OfRaw(source), raw.BitRateHz, format.Label),
+                    _ => throw new InvalidOperationException("a pushed track requires a PCM or DSD layout"),
+                };
             }
 
             Container? container = await ContainerDetection.DetectAsync(http, format is SourceFormat.Pcm);
@@ -637,7 +641,7 @@ internal static class TrackTask
                     reader.Dispose();
                     throw new InvalidOperationException("DSD reader returned PCM");
                 }
-                return new SourceInput(new TrackInput.Dsd(reader, dsd.BitRateHz), new Source.Dsd(dsd.BitRateHz), label, new Reading.Bitstream());
+                return BitstreamInput(reader, dsd.BitRateHz, label);
             }
 
             if (!engine.Sox.Formats.Contains(detected.SoxType()) || !detected.SoxCodecs().All(engine.Sox.Codecs.Contains))
@@ -668,6 +672,16 @@ internal static class TrackTask
             throw;
         }
     }
+
+    /// <summary>
+    /// The input of a DSD bitstream
+    /// </summary>
+    /// <param name="reader">The reader of the bitstream</param>
+    /// <param name="bitRateHz">The DSD bit rate</param>
+    /// <param name="label">The name of the source format</param>
+    /// <returns>The input with what the signal path shows of it</returns>
+    private static SourceInput BitstreamInput(DsdReader reader, uint bitRateHz, string label) =>
+        new SourceInput(new TrackInput.Dsd(reader, bitRateHz), new Source.Dsd(bitRateHz), label, new Reading.Bitstream());
 
     /// <summary>
     /// The input of raw PCM samples

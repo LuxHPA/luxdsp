@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-using LuxDsp.Engine.Impulses;
 using LuxDsp.Engine.Profiles;
 using LuxHPA.Protocol.Messages;
 
@@ -152,11 +151,6 @@ internal static partial class Conversions
     #region Static fields
 
     /// <summary>
-    /// DSD64 through DSD1024: the rates the modulator produces
-    /// </summary>
-    public static readonly uint[] DsdRatesHz = [2_822_400, 5_644_800, 11_289_600, 22_579_200, 45_158_400];
-
-    /// <summary>
     /// The bit rates of an Opus output, ascending
     /// </summary>
     public static readonly uint[] OpusBitratesKbps = [96, 128, 160, 192, 256, 320];
@@ -287,15 +281,6 @@ internal static partial class Conversions
             return null;
         return options.Volume == VolumeControl.Software ? DsdCause.SoftwareVolume : DsdCause.PlayerWithoutDsd;
     }
-
-    #endregion
-
-    #region Properties
-
-    /// <summary>
-    /// The PCM source rates the server announces, enumerated by the checks
-    /// </summary>
-    private static uint[] PcmSourceRatesHz => VariantGeneration.ReferenceRates;
 
     #endregion
 
