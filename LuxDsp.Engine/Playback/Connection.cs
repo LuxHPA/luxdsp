@@ -1075,14 +1075,15 @@ internal sealed class Connection
             state.Signal.Joined.RemoveAll(joined => track.Withdrawn.Contains(joined.TrackId));
             foreach (ulong trackId in track.Withdrawn)
                 track.PendingSourceCounters.Remove(trackId);
-            track.Finishing = left.Closed;
-            if (!left.Open)
-                track.FinishStream();
             if (left.CutAt is ulong cut)
             {
                 track.CutAt = cut;
                 track.FinalPosition = new WireU64(Math.Min(cut, track.FinalPosition?.Value ?? cut));
             }
+            track.Finishing = left.Closed;
+            // An output that stops at a cut plays nothing past it: the track that starts next opens its own stream
+            if (!left.Open || track.CutAt is not null)
+                track.FinishStream();
             // The end of the last track went by as that of a track another one follows
             if (left.Kept is null)
             {
@@ -1575,7 +1576,10 @@ internal sealed class Connection
         bool positioned = status.PositionQuality == PositionQuality.Measured || status.PositionQuality == PositionQuality.Estimated;
         if (positioned && this._outputRate is uint rate)
         {
-            this._live = new Live(status.Epoch, status.Position.Value, status.ObservedJiffies, status.State == PlaybackState.Playing, rate);
+            // A player that has the end of the stream reports draining, also while it is paused
+            bool running = status.State == PlaybackState.Playing
+                || (status.State == PlaybackState.Draining && track.Running);
+            this._live = new Live(status.Epoch, status.Position.Value, status.ObservedJiffies, running, rate);
         }
         else if (this._live is Live live && live.Epoch == status.Epoch)
         {

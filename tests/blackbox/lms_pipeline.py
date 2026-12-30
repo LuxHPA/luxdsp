@@ -580,8 +580,9 @@ class FakePlayer:
     With `buffer_seconds` it grants credit for that much audio ahead of its
     output; without, for everything it receives. `heard` holds the units each
     epoch had played when it was stopped or flushed.
-    It reports `ended` once the end-of-stream barrier is reached and the output
-    has drained, and nothing for the epoch after a terminal state.
+    From the end-of-stream barrier it reports `draining`, also while it is paused,
+    then `ended` once the output has drained, and nothing for the epoch after a
+    terminal state.
     """
 
     def __init__(
@@ -660,7 +661,8 @@ class FakePlayer:
             read_control_expected(self.control, "session_ready")["session"] == self.session,
             "SessionReady",
         )
-        self.audio.settimeout(5)
+        # The audio lane is silent while a full buffer plays
+        self.audio.settimeout(5 + (self.buffer_seconds or 0))
         self.control.settimeout(5)
         self.control_thread = threading.Thread(target=self._control_loop, daemon=True)
         self.audio_thread = threading.Thread(target=self._audio_loop, daemon=True)
@@ -872,6 +874,8 @@ class FakePlayer:
                                 target,
                                 time.monotonic() + 10,
                             )
+                            if self.state not in ("buffering", "ended"):
+                                self.state = "draining"
                     self._end_when_drained()
                 elif kind == "stop":
                     self._close_output(str(message["epoch"]))
@@ -976,8 +980,12 @@ def audg(left: int, right: int) -> bytes:
     return slim_frame(b"audg", struct.pack(">IIBBII", 0, 0, 1, 0, left, right))
 
 
+def strm_control(command: bytes, value: int = 0) -> bytes:
+    return slim_frame(b"strm", command + bytes(13) + struct.pack(">I", value))
+
+
 def strm_time(value: int) -> bytes:
-    return slim_frame(b"strm", b"t" + bytes(13) + struct.pack(">I", value))
+    return strm_control(b"t", value)
 
 
 def strm_quit() -> bytes:
@@ -2723,8 +2731,9 @@ def group_session(
 
 def run_group_withdraw_next_case(root: Path, server_binary: Path, sox: Path) -> None:
     """A Flush withdraws the track LMS sent ahead: the one being heard plays to its end, and the track sent
-    instead follows it. In turn the withdrawn track is still opening, waits before the chain, and is
-    already on the player."""
+    instead follows it. In turn the withdrawn track is still opening, waits before the chain, has reached the
+    player, has reached it when two Flush come together, and is on it to the end of the stream, which the player
+    drains while it plays or is paused just before that track."""
     raw = ["-t", "raw", "-e", "signed-integer", "-b", "32", "-r", "48000", "-c", "2", "-L", "-"]
     noise = random.Random(1)
     tracks_pcm = [pcm_pattern(48_000 * 3, 0x01000000, -0x02000000), pcm_pattern(48_000 * 3, 0x12000000, -0x14000000),
@@ -2739,9 +2748,10 @@ def run_group_withdraw_next_case(root: Path, server_binary: Path, sox: Path) -> 
          (b"d0000", dff_payload(tracks_dsd[1])), 4),
     ]
     for name, output_format, codec, tracks, (heard, withdrawn, replacement), (slow_codec, slow), units in sources:
-        for moment in ("opening", "waiting", "sent"):
+        for moment in ("opening", "waiting", "sent", "twice", "drained", "paused"):
             with group_session(
-                root, server_binary, sox, f"withdraw-{name}-{moment}", [output_format], buffer_seconds=0.5
+                root, server_binary, sox, f"withdraw-{name}-{moment}", [output_format],
+                buffer_seconds=10 if moment in ("drained", "paused") else 0.5
             ) as session:
                 player = session.player
                 events = session.events
@@ -2754,16 +2764,28 @@ def run_group_withdraw_next_case(root: Path, server_binary: Path, sox: Path) -> 
                 else:
                     session.play(HttpFixture(tracks[1], chunk_delay=0), codec)
                     session.read_until(lambda: events.count(b"STMc") == 2, 5, "the next track did not connect")
-                    if moment == "sent":
+                    if moment != "waiting":
                         session.read_until(
                             lambda: len(player.received) > len(heard) + BLOCK_BYTES,
                             10,
                             "the next track did not reach the player",
                         )
                 check(events.count(b"STMs") == 1 and "stop" not in player.messages, (events, player.messages))
-                session.lms.sendall(strm_flush())
+                if moment == "paused":
+                    # Between two statuses the server estimates the position: the withdrawn track is due before the next
+                    near = int(len(heard) * units - 0.75 * player.heartbeat * player.unit_rate)
+                    session.read_until(lambda: player._played(time.monotonic()) >= near, 10, "the end did not come near")
+                    session.lms.sendall(strm_control(b"p"))
+                    session.read_until(lambda: player.state == "paused", 5, "the player did not pause")
+                session.lms.sendall(strm_flush() * (2 if moment == "twice" else 1))
                 session.play(HttpFixture(tracks[2], chunk_delay=0), codec)
-                epochs = 2 if moment == "sent" else 1
+                epochs = 1 if moment in ("opening", "waiting") else 2
+                if moment == "paused":
+                    session.read_until(lambda: player.state == "draining", 5, "the stream did not end")
+                    resumed = time.monotonic() + 2 * player.heartbeat
+                    session.read_until(lambda: time.monotonic() >= resumed, 10, "the pause did not last")
+                    check(player.messages.count("prepare") == 1 and "stop" not in player.messages, player.messages)
+                    session.lms.sendall(strm_control(b"u"))
                 session.read_until(lambda: len(player.heard) == epochs, 20, "the replacement track did not end")
 
                 check(player.error is None, player.error)
@@ -2772,7 +2794,7 @@ def run_group_withdraw_next_case(root: Path, server_binary: Path, sox: Path) -> 
                 first, *others = (
                     b"".join(data for epoch, _, data in player.blocks if epoch == number) for number in player.heard
                 )
-                if moment == "sent":
+                if epochs == 2:
                     # What the player already held of the withdrawn track is dropped where that track begins
                     check((heard + withdrawn).startswith(first), len(first))
                     check(others == [replacement], len(others[0]))
