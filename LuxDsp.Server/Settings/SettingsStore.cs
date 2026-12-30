@@ -144,8 +144,12 @@ public sealed class SettingsStore : SqliteStore
             SourceSettings? source = null;
             if (!reader.IsDBNull(7))
             {
-                TransportSettings transport = domains.Name(ServerSchema.TransportKinds, reader.GetInt64(8)) switch
+                string? transportKind = reader.IsDBNull(8)
+                    ? null
+                    : domains.Name(ServerSchema.TransportKinds, reader.GetInt64(8));
+                TransportSettings? transport = transportKind switch
                 {
+                    null => null,
                     string kind when kind == SlimProtoTransport.Kind.Kind => new SlimProtoSettings(checked((ushort)reader.GetInt64(9))),
                     string kind when kind == RaatTransport.Kind.Kind => new RaatSettings(),
                     string other => throw new InvalidOperationException($"transport {other} has no settings"),

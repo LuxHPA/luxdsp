@@ -35,17 +35,20 @@ public abstract class SourceSettingsRecords : SqliteStore
     /// <param name="connection">The open connection</param>
     /// <param name="transaction">The transaction of the read, if any</param>
     /// <param name="settingsId">The id of the row of <c>runtime_settings</c></param>
-    /// <param name="transport">The transport of the source</param>
+    /// <param name="transport">The transport of the source, or <see langword="null"/> for a source without one</param>
     /// <returns>The settings</returns>
-    /// <exception cref="InvalidOperationException">The table has no row for <paramref name="settingsId"/></exception>
-    public abstract Task<SourceSettings> ReadAsync(SqliteConnection connection, SqliteTransaction? transaction, long settingsId, TransportSettings transport);
+    /// <exception cref="InvalidOperationException">
+    /// The table has no row for <paramref name="settingsId"/>, or the source lacks the transport it needs
+    /// </exception>
+    public abstract Task<SourceSettings> ReadAsync(
+        SqliteConnection connection, SqliteTransaction? transaction, long settingsId, TransportSettings? transport);
 
     /// <summary>
     /// The transport of <paramref name="settings"/>
     /// </summary>
     /// <param name="settings">The settings, of the kind of the records</param>
-    /// <returns>The transport</returns>
-    public abstract TransportSettings TransportOf(SourceSettings settings);
+    /// <returns>The transport, or <see langword="null"/> for a source without one</returns>
+    public abstract TransportSettings? TransportOf(SourceSettings settings);
 
     /// <summary>
     /// Writes the row of <paramref name="settings"/> for the row <paramref name="settingsId"/> of <c>runtime_settings</c>

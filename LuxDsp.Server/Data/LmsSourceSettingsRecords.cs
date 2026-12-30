@@ -30,7 +30,8 @@ public sealed class LmsSourceSettingsRecords : SourceSettingsRecords
     #region Public methods
 
     /// <inheritdoc/>
-    public override async Task<SourceSettings> ReadAsync(SqliteConnection connection, SqliteTransaction? transaction, long settingsId, TransportSettings transport)
+    public override async Task<SourceSettings> ReadAsync(
+        SqliteConnection connection, SqliteTransaction? transaction, long settingsId, TransportSettings? transport)
     {
         await using SqliteCommand command = Command(
             connection,
@@ -40,6 +41,8 @@ public sealed class LmsSourceSettingsRecords : SourceSettingsRecords
         await using SqliteDataReader reader = await command.ExecuteReaderAsync();
         if (!await reader.ReadAsync())
             throw new InvalidOperationException("the LMS source has no row in lms_sources");
+        if (transport is null)
+            throw new InvalidOperationException("the LMS source has no transport");
         LmsControlSettings? control = null;
         if (!reader.IsDBNull(1))
         {
