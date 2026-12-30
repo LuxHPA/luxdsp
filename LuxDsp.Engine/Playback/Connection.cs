@@ -39,6 +39,12 @@ internal sealed class Connection
     private static readonly TimeSpan s_finishMargin = TimeSpan.FromMilliseconds(50);
 
     /// <summary>
+    /// The tick of the player's clock, which a position estimated from two of its readings can be ahead by: an epoch
+    /// stopped at a position waits it out, so that the track being heard keeps its last samples
+    /// </summary>
+    private static readonly TimeSpan s_clockTick = TimeSpan.FromMilliseconds(1);
+
+    /// <summary>
     /// The longest wait for the receipt of the terminal epoch once the session has ended
     /// </summary>
     private static readonly TimeSpan s_terminalReceipt = TimeSpan.FromSeconds(3);
@@ -505,8 +511,16 @@ internal sealed class Connection
                 if (this._current is CurrentTrack finishing && finishing.FinishAt is long due && due <= fired)
                 {
                     finishing.FinishAt = null;
-                    if (finishing.GroupTracksPending == 0 && this._pendingStop is null && this._next is null)
+                    if (this._pendingStop is not null)
+                        return;
+                    if (finishing.CutAt is ulong cut)
+                    {
+                        this.EndAtCut(finishing, cut);
+                    }
+                    else if (finishing.PendingSources.Count == 0 && this._next is null)
+                    {
                         finishing.FinishStream();
+                    }
                 }
                 return;
             }
@@ -761,8 +775,16 @@ internal sealed class Connection
                 await this.OnFormatAsync(declared.Declared);
                 return;
             default:
-                PlaybackLog.TerminateRequested(logger, command == SessionCommand.Flush ? "flush" : "stop");
-                await this.TerminateAsync(command == SessionCommand.Flush ? TrackTerminal.Flush : TrackTerminal.Stop);
+                bool flush = command == SessionCommand.Flush;
+                PlaybackLog.TerminateRequested(logger, flush ? "flush" : "stop");
+                if (flush && this._current?.BoundarySeen != false)
+                {
+                    await this.WithdrawNextAsync();
+                }
+                else
+                {
+                    await this.TerminateAsync(flush ? TrackTerminal.Flush : TrackTerminal.Stop);
+                }
                 return;
         }
     }
@@ -1029,14 +1051,92 @@ internal sealed class Connection
     }
 
     /// <summary>
-    /// Applies an event of the track task; an event of a stream that is not the current one is let go
+    /// Drops the tracks the source sent after the one being heard, which plays to its end. A track that starts next
+    /// joins the stream while the chain has read nothing of them; past that the stream closes, and the player stops
+    /// where they begin.
+    /// </summary>
+    /// <returns>A task that completes once the tracks are dropped</returns>
+    private async Task WithdrawNextAsync()
+    {
+        NextTrack? waiting = this._next;
+        this._next = null;
+        if (this._current is CurrentTrack track && track.Stream is StreamState state && this._pendingStop is null)
+        {
+            uint now = this._actor.Active.Handle.PlayerJiffies();
+            ulong position = PositionAt(track, this._live, now) ?? this._report.Position;
+            Withdrawal left = await state.Handle.WithdrawAsync(track.Epoch, position);
+            ulong last = left.Kept ?? track.ReachedTrackId ?? track.LastTrackId;
+            // The next track takes an id of its own: what a withdrawn one still reports is told apart
+            for (ulong trackId = last + 1; trackId <= track.NextTrackId; trackId++)
+                track.Withdrawn.Add(trackId);
+            track.NextTrackId++;
+            track.LastTrackId = last;
+            track.PendingSources.ExceptWith(track.Withdrawn);
+            state.Signal.Joined.RemoveAll(joined => track.Withdrawn.Contains(joined.TrackId));
+            foreach (ulong trackId in track.Withdrawn)
+                track.PendingSourceCounters.Remove(trackId);
+            track.Finishing = left.Closed;
+            if (!left.Open)
+                track.FinishStream();
+            if (left.CutAt is ulong cut)
+            {
+                track.CutAt = cut;
+                track.FinalPosition = new WireU64(Math.Min(cut, track.FinalPosition?.Value ?? cut));
+            }
+            // The end of the last track went by as that of a track another one follows
+            if (left.Kept is null)
+            {
+                PlaybackState playing = this._playbackState ?? PlaybackState.Playing;
+                this.QueueGroupBoundaries([new TimelineEvent.TrackEnded(last)], playing, this._report);
+            }
+            this.ScheduleFinish();
+        }
+        await CancelNextAsync(waiting);
+    }
+
+    /// <summary>
+    /// Ends the epoch where the audio of a withdrawn track begins, as if the output had run out there
+    /// </summary>
+    /// <param name="track">The current track</param>
+    /// <param name="cut">The output position that audio begins at</param>
+    private void EndAtCut(CurrentTrack track, ulong cut)
+    {
+        this.PublishPlayback(PlaybackState.Ended, null, s_noIssues);
+        this._playbackState = PlaybackState.Ended;
+        this._pendingObservation = PendingGroupObservation.Merge(
+            this._pendingObservation, track.Epoch, cut, PlaybackState.Ended);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="trackEvent"/> belongs to a track withdrawn from <paramref name="track"/>
+    /// </summary>
+    /// <param name="track">The current track</param>
+    /// <param name="trackEvent">The event</param>
+    /// <returns>Whether its track was withdrawn</returns>
+    private static bool IsWithdrawn(CurrentTrack track, TrackEvent trackEvent)
+    {
+        ulong? trackId = trackEvent switch
+        {
+            TrackEvent.Connected connected => connected.TrackId,
+            TrackEvent.GroupSourceComplete complete => complete.TrackId,
+            TrackEvent.NextGroupPrepared prepared => prepared.Track.TrackId,
+            TrackEvent.GroupPromoted promoted => promoted.TrackId,
+            TrackEvent.GroupBreak broken => broken.TrackId,
+            _ => null,
+        };
+        return trackId is ulong id && track.Withdrawn.Contains(id);
+    }
+
+    /// <summary>
+    /// Applies an event of the track task; an event of a stream that is not the current one, or of a withdrawn track,
+    /// is let go
     /// </summary>
     /// <param name="trackEvent">The event</param>
     /// <param name="streamId">The stream of the current track, if any</param>
     /// <returns>A task that completes once the event is applied or let go</returns>
     private async Task OnTrackEventAsync(TrackEvent trackEvent, WireU64? streamId)
     {
-        if (streamId == trackEvent.Stream && this._current is CurrentTrack track)
+        if (streamId == trackEvent.Stream && this._current is CurrentTrack track && !IsWithdrawn(track, trackEvent))
         {
             switch (trackEvent)
             {
@@ -1080,7 +1180,7 @@ internal sealed class Connection
                 case TrackEvent.GroupSourceComplete sourceComplete:
                     PlaybackLog.GroupSourceComplete(this._actor.Logger, sourceComplete.TrackId);
                     this._report.SourceBytes = sourceComplete.SourceBytes;
-                    track.GroupTracksPending = track.GroupTracksPending == 0 ? 0 : track.GroupTracksPending - 1;
+                    track.PendingSources.Remove(sourceComplete.TrackId);
                     if (!track.BoundarySeen)
                     {
                         track.HeldSourceCompletes++;
@@ -1112,7 +1212,9 @@ internal sealed class Connection
                     StreamOutcome outcome = productionComplete.Outcome;
                     PlaybackLog.ProductionComplete(this._actor.Logger, outcome.NextSequence.Value, outcome.OutputBytes, outcome.SourceBytes);
                     this._report.SourceBytes = outcome.SourceBytes;
-                    track.FinalPosition = outcome.EndPosition;
+                    track.FinalPosition = track.CutAt is ulong cut && cut < outcome.EndPosition.Value
+                        ? new WireU64(cut)
+                        : outcome.EndPosition;
                     track.Failure = outcome.Failure;
                     if (this._pendingStop is null && this._playbackState == PlaybackState.Ended)
                         this._pendingObservation = PendingGroupObservation.Merge(this._pendingObservation, track.Epoch, this._report.Position, PlaybackState.Ended);
@@ -1202,6 +1304,7 @@ internal sealed class Connection
         track.Setup = chain.Setup;
         track.Prepared = false;
         track.FinalPosition = null;
+        track.CutAt = null;
         if (track.Stream is StreamState stream)
         {
             stream.Compatibility = chain.Compatibility;
@@ -1246,10 +1349,11 @@ internal sealed class Connection
 
         ulong enqueued = prepared.Track.TrackId;
         track.NextTrackId = enqueued == ulong.MaxValue ? enqueued : enqueued + 1;
+        track.LastTrackId = enqueued;
         track.PendingTrackEndsReady = true;
         await state.Handle.EnqueueAsync(prepared.Track);
         state.Signal.Joined.Add(new JoinedSource(enqueued, prepared.Source));
-        track.GroupTracksPending = track.GroupTracksPending == ulong.MaxValue ? ulong.MaxValue : track.GroupTracksPending + 1;
+        track.PendingSources.Add(enqueued);
         this._next = new NextTrack.QueuedGroup(enqueued);
         // As for a track that opens a stream: the decoder is ready
         if (!prepared.Autoplay)
@@ -1494,7 +1598,7 @@ internal sealed class Connection
         track.PlayerBuffered = status.BufferedUnits.Value;
         if (dry
             && wasDry
-            && track.GroupTracksPending == 0
+            && track.PendingSources.Count == 0
             && this._pendingStop is null
             && this._next is null
             && status.State != PlaybackState.Ended
@@ -1624,7 +1728,8 @@ internal sealed class Connection
             return;
         }
 
-        if (track.Failure is Exception error)
+        // A source of the stream failed: that of a withdrawn track does not count
+        if (track.Failure is Exception error && track.PendingSources.Count > 0)
         {
             track.Failure = null;
             PlaybackLog.PipelineFailed(this._actor.Logger, error.Message);
@@ -1644,7 +1749,7 @@ internal sealed class Connection
     /// source read and no track to join, the stream closes once the player has reached the last track, whose
     /// <c>STMs</c> gives LMS its turn to send the next one, at the last instant that still brings that end to the
     /// player before it runs out of what the player, the delivery and the front hold: as squeezelite takes the next
-    /// track until its output runs out.
+    /// track until its output runs out. An output that goes on with a withdrawn track ends instead where that begins.
     /// </summary>
     private void ScheduleFinish()
     {
@@ -1652,13 +1757,26 @@ internal sealed class Connection
             return;
 
         track.FinishAt = null;
+        if (track.CutAt is ulong cut)
+        {
+            if (this._pendingStop is null
+                && this._playbackState != PlaybackState.Ended
+                && this._live is Live { Running: true } live
+                && PositionAt(track, live, this._actor.Active.Handle.PlayerJiffies()) is ulong position)
+            {
+                double ahead = cut > position ? (double)(cut - position) / live.RateHz : 0.0;
+                double wait = ahead + s_clockTick.TotalSeconds;
+                track.FinishAt = Stopwatch.GetTimestamp() + (long)(wait * Stopwatch.Frequency);
+            }
+            return;
+        }
         if (!track.Finishing
-            && track.GroupTracksPending == 0
+            && track.PendingSources.Count == 0
             && this._pendingStop is null
             && this._next is null
             && this._playbackState == PlaybackState.Playing
             && track.ReachedTrackId is ulong reached
-            && reached + 1 >= track.NextTrackId
+            && reached >= track.LastTrackId
             && this._outputRate is uint rate
             && track.Stream is StreamState stream)
         {
@@ -1810,7 +1928,10 @@ internal sealed class Connection
 
             // As in squeezelite-R2 (slimproto.c:675-678), STMu reports the output running out: a track that another
             // follows ends with the start of the next one
-            if (boundary is TimelineEvent.TrackEnded && track is not null && trackId + 1 >= track.NextTrackId && !track.OutputEnded)
+            if (boundary is TimelineEvent.TrackEnded
+                && track is not null
+                && trackId >= track.LastTrackId
+                && !track.OutputEnded)
             {
                 if (state == PlaybackState.Ended)
                 {
@@ -1975,8 +2096,7 @@ internal sealed class Connection
 
     /// <summary>
     /// The audible time in milliseconds of the current track at the instant <paramref name="now"/> of the player's
-    /// clock, estimated from the last observation: the position advances only while the output plays and never passes
-    /// the end
+    /// clock, estimated from the last observation: see <see cref="PositionAt"/>
     /// </summary>
     /// <param name="track">The current track, if any</param>
     /// <param name="observed">The last observation, if any</param>
@@ -1984,7 +2104,27 @@ internal sealed class Connection
     /// <returns>The track time; <see langword="null"/> when it cannot be estimated</returns>
     private static uint? ElapsedAt(CurrentTrack? track, Live? observed, uint now)
     {
-        if (observed is not Live live || track is null || track.Epoch != live.Epoch || track.Stream is not StreamState state)
+        if (PositionAt(track, observed, now) is not ulong position
+            || track?.Stream?.Handle.Elapsed(track.Epoch, position) is not ElapsedUnits elapsed)
+        {
+            return null;
+        }
+
+        ulong milliseconds = elapsed.Units * 1000 / elapsed.Rate;
+        return milliseconds > uint.MaxValue ? uint.MaxValue : (uint)milliseconds;
+    }
+
+    /// <summary>
+    /// The output position the player plays at the instant <paramref name="now"/> of its clock, estimated from the last
+    /// observation: it advances only while the output plays and never passes the end
+    /// </summary>
+    /// <param name="track">The current track, if any</param>
+    /// <param name="observed">The last observation, if any</param>
+    /// <param name="now">The player's clock</param>
+    /// <returns>The position; <see langword="null"/> when it cannot be estimated</returns>
+    private static ulong? PositionAt(CurrentTrack? track, Live? observed, uint now)
+    {
+        if (observed is not Live live || track is null || track.Epoch != live.Epoch)
             return null;
 
         uint since = unchecked(now - live.ObservedJiffies);
@@ -1993,11 +2133,7 @@ internal sealed class Connection
         ulong position = live.Position + running * live.RateHz / 1000;
         if (track.FinalPosition is WireU64 end)
             position = Math.Min(position, end.Value);
-        if (state.Handle.Elapsed(live.Epoch, position) is not ElapsedUnits elapsed)
-            return null;
-
-        ulong milliseconds = elapsed.Units * 1000 / elapsed.Rate;
-        return milliseconds > uint.MaxValue ? uint.MaxValue : (uint)milliseconds;
+        return position;
     }
 
     #endregion

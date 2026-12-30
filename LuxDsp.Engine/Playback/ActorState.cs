@@ -690,12 +690,27 @@ internal sealed class CurrentTrack
     /// <summary>
     /// Tracks of the stream whose source is not complete yet
     /// </summary>
-    public ulong GroupTracksPending { get; set; } = 1;
+    public HashSet<ulong> PendingSources { get; } = [1];
 
     /// <summary>
-    /// The id of the next track that joins the stream: the ones before it are in the stream
+    /// The id of the next track that joins the stream
     /// </summary>
     public ulong NextTrackId { get; set; } = 2;
+
+    /// <summary>
+    /// The id of the last track of the stream
+    /// </summary>
+    public ulong LastTrackId { get; set; } = 1;
+
+    /// <summary>
+    /// The tracks withdrawn from the stream, or before they joined it: their events are let go
+    /// </summary>
+    public HashSet<ulong> Withdrawn { get; } = [];
+
+    /// <summary>
+    /// The output position the player stops at, where the audio of a withdrawn track begins
+    /// </summary>
+    public ulong? CutAt { get; set; }
 
     /// <summary>
     /// A track of the stream has started or ended
@@ -1083,9 +1098,11 @@ internal abstract record TrackEvent(WireU64 Stream)
     /// A track the stream cannot take starts its own stream with what was opened for it
     /// </summary>
     /// <param name="Stream">The stream</param>
+    /// <param name="TrackId">The id the track would have had in the stream</param>
     /// <param name="Start">The request of the track</param>
     /// <param name="Opened">What was opened for it</param>
-    public sealed record GroupBreak(WireU64 Stream, TrackRequest Start, OpenedSource Opened) : TrackEvent(Stream)
+    public sealed record GroupBreak(WireU64 Stream, ulong TrackId, TrackRequest Start, OpenedSource Opened)
+        : TrackEvent(Stream)
     {
         #region Public methods
 

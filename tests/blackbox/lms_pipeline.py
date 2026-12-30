@@ -8,7 +8,7 @@
 from __future__ import annotations
 
 import argparse
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 import errno
 import hashlib
 import http.client
@@ -16,6 +16,7 @@ import json
 import math
 import os
 from pathlib import Path
+import random
 import signal
 import socket
 import sqlite3
@@ -24,7 +25,7 @@ import subprocess
 import tempfile
 import threading
 import time
-from typing import Any, Callable
+from typing import Any, Callable, Iterator
 
 from websockets.exceptions import ConnectionClosed, ConnectionClosedOK
 from websockets.sync.client import connect
@@ -576,6 +577,9 @@ class FakePlayer:
     Its output plays the accepted units at the epoch rate in real time. From
     `Start` it reports `PlaybackStatus` at every heartbeat interval, and at once
     on a state change, on the first played unit and when its buffer empties.
+    With `buffer_seconds` it grants credit for that much audio ahead of its
+    output; without, for everything it receives. `heard` holds the units each
+    epoch had played when it was stopped or flushed.
     It reports `ended` once the end-of-stream barrier is reached and the output
     has drained, and nothing for the epoch after a terminal state.
     """
@@ -591,6 +595,7 @@ class FakePlayer:
         eos_targets: list[int] | None = None,
         report_audio_status: bool = False,
         audio_read_delay: float = 0.0,
+        buffer_seconds: float | None = None,
     ) -> None:
         self.server = server
         self.player_id = player_id
@@ -599,6 +604,9 @@ class FakePlayer:
         self.eos_count = 0
         self.report_audio_status = report_audio_status
         self.audio_read_delay = audio_read_delay
+        self.buffer_seconds = buffer_seconds
+        self.granted = 0
+        self.heard: dict[str, int] = {}
         self.control = PlayerSocket(server.http_port, CONTROL_PATH)
         self.formats = formats or [PCM]
         self.control.sendall(hello(player_id, self.formats))
@@ -718,6 +726,27 @@ class FakePlayer:
             self.pending_end = None
             self.last_state = None
             self.last_buffered = None
+            self.granted = 0
+
+    def _consumed(self, now: float) -> int:
+        """The bytes of the epoch the output has played."""
+        return max(0, self.epoch_bytes - int((self.accepted_end - self._played(now)) * self.unit_bytes))
+
+    def _grant(self) -> None:
+        """Credits a bounded buffer with what the output has played since the last credit."""
+        if self.buffer_seconds is None:
+            return
+        with self.output_lock:
+            if self.epoch is None:
+                return
+            total = self._consumed(time.monotonic()) + int(self.buffer_seconds * self.unit_rate * self.unit_bytes)
+            if total <= self.granted:
+                return
+            self.granted = total
+            self._credit(self.epoch, total)
+
+    def _credit(self, epoch: str, total: int) -> None:
+        self._send({"type": "credit", "session": self.session, "epoch": epoch, "total_granted_bytes": str(total)})
 
     def _set_running(self, epoch: str, running: bool, delay: float = 0.0) -> None:
         with self.output_lock:
@@ -758,8 +787,7 @@ class FakePlayer:
             )
             if not due:
                 return
-            consumed = max(0, self.epoch_bytes - int(buffered * self.unit_bytes))
-            self._status(epoch, self.state, played, consumed, buffered)
+            self._status(epoch, self.state, played, self._consumed(now), buffered)
 
     def _end_when_drained(self) -> None:
         with self.output_lock:
@@ -784,6 +812,7 @@ class FakePlayer:
     def _close_output(self, epoch: str) -> None:
         with self.output_lock:
             if epoch == self.epoch:
+                self.heard[epoch] = self._played(time.monotonic()) - self.start_position
                 self.epoch = None
                 self.pending_end = None
 
@@ -792,6 +821,7 @@ class FakePlayer:
             while not self.stop_event.is_set():
                 self._end_when_drained()
                 self._report()
+                self._grant()
                 if not self.control.readable(0.01):
                     continue
                 message = read_control(self.control)
@@ -812,14 +842,8 @@ class FakePlayer:
                             "output": opened_output(message["format"], volume_control(self.formats)),
                         }
                     )
-                    self._send(
-                        {
-                            "type": "credit",
-                            "session": self.session,
-                            "epoch": message["epoch"],
-                            "total_granted_bytes": str(BLOCK_BYTES),
-                        }
-                    )
+                    if self.buffer_seconds is None:
+                        self._credit(str(message["epoch"]), BLOCK_BYTES)
                 elif kind == "start":
                     with self.output_lock:
                         if str(message["epoch"]) == self.epoch and self.state == "buffering":
@@ -894,14 +918,8 @@ class FakePlayer:
                 granted += len(data)
                 if self.report_audio_status:
                     self._report(event=True)
-                self._send(
-                    {
-                        "type": "credit",
-                        "session": self.session,
-                        "epoch": epoch,
-                        "total_granted_bytes": str(granted),
-                    }
-                )
+                if self.buffer_seconds is None:
+                    self._credit(epoch, granted)
         except (OSError, AssertionError) as error:
             if not self.stop_event.is_set():
                 self.error = error
@@ -2618,9 +2636,157 @@ def run_group_three_track_capacity_case(root: Path, server_binary: Path, sox: Pa
                 server.stop()
 
 
+class GroupSession:
+    """A server whose fake LMS and fake player are connected: LMS plays fixtures and reads the events."""
+
+    def __init__(self, server: Server, player: FakePlayer, lms: socket.socket) -> None:
+        self.server = server
+        self.player = player
+        self.lms = lms
+        self.events: list[bytes] = []
+        self.fixtures: list[Any] = []
+        self.threads: list[threading.Thread] = []
+
+    def play(self, fixture: Any, codec: bytes) -> None:
+        """Serves the fixture and asks the player for it."""
+        thread = threading.Thread(target=fixture.serve, daemon=True)
+        thread.start()
+        self.fixtures.append(fixture)
+        self.threads.append(thread)
+        self.lms.sendall(strm_start(fixture.port, codec))
+
+    def read_until(self, predicate: Callable[[], bool], timeout: float, message: str) -> None:
+        """Reads what the server sends to LMS until the predicate holds."""
+        deadline = time.monotonic() + timeout
+        while not predicate():
+            check(time.monotonic() < deadline, f"{message}: {self.events!r}")
+            self.lms.settimeout(0.02)
+            try:
+                first = self.lms.recv(1, socket.MSG_PEEK)
+            except socket.timeout:
+                continue
+            finally:
+                self.lms.settimeout(5)
+            check(bool(first), "the server closed the LMS connection")
+            opcode, payload = read_client(self.lms)
+            if opcode == b"STAT":
+                self.events.append(payload[:4])
+            elif opcode == b"DSCO":
+                raise AssertionError(payload)
+
+
+@contextmanager
+def group_session(
+    root: Path,
+    server_binary: Path,
+    sox: Path,
+    name: str,
+    formats: list[dict[str, Any]],
+    *,
+    max_pipelines: int | None = None,
+    buffer_seconds: float | None = None,
+) -> Iterator[GroupSession]:
+    """A `GroupSession` on a new server; a failure inside it carries the messages of the player and the server log."""
+    with tempfile.TemporaryDirectory(prefix=f"luxdsp-{name}-") as temporary, ExitStack() as cleanup:
+        listener = socket.socket()
+        cleanup.callback(listener.close)
+        listener.bind(("127.0.0.1", 0))
+        listener.listen(1)
+        lms_port = int(listener.getsockname()[1])
+        server = Server(root, server_binary, Path(temporary), lms_port, sox, max_pipelines=max_pipelines)
+        cleanup.callback(server.stop)
+        create_runtime_profile(server, name)
+        player = FakePlayer(server, name, b"", formats=formats, buffer_seconds=buffer_seconds)
+        cleanup.callback(player.close)
+        server.wait_players(1)
+        lms, _ = listener.accept()
+        cleanup.callback(lms.close)
+        lms.settimeout(5)
+        opcode, payload = read_client(lms)
+        check(opcode == b"HELO" and payload[2:8] == lms_mac(name), payload[:16])
+        session = GroupSession(server, player, lms)
+        try:
+            yield session
+        except Exception as error:
+            log = server.log_path.read_text(errors="replace")
+            raise AssertionError(
+                f"{name} failed: {error}; events={session.events!r}; player_messages={player.messages!r}; "
+                f"player_error={player.error!r}; http_errors={[fixture.error for fixture in session.fixtures]!r}; "
+                f"server_log_tail={log[-6000:]!r}"
+            ) from error
+        finally:
+            for fixture in session.fixtures:
+                fixture.close()
+            for thread in session.threads:
+                thread.join(timeout=5)
+
+
+def run_group_withdraw_next_case(root: Path, server_binary: Path, sox: Path) -> None:
+    """A Flush withdraws the track LMS sent ahead: the one being heard plays to its end, and the track sent
+    instead follows it. In turn the withdrawn track is still opening, waits before the chain, and is
+    already on the player."""
+    raw = ["-t", "raw", "-e", "signed-integer", "-b", "32", "-r", "48000", "-c", "2", "-L", "-"]
+    noise = random.Random(1)
+    tracks_pcm = [pcm_pattern(48_000 * 3, 0x01000000, -0x02000000), pcm_pattern(48_000 * 3, 0x12000000, -0x14000000),
+                  pcm_pattern(48_000, 0x23000000, -0x26000000)]
+    tracks_dsd = [noise.randbytes(705_600 * seconds) for seconds in (3, 3, 1)]
+    # Name, player format, codec and source of each track, its output, an encoded source that opens slowly, units
+    # per byte
+    sources = [
+        ("pcm", PCM, b"p3421", tracks_pcm, [run_sox(sox, [*raw, *raw], track) for track in tracks_pcm],
+         (b"f0000", run_sox(sox, [*raw, "-t", "flac", "-"], tracks_pcm[1])), 1 / 8),
+        ("dsd", dsd_format(), b"d0000", [dff_payload(track) for track in tracks_dsd], tracks_dsd,
+         (b"d0000", dff_payload(tracks_dsd[1])), 4),
+    ]
+    for name, output_format, codec, tracks, (heard, withdrawn, replacement), (slow_codec, slow), units in sources:
+        for moment in ("opening", "waiting", "sent"):
+            with group_session(
+                root, server_binary, sox, f"withdraw-{name}-{moment}", [output_format], buffer_seconds=0.5
+            ) as session:
+                player = session.player
+                events = session.events
+                session.play(HttpFixture(tracks[0], chunk_delay=0), codec)
+                session.read_until(lambda: b"STMd" in events, 10, "the first track was not read")
+                if moment == "opening":
+                    partial = PartialHttpFixture(slow)
+                    session.play(partial, slow_codec)
+                    session.read_until(partial.connected.is_set, 5, "the next track was not requested")
+                else:
+                    session.play(HttpFixture(tracks[1], chunk_delay=0), codec)
+                    session.read_until(lambda: events.count(b"STMc") == 2, 5, "the next track did not connect")
+                    if moment == "sent":
+                        session.read_until(
+                            lambda: len(player.received) > len(heard) + BLOCK_BYTES,
+                            10,
+                            "the next track did not reach the player",
+                        )
+                check(events.count(b"STMs") == 1 and "stop" not in player.messages, (events, player.messages))
+                session.lms.sendall(strm_flush())
+                session.play(HttpFixture(tracks[2], chunk_delay=0), codec)
+                epochs = 2 if moment == "sent" else 1
+                session.read_until(lambda: len(player.heard) == epochs, 20, "the replacement track did not end")
+
+                check(player.error is None, player.error)
+                check(player.messages.count("prepare") == epochs and "flush" not in player.messages, player.messages)
+                check(events.count(b"STMs") == 2 and events.count(b"STMu") == epochs, events)
+                first, *others = (
+                    b"".join(data for epoch, _, data in player.blocks if epoch == number) for number in player.heard
+                )
+                if moment == "sent":
+                    # What the player already held of the withdrawn track is dropped where that track begins
+                    check((heard + withdrawn).startswith(first), len(first))
+                    check(others == [replacement], len(others[0]))
+                    past = next(iter(player.heard.values())) - int(len(heard) * units)
+                    check(0 <= past < 0.15 * player.unit_rate, f"{past / player.unit_rate:.3f} s past the end")
+                    print(f"PASS withdrawn next {name} {moment}: {past / player.unit_rate * 1000:.0f} ms of it heard")
+                else:
+                    check(first == heard + replacement, (len(first), len(heard) + len(replacement)))
+                    print(f"PASS withdrawn next {name} {moment}: the replacement joins without a pause")
+
+
 def run_group_flush_encoded_reap_case(root: Path, server_binary: Path, sox: Path) -> None:
-    """Flush must reap a slow encoded next decoder before a new Prepare."""
-    source_pcm = pcm_pattern(2048, 0x01000000, -0x02000000)
+    """Flush must reap a slow encoded next decoder and leave the playing stream to the track sent instead."""
+    source_pcm = pcm_pattern(48_000, 0x01000000, -0x02000000)
     encoded = run_sox(
         sox,
         [
@@ -2629,122 +2795,44 @@ def run_group_flush_encoded_reap_case(root: Path, server_binary: Path, sox: Path
         ],
         source_pcm,
     )
-    lms_listener = socket.socket()
-    lms_listener.bind(("127.0.0.1", 0))
-    lms_listener.listen(1)
-    lms_port = int(lms_listener.getsockname()[1])
-    server: Server | None = None
-    player: FakePlayer | None = None
-    lms: socket.socket | None = None
-    first_http = HttpFixture(source_pcm)
-    partial_http = PartialHttpFixture(encoded)
-    replacement_http = HttpFixture(source_pcm)
-    http_threads: list[threading.Thread] = []
-    with tempfile.TemporaryDirectory(prefix="luxdsp-group-flush-encoded-") as temporary:
-        data_dir = Path(temporary)
-        pid_log = data_dir / "sox-pids.log"
-        wrapper = data_dir / "recording-sox"
+    with tempfile.TemporaryDirectory(prefix="luxdsp-recording-sox-") as temporary:
+        pid_log = Path(temporary) / "sox-pids.log"
+        wrapper = Path(temporary) / "recording-sox"
         write_recording_sox(wrapper, pid_log, sox)
-        try:
-            server = Server(
-                root,
-                server_binary,
-                data_dir,
-                lms_port,
-                wrapper,
-                max_pipelines=2,
-            )
-            create_runtime_profile(server, "group-flush-encoded")
-            player = FakePlayer(server, "group-flush-encoded", b"", formats=[PCM])
-            server.wait_players(1)
-            lms, _ = lms_listener.accept()
-            lms.settimeout(5)
-            opcode, payload = read_client(lms)
-            check(opcode == b"HELO" and payload[2:8] == lms_mac("group-flush-encoded"), payload[:16])
 
-            first_thread = threading.Thread(target=first_http.serve, daemon=True)
-            first_thread.start()
-            http_threads.append(first_thread)
-            lms.sendall(strm_start(first_http.port, b"p3421"))
-            wait_until(
-                lambda: player.messages.count("prepare") == 1,
-                10,
-                f"initial PCM Prepare missing: {player.messages!r}",
-            )
-            wait_until(pid_log.exists, 10, "initial group SoX PID was not recorded")
-            def recorded_sox() -> list[dict[str, Any]]:
-                return [json.loads(line) for line in pid_log.read_text(encoding="ascii").splitlines() if line]
+        def recorded_sox() -> list[dict[str, Any]]:
+            return [json.loads(line) for line in pid_log.read_text(encoding="ascii").splitlines() if line]
 
-            check(recorded_sox(), pid_log)
+        def encoded_decoder() -> dict[str, Any] | None:
+            return next((entry for entry in recorded_sox() if entry["args"][:4] == ["-D", "-t", "flac", "-"]), None)
 
-            def encoded_decoder() -> dict[str, Any] | None:
-                return next((entry for entry in recorded_sox() if entry["args"][:4] == ["-D", "-t", "flac", "-"]), None)
-
-            partial_thread = threading.Thread(target=partial_http.serve, daemon=True)
-            partial_thread.start()
-            http_threads.append(partial_thread)
-            lms.sendall(strm_start(partial_http.port, b"f0000"))
-            wait_until(partial_http.connected.is_set, 10, "encoded next HTTP did not send its prefix")
+        with group_session(root, server_binary, wrapper, "group-flush-encoded", [PCM], max_pipelines=2) as session:
+            player = session.player
+            session.play(HttpFixture(source_pcm), b"p3421")
+            session.read_until(lambda: b"STMs" in session.events, 10, "the first track did not start")
+            partial = PartialHttpFixture(encoded)
+            session.play(partial, b"f0000")
+            session.read_until(partial.connected.is_set, 10, "encoded next HTTP did not send its prefix")
             # The startup checks of the engine may still be recording their own SoX runs: only the decoder counts.
-            wait_until(lambda: encoded_decoder() is not None, 10, "encoded next decoder SoX child was not recorded")
-            all_before_flush = recorded_sox()
-            decoder_process = encoded_decoder()
-            check(decoder_process is not None, all_before_flush)
-            decoder_pid = int(decoder_process["pid"])
-            check(process_alive(decoder_pid), f"encoded decoder exited before Flush: {decoder_pid}")
+            session.read_until(lambda: encoded_decoder() is not None, 10, "encoded next decoder was not recorded")
+            decoder = encoded_decoder()
+            check(decoder is not None, recorded_sox())
+            decoder_pid = int(decoder["pid"])
+            check(process_alive(decoder_pid), f"encoded decoder exited before Flush: {decoder}")
 
-            lms.sendall(strm_flush())
-            wait_until(
-                lambda: "flush" in player.messages,
+            session.lms.sendall(strm_flush())
+            session.read_until(lambda: not process_alive(decoder_pid), 10, f"encoded decoder survived Flush: {decoder}")
+            session.play(HttpFixture(source_pcm), b"p3421")
+            session.read_until(lambda: session.events.count(b"STMs") == 2, 10, "the replacement did not start")
+            check(player.messages.count("prepare") == 1 and "flush" not in player.messages, player.messages)
+            session.lms.sendall(strm_quit())
+            session.read_until(lambda: "stop" in player.messages, 10, "Quit did not stop the player")
+            session.read_until(
+                lambda: all(not process_alive(int(entry["pid"])) for entry in recorded_sox()),
                 10,
-                f"Flush was not forwarded to player: {player.messages!r}",
+                "owned SoX child survived Quit",
             )
-            wait_until(
-                lambda: all(not process_alive(int(entry["pid"])) for entry in all_before_flush),
-                10,
-                f"owned SoX child survived Flush: {all_before_flush!r}",
-            )
-
-            replacement_thread = threading.Thread(target=replacement_http.serve, daemon=True)
-            replacement_thread.start()
-            http_threads.append(replacement_thread)
-            lms.sendall(strm_start(replacement_http.port, b"p3421"))
-            wait_until(
-                lambda: player.messages.count("prepare") >= 2,
-                10,
-                f"replacement Prepare missing after reap: {player.messages!r}",
-            )
-            check(all(not process_alive(int(entry["pid"])) for entry in all_before_flush), all_before_flush)
-            lms.sendall(strm_quit())
-            wait_until(
-                lambda: "stop" in player.messages,
-                10,
-                f"replacement Quit did not stop player: {player.messages!r}",
-            )
-            print("PASS Flush reaps encoded next decoder before replacement Prepare")
-        except Exception as error:
-            log = server.log_path.read_text(errors="replace") if server is not None else ""
-            pids = pid_log.read_text(encoding="ascii") if pid_log.exists() else ""
-            raise AssertionError(
-                f"Flush encoded reap failed: {error}; pids={pids!r}; player_messages={player.messages if player is not None else None!r}; "
-                f"http_errors={(first_http.error, partial_http.error, replacement_http.error)}; server_log_tail={log[-6000:]!r}"
-            ) from error
-        finally:
-            first_http.close()
-            partial_http.close()
-            replacement_http.close()
-            for thread in http_threads:
-                thread.join(timeout=5)
-            if lms is not None:
-                try:
-                    lms.close()
-                except OSError:
-                    pass
-            lms_listener.close()
-            if player is not None:
-                player.close()
-            if server is not None:
-                server.stop()
+            print("PASS Flush reaps encoded next decoder and the replacement joins the playing stream")
 
 
 def run_group_rate_boundary_case(root: Path, server_binary: Path, sox: Path) -> None:
@@ -3008,6 +3096,7 @@ def main() -> None:
             "group-crossfade-src",
             "group-delayed-next",
             "group-three-track",
+            "group-withdraw-next",
             "group-flush-encoded-reap",
             "group-rate-boundary",
             "fir-generated",
@@ -3048,6 +3137,8 @@ def main() -> None:
         run_group_delayed_next_case(root, server_binary, args.sox.resolve())
     elif args.case == "group-three-track":
         run_group_three_track_capacity_case(root, server_binary, args.sox.resolve())
+    elif args.case == "group-withdraw-next":
+        run_group_withdraw_next_case(root, server_binary, args.sox.resolve())
     elif args.case == "group-flush-encoded-reap":
         run_group_flush_encoded_reap_case(root, server_binary, args.sox.resolve())
     elif args.case == "group-rate-boundary":

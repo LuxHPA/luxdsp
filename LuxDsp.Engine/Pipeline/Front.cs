@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using LuxDsp.Engine.Media;
+using LuxHPA.Protocol.Messages;
 using System.Buffers;
 using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
@@ -380,6 +381,11 @@ internal sealed class FrontBuffer
     private bool _ended;
 
     /// <summary>
+    /// The front unit the front was cut at after the reader had passed it
+    /// </summary>
+    private ulong? _cut;
+
+    /// <summary>
     /// Source bytes received by the track being fed
     /// </summary>
     private ulong _sourceBytes;
@@ -422,6 +428,9 @@ internal sealed class FrontBuffer
             bool pushed = false;
             lock (this._gate)
             {
+                // Under the lock, so that nothing of a withdrawn track follows the cut
+                if (cancel.IsCancellationRequested)
+                    throw new InvalidOperationException("stream feeder cancelled");
                 if (this.End - this._read < AheadBytes)
                 {
                     ulong keepFrom = Math.Max(this._read > HistoryBytes ? this._read - HistoryBytes : 0, this._start);
@@ -461,6 +470,24 @@ internal sealed class FrontBuffer
             this._marks.Add(new MarkAt(unit, mark));
         }
         this._changed.NotifyWaiters();
+    }
+
+    /// <summary>
+    /// Drops the front from <paramref name="unit"/>, where a track starts, on. A reader already past it keeps what it
+    /// has read, and loses the rest of the front.
+    /// </summary>
+    /// <param name="unit">The front unit the track starts at</param>
+    /// <returns>Whether the reader had read nothing past <paramref name="unit"/></returns>
+    public bool Cut(ulong unit)
+    {
+        lock (this._gate)
+        {
+            bool whole = this._read <= this.Front.Bytes(unit);
+            if (!whole)
+                this._cut = unit;
+            this.Truncate(unit);
+            return whole;
+        }
     }
 
     /// <summary>
@@ -528,6 +555,13 @@ internal sealed class FrontBuffer
     {
         lock (this._gate)
         {
+            // A chain that starts again before the cut stops at it
+            if (this._cut is ulong cut && unit <= cut && this.Front.Bytes(cut) >= this._start)
+            {
+                this._read = Math.Min(this._read, this.Front.Bytes(cut));
+                this.Truncate(cut);
+                this._cut = null;
+            }
             ulong granule = this.Front.Granule;
             ulong oldest = (this.Front.Units(this._start) + granule - 1) / granule * granule;
             unit = Math.Min(Math.Max(unit, oldest), this.Front.Units(this.End));
@@ -606,6 +640,21 @@ internal sealed class FrontBuffer
     #endregion
 
     #region Private methods
+
+    /// <summary>
+    /// Drops what the reader has not read from <paramref name="unit"/> on, with the marks from the start of the track
+    /// there; under the lock
+    /// </summary>
+    /// <param name="unit">The front unit a track starts at</param>
+    private void Truncate(ulong unit)
+    {
+        this._count = (int)(Math.Max(this._read, this.Front.Bytes(unit)) - this._start);
+        int first = this._marks.FindIndex(mark => mark.Unit >= unit && mark.Mark == Pipeline.Mark.Start);
+        if (first < 0)
+            return;
+        this._marks.RemoveRange(first, this._marks.Count - first);
+        this._nextMark = Math.Min(this._nextMark, this._marksBase + (ulong)first);
+    }
 
     /// <summary>
     /// Writes <paramref name="bytes"/> after the bytes held, growing the ring when they do not fit; under the lock
@@ -742,11 +791,25 @@ internal abstract record FeedCommand
 }
 
 /// <summary>
+/// What a withdrawal left of a stream
+/// </summary>
+/// <param name="Kept">The last track left; <see langword="null"/> when every track left has been played past</param>
+/// <param name="Open">Another track can still join the stream</param>
+/// <param name="Closed">The front has ended already</param>
+/// <param name="CutAt">The output position the withdrawn audio starts at, when the chain has read some of it</param>
+internal readonly record struct Withdrawal(ulong? Kept, bool Open, bool Closed, ulong? CutAt);
+
+/// <summary>
 /// Reads the sources of the tracks in turn into the front buffer
 /// </summary>
 internal sealed class Feeder
 {
     #region Fields
+
+    /// <summary>
+    /// Guards the tracks, the commands taken and the end of the front: a withdrawal comes from the actor
+    /// </summary>
+    private readonly Lock _gate = new Lock();
 
     /// <summary>
     /// The front it feeds
@@ -784,7 +847,7 @@ internal sealed class Feeder
     private readonly CancellationToken _cancel;
 
     /// <summary>
-    /// The track being read
+    /// The last track started
     /// </summary>
     private Cursor? _current;
 
@@ -797,6 +860,16 @@ internal sealed class Feeder
     /// No track follows the current one
     /// </summary>
     private bool _finishRequested;
+
+    /// <summary>
+    /// The front has ended
+    /// </summary>
+    private bool _closed;
+
+    /// <summary>
+    /// The front unit the next track starts at
+    /// </summary>
+    private ulong _frontier;
 
     #endregion
 
@@ -856,6 +929,10 @@ internal sealed class Feeder
         {
             failure = ExceptionDispatchInfo.Capture(error);
         }
+        lock (this._gate)
+        {
+            this._closed = true;
+        }
         this._buffer.Close();
         Cursor?[] cursors = [this._current, this._next];
         foreach (Cursor? cursor in cursors)
@@ -874,6 +951,46 @@ internal sealed class Feeder
         return total;
     }
 
+    /// <summary>
+    /// Takes back the tracks that <paramref name="position"/> of <paramref name="epoch"/> has not reached: their
+    /// sources close, and the front goes back to where the first of them started
+    /// </summary>
+    /// <param name="epoch">The epoch of the position</param>
+    /// <param name="position">The output position</param>
+    /// <returns>What is left of the stream</returns>
+    public async Task<Withdrawal> WithdrawAsync(WireU64 epoch, ulong position)
+    {
+        List<PreparedTrack> waiting = new List<PreparedTrack>();
+        Withdrawal withdrawal;
+        lock (this._gate)
+        {
+            while (this._commands.TryRead(out FeedCommand? command))
+            {
+                if (command is FeedCommand.Enqueue enqueue)
+                    waiting.Add(enqueue.Track);
+            }
+            if (!this._closed)
+            {
+                this._finishRequested = false;
+                if (this._next is Cursor next)
+                    waiting.Add(next.Release());
+                this._next = null;
+            }
+            TimelineCut cut = this._timeline.Withdraw(epoch, position);
+            bool whole = true;
+            if (cut.Start is ulong start)
+            {
+                this._current?.Withdraw();
+                whole = this._buffer.Cut(start);
+                this._frontier = start;
+            }
+            withdrawal = new Withdrawal(cut.Kept, whole && !this._closed, this._closed, whole ? null : cut.Output);
+        }
+        foreach (PreparedTrack track in waiting)
+            await track.ShutdownAsync();
+        return withdrawal;
+    }
+
     #endregion
 
     #region Private methods
@@ -886,89 +1003,148 @@ internal sealed class Feeder
     {
         Front front = this._buffer.Front;
         ulong sourceTotal = 0;
-        ulong frontier = 0;
         while (true)
         {
-            while (this._commands.TryRead(out FeedCommand? command))
-            {
-                await this.AcceptAsync(command, front);
-            }
+            await this.TakeCommandsAsync();
             Cursor current = this._current ?? throw new InvalidOperationException("current stream source");
-            SourceRead read = await current.ReadAsync(this._cancel);
-            if (!read.Ended)
+            ulong sourceBytes = 0;
+            try
             {
-                if (current.Units > 0)
-                    this._timeline.Audio(current.Track.TrackId);
-                this._waveform.Measure(read.Data.Span);
-                await this._buffer.PushAsync(read.Data, this._cancel);
-                this._buffer.RecordSource(current.TransportBytes, front.Bytes(current.Units));
-                continue;
+                SourceRead read = await current.ReadAsync();
+                if (!read.Ended)
+                {
+                    if (current.Units > 0)
+                        this.RecordAudio(current);
+                    this._waveform.Measure(read.Data.Span);
+                    await this._buffer.PushAsync(read.Data, current.Cancel);
+                    this._buffer.RecordSource(current.TransportBytes, front.Bytes(current.Units));
+                    continue;
+                }
+                sourceBytes = await current.FinishAsync();
             }
-            this._current = null;
-            ulong trackId = current.Track.TrackId;
-            ulong end = frontier + current.Units;
-            ulong sourceBytes = await current.FinishAsync();
-            sourceTotal += sourceBytes;
-            this._timeline.Complete(trackId, end);
-            this._waveform.Complete();
-            // The end is marked before the next track is known, so the chain delivers the whole track at once
-            this._buffer.Mark(end, Mark.End);
-            await this.SendAsync(new StreamEvent.SourceComplete(trackId, sourceBytes));
-            while (this._next is null && !this._finishRequested)
+            catch (Exception) when (current.Withdrawn)
             {
-                FeedCommand command;
+                // How the source of a withdrawn track ends does not matter
+                await current.ShutdownAsync();
+            }
+            if (this.Complete(current))
+            {
+                sourceTotal += sourceBytes;
+                await this.SendAsync(new StreamEvent.SourceComplete(current.Track.TrackId, sourceBytes));
+            }
+            Cursor? incoming;
+            while ((incoming = this.Promote()) is null)
+            {
+                if (this._closed)
+                    return sourceTotal;
                 try
                 {
-                    command = await this._commands.ReadAsync(this._cancel);
-                }
-                catch (ChannelClosedException)
-                {
-                    command = FeedCommand.Finish;
+                    if (!await this._commands.WaitToReadAsync(this._cancel))
+                        this._finishRequested = true;
                 }
                 catch (OperationCanceledException)
                 {
                     throw new InvalidOperationException("stream feeder cancelled");
                 }
-                await this.AcceptAsync(command, front);
+                await this.TakeCommandsAsync();
             }
-            if (this._next is not Cursor incoming)
-                return sourceTotal;
-            // The incoming track is current from here: a failure below shuts it down
-            this._current = incoming;
-            this._next = null;
-            frontier = end;
-            this._timeline.Start(incoming.Track.TrackId, frontier);
-            this._waveform.Start(incoming.Track.TrackId);
-            this._buffer.Mark(frontier, Mark.Start);
             await this.SendAsync(new StreamEvent.Promoted(incoming.Track.TrackId));
-            this._finishRequested = false;
         }
     }
 
     /// <summary>
-    /// Takes a command: the next track when the slot is free and fits <paramref name="front"/>, or the finish
+    /// Records that <paramref name="current"/> has produced audio, unless it was withdrawn
     /// </summary>
-    /// <param name="command">The command of the stream</param>
-    /// <param name="front">The front of the stream</param>
-    private async Task AcceptAsync(FeedCommand command, Front front)
+    /// <param name="current">The track being read</param>
+    private void RecordAudio(Cursor current)
     {
-        switch (command)
+        lock (this._gate)
         {
-            case FeedCommand.Enqueue enqueue when this._next is null && !this._finishRequested:
-                if (enqueue.Track.Front() != front)
-                {
-                    await enqueue.Track.ShutdownAsync();
-                    throw new InvalidOperationException("next track does not fit the stream front");
-                }
-                this._next = new Cursor(enqueue.Track, this._cancel);
-                break;
-            case FeedCommand.Enqueue enqueue:
-                await enqueue.Track.ShutdownAsync();
-                throw new InvalidOperationException("stream next slot is full");
-            default:
-                this._finishRequested = true;
-                break;
+            if (!current.Withdrawn)
+                this._timeline.Audio(current.Track.TrackId);
         }
+    }
+
+    /// <summary>
+    /// Ends <paramref name="current"/> in the front, unless it was withdrawn
+    /// </summary>
+    /// <param name="current">The track read to its end</param>
+    /// <returns>Whether the track is part of the front</returns>
+    private bool Complete(Cursor current)
+    {
+        lock (this._gate)
+        {
+            if (current.Withdrawn)
+                return false;
+            this._frontier += current.Units;
+            this._timeline.Complete(current.Track.TrackId, this._frontier);
+            this._waveform.Complete();
+            // The end is marked before the next track is known, so the chain delivers the whole track at once
+            this._buffer.Mark(this._frontier, Mark.End);
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Starts the next track where the front ends; with none, and the finish requested, the front is closed
+    /// </summary>
+    /// <returns>The track started, or <see langword="null"/> when none is there</returns>
+    private Cursor? Promote()
+    {
+        lock (this._gate)
+        {
+            if (this._next is not Cursor incoming)
+            {
+                this._closed = this._finishRequested;
+                return null;
+            }
+            // The incoming track is current from here: a failure below shuts it down
+            this._current = incoming;
+            this._next = null;
+            this._finishRequested = false;
+            this._timeline.Start(incoming.Track.TrackId, this._frontier);
+            this._waveform.Start(incoming.Track.TrackId);
+            this._buffer.Mark(this._frontier, Mark.Start);
+            return incoming;
+        }
+    }
+
+    /// <summary>
+    /// Takes the commands of the stream: the next track when the slot is free and fits the front, or the finish
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The next track cannot be taken</exception>
+    private async Task TakeCommandsAsync()
+    {
+        PreparedTrack? refused = null;
+        string reason = string.Empty;
+        lock (this._gate)
+        {
+            while (refused is null && this._commands.TryRead(out FeedCommand? command))
+            {
+                if (command is not FeedCommand.Enqueue enqueue)
+                {
+                    this._finishRequested = true;
+                }
+                else if (this._next is not null || this._finishRequested)
+                {
+                    refused = enqueue.Track;
+                    reason = "stream next slot is full";
+                }
+                else if (enqueue.Track.Front() != this._buffer.Front)
+                {
+                    refused = enqueue.Track;
+                    reason = "next track does not fit the stream front";
+                }
+                else
+                {
+                    this._next = new Cursor(enqueue.Track, this._cancel);
+                }
+            }
+        }
+        if (refused is null)
+            return;
+        await refused.ShutdownAsync();
+        throw new InvalidOperationException(reason);
     }
 
     /// <summary>
@@ -1008,9 +1184,14 @@ internal sealed class Feeder
         private readonly byte[] _buffer;
 
         /// <summary>
-        /// Ends a wait of a DSD source on the network when the feeder is cancelled
+        /// Ends a wait of a DSD source on the network when the reads stop
         /// </summary>
         private readonly CancellationTokenRegistration _abort;
+
+        /// <summary>
+        /// Stops the reads: the feeder is cancelled or the track is withdrawn
+        /// </summary>
+        private readonly CancellationTokenSource _stop;
 
         /// <summary>
         /// Bytes in <see cref="_buffer"/> after the last read
@@ -1021,6 +1202,16 @@ internal sealed class Feeder
         /// Bytes of <see cref="_buffer"/> the last read returned as whole frames
         /// </summary>
         private int _used;
+
+        /// <summary>
+        /// Guards <see cref="_released"/> and the source of the token: a withdrawal comes from the actor
+        /// </summary>
+        private readonly Lock _releasing = new Lock();
+
+        /// <summary>
+        /// The track was left: the buffer and the token are returned
+        /// </summary>
+        private bool _released;
 
         #endregion
 
@@ -1034,10 +1225,12 @@ internal sealed class Feeder
         public Cursor(PreparedTrack track, CancellationToken cancel)
         {
             this.Track = track;
+            this._stop = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+            this.Cancel = this._stop.Token;
             if (track.Input is TrackInput.Dsd dsd)
             {
                 this._buffer = ArrayPool<byte>.Shared.Rent(PipelineFormat.ReadBytes);
-                this._abort = cancel.UnsafeRegister(static state => ((DsdReader)state!).Abort(), dsd.Reader);
+                this._abort = this.Cancel.UnsafeRegister(static state => ((DsdReader)state!).Abort(), dsd.Reader);
             }
             else
             {
@@ -1052,12 +1245,12 @@ internal sealed class Feeder
         /// <summary>
         /// The next whole frames of the front, valid until the next read
         /// </summary>
-        /// <param name="cancel">Stops the read</param>
         /// <returns>The frames read, or the end of the source</returns>
         /// <exception cref="InvalidOperationException">The read was cancelled, or the source ended inside a frame</exception>
         [AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder<>))]
-        public async ValueTask<SourceRead> ReadAsync(CancellationToken cancel)
+        public async ValueTask<SourceRead> ReadAsync()
         {
+            CancellationToken cancel = this.Cancel;
             if (this.Track.Input is TrackInput.Dsd dsd)
             {
                 DsdRead read;
@@ -1100,8 +1293,7 @@ internal sealed class Feeder
         /// <exception cref="InvalidOperationException">The decoder failed</exception>
         public async Task<ulong> FinishAsync()
         {
-            this._abort.Dispose();
-            ArrayPool<byte>.Shared.Return(this._buffer);
+            this.Release();
             try
             {
                 switch (this.Track.Input)
@@ -1123,14 +1315,39 @@ internal sealed class Feeder
         }
 
         /// <summary>
-        /// Closes the track without reading it further
+        /// Closes the track without reading it further, unless it has been read to its end
         /// </summary>
         /// <returns>The shutdown of the track</returns>
-        public Task ShutdownAsync()
+        public Task ShutdownAsync() => this._released ? Task.CompletedTask : this.Release().ShutdownAsync();
+
+        /// <summary>
+        /// Leaves the track, returning what its reads needed
+        /// </summary>
+        /// <returns>The track</returns>
+        public PreparedTrack Release()
         {
+            lock (this._releasing)
+            {
+                this._released = true;
+                this._stop.Dispose();
+            }
             this._abort.Dispose();
             ArrayPool<byte>.Shared.Return(this._buffer);
-            return this.Track.ShutdownAsync();
+            return this.Track;
+        }
+
+        /// <summary>
+        /// The track is no longer part of the front: a read or a push in progress stops
+        /// </summary>
+        public void Withdraw()
+        {
+            this.Withdrawn = true;
+            lock (this._releasing)
+            {
+                // The callbacks run off this thread, which holds the gate of the feeder
+                if (!this._released)
+                    _ = this._stop.CancelAsync();
+            }
         }
 
         #endregion
@@ -1141,6 +1358,16 @@ internal sealed class Feeder
         /// The track
         /// </summary>
         public PreparedTrack Track { get; }
+
+        /// <summary>
+        /// Stops the reads of the track and the pushes of what they read
+        /// </summary>
+        public CancellationToken Cancel { get; }
+
+        /// <summary>
+        /// The track is no longer part of the front
+        /// </summary>
+        public bool Withdrawn { get; private set; }
 
         /// <summary>
         /// Front units read so far
