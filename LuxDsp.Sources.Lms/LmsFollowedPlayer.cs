@@ -271,11 +271,6 @@ internal sealed class LmsFollowedPlayer
     #region Properties
 
     /// <summary>
-    /// The handles of <see cref="LmsPlayerControl.Follow"/> still open
-    /// </summary>
-    public int Handles { get; set; }
-
-    /// <summary>
     /// The last status of the player
     /// </summary>
     public LmsPlayerStatus? Status { get; private set; }

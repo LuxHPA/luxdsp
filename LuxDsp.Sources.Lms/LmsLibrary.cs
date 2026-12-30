@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using LuxDsp.Control;
-using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text.Json;
 
@@ -45,11 +44,6 @@ internal sealed class LmsLibrary
     /// </summary>
     private const string FormatTags = "TIo";
 
-    /// <summary>
-    /// The formats of albums read from LMS at the same time at most
-    /// </summary>
-    private const int FormatReads = 4;
-
     #endregion
 
     #region Fields
@@ -62,12 +56,7 @@ internal sealed class LmsLibrary
     /// <summary>
     /// The formats of the albums read, by the id of the album
     /// </summary>
-    private readonly ConcurrentDictionary<string, TrackFormat> _formats = new ConcurrentDictionary<string, TrackFormat>(StringComparer.Ordinal);
-
-    /// <summary>
-    /// Limits the formats read at the same time to <see cref="FormatReads"/>
-    /// </summary>
-    private readonly SemaphoreSlim _formatReads = new SemaphoreSlim(FormatReads);
+    private readonly AlbumFormatCache _formats;
 
     /// <summary>
     /// The end of the last scan of the library, as the server status gives it
@@ -85,6 +74,7 @@ internal sealed class LmsLibrary
     public LmsLibrary(LmsCalls calls)
     {
         this._calls = calls;
+        this._formats = new AlbumFormatCache(this.ReadFormatAsync);
     }
 
     #endregion
@@ -271,7 +261,7 @@ internal sealed class LmsLibrary
         LmsAlbumList found = await this._calls.CallAsync(token => this._calls.Rpc.GetAlbumsAsync(0, 1, new string[] { album.Term }, AlbumTags, token), cancellationToken);
         LmsAlbum first = found.Albums?.FirstOrDefault() ?? throw new ControlException(ControlErrorKind.NotFound, $"unknown album {albumRef}");
         if (first.Id is not null)
-            await this.FormatAsync(first.Id, cancellationToken);
+            await this._formats.GetAsync(first.Id, cancellationToken);
         return new AlbumDetail(
             this.AlbumOf(first),
             await this.TracksAsync(new string[] { album.Term, "sort:tracknum" }, offset, count, cancellationToken));
@@ -302,41 +292,11 @@ internal sealed class LmsLibrary
         }
         while (page.Tracks is not null && page.Tracks.Count > 0 && tracks.Count < (page.Count ?? 0));
 
-        // The formats of the tracks, the codec as LMS names its content type, their durations, first addition and files
-        List<TrackFormat> formats = new List<TrackFormat>();
-        double? duration = null;
-        long? firstAdded = null;
-        List<string> files = new List<string>();
-        foreach (LmsTrack track in tracks)
-        {
-            TrackFormat format = new TrackFormat(CodecOf(track.Type), track.SampleRate, track.SampleSize);
-            if (!formats.Contains(format))
-                formats.Add(format);
-            if (track.Duration.HasValue)
-                duration = (duration ?? 0) + track.Duration.Value;
-            if (track.AddedTime.HasValue && (firstAdded is null || track.AddedTime.Value < firstAdded.Value))
-                firstAdded = track.AddedTime.Value;
-            if (Uri.TryCreate(track.Url, UriKind.Absolute, out Uri? url) && url.IsFile)
-                files.Add(url.LocalPath);
-        }
-
-        TrackFormat? albumFormat = formats.Count == 1 ? formats[0] : null;
         int? discs = null;
         if (int.TryParse(tracks.FirstOrDefault()?.DiscCount, NumberStyles.None, CultureInfo.InvariantCulture, out int parsedDiscs) && parsedDiscs > 0)
             discs = parsedDiscs;
 
-        return new AlbumInfo(
-            this.AlbumOf(first).Year,
-            duration,
-            tracks.Count > 0 ? tracks.Count : null,
-            discs,
-            albumFormat?.Codec,
-            albumFormat?.SampleRate,
-            albumFormat?.BitDepth,
-            formats.Count > 1,
-            firstAdded.HasValue ? DateTimeOffset.FromUnixTimeSeconds(firstAdded.Value) : null,
-            AlbumInfo.FolderOf(files),
-            null);
+        return AlbumInfo.FromTracks(this.AlbumOf(first).Year, discs, [.. tracks.Select(TrackInfoOf)]);
     }
 
     /// <summary>
@@ -480,8 +440,7 @@ internal sealed class LmsLibrary
     }
 
     /// <summary>
-    /// The formats of albums of the library, each the one of its first track, read at most <see cref="FormatReads"/> at
-    /// the same time; an album without tracks has none
+    /// The formats of albums of the library, each the one of its first track; an album without tracks has none
     /// </summary>
     /// <param name="albumRefs">The references of the albums</param>
     /// <param name="cancellationToken">Stops the queries</param>
@@ -490,7 +449,8 @@ internal sealed class LmsLibrary
     public async Task<IReadOnlyList<AlbumFormat>> GetAlbumFormatsAsync(IReadOnlyList<string> albumRefs, CancellationToken cancellationToken)
     {
         LmsLibraryRef[] albums = [.. albumRefs.Select(albumRef => LmsLibraryRef.Parse(albumRef, LmsLibraryRef.Album))];
-        TrackFormat[] formats = await Task.WhenAll(albums.Select(album => this.FormatAsync(album.Id, cancellationToken)));
+        TrackFormat[] formats = await Task.WhenAll(
+            albums.Select(album => this._formats.GetAsync(album.Id, cancellationToken)));
         return [.. albums.Select((album, index) => new AlbumFormat(album.Term, formats[index].Codec, formats[index].SampleRate, formats[index].BitDepth, false))];
     }
 
@@ -584,10 +544,8 @@ internal sealed class LmsLibrary
 
     /// <summary>
     /// Where each initial letter starts in the list of <paramref name="command"/> that <paramref name="filters"/>
-    /// select and order, from the index of LMS: the running count of the items before each of its characters. A letter
-    /// A to Z starts at its first character; the characters before the first letter, as digits and the Various Artists
-    /// LMS puts first, start <c>#</c>, and those after a letter belong to it. An index without letters, as the years of
-    /// the albums by year, has none.
+    /// select and order, from the index of LMS: the count of the items each of its characters starts. The Various
+    /// Artists LMS puts first fall under <c>#</c>, and the years of the albums by year have no letters.
     /// </summary>
     /// <param name="command">The query of the list</param>
     /// <param name="filters">The filters of the query</param>
@@ -596,58 +554,33 @@ internal sealed class LmsLibrary
     private async Task<IReadOnlyList<IndexLetter>> IndexAsync(string command, IReadOnlyList<string> filters, CancellationToken cancellationToken)
     {
         LmsIndexList index = await this._calls.CallAsync(token => this._calls.Rpc.GetIndexAsync(command, filters, token), cancellationToken);
-        List<IndexLetter> letters = new List<IndexLetter>();
-        int offset = 0;
+        List<KeyValuePair<string, int>> counts = new List<KeyValuePair<string, int>>();
 
         foreach (IReadOnlyList<JsonElement> entry in index.Entries ?? Array.Empty<IReadOnlyList<JsonElement>>())
         {
             // LMS writes a digit as a number, and a count as a number or a string
             string key = entry[0].ValueKind == JsonValueKind.String ? entry[0].GetString()! : entry[0].GetRawText();
-            char letter = key.Length > 0 ? char.ToUpperInvariant(key[0]) : '#';
             int count = entry[1].ValueKind == JsonValueKind.String
                 ? int.Parse(entry[1].GetString()!, NumberStyles.None, CultureInfo.InvariantCulture)
                 : entry[1].GetInt32();
-
-            if (letter >= 'A' && letter <= 'Z')
-            {
-                if (letters.All(known => known.Letter != letter))
-                    letters.Add(new IndexLetter(letter, offset));
-            }
-            else if (letters.Count == 0)
-            {
-                letters.Add(new IndexLetter('#', offset));
-            }
-            offset += count;
+            counts.Add(new KeyValuePair<string, int>(key, count));
         }
-        return letters.Any(known => known.Letter != '#') ? letters : Array.Empty<IndexLetter>();
+        return IndexLetter.FromCounts(counts);
     }
 
     /// <summary>
-    /// The format of an album, the one of its first track by disc and number, read once until the library changes, at
-    /// most <see cref="FormatReads"/> at the same time
+    /// Reads the format of the first track of an album by disc and number
     /// </summary>
     /// <param name="id">The id of the album</param>
     /// <param name="cancellationToken">Stops the query</param>
     /// <returns>The format</returns>
-    private async Task<TrackFormat> FormatAsync(string id, CancellationToken cancellationToken)
+    private async Task<TrackFormat> ReadFormatAsync(string id, CancellationToken cancellationToken)
     {
-        if (this._formats.TryGetValue(id, out TrackFormat? known))
-            return known;
-
-        await this._formatReads.WaitAsync(cancellationToken);
-        try
-        {
-            string[] filters = { new LmsLibraryRef(LmsLibraryRef.Album, id).Term, "sort:tracknum" };
-            LmsTrackList first = await this._calls.CallAsync(token => this._calls.Rpc.GetTracksAsync(0, 1, filters, FormatTags, token), cancellationToken);
-            LmsTrack? track = first.Tracks?.FirstOrDefault();
-            TrackFormat format = new TrackFormat(CodecOf(track?.Type), track?.SampleRate, track?.SampleSize);
-            this._formats[id] = format;
-            return format;
-        }
-        finally
-        {
-            this._formatReads.Release();
-        }
+        string[] filters = { new LmsLibraryRef(LmsLibraryRef.Album, id).Term, "sort:tracknum" };
+        LmsTrackList first = await this._calls.CallAsync(
+            token => this._calls.Rpc.GetTracksAsync(0, 1, filters, FormatTags, token), cancellationToken);
+        LmsTrack? track = first.Tracks?.FirstOrDefault();
+        return new TrackFormat(CodecOf(track?.Type), track?.SampleRate, track?.SampleSize);
     }
 
     /// <summary>
@@ -763,7 +696,7 @@ internal sealed class LmsLibrary
     /// <returns>The album</returns>
     private Album AlbumOf(LmsAlbum album)
     {
-        TrackFormat? format = album.Id is null ? null : this._formats.GetValueOrDefault(album.Id);
+        TrackFormat? format = album.Id is null ? null : this._formats.Known(album.Id);
         int? year = null;
         if (int.TryParse(album.Year, NumberStyles.None, CultureInfo.InvariantCulture, out int parsed) && parsed > 0)
             year = parsed;
@@ -811,6 +744,20 @@ internal sealed class LmsLibrary
     }
 
     /// <summary>
+    /// What the information of an album gathers from <paramref name="track"/>, with the path of a local file
+    /// </summary>
+    /// <param name="track">A track of the album</param>
+    /// <returns>The information of the track</returns>
+    private static TrackInfo TrackInfoOf(LmsTrack track)
+    {
+        return new TrackInfo(
+            new TrackFormat(CodecOf(track.Type), track.SampleRate, track.SampleSize),
+            track.Duration,
+            track.AddedTime.HasValue ? DateTimeOffset.FromUnixTimeSeconds(track.AddedTime.Value) : null,
+            Uri.TryCreate(track.Url, UriKind.Absolute, out Uri? url) && url.IsFile ? url.LocalPath : null);
+    }
+
+    /// <summary>
     /// <paramref name="genre"/> in the common model
     /// </summary>
     /// <param name="genre">A genre of the library</param>
@@ -854,18 +801,6 @@ internal sealed class LmsLibrary
                 return type.ToUpperInvariant();
         }
     }
-
-    #endregion
-
-    #region Nested classes
-
-    /// <summary>
-    /// The format of a track of an album, or of an album as its first track gives it
-    /// </summary>
-    /// <param name="Codec">The codec, as <see cref="CodecOf"/> names it</param>
-    /// <param name="SampleRate">The sample rate in Hz</param>
-    /// <param name="BitDepth">The bits per sample</param>
-    private sealed record TrackFormat(string? Codec, int? SampleRate, int? BitDepth);
 
     #endregion
 }

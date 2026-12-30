@@ -143,12 +143,12 @@ public sealed partial class RoonPlayerControl : IPlayerControl
     /// <summary>
     /// The LuxDSP players attached to the control, by id
     /// </summary>
-    private readonly Dictionary<string, Registration> _registered = new Dictionary<string, Registration>(StringComparer.Ordinal);
+    private readonly HeldPlayers<Registration> _registered = new HeldPlayers<Registration>();
 
     /// <summary>
-    /// The handles of <see cref="Follow"/> open on each player, by id
+    /// The ids of the followed players, each its own key
     /// </summary>
-    private readonly Dictionary<string, int> _followed = new Dictionary<string, int>(StringComparer.Ordinal);
+    private readonly HeldPlayers<string> _followed = new HeldPlayers<string>();
 
     /// <summary>
     /// The snapshots of the followed players, by id
@@ -229,11 +229,11 @@ public sealed partial class RoonPlayerControl : IPlayerControl
     {
         lock (this._gate)
         {
-            this._followed[playerId] = this._followed.GetValueOrDefault(playerId) + 1;
+            this._followed.Hold(playerId, playerId);
         }
 
         this.Wake();
-        return new FollowHandle(this, playerId);
+        return new FollowHandle(() => this.Unfollow(playerId));
     }
 
     /// <inheritdoc/>
@@ -413,14 +413,10 @@ public sealed partial class RoonPlayerControl : IPlayerControl
         Registration registration;
         lock (this._gate)
         {
-            if (!this._registered.TryGetValue(player.Id, out registration!) || registration.Key != key)
-            {
-                registration = new Registration(key);
-                this._registered[player.Id] = registration;
-            }
-
+            Registration? known = this._registered.GetValueOrDefault(player.Id);
+            registration = known is not null && known.Key == key ? known : new Registration(key);
             registration.Name = player.Name;
-            registration.Links++;
+            this._registered.Hold(player.Id, registration);
         }
 
         this.Wake();
@@ -889,8 +885,7 @@ public sealed partial class RoonPlayerControl : IPlayerControl
             }
         }
 
-        if (this.Players.Current.Value.Count > 0)
-            this.Players.Publish([]);
+        this.Players.PublishChanged([]);
 
         foreach (string playerId in followed)
             this.PlayerChanged?.Invoke(playerId);
@@ -975,7 +970,7 @@ public sealed partial class RoonPlayerControl : IPlayerControl
         HashSet<string> followed;
         lock (this._gate)
         {
-            registered = [.. this._registered];
+            registered = [.. this._registered.Players];
             followed = [.. this._followed.Keys];
         }
 
@@ -1025,8 +1020,7 @@ public sealed partial class RoonPlayerControl : IPlayerControl
 
         List<string> changed = this.ReplaceSnapshots(snapshots);
         IReadOnlyList<PlayerEntry> sorted = [.. players.OrderBy(player => player.Name, StringComparer.CurrentCultureIgnoreCase)];
-        if (!sorted.SequenceEqual(this.Players.Current.Value))
-            this.Players.Publish(sorted);
+        this.Players.PublishChanged(sorted);
 
         foreach (string playerId in changed)
             this.PlayerChanged?.Invoke(playerId);
@@ -1106,8 +1100,22 @@ public sealed partial class RoonPlayerControl : IPlayerControl
     {
         lock (this._gate)
         {
-            if (--registration.Links == 0 && this._registered.GetValueOrDefault(playerId) == registration)
-                this._registered.Remove(playerId);
+            this._registered.Release(playerId, registration);
+        }
+
+        this.Wake();
+    }
+
+    /// <summary>
+    /// Closes a handle of <see cref="Follow"/>: the last one closed stops following the player
+    /// </summary>
+    /// <param name="playerId">The id of the player</param>
+    private void Unfollow(string playerId)
+    {
+        lock (this._gate)
+        {
+            if (this._followed.Release(playerId, playerId))
+                this._snapshots.Remove(playerId);
         }
 
         this.Wake();
@@ -1296,57 +1304,9 @@ public sealed partial class RoonPlayerControl : IPlayerControl
         public string Name { get; set; } = "";
 
         /// <summary>
-        /// The links of the player still open
-        /// </summary>
-        public int Links { get; set; }
-
-        /// <summary>
         /// The moves the control made in the queue of the player, part of its queue version
         /// </summary>
         public int QueueMoves { get; set; }
-    }
-
-    /// <summary>
-    /// A handle of <see cref="Follow"/>: the last one disposed stops following the player
-    /// </summary>
-    /// <param name="control">The control that hands out the handle</param>
-    /// <param name="playerId">The id of the followed player</param>
-    private sealed class FollowHandle(RoonPlayerControl control, string playerId) : IDisposable
-    {
-        #region Fields
-
-        /// <summary>
-        /// Whether the handle was disposed
-        /// </summary>
-        private int _disposed;
-
-        #endregion
-
-        #region Public methods
-
-        /// <inheritdoc/>
-        public void Dispose()
-        {
-            if (Interlocked.Exchange(ref this._disposed, 1) == 1)
-                return;
-
-            lock (control._gate)
-            {
-                if (control._followed.TryGetValue(playerId, out int handles) && handles > 1)
-                {
-                    control._followed[playerId] = handles - 1;
-                }
-                else
-                {
-                    control._followed.Remove(playerId);
-                    control._snapshots.Remove(playerId);
-                }
-            }
-
-            control.Wake();
-        }
-
-        #endregion
     }
 
     #endregion

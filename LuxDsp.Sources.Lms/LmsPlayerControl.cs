@@ -127,7 +127,7 @@ public sealed partial class LmsPlayerControl : IPlayerControl
     /// <summary>
     /// The followed players, by id
     /// </summary>
-    private readonly Dictionary<string, LmsFollowedPlayer> _followed = new Dictionary<string, LmsFollowedPlayer>();
+    private readonly HeldPlayers<LmsFollowedPlayer> _followed = new HeldPlayers<LmsFollowedPlayer>();
 
     /// <summary>
     /// Serializes the publication of <see cref="Players"/> and the access to <see cref="_musicServerPlayers"/>,
@@ -149,7 +149,7 @@ public sealed partial class LmsPlayerControl : IPlayerControl
     /// <summary>
     /// The LuxDSP players attached to the control, by the id LMS knows them by
     /// </summary>
-    private readonly Dictionary<string, LuxDspPlayer> _luxDspPlayers = new Dictionary<string, LuxDspPlayer>(StringComparer.Ordinal);
+    private readonly HeldPlayers<PlayerIdentity> _luxDspPlayers = new HeldPlayers<PlayerIdentity>();
 
     #endregion
 
@@ -182,18 +182,19 @@ public sealed partial class LmsPlayerControl : IPlayerControl
     /// <inheritdoc/>
     public IDisposable Follow(string playerId)
     {
+        LmsFollowedPlayer? player;
         lock (this._gate)
         {
-            if (!this._followed.TryGetValue(playerId, out LmsFollowedPlayer? player))
+            player = this._followed.GetValueOrDefault(playerId);
+            if (player is null)
             {
                 player = new LmsFollowedPlayer(playerId);
-                this._followed[playerId] = player;
                 this._cometd.Follow(playerId, LmsRpcClient.StatusTags);
             }
-            player.Handles++;
+            this._followed.Hold(playerId, player);
         }
 
-        return new FollowHandle(this, playerId);
+        return new FollowHandle(() => this.Unfollow(playerId, player));
     }
 
     /// <inheritdoc/>
@@ -201,7 +202,7 @@ public sealed partial class LmsPlayerControl : IPlayerControl
     {
         lock (this._gate)
         {
-            return this._followed.TryGetValue(playerId, out LmsFollowedPlayer? player) ? player.Snapshot() : null;
+            return this._followed.GetValueOrDefault(playerId)?.Snapshot();
         }
     }
 
@@ -211,12 +212,9 @@ public sealed partial class LmsPlayerControl : IPlayerControl
         this.KnownPlayer(playerId);
         lock (this._gate)
         {
-            if (this._followed.TryGetValue(playerId, out LmsFollowedPlayer? player))
-            {
-                QueuePage? page = player.Queue(offset, count);
-                if (page is not null)
-                    return page;
-            }
+            QueuePage? page = this._followed.GetValueOrDefault(playerId)?.Queue(offset, count);
+            if (page is not null)
+                return page;
         }
 
         LmsPlayerStatus status = await this._calls.CallAsync(token => this._calls.Rpc.GetStatusAsync(playerId, offset, count, token), cancellationToken);
@@ -550,18 +548,13 @@ public sealed partial class LmsPlayerControl : IPlayerControl
     public IPlayerLink Attach(PlayerIdentity player)
     {
         string mac = player.Mac.ToString();
-        LuxDspPlayer attached;
+        PlayerIdentity attached;
         lock (this._playersGate)
         {
-            if (!this._luxDspPlayers.TryGetValue(mac, out LuxDspPlayer? known) || known.Id != player.Id)
-            {
-                known = new LuxDspPlayer(player.Id);
-                this._luxDspPlayers[mac] = known;
-                this.PublishPlayers();
-            }
-
-            attached = known;
-            attached.Links++;
+            PlayerIdentity? known = this._luxDspPlayers.GetValueOrDefault(mac);
+            attached = known is not null && known.Id == player.Id ? known : player;
+            this._luxDspPlayers.Hold(mac, attached);
+            this.PublishPlayers();
         }
 
         return new LmsPlayerLink(this._calls.Rpc, player, () => this.Detach(mac, attached), this._logger);
@@ -827,7 +820,8 @@ public sealed partial class LmsPlayerControl : IPlayerControl
         bool trackChanged;
         lock (this._gate)
         {
-            if (!this._followed.TryGetValue(playerId, out LmsFollowedPlayer? player))
+            LmsFollowedPlayer? player = this._followed.GetValueOrDefault(playerId);
+            if (player is null)
                 return;
             player.Take(status);
             queueVersion = player.QueueVersion == player.StatusQueueVersion ? null : player.StatusQueueVersion;
@@ -904,7 +898,7 @@ public sealed partial class LmsPlayerControl : IPlayerControl
         foreach (LmsPlayer player in this._musicServerPlayers)
         {
             if (player.PlayerId is not null && player.Connected != false
-                && this._luxDspPlayers.GetValueOrDefault(player.PlayerId) is LuxDspPlayer luxDsp)
+                && this._luxDspPlayers.GetValueOrDefault(player.PlayerId) is PlayerIdentity luxDsp)
             {
                 players.Add(new PlayerEntry(
                     player.PlayerId,
@@ -913,8 +907,7 @@ public sealed partial class LmsPlayerControl : IPlayerControl
                     luxDsp.Id));
             }
         }
-        if (!players.SequenceEqual(this.Players.Current.Value))
-            this.Players.Publish(players);
+        this.Players.PublishChanged(players);
     }
 
     /// <summary>
@@ -922,15 +915,26 @@ public sealed partial class LmsPlayerControl : IPlayerControl
     /// </summary>
     /// <param name="mac">The id LMS knows the player by</param>
     /// <param name="attached">The LuxDSP player the link was opened for</param>
-    private void Detach(string mac, LuxDspPlayer attached)
+    private void Detach(string mac, PlayerIdentity attached)
     {
         lock (this._playersGate)
         {
-            if (--attached.Links == 0 && this._luxDspPlayers.GetValueOrDefault(mac) == attached)
-            {
-                this._luxDspPlayers.Remove(mac);
+            if (this._luxDspPlayers.Release(mac, attached))
                 this.PublishPlayers();
-            }
+        }
+    }
+
+    /// <summary>
+    /// Closes a handle of <see cref="Follow"/>: the last one closed stops following the player
+    /// </summary>
+    /// <param name="playerId">The id of the player</param>
+    /// <param name="player">The followed player</param>
+    private void Unfollow(string playerId, LmsFollowedPlayer player)
+    {
+        lock (this._gate)
+        {
+            if (this._followed.Release(playerId, player))
+                this._cometd.Unfollow(playerId);
         }
     }
 
@@ -1006,87 +1010,6 @@ public sealed partial class LmsPlayerControl : IPlayerControl
 
     /// <inheritdoc/>
     public event Action<string>? PlayerChanged;
-
-    #endregion
-
-    #region Nested classes
-
-    /// <summary>
-    /// A LuxDSP player attached to the control
-    /// </summary>
-    /// <param name="id">The LuxDSP id of the player</param>
-    private sealed class LuxDspPlayer(string id)
-    {
-        /// <summary>
-        /// The LuxDSP id of the player
-        /// </summary>
-        public string Id { get; } = id;
-
-        /// <summary>
-        /// The links of the player still open
-        /// </summary>
-        public int Links { get; set; }
-    }
-
-    /// <summary>
-    /// A handle of <see cref="Follow"/>: the last one disposed stops following the player
-    /// </summary>
-    private sealed class FollowHandle : IDisposable
-    {
-        #region Fields
-
-        /// <summary>
-        /// The control that follows the player
-        /// </summary>
-        private readonly LmsPlayerControl _control;
-
-        /// <summary>
-        /// The id of the followed player
-        /// </summary>
-        private readonly string _playerId;
-
-        /// <summary>
-        /// Whether the handle was disposed, 1 once it was
-        /// </summary>
-        private int _disposed;
-
-        #endregion
-
-        #region Constructor
-
-        /// <summary>
-        /// Holds one following of <paramref name="playerId"/>
-        /// </summary>
-        /// <param name="control">The control that follows the player</param>
-        /// <param name="playerId">The id of the player</param>
-        public FollowHandle(LmsPlayerControl control, string playerId)
-        {
-            this._control = control;
-            this._playerId = playerId;
-        }
-
-        #endregion
-
-        #region Public methods
-
-        /// <inheritdoc/>
-        public void Dispose()
-        {
-            if (Interlocked.Exchange(ref this._disposed, 1) == 1)
-                return;
-
-            lock (this._control._gate)
-            {
-                if (this._control._followed.TryGetValue(this._playerId, out LmsFollowedPlayer? player) && --player.Handles == 0)
-                {
-                    this._control._followed.Remove(this._playerId);
-                    this._control._cometd.Unfollow(this._playerId);
-                }
-            }
-        }
-
-        #endregion
-    }
 
     #endregion
 }

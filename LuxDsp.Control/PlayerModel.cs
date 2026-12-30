@@ -196,15 +196,15 @@ public enum VolumeKind
 /// <param name="Line3">The third line, the album</param>
 /// <param name="Duration">The duration in seconds, when the track has one</param>
 /// <param name="Position">The position in seconds when the snapshot was taken</param>
-/// <param name="ImageKey">The key of the cover for <see cref="IPlayerControl.GetImageAsync"/></param>
+/// <param name="ImageKey">The key of the cover for <see cref="IMusicLibrary.GetImageAsync"/></param>
 /// <param name="ArtistImageKey">The key of an image of the artist</param>
 /// <param name="Favorite">Whether the track is among the favorites; <see langword="null"/> when it cannot be one</param>
 /// <param name="Ref">The reference of the track for <see cref="IPlayerControl.PlayAsync"/>, where the music server tells it</param>
 /// <param name="AlbumRef">
-/// The reference of the album for <see cref="IPlayerControl.GetAlbumAsync"/>, where the music server tells it
+/// The reference of the album for <see cref="IMusicLibrary.GetAlbumAsync"/>, where the music server tells it
 /// </param>
 /// <param name="ArtistRef">
-/// The reference of the artist for <see cref="IPlayerControl.GetArtistAsync"/>, where the music server tells it
+/// The reference of the artist for <see cref="IMusicLibrary.GetArtistAsync"/>, where the music server tells it
 /// </param>
 /// <param name="StartsRadio">The track takes <see cref="ItemAction.StartRadio"/> with <paramref name="Ref"/></param>
 public sealed record NowPlaying(
@@ -250,10 +250,10 @@ public sealed record QueuePage(int Offset, int Count, string Version, IReadOnlyL
 /// <param name="ImageKey">The key of the cover</param>
 /// <param name="Ref">The reference of the track for <see cref="IPlayerControl.PlayAsync"/>, where the music server tells it</param>
 /// <param name="AlbumRef">
-/// The reference of the album for <see cref="IPlayerControl.GetAlbumAsync"/>, where the music server tells it
+/// The reference of the album for <see cref="IMusicLibrary.GetAlbumAsync"/>, where the music server tells it
 /// </param>
 /// <param name="ArtistRef">
-/// The reference of the artist for <see cref="IPlayerControl.GetArtistAsync"/>, where the music server tells it
+/// The reference of the artist for <see cref="IMusicLibrary.GetArtistAsync"/>, where the music server tells it
 /// </param>
 /// <param name="StartsRadio">The track takes <see cref="ItemAction.StartRadio"/> with <paramref name="Ref"/></param>
 public sealed record QueueItem(
@@ -282,14 +282,14 @@ public sealed record QueueItem(
 /// </param>
 /// <param name="AlbumFormats">
 /// The pages of albums carry the format only of the albums whose format the control already read; the others take it
-/// from <see cref="IPlayerControl.GetAlbumFormatsAsync"/>
+/// from <see cref="IMusicLibrary.GetAlbumFormatsAsync"/>
 /// </param>
 /// <param name="Waveforms">
 /// The control tells the identity, the duration and the position of the track of a LuxDSP player, which place the
 /// envelope LuxDSP measures
 /// </param>
-/// <param name="Services">The music server has online services, from <see cref="IPlayerControl.GetServicesAsync"/></param>
-/// <param name="Radio">The music server has a radio, from <see cref="IPlayerControl.GetRadioAsync"/></param>
+/// <param name="Services">The music server has online services, from <see cref="IMusicLibrary.GetServicesAsync"/></param>
+/// <param name="Radio">The music server has a radio, from <see cref="IMusicLibrary.GetRadioAsync"/></param>
 public sealed record ControlCapabilities(
     bool EditableQueue,
     bool ArtistImage,
@@ -360,9 +360,9 @@ public sealed record LibrarySorts(
 /// The lists of the library that tell where each initial letter starts, in each order whose first key is a name or a
 /// title; in the other orders the list has no letters. The letters are those of the whole list, without a filter.
 /// </summary>
-/// <param name="Artists">The artists tell it, with <see cref="IPlayerControl.GetArtistIndexAsync"/></param>
-/// <param name="Albums">The albums tell it, with <see cref="IPlayerControl.GetAlbumIndexAsync"/></param>
-/// <param name="Genres">The genres tell it, with <see cref="IPlayerControl.GetGenreIndexAsync"/></param>
+/// <param name="Artists">The artists tell it, with <see cref="IMusicLibrary.GetArtistIndexAsync"/></param>
+/// <param name="Albums">The albums tell it, with <see cref="IMusicLibrary.GetAlbumIndexAsync"/></param>
+/// <param name="Genres">The genres tell it, with <see cref="IMusicLibrary.GetGenreIndexAsync"/></param>
 public sealed record LibraryIndexes(bool Artists, bool Albums, bool Genres);
 
 /// <summary>
@@ -394,7 +394,41 @@ public sealed record LibraryFilters(bool Artists, bool Albums, bool Tracks, bool
 /// </summary>
 /// <param name="Letter">The letter</param>
 /// <param name="Offset">The index of its first item</param>
-public sealed record IndexLetter(char Letter, int Offset);
+public sealed record IndexLetter(char Letter, int Offset)
+{
+    #region Public methods
+
+    /// <summary>
+    /// Where each initial letter starts in a list, from the count of the items under each first character of their sort
+    /// key. A letter A to Z starts at its first character; the characters before the first letter, as digits, start
+    /// <c>#</c>, and those after a letter belong to it. Counts without letters, as those of years, give none.
+    /// </summary>
+    /// <param name="counts">The first characters, each with the count of its items, in the order of the list</param>
+    /// <returns>The letters, in the order of the list</returns>
+    public static IReadOnlyList<IndexLetter> FromCounts(IEnumerable<KeyValuePair<string, int>> counts)
+    {
+        List<IndexLetter> letters = new List<IndexLetter>();
+        int offset = 0;
+
+        foreach (KeyValuePair<string, int> entry in counts)
+        {
+            char letter = entry.Key.Length > 0 ? char.ToUpperInvariant(entry.Key[0]) : '#';
+            if (letter >= 'A' && letter <= 'Z')
+            {
+                if (letters.All(known => known.Letter != letter))
+                    letters.Add(new IndexLetter(letter, offset));
+            }
+            else if (letters.Count == 0)
+            {
+                letters.Add(new IndexLetter('#', offset));
+            }
+            offset += entry.Value;
+        }
+        return letters.Any(known => known.Letter != '#') ? letters : Array.Empty<IndexLetter>();
+    }
+
+    #endregion
+}
 
 /// <summary>
 /// A page of a list of the music server
@@ -414,7 +448,7 @@ public sealed record Page<T>(int Offset, int Total, IReadOnlyList<T> Items);
 /// <param name="StartsRadio">The artist takes <see cref="ItemAction.StartRadio"/></param>
 /// <param name="FromService">
 /// The artist comes from an online service and opens as a folder of its catalog with
-/// <see cref="IPlayerControl.GetFolderAsync"/>
+/// <see cref="IMusicLibrary.GetFolderAsync"/>
 /// </param>
 public sealed record Artist(string Ref, string Name, string? ImageKey, bool StartsRadio, bool FromService = false);
 
@@ -429,10 +463,10 @@ public sealed record Artist(string Ref, string Name, string? ImageKey, bool Star
 /// <param name="StartsRadio">The album takes <see cref="ItemAction.StartRadio"/></param>
 /// <param name="FromService">
 /// The album comes from an online service and opens as a folder of its catalog with
-/// <see cref="IPlayerControl.GetFolderAsync"/>
+/// <see cref="IMusicLibrary.GetFolderAsync"/>
 /// </param>
 /// <param name="ArtistRef">
-/// The reference of the artist for <see cref="IPlayerControl.GetArtistAsync"/>, where the music server tells it
+/// The reference of the artist for <see cref="IMusicLibrary.GetArtistAsync"/>, where the music server tells it
 /// </param>
 /// <param name="Codec">The codec of the tracks, such as <c>FLAC</c>, where the music server tells it</param>
 /// <param name="SampleRate">The sample rate in Hz, where the music server tells it</param>
@@ -477,10 +511,10 @@ public sealed record AlbumFormat(string Ref, string? Codec, int? SampleRate, int
 /// <param name="ImageKey">The key of the cover</param>
 /// <param name="StartsRadio">The track takes <see cref="ItemAction.StartRadio"/></param>
 /// <param name="AlbumRef">
-/// The reference of the album for <see cref="IPlayerControl.GetAlbumAsync"/>, where the music server tells it
+/// The reference of the album for <see cref="IMusicLibrary.GetAlbumAsync"/>, where the music server tells it
 /// </param>
 /// <param name="ArtistRef">
-/// The reference of the artist for <see cref="IPlayerControl.GetArtistAsync"/>, where the music server tells it
+/// The reference of the artist for <see cref="IMusicLibrary.GetArtistAsync"/>, where the music server tells it
 /// </param>
 /// <param name="FromService">The track comes from an online service and only plays</param>
 public sealed record Track(
@@ -518,7 +552,7 @@ public sealed record Genre(string Ref, string Name, bool StartsRadio);
 /// <param name="StartsRadio">The playlist takes <see cref="ItemAction.StartRadio"/></param>
 /// <param name="FromService">
 /// The playlist comes from an online service and opens as a folder of its catalog with
-/// <see cref="IPlayerControl.GetFolderAsync"/>
+/// <see cref="IMusicLibrary.GetFolderAsync"/>
 /// </param>
 public sealed record Playlist(
     string Ref, string Name, int? TrackCount, string? ImageKey, bool Editable, bool StartsRadio, bool FromService = false);
@@ -546,7 +580,7 @@ public sealed record CatalogItem(
 public enum CatalogKind
 {
     /// <summary>
-    /// Opens a level of the catalog with <see cref="IPlayerControl.GetFolderAsync"/>
+    /// Opens a level of the catalog with <see cref="IMusicLibrary.GetFolderAsync"/>
     /// </summary>
     Folder,
 
@@ -654,6 +688,34 @@ public sealed record AlbumInfo(
     #region Public methods
 
     /// <summary>
+    /// The information of an album gathered from all its tracks: their format is the album's when they share codec,
+    /// sample rate and bits, mixed otherwise; the album was added when its first track was
+    /// </summary>
+    /// <param name="year">The year of release</param>
+    /// <param name="discs">The number of discs</param>
+    /// <param name="tracks">All the tracks of the album</param>
+    /// <returns>The information</returns>
+    public static AlbumInfo FromTracks(int? year, int? discs, IReadOnlyList<TrackInfo> tracks)
+    {
+        List<TrackFormat> formats = [.. tracks.Select(track => track.Format).Distinct()];
+        List<double> durations = [.. tracks.Select(track => track.Duration).OfType<double>()];
+        TrackFormat? format = formats.Count == 1 ? formats[0] : null;
+
+        return new AlbumInfo(
+            year,
+            durations.Count > 0 ? durations.Sum() : null,
+            tracks.Count > 0 ? tracks.Count : null,
+            discs,
+            format?.Codec,
+            format?.SampleRate,
+            format?.BitDepth,
+            formats.Count > 1,
+            tracks.Min(track => track.Added),
+            FolderOf(tracks.Select(track => track.File).OfType<string>()),
+            null);
+    }
+
+    /// <summary>
     /// The deepest folder that holds all <paramref name="files"/>, as the music server writes their paths, with either
     /// separator: the folder of an album whose discs sit in folders of their own is the one above them
     /// </summary>
@@ -683,6 +745,23 @@ public sealed record AlbumInfo(
 
     #endregion
 }
+
+/// <summary>
+/// The format of a track; a value the music server does not have is <see langword="null"/>
+/// </summary>
+/// <param name="Codec">The codec, such as <c>FLAC</c></param>
+/// <param name="SampleRate">The sample rate in Hz</param>
+/// <param name="BitDepth">The bits per sample</param>
+public sealed record TrackFormat(string? Codec, int? SampleRate, int? BitDepth);
+
+/// <summary>
+/// What the information of an album gathers from one of its tracks
+/// </summary>
+/// <param name="Format">The format</param>
+/// <param name="Duration">The duration in seconds</param>
+/// <param name="Added">When the track was added to the library</param>
+/// <param name="File">The path of the file; <see langword="null"/> for a track without a local file</param>
+public sealed record TrackInfo(TrackFormat Format, double? Duration, DateTimeOffset? Added, string? File);
 
 /// <summary>
 /// A genre with a page of its albums
