@@ -271,8 +271,11 @@ def run_case(root: Path, server_binary: Path, player_binary: Path, sox: Path) ->
 
             http_thread = threading.Thread(target=http.serve, daemon=True)
             http_thread.start()
-            # The server holds volume 0 until LMS sends a volume, as LMS does before a track.
+            # The volume of a new output is 0 until LMS is set to another level than the one it held.
+            lms.sendall(audg(256, 256))
+            time.sleep(1.2)
             lms.sendall(audg(65_536, 65_536))
+            time.sleep(1.2)
             lms.sendall(strm_start(http.port, b"p3421"))
             events: list[bytes] = []
             eof_deadline = time.monotonic() + 30

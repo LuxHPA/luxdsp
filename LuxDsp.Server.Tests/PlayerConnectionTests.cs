@@ -13,12 +13,14 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using LuxDsp.Engine;
 using LuxDsp.Engine.Pipeline;
+using LuxDsp.Engine.Playback;
 using LuxDsp.Engine.Players;
 using LuxDsp.Server.Api;
 using LuxDsp.Server.Configuration;
 using LuxDsp.Server.Data;
 using LuxDsp.Server.Logging;
 using LuxDsp.Server.Security;
+using LuxDsp.Sources;
 using LuxHPA.Common.Database;
 using LuxHPA.Protocol;
 using LuxHPA.Web.Hosting;
@@ -27,6 +29,7 @@ using LogLevel = LuxHPA.Protocol.Messages.LogLevel;
 using ServerLogLevel = LuxHPA.Api.ServerLogLevel;
 using ServerLogLine = LuxHPA.Api.ServerLogLine;
 using System.Security.Cryptography;
+using System.Threading.Channels;
 using LuxHPA.Protocol.Framing;
 using LuxHPA.Protocol.Messages;
 
@@ -696,6 +699,65 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
         Assert.NotNull(this.Active("player-commands"));
     }
 
+    /// <summary>
+    /// The volume of a player is 0 on every new output, and the music server is told; the level set since then stays
+    /// when the player reconnects on the same output
+    /// </summary>
+    [Fact]
+    public async Task ANewOutputStartsAtVolumeZero()
+    {
+        string cookie = await this.LoginAsync();
+        MusicServer server = new MusicServer();
+        PlaybackService playback = new PlaybackService(
+            this._registry, null!, null!, null!, null!, null!, () => server,
+            new Watch<PlaybackSettings>(new PlaybackSettings(1, 1, null!)), NullLogger.Instance);
+        Task running = playback.RunAsync(this._shutdown.Token);
+
+        await (await this.ConnectAsync("player-output", cookie, null)).DisposeAsync();
+        await WaitForAsync(() => Task.FromResult(server.Told.Count == 1));
+        server.Set(70);
+        await using Session player = await this.ConnectAsync("player-output", cookie, null);
+        await WaitForAsync(() => Task.FromResult(server.Sessions == 2));
+        await Task.Delay(TimeSpan.FromMilliseconds(200));
+        Assert.Equal([0], server.Told);
+
+        PlayerInfo info = Hello("player-output").Info;
+        await player.Control.SendAsync(new ControlMessage.PlayerInfoChanged
+        {
+            Session = player.Welcome.Session,
+            Info = info with { Device = info.Device! with { Id = "another" } },
+        });
+        await WaitForAsync(() => Task.FromResult(server.Told.Count == 2));
+        Assert.Equal([0, 0], server.Told);
+
+        await this._shutdown.CancelAsync();
+        await running;
+    }
+
+    /// <summary>
+    /// A music server that cannot be told a volume is set to another level only when one stands that is not the one it
+    /// held: a fade that comes back to it is none
+    /// </summary>
+    [Fact]
+    public async Task AFadeIsNotAnotherLevel()
+    {
+        TimeSpan standing = TimeSpan.FromMilliseconds(1100);
+        SettledLevels levels = new SettledLevels();
+        SessionCommand.Volume held = MusicServer.Level(70);
+
+        levels.Received(held);
+        await Task.Delay(standing);
+        Assert.Null(levels.Chosen());
+        foreach (int volume in new int[] { 40, 0, 40, 70 })
+            levels.Received(MusicServer.Level(volume));
+        await Task.Delay(standing);
+        Assert.Null(levels.Chosen());
+        levels.Received(MusicServer.Level(40));
+        Assert.Null(levels.Chosen());
+        await Task.Delay(standing);
+        Assert.Equal(MusicServer.Level(40), levels.Chosen());
+    }
+
     #endregion
 
     #region Private methods
@@ -1027,6 +1089,149 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
         /// Closes the connection
         /// </summary>
         public async ValueTask DisposeAsync() => await this._stream.DisposeAsync();
+
+        #endregion
+    }
+
+    /// <summary>
+    /// A music server that sends its volume at each session, and takes those it is told
+    /// </summary>
+    private sealed class MusicServer : ISource, ISourcePlayer, ICommandSource, IReportSink, IVolumeReturn
+    {
+        #region Static fields
+
+        /// <summary>
+        /// The curve of the volumes
+        /// </summary>
+        private static readonly VolumeCurve s_curve = VolumeCurve.FromLevels(volume => volume == 0 ? null : (volume - 100) / 2.0);
+
+        #endregion
+
+        #region Fields
+
+        /// <summary>
+        /// The volumes the session has not taken yet
+        /// </summary>
+        private Channel<SessionCommand> _commands = Channel.CreateUnbounded<SessionCommand>();
+
+        /// <summary>
+        /// The volume
+        /// </summary>
+        private int _volume = 70;
+
+        #endregion
+
+        #region Public methods
+
+        /// <summary>
+        /// The command of a volume, 0.5 dB a step with silence at 0
+        /// </summary>
+        /// <param name="volume">The volume</param>
+        /// <returns>The command</returns>
+        public static SessionCommand.Volume Level(int volume)
+        {
+            uint gain = (uint)s_curve.GainForVolume(volume);
+            return new SessionCommand.Volume(gain, gain, volume, false);
+        }
+
+        /// <summary>
+        /// Sets the volume and sends it to the session
+        /// </summary>
+        /// <param name="volume">The volume</param>
+        public void Set(int volume)
+        {
+            this._volume = volume;
+            this._commands.Writer.TryWrite(Level(volume));
+        }
+
+        /// <inheritdoc/>
+        public int? Send(int volume)
+        {
+            this.Told.Add(volume);
+            this.Set(volume);
+            return volume;
+        }
+
+        /// <inheritdoc/>
+        public ISourcePlayer Attach(PlayerIdentity player) => this;
+
+        /// <inheritdoc/>
+        public Task<LuxDsp.Sources.Session> ConnectAsync(CancellationToken cancellation)
+        {
+            this._commands = Channel.CreateUnbounded<SessionCommand>();
+            this.Set(this._volume);
+            this.Sessions++;
+            return Task.FromResult(new LuxDsp.Sources.Session(this, this));
+        }
+
+        /// <inheritdoc/>
+        public async ValueTask<SessionCommand?> NextAsync(CancellationToken cancellation) =>
+            await this._commands.Reader.ReadAsync(cancellation);
+
+        /// <inheritdoc/>
+        public ValueTask ReserveAsync(CancellationToken cancellation) => ValueTask.CompletedTask;
+
+        /// <inheritdoc/>
+        public void Send(SessionEvent sessionEvent, in PlaybackReport report)
+        {
+        }
+
+        /// <inheritdoc/>
+        public void SourceResponse(ReadOnlySpan<byte> head)
+        {
+        }
+
+        /// <inheritdoc/>
+        public void Metadata(ReadOnlySpan<byte> bytes)
+        {
+        }
+
+        /// <inheritdoc/>
+        public void RefuseTrack()
+        {
+        }
+
+        /// <inheritdoc/>
+        public void Ir(uint code, uint playerJiffies)
+        {
+        }
+
+        /// <inheritdoc/>
+        public Task CloseAsync() => Task.CompletedTask;
+
+        /// <inheritdoc/>
+        public void Dispose()
+        {
+        }
+
+        /// <inheritdoc/>
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+        #endregion
+
+        #region Properties
+
+        /// <summary>
+        /// The volumes the music server was told, in order
+        /// </summary>
+        public List<int> Told { get; } = new List<int>();
+
+        /// <summary>
+        /// The sessions opened
+        /// </summary>
+        public int Sessions { get; private set; }
+
+        /// <inheritdoc/>
+        public string Kind => "test";
+
+        /// <inheritdoc/>
+        public VolumeCurve VolumeCurve => s_curve;
+
+        /// <inheritdoc/>
+        public IVolumeReturn? VolumeReturn => this;
+
+        /// <inheritdoc/>
+        public Watch<string?> Failure { get; } = new Watch<string?>(null);
 
         #endregion
     }

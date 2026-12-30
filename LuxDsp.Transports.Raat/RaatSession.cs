@@ -15,7 +15,7 @@ namespace LuxDsp.Transports.Raat;
 /// The session of a player as an audio device of the Core: what the Core asks of the device becomes a command to the
 /// engine
 /// </summary>
-internal sealed partial class RaatSession : ICommandSource, IReportSink, IRaatPlayer
+internal sealed partial class RaatSession : ICommandSource, IReportSink, IVolumeReturn, IRaatPlayer
 {
     #region Constants
 
@@ -111,7 +111,7 @@ internal sealed partial class RaatSession : ICommandSource, IReportSink, IRaatPl
         this._endpoint = endpoint;
         this._logger = logger;
         this.Id = RaatTransport.DeviceIdOf(player);
-        this.ApplyVolume(state.Volume);
+        this.ApplyVolume(volume => volume);
     }
 
     #endregion
@@ -273,10 +273,29 @@ internal sealed partial class RaatSession : ICommandSource, IReportSink, IRaatPl
     }
 
     /// <inheritdoc/>
-    public void SetVolume(int value) => this.ApplyVolume(this._state.Volume with { Value = value });
+    public void SetVolume(int value) => this.ApplyVolume(volume => volume with { Value = value });
 
     /// <inheritdoc/>
-    public void SetMute(bool muted) => this.ApplyVolume(this._state.Volume with { IsMuted = muted });
+    public void SetMute(bool muted) => this.ApplyVolume(volume => volume with { IsMuted = muted });
+
+    /// <summary>
+    /// Sets the volume of the device, which the Core then shows; a muted device stays muted, and gives the player the
+    /// volume once the Core unmutes it
+    /// </summary>
+    /// <param name="volume">The volume, 0 to 100</param>
+    /// <returns>The volume</returns>
+    public int? Send(int volume)
+    {
+        this.SetVolume(volume);
+        return volume;
+    }
+
+    /// <summary>
+    /// Makes the zone of the player private or not. A change stops its playback.
+    /// </summary>
+    /// <param name="isPrivate">Whether to make it private</param>
+    /// <returns><see langword="false"/> once the session is closed</returns>
+    public bool SetPrivate(bool isPrivate) => this._endpoint.SetPrivate(this, isPrivate);
 
     #endregion
 
@@ -313,14 +332,20 @@ internal sealed partial class RaatSession : ICommandSource, IReportSink, IRaatPl
     }
 
     /// <summary>
-    /// Gives the player a volume of the Core: a muted one is silence at the same volume
+    /// Changes the volume of the device and gives it to the player: a muted one is silence at the same volume
     /// </summary>
-    /// <param name="volume">The volume</param>
-    private void ApplyVolume(RaatVolume volume)
+    /// <param name="change">The change</param>
+    private void ApplyVolume(Func<RaatVolume, RaatVolume> change)
     {
-        uint gain = volume.IsMuted ? 0 : (uint)this._volumeCurve.GainForVolume(volume.Value);
-        this._state.Volume = volume;
-        this._commands.Writer.TryWrite(new SessionCommand.Volume(gain, gain, volume.Value, false));
+        lock (this._gate)
+        {
+            RaatVolume volume = change(this._state.Volume);
+            uint gain = volume.IsMuted ? 0 : (uint)this._volumeCurve.GainForVolume(volume.Value);
+            this._state.Volume = volume;
+            this._commands.Writer.TryWrite(new SessionCommand.Volume(gain, gain, volume.Value, false));
+        }
+
+        // Outside the lock, which the endpoint takes while it holds its own
         this.VolumeChanged?.Invoke();
     }
 
@@ -342,6 +367,16 @@ internal sealed partial class RaatSession : ICommandSource, IReportSink, IRaatPl
 
     /// <inheritdoc/>
     public string Name => this._player.Name;
+
+    /// <summary>
+    /// Whether the player configures its own output
+    /// </summary>
+    public bool SelfConfigured => this._player.SelfConfigured;
+
+    /// <summary>
+    /// Whether the zone of the player is private; <see langword="null"/> once the session is closed
+    /// </summary>
+    public bool? IsPrivate => this._endpoint.IsPrivate(this);
 
     /// <inheritdoc/>
     public IReadOnlyList<RaatFormat> Formats => s_formats;

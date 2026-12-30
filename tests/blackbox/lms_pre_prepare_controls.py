@@ -3,7 +3,8 @@
 # SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""LMS controls arriving while a track is still before player Prepare."""
+"""LMS controls arriving while a track is still before player Prepare, and the volume of a new output: 0 until LMS is
+set to another level than the one it held."""
 
 from __future__ import annotations
 
@@ -119,7 +120,7 @@ def run(root: Path, binary: Path, sox: Path) -> None:
 
         wait_until(lambda: "prepare" in player.messages, 15, "track never reached Prepare")
         wait_until(lambda: "start" in player.messages, 15, "track never reached Start")
-        wait_until(lambda: any(message.get("type") == "volume" for message in player.wire_messages), 5, "queued audg was lost")
+        wait_until(lambda: any(message.get("type") == "volume" for message in player.wire_messages), 5, "the volume of the new output was not sent")
         prepare_messages = [message for message in player.wire_messages if message.get("type") == "prepare"]
         volume = [message for message in player.wire_messages if message.get("type") == "volume"]
         start_messages = [message for message in player.wire_messages if message.get("type") == "start"]
@@ -130,12 +131,16 @@ def run(root: Path, binary: Path, sox: Path) -> None:
             player.wire_messages,
         )
         check(prepare_messages[0]["epoch"] == volume[0]["epoch"] == start_messages[0]["epoch"], player.wire_messages)
-        check(volume[-1]["left_gain_q16_16"] == gain, volume)
-        check(volume[-1]["right_gain_q16_16"] == gain, volume)
+        check(volume[-1]["left_gain_q16_16"] == volume[-1]["right_gain_q16_16"] == 0, volume)
         check(lms.read_error is None, lms.read_error)
         check(player.error is None, player.error)
         server.wait_players(1)
         wait_until(lambda: player.messages.count("stop") >= 1, 10, "first track did not reach terminal stop")
+
+        # The next tracks play at the level LMS is set to from here on, once it has stood
+        gain = 21 * 65536 // 100
+        lms.send(audg(gain, gain))
+        time.sleep(1.2)
 
         # Quit during the same pre-Prepare window must cancel the source
         # without sending a terminal command for an epoch the player never saw.
@@ -157,8 +162,10 @@ def run(root: Path, binary: Path, sox: Path) -> None:
         lms.send(strm_start(third_http.port, b"p3421"))
         wait_until(lambda: player.messages.count("prepare") == 2, 15, "new Start did not work after pre-Prepare Quit")
         wait_until(lambda: player.messages.count("start") == 2, 15, "new Start did not reach player")
+        volume = [message for message in player.wire_messages if message.get("type") == "volume"]
+        check(volume[-1]["left_gain_q16_16"] == volume[-1]["right_gain_q16_16"] == gain, volume)
         check(lms.read_error is None, lms.read_error)
-        print("PASS LMS audg before Prepare is queued without reconnect and applied after Start")
+        print("PASS LMS audg before Prepare is queued without reconnect; a new output starts at 0 and takes the next level")
     except Exception as error:
         log = server.log_path.read_text(errors="replace") if server is not None else ""
         raise AssertionError(

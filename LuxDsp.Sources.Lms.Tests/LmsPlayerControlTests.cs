@@ -91,7 +91,7 @@ public sealed class LmsPlayerControlTests : IAsyncLifetime
             await context.Response.WriteAsync(Answer(terms));
         };
         this._control = new LmsPlayerControl(this._lms.Server, this._radioSources, NullLogger.Instance);
-        this._studio = this._control.Attach(new PlayerIdentity(StudioPlayer, "Studio", new MacAddress([0x02, 0, 0, 0, 0, 0x01])));
+        this._studio = this._control.Attach(new PlayerIdentity(StudioPlayer, "Studio", new MacAddress([0x02, 0, 0, 0, 0, 0x01]), false));
         await UntilAsync(() => this._control.Players.Current.Value.Count == 1);
     }
 

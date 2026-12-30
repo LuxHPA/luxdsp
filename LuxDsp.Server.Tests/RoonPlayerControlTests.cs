@@ -29,12 +29,13 @@ public sealed class RoonPlayerControlTests
             [1],
             SlimProtoTransport.Kind,
             player => new RoonSqueezeboxKey(player.Mac.ToArray()),
+            _ => { },
             new NoRecords(),
             NullLogger.Instance);
         await control.DisposeAsync();
 
         control.Follow("player").Dispose();
-        control.Attach(new PlayerIdentity("player", "Player", new MacAddress([2, 0, 0, 0, 0, 1]))).Dispose();
+        control.Attach(new PlayerIdentity("player", "Player", new MacAddress([2, 0, 0, 0, 0, 1]), false)).Dispose();
     }
 
     #endregion

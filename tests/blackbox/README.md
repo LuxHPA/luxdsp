@@ -58,7 +58,7 @@ Options of single scripts:
 | `group_notifications.py` | 140 gapless tracks with a slow LMS reader: one `STMs` per track, one `STMu`, and a Flush that reaches the player ahead of the pending events |
 | `live_hub.py` | The client of the live hub `/hubs/live` that `control_plane.py` uses: SignalR JSON over a WebSocket |
 | `lms_pipeline.py` | One case per run of the path LMS → HTTP source → sox_ng2 → player, and the fixtures the other scripts import (see below) |
-| `lms_pre_prepare_controls.py` | A volume and a Quit from LMS that arrive before the player has the `prepare` of the track |
+| `lms_pre_prepare_controls.py` | A volume and a Quit from LMS that arrive before the player has the `prepare` of the track, and the volume of a new output: 0 until LMS is set to another level than the one it held |
 | `process_budget.py` | Two players sharing one pipeline: the continuation of an encoded track of the first player plays while the second waits, and both receive their exact PCM |
 | `profile_api_harness.py` | The server fixture of the profile scripts; run directly, the profile and FIR impulse API: authentication, concurrency, text and WAV impulses, channel descriptions, deletion guards, size limit and path traversal |
 | `profile_channels.py` | Channel selection of profile elements in the response graph and at runtime, bounded and reaped startup probes of a hanging or noisy sox_ng2, and, with `--sox-old`, the refusal of a profile on an engine without `--channels` |

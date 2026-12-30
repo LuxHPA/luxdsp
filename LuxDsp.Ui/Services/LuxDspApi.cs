@@ -448,6 +448,25 @@ public sealed class LuxDspApi : ApiClient
         this.SendAsync<PlayerLogLevelView>(HttpMethod.Put, $"api/players/{Uri.EscapeDataString(playerId)}/log-level", this.Json(new PlayerLogLevelChange(level)), cancellationToken);
 
     /// <summary>
+    /// Whether the music server hides the zone of a player from its other apps
+    /// </summary>
+    /// <param name="playerId">The player</param>
+    /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>The zone</returns>
+    public Task<PrivateZoneView> GetPrivateZoneAsync(string playerId, CancellationToken cancellationToken = default) =>
+        this.SendAsync<PrivateZoneView>(HttpMethod.Get, $"api/players/{Uri.EscapeDataString(playerId)}/private-zone", null, cancellationToken);
+
+    /// <summary>
+    /// Makes the zone of a connected player private or not, which stops its playback
+    /// </summary>
+    /// <param name="playerId">The player</param>
+    /// <param name="isPrivate">Whether to make it private</param>
+    /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>The zone</returns>
+    public Task<PrivateZoneView> SetPrivateZoneAsync(string playerId, bool isPrivate, CancellationToken cancellationToken = default) =>
+        this.SendAsync<PrivateZoneView>(HttpMethod.Put, $"api/players/{Uri.EscapeDataString(playerId)}/private-zone", this.Json(new PrivateZoneChange(isPrivate)), cancellationToken);
+
+    /// <summary>
     /// The catalog of the profile elements; it is fixed while the server runs, so it is read once successfully
     /// </summary>
     /// <returns>The catalog</returns>

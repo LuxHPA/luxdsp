@@ -910,6 +910,27 @@ public sealed partial class PlayerRegistry
     }
 
     /// <summary>
+    /// The output the player plays on: the device it declares, whatever its formats
+    /// </summary>
+    /// <param name="playerId">The player</param>
+    /// <param name="generation">The connection of the player</param>
+    /// <returns>
+    /// The output; <see langword="null"/> when the connection is gone, before the player declares a device, and for the
+    /// output of an application, which owns its volume
+    /// </returns>
+    internal DeviceRef? OutputOf(string playerId, ulong generation)
+    {
+        lock (this._state)
+        {
+            if (!this._byPlayer.TryGetValue(playerId, out Entry? entry) || entry.Generation != generation)
+                return null;
+            return entry.Info.Device is DeviceInfo device && device.Backend.Kind != OutputBackendKind.External
+                ? new DeviceRef { Backend = device.Backend, Id = device.Id }
+                : null;
+        }
+    }
+
+    /// <summary>
     /// Records the path of a prepared track. A track prepared with a profile revision that has since been replaced
     /// does not count as applied. The path of the player follows from what it declared for that epoch.
     /// </summary>
@@ -2203,7 +2224,7 @@ public sealed partial class PlayerRegistry
         /// The player as the sources know it, with the MAC address derived from its id; only a named player reaches
         /// them
         /// </summary>
-        public PlayerIdentity Identity => new PlayerIdentity(this.Id, this.Name!, this.Mac);
+        public PlayerIdentity Identity => new PlayerIdentity(this.Id, this.Name!, this.Mac, this.SelfConfigured);
 
         /// <summary>
         /// The player id

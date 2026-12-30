@@ -181,6 +181,11 @@ public sealed partial class RoonPlayerControl : IPlayerControl
     private readonly Func<PlayerIdentity, RoonDeviceKey> _keyOf;
 
     /// <summary>
+    /// Gives a player the defaults of its transport, by id, before its device is enabled
+    /// </summary>
+    private readonly Action<string> _setDefaults;
+
+    /// <summary>
     /// The session of the connected Core, <see langword="null"/> while there is none
     /// </summary>
     private RoonSession? _session;
@@ -201,6 +206,7 @@ public sealed partial class RoonPlayerControl : IPlayerControl
     /// <param name="profileId">The id of the profile the library, the search and the playback belong to</param>
     /// <param name="transport">The transport of the devices</param>
     /// <param name="keyOf">The key of the device of a player on the transport</param>
+    /// <param name="setDefaults">Gives a player the defaults of its transport, by id, before its device is enabled</param>
     /// <param name="devices">Where the players whose device is set up are kept</param>
     /// <param name="logger">The log of the control</param>
     public RoonPlayerControl(
@@ -208,6 +214,7 @@ public sealed partial class RoonPlayerControl : IPlayerControl
         byte[] profileId,
         TransportKind transport,
         Func<PlayerIdentity, RoonDeviceKey> keyOf,
+        Action<string> setDefaults,
         IRoonDeviceRecords devices,
         ILogger logger)
     {
@@ -215,6 +222,7 @@ public sealed partial class RoonPlayerControl : IPlayerControl
         this._profileId = profileId;
         this._transport = transport;
         this._keyOf = keyOf;
+        this._setDefaults = setDefaults;
         this._devices = devices;
         this._logger = logger;
         this._running = Task.Run(this.ConnectLoopAsync);
@@ -1136,6 +1144,7 @@ public sealed partial class RoonPlayerControl : IPlayerControl
         deadline.CancelAfter(s_requestTimeout);
         try
         {
+            this._setDefaults(playerId);
             await session.EnableDeviceWithDefaultsAsync(key, name, deadline.Token);
             LogDeviceEnabled(this._logger, playerId);
         }

@@ -8,6 +8,7 @@ using LuxDsp.Engine.Players;
 using LuxDsp.Server.Live;
 using LuxDsp.Server.Logging;
 using LuxDsp.Server.Settings;
+using LuxDsp.Sources;
 using LuxHPA.Api.Json;
 using LuxHPA.Common.BaseModels;
 using LuxHPA.Protocol;
@@ -20,7 +21,7 @@ namespace LuxDsp.Server.Api;
 
 /// <summary>
 /// The players: the connected ones, the registered ones and their removal, profile assignment, the log lines the server
-/// keeps of each player and the log level saved for it
+/// keeps of each player, the log level saved for it and the privacy of its zone
 /// </summary>
 public static class PlayerEndpoints
 {
@@ -56,6 +57,10 @@ public static class PlayerEndpoints
         session.MapGetAndHead("/players/{id}/logs", GetLogs);
         session.MapGetAndHead("/players/{id}/log-level", GetLogLevelAsync);
         session.MapPut("/players/{id}/log-level", SetLogLevelAsync);
+        session.MapGetAndHead("/players/{id}/private-zone", (string id, SourceHost sources) => TypedResults.Json(
+            new M.PrivateZoneView(id, (sources.Active as IPrivateZoneSource)?.IsPrivate(id)),
+            ApiJsonContext.Relaxed.PrivateZoneView));
+        session.MapPut("/players/{id}/private-zone", SetPrivateZoneAsync);
     }
 
     #endregion
@@ -202,6 +207,21 @@ public static class PlayerEndpoints
         if (!await players.SetLogLevelAsync(id, EnumModels.Map<M.PlayerLogLevel, LogLevel>(level), http.RequestAborted))
             throw ApiError.NotFound("player");
         return TypedResults.Json(new M.PlayerLogLevelView(id, level), ApiJsonContext.Relaxed.PlayerLogLevelView);
+    }
+
+    /// <summary>
+    /// Makes the zone of a connected player private or not in its music server, which stops its playback
+    /// </summary>
+    /// <param name="id">The id of the player</param>
+    /// <param name="http">The request</param>
+    /// <param name="sources">The source of the players</param>
+    /// <returns>The zone</returns>
+    private static async Task<IResult> SetPrivateZoneAsync(string id, HttpContext http, SourceHost sources)
+    {
+        bool isPrivate = (await ApiJson.ReadAsync(http, ApiJsonContext.Relaxed.PrivateZoneChange)).Private;
+        if ((sources.Active as IPrivateZoneSource)?.SetPrivate(id, isPrivate) != true)
+            throw new ApiError(StatusCodes.Status409Conflict, "player_disconnected");
+        return TypedResults.Json(new M.PrivateZoneView(id, isPrivate), ApiJsonContext.Relaxed.PrivateZoneView);
     }
 
     #endregion

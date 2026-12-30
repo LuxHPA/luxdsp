@@ -4,6 +4,7 @@
 using Microsoft.Extensions.Logging;
 using LuxDsp.Sources;
 using LuxHPA.RoonBroker.Raat;
+using System.Collections.Concurrent;
 using System.Diagnostics.Tracing;
 using System.Reflection;
 
@@ -59,6 +60,11 @@ public sealed partial class RaatServer : IAsyncDisposable
     /// What each player keeps between its sessions, by player id
     /// </summary>
     private readonly Dictionary<string, RaatDeviceState> _states = new Dictionary<string, RaatDeviceState>();
+
+    /// <summary>
+    /// The last session of each player, by player id
+    /// </summary>
+    private readonly ConcurrentDictionary<string, RaatSession> _sessions = new ConcurrentDictionary<string, RaatSession>();
 
     /// <summary>
     /// Guards the endpoint and the states
@@ -118,18 +124,46 @@ public sealed partial class RaatServer : IAsyncDisposable
             this._endpoint ??= await this.OpenAsync(abandoned.Token);
             if (!this._states.TryGetValue(player.Id, out RaatDeviceState? state))
             {
-                state = new RaatDeviceState(player.Id, await this._devices.ReadAsync(player.Id, abandoned.Token), this._devices, this._logger);
+                state = new RaatDeviceState(player.Id, await this._devices.ReadConfigurationAsync(player.Id, abandoned.Token), this._devices, this._logger);
                 this._states.Add(player.Id, state);
             }
 
             RaatSession session = new RaatSession(player, state, this._volumeCurve, this._endpoint, this._logger);
             this._endpoint.Add(session);
-            return new Session(session, session);
+            this._sessions[player.Id] = session;
+            return new Session(session, session, session);
         }
         finally
         {
             this._gate.Release();
         }
+    }
+
+    /// <summary>
+    /// Reads whether the zone of a player is private
+    /// </summary>
+    /// <param name="playerId">The id of the player</param>
+    /// <returns>Whether it is; <see langword="null"/> while the player has no session</returns>
+    public bool? IsPrivate(string playerId) => this._sessions.GetValueOrDefault(playerId)?.IsPrivate;
+
+    /// <summary>
+    /// Makes the zone of a player private or not. A change stops its playback.
+    /// </summary>
+    /// <param name="playerId">The id of the player</param>
+    /// <param name="isPrivate">Whether to make it private</param>
+    /// <returns><see langword="false"/> while the player has no session</returns>
+    public bool SetPrivate(string playerId, bool isPrivate) =>
+        this._sessions.TryGetValue(playerId, out RaatSession? session) && session.SetPrivate(isPrivate);
+
+    /// <summary>
+    /// Gives a player the settings of its first activation: the zone of one that configures its own output is private,
+    /// since such a player is a personal device
+    /// </summary>
+    /// <param name="playerId">The id of the player</param>
+    public void SetDefaults(string playerId)
+    {
+        if (this._sessions.TryGetValue(playerId, out RaatSession? session) && session.SelfConfigured)
+            session.SetPrivate(true);
     }
 
     /// <summary>

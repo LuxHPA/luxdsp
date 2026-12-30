@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using Microsoft.Extensions.Logging;
+using OutputBackendKind = LuxHPA.Protocol.Messages.OutputBackendKind;
 
 namespace LuxDsp.Engine.Playback;
 
@@ -269,6 +270,15 @@ internal static partial class PlaybackLog
     /// <param name="gain">The Q16.16 gain</param>
     [LoggerMessage(Level = LogLevel.Debug, Message = "volume changed on the player's device neutral_volume={NeutralVolume} gain_q16_16={Gain}")]
     public static partial void DeviceVolumeChanged(ILogger logger, int neutralVolume, int gain);
+
+    /// <summary>
+    /// A player on an output where no level of the music server was set: its volume is 0
+    /// </summary>
+    /// <param name="logger">The log</param>
+    /// <param name="backend">The backend of the output</param>
+    /// <param name="device">The device of the output</param>
+    [LoggerMessage(Level = LogLevel.Information, Message = "new output of the player: volume 0 backend={Backend} device={Device}")]
+    public static partial void NewOutput(ILogger logger, OutputBackendKind backend, string? device);
 
     /// <summary>
     /// A player brought back to unity gain by the fixed output level of the source
