@@ -63,6 +63,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
         case FirfitElement firfit:
             ElementCatalog curveLimits = Limits(Catalog, "firfit");
             <div class="knots">
+                @* The filter has a centre tap: an even length takes the next odd one, as sox_ng2 designs it *@
+                <LuxNumberInput @key="@(new FieldKey(Element.Id, "Taps", 0))" TValue="uint" Label="@L["module.taps"]" Step="2" Min="@curveLimits.Taps!.Minimum" Max="@curveLimits.Taps.Maximum"
+                                Invalid="@(OutOfRange(firfit.Taps, curveLimits.Taps))"
+                                Value="@firfit.Taps" ValueChanged="@(value => Changed.InvokeAsync(firfit with { Taps = value | 1 }))" />
                 <table class="knot-table">
                     <thead>
                         <tr>
@@ -233,7 +237,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                     if (KnotFrequencyRefused(firfit.Knots, index, curveLimits.FrequencyHz!) || OutOfRange(firfit.Knots[index].GainDb, curveLimits.GainDb))
                         return false;
                 }
-                return true;
+                return !OutOfRange(firfit.Taps, curveLimits.Taps);
             case BiquadElement biquad:
                 return biquad.A0 != 0 && !BiquadUnstable(biquad);
             default:

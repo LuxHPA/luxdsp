@@ -145,11 +145,6 @@ internal static class Compiler
 {
     #region Constants
 
-    /// <summary>
-    /// Taps of the FIR that the sox_ng2 <c>firfit</c> effect designs at every rate
-    /// </summary>
-    private const uint FirfitTaps = 2047;
-
     #endregion
 
     #region Public methods
@@ -296,14 +291,14 @@ internal static class Compiler
             case FirfitElement firfit:
             {
                 // A linear-phase FIR whose delay `firfit` compensates, as `fir` does
-                List<string> effect = ["firfit"];
+                List<string> effect = ["firfit", "-n", firfit.Taps.ToString(CultureInfo.InvariantCulture)];
                 foreach (FirfitKnot knot in firfit.Knots)
                 {
                     effect.Add(Number(knot.FrequencyHz));
                     effect.Add(Number(knot.GainDb));
                 }
 
-                return stage with { Effects = [effect], Taps = FirfitTaps };
+                return stage with { Effects = [effect], Taps = firfit.Taps | 1 };
             }
             case BiquadElement biquad:
             {

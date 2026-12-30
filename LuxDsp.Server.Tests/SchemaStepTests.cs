@@ -56,6 +56,7 @@ public sealed class SchemaStepTests : IDisposable
         // Back to the first step: the rebuild copies the players from the columns the first step gave them
         await ExecuteAsync(
             before,
+            "DROP TABLE profile_firfit_elements",
             "DROP TABLE player_output_rates",
             "DROP TABLE output_backends",
             "DROP TABLE volume_controls",
@@ -72,6 +73,30 @@ public sealed class SchemaStepTests : IDisposable
         await new PlayerStore(after).RegisterAsync("player-d", null, false, Mac("player-d"), CancellationToken.None);
 
         Assert.Equal(4, await ScalarAsync(after, "SELECT id FROM registered_players WHERE player_key = 'player-d'"));
+    }
+
+    /// <summary>
+    /// An equalizer curve stored before the taps had a column comes back with the 2047 it was designed with
+    /// </summary>
+    [Fact]
+    public async Task TheCurvesStoredBeforeKeepTheirTaps()
+    {
+        string path = Path.Combine(this._directory, "luxdsp.sqlite3");
+        SqliteDatabase before = new SqliteDatabase(path);
+        await new EngineSchema().ApplyAsync(before);
+        await ExecuteAsync(
+            before,
+            "DROP TABLE profile_firfit_elements",
+            "INSERT INTO profiles (profile_key, revision, name, auto_headroom, headroom_db, updated_at) VALUES ('p', 1, 'P', 1, 0, 0)",
+            @"INSERT INTO profile_elements (profile_id, position, element_key, name, bypass, element_type_id)
+            SELECT p.id, t.id, t.name, t.name, 0, t.id FROM profiles AS p, element_types AS t WHERE t.name IN ('firfit', 'gain')",
+            "UPDATE schema_versions SET version = 2 WHERE name = 'engine'");
+
+        SqliteDatabase after = new SqliteDatabase(path);
+        await new EngineSchema().ApplyAsync(after);
+
+        Assert.Equal(1, await ScalarAsync(after, "SELECT COUNT(*) FROM profile_firfit_elements"));
+        Assert.Equal(2047, await ScalarAsync(after, "SELECT taps FROM profile_firfit_elements JOIN profile_elements AS e ON e.id = element_id WHERE e.element_key = 'firfit'"));
     }
 
     /// <summary>

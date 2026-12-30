@@ -67,7 +67,7 @@ public sealed class SoxEngine
         new RequiredEffect("allpass", ["--channels=list"]),
         new RequiredEffect("rate", ["-q", "-l", "-m", "-g", "-h", "-e", "-v", "-u", "-x", "-z", "-M/-I/-L", "-s", "-f"]),
         new RequiredEffect("fir", ["channels=coefs-file"]),
-        new RequiredEffect("firfit", ["<freq gain>"]),
+        new RequiredEffect("firfit", ["-n taps", "<freq gain>"]),
         new RequiredEffect("dither", ["-S", "-f name", "shibata-A0 to shibata-B6", "-a", "-p bits"]),
         new RequiredEffect("sdm", ["-f filter", "-t order", "-n num", "-l latency"]),
     ];

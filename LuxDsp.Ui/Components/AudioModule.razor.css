@@ -13,12 +13,12 @@
 .eq-fields { flex: 1 1 30rem; display: grid; grid-template-columns: minmax(8rem, 1.4fr) repeat(3, minmax(5rem, 1fr)); gap: var(--lux-space-12) var(--lux-space-16); align-items: end; }
 .crossfeed-fields { flex: 1 1 30rem; display: grid; grid-template-columns: minmax(8rem, 1.4fr) repeat(2, minmax(6rem, 1fr)); gap: var(--lux-space-12) var(--lux-space-16); align-items: end; }
 .module-fields > ::deep .value-field { flex: 0 1 13rem; }
-/* The knots of a curve: one row each, the frequency and the gain side by side. */
+/* A curve: its taps, then its knots, one row each, the frequency and the gain side by side. */
 .knots { flex: 1 1 100%; display: grid; justify-items: start; gap: var(--lux-space-8); }
 .knot-table { border-collapse: collapse; }
 .knot-table th { padding: 0 var(--lux-space-16) var(--lux-space-4) 0; text-align: start; }
 .knot-table td { padding: 0 var(--lux-space-16) var(--lux-space-8) 0; vertical-align: top; }
-.knot-table ::deep .lux-field { width: 10rem; }
+.knots ::deep .lux-field { width: 10rem; }
 /* The coefficients: the numerator on one row, the denominator on the next, each under its name. */
 .biquad-fields { flex: 1 1 100%; display: grid; grid-template-columns: repeat(3, minmax(6rem, 10rem)); gap: var(--lux-space-8) var(--lux-space-16); align-items: start; }
 .biquad-row-label { grid-column: 1 / -1; }
@@ -53,6 +53,6 @@
     .eq-fields > ::deep * { grid-column: span 3; }
   }
   .knot-table { width: 100%; }
-  .knot-table ::deep .lux-field { width: 100%; }
+  .knots ::deep .lux-field { width: 100%; }
   .biquad-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }

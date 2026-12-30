@@ -21,7 +21,8 @@ references computed here without SoX.
   of the frequency, flat beyond the first and the last knot, at zero phase:
   `firfit` designs a windowed FIR from it and compensates its delay, so the
   response follows the spline within the ripple of the window: 0.1 dB from
-  twice the first knot to the last, where the 2047 taps resolve the spline,
+  twice the first knot to the last, where the default 2047 taps resolve the
+  spline, and from closer to the first knot with more taps,
   and a phase of 0 up to rounding (1e-9 rad).
 - Crossfeed: the bs2b filters of libbs2b (`init()` and `cross_feed_d()` in
   src/bs2b.c) evaluated at the real rate: the direct path is the high boost,
@@ -291,22 +292,25 @@ def run(root: Path, binary: Path, sox: Path) -> None:
 
             # The equalizer curve follows the spline of its knots on every channel, at zero phase.
             knots = [(100.0, 0.0), (400.0, -4.0), (2_000.0, 3.0), (8_000.0, -2.0), (16_000.0, 1.0)]
-            curve = runtime_document([{"type": "firfit", "knots": [{"frequency_hz": hz, "gain_db": gain} for hz, gain in knots]}], "Curve")
-            response = ready(curve, {"kind": "chain"}, "curve")
             target = spline(knots)
-            worst_db = worst_phase = 0.0
-            for transfer in response["transfers"]:
-                if transfer["input_channel"] != transfer["output_channel"]:
-                    check(all(abs(complex(re, im)) < 1e-12 for re, im in zip(transfer["real"], transfer["imaginary"])), transfer)
-                    continue
-                for index, hz in enumerate(response["frequency_hz"]):
-                    # The 2047 taps resolve about 23 Hz at 48 kHz: the spline bends faster than that just above
-                    # the first knot.
-                    if 2 * knots[0][0] <= hz <= knots[-1][0]:
-                        worst_db = max(worst_db, abs(transfer["magnitude_db"][index] - target(hz)))
-                        worst_phase = max(worst_phase, abs(transfer["phase_rad"][index]))
-            check(worst_db <= 0.1 and worst_phase <= 1e-9, (worst_db, worst_phase))
-            errors["firfit (dB, rad)"] = max(worst_db, worst_phase)
+            # The taps resolve about 23 Hz at 48 kHz by default, and 3 Hz with 16383: the spline bends faster than the
+            # first just above the first knot.
+            for taps, first_hz in ((None, 2 * knots[0][0]), (16_383, 1.1 * knots[0][0])):
+                element: dict[str, Any] = {"type": "firfit", "knots": [{"frequency_hz": hz, "gain_db": gain} for hz, gain in knots]}
+                if taps is not None:
+                    element["taps"] = taps
+                response = ready(runtime_document([element], "Curve"), {"kind": "chain"}, f"curve-{taps}")
+                worst_db = worst_phase = 0.0
+                for transfer in response["transfers"]:
+                    if transfer["input_channel"] != transfer["output_channel"]:
+                        check(all(abs(complex(re, im)) < 1e-12 for re, im in zip(transfer["real"], transfer["imaginary"])), transfer)
+                        continue
+                    for index, hz in enumerate(response["frequency_hz"]):
+                        if first_hz <= hz <= knots[-1][0]:
+                            worst_db = max(worst_db, abs(transfer["magnitude_db"][index] - target(hz)))
+                            worst_phase = max(worst_phase, abs(transfer["phase_rad"][index]))
+                check(worst_db <= 0.1 and worst_phase <= 1e-9, (taps, worst_db, worst_phase))
+                errors[f"firfit {taps or 'default'} (dB, rad)"] = max(worst_db, worst_phase)
 
             # A 0 dB peak is a SoX null effect: still a finite, flat response.
             unity = runtime_document([{"type": "eq", "channels": "all", "shape": "peak", "frequency_hz": 1000.0, "q": 1.0, "gain_db": 0.0}], "Unity")

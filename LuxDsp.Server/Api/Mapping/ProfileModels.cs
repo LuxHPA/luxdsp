@@ -50,7 +50,8 @@ public static class ProfileModels
                     firfit.Id,
                     firfit.Name,
                     firfit.Bypass,
-                    [.. firfit.Knots.Select(knot => new M.FirfitKnot(knot.FrequencyHz, knot.GainDb))]),
+                    [.. firfit.Knots.Select(knot => new M.FirfitKnot(knot.FrequencyHz, knot.GainDb))],
+                    firfit.Taps),
                 BiquadElement biquad => new M.BiquadElement(
                     biquad.Id,
                     biquad.Name,
@@ -102,7 +103,8 @@ public static class ProfileModels
                     firfit.Id,
                     firfit.Name,
                     firfit.Bypass,
-                    [.. firfit.Knots.Select(knot => new FirfitKnot(knot.FrequencyHz, knot.GainDb))]),
+                    [.. firfit.Knots.Select(knot => new FirfitKnot(knot.FrequencyHz, knot.GainDb))],
+                    firfit.Taps),
                 M.BiquadElement biquad => new BiquadElement(
                     biquad.Id,
                     biquad.Name,

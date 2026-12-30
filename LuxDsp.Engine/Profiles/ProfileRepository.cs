@@ -375,16 +375,16 @@ public sealed class ProfileRepository : SqliteStore
         await ReadRowsAsync(
             connection,
             transaction,
-            @"SELECT e.id, e.profile_id, e.element_key, e.name, e.bypass, e.element_type_id, e.all_channels FROM profile_elements AS e
+            @"SELECT e.id, e.profile_id, e.element_key, e.name, e.bypass, e.all_channels FROM profile_elements AS e
             JOIN profiles AS p ON p.id = e.profile_id
             WHERE $id IS NULL OR p.profile_key = $id ORDER BY e.profile_id, e.position",
             id,
             reader =>
             {
                 Channels? channels = null;
-                if (!reader.IsDBNull(6))
-                    channels = reader.GetInt64(6) != 0 ? Channels.All : new Channels(channelLists.GetValueOrDefault(reader.GetInt64(0)) ?? []);
-                rows.Add(new ElementRow(reader.GetInt64(0), reader.GetInt64(1), reader.GetString(2), reader.GetString(3), reader.GetInt64(4) != 0, reader.GetInt64(5), channels));
+                if (!reader.IsDBNull(5))
+                    channels = reader.GetInt64(5) != 0 ? Channels.All : new Channels(channelLists.GetValueOrDefault(reader.GetInt64(0)) ?? []);
+                rows.Add(new ElementRow(reader.GetInt64(0), reader.GetInt64(1), reader.GetString(2), reader.GetString(3), reader.GetInt64(4) != 0, channels));
             });
         Dictionary<long, ElementRow> byId = rows.ToDictionary(row => row.Id);
 
@@ -483,6 +483,18 @@ public sealed class ProfileRepository : SqliteStore
         await ReadRowsAsync(
             connection,
             transaction,
+            @"SELECT t.element_id, t.taps FROM profile_firfit_elements AS t
+            JOIN profile_elements AS e ON e.id = t.element_id JOIN profiles AS p ON p.id = e.profile_id
+            WHERE $id IS NULL OR p.profile_key = $id",
+            id,
+            reader =>
+            {
+                ElementRow row = byId[reader.GetInt64(0)];
+                typed[row.Id] = new FirfitElement(row.Key, row.Name, row.Bypass, knots.GetValueOrDefault(row.Id) ?? [], checked((uint)reader.GetInt64(1)));
+            });
+        await ReadRowsAsync(
+            connection,
+            transaction,
             @"SELECT t.element_id, t.b0, t.b1, t.b2, t.a0, t.a1, t.a2 FROM profile_biquad_elements AS t
             JOIN profile_elements AS e ON e.id = t.element_id JOIN profiles AS p ON p.id = e.profile_id
             WHERE $id IS NULL OR p.profile_key = $id",
@@ -503,12 +515,7 @@ public sealed class ProfileRepository : SqliteStore
                     reader.GetDouble(6));
             });
 
-        // A curve has no table of its own: its knots are its columns
-        ILookup<long, Element> chains = rows.ToLookup(
-            row => row.ProfileId,
-            row => this.Domains.Name(EngineSchema.ElementTypes, row.TypeId) == EngineSchema.ElementFirfit
-                ? new FirfitElement(row.Key, row.Name, row.Bypass, knots.GetValueOrDefault(row.Id) ?? [])
-                : typed[row.Id]);
+        ILookup<long, Element> chains = rows.ToLookup(row => row.ProfileId, row => typed[row.Id]);
         List<Profile> profiles = new List<Profile>();
         await ReadRowsAsync(
             connection,
@@ -626,7 +633,6 @@ public sealed class ProfileRepository : SqliteStore
                         new CommandParameter("$gain", firfit.Knots[index].GainDb));
                     await knot.ExecuteNonQueryAsync();
                 }
-                continue;
             }
 
             await using SqliteCommand typed = element switch
@@ -667,6 +673,12 @@ public sealed class ProfileRepository : SqliteStore
                     new CommandParameter("$preset", this.Domains.Id(EngineSchema.CrossfeedPresets, crossfeed.Preset)),
                     new CommandParameter("$cutoff", crossfeed.CutoffHz),
                     new CommandParameter("$feed", crossfeed.FeedDb)),
+                FirfitElement curve => Command(
+                    connection,
+                    transaction,
+                    "INSERT INTO profile_firfit_elements (element_id, taps) VALUES ($element, $taps)",
+                    new CommandParameter("$element", elementId),
+                    new CommandParameter("$taps", (long)curve.Taps)),
                 BiquadElement biquad => Command(
                     connection,
                     transaction,
@@ -704,9 +716,8 @@ public sealed class ProfileRepository : SqliteStore
     /// <param name="Key">The id of the element in the document</param>
     /// <param name="Name">The name the user gave the element</param>
     /// <param name="Bypass">Whether the element is bypassed</param>
-    /// <param name="TypeId">The id of its type in <c>element_types</c></param>
     /// <param name="Channels">The channels of the types that have them; <see langword="null"/> for the others</param>
-    private sealed record ElementRow(long Id, long ProfileId, string Key, string Name, bool Bypass, long TypeId, Channels? Channels);
+    private sealed record ElementRow(long Id, long ProfileId, string Key, string Name, bool Bypass, Channels? Channels);
 
     #endregion
 }

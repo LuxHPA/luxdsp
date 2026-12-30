@@ -79,6 +79,12 @@ public sealed record ProfileDocument(
     public static readonly ValueBounds EqGainDb = new ValueBounds(-24.0, 24.0);
 
     /// <summary>
+    /// Accepted taps of an equalizer curve: from the minimum of sox_ng2 to the most whose coefficients
+    /// fit the export of the response analysis
+    /// </summary>
+    public static readonly ValueBounds FirfitTaps = new ValueBounds(11.0, 524_287.0);
+
+    /// <summary>
     /// Accepted delay, in milliseconds
     /// </summary>
     public static readonly ValueBounds DelayMs = new ValueBounds(0.0, 5_000.0);
@@ -245,6 +251,7 @@ public sealed record ProfileDocument(
                         throw Invalid("knots_not_increasing", new ErrorParameter("element", firfit.Id));
                 }
 
+                CheckRange(firfit.Taps, FirfitTaps, "taps", firfit.Id);
                 break;
             case BiquadElement biquad:
                 biquad.Channels.Validate(streamChannels, biquad.Id);
@@ -488,7 +495,8 @@ public sealed record CrossfeedElement(string Id, string Name, bool Bypass, Cross
 /// <param name="Name">The name the user gave the element</param>
 /// <param name="Bypass">Keeps the element in the document without compiling it</param>
 /// <param name="Knots">The knots, by strictly increasing frequency</param>
-public sealed record FirfitElement(string Id, string Name, bool Bypass, IReadOnlyList<FirfitKnot> Knots) : Element(Id, Name, Bypass);
+/// <param name="Taps">The length of the FIR at every working rate; sox_ng2 makes an even one odd</param>
+public sealed record FirfitElement(string Id, string Name, bool Bypass, IReadOnlyList<FirfitKnot> Knots, uint Taps) : Element(Id, Name, Bypass);
 
 /// <summary>
 /// A knot of an equalizer curve

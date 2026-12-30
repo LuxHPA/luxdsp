@@ -1674,6 +1674,9 @@
   <data name="module.removeKnot" xml:space="preserve">
     <value>Remove knot {0}</value>
   </data>
+  <data name="module.taps" xml:space="preserve">
+    <value>Taps</value>
+  </data>
   <data name="module.addKnot" xml:space="preserve">
     <value>Add knot</value>
   </data>
@@ -1862,6 +1865,9 @@
   </data>
   <data name="errors.fields.gain_db" xml:space="preserve">
     <value>Gain (dB)</value>
+  </data>
+  <data name="errors.fields.taps" xml:space="preserve">
+    <value>Taps</value>
   </data>
   <data name="errors.fields.delay_ms" xml:space="preserve">
     <value>Delay (ms)</value>

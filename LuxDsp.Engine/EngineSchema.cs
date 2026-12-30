@@ -632,6 +632,17 @@ public sealed class EngineSchema : DatabaseSchema
                 UNIQUE (player_id, rate_hz)
             ) STRICT",
         ]),
+        // The equalizer curves stored before keep the length they were designed with
+        new SchemaStep(
+        [
+            @"CREATE TABLE IF NOT EXISTS profile_firfit_elements (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                element_id INTEGER NOT NULL UNIQUE REFERENCES profile_elements(id) ON DELETE CASCADE,
+                taps INTEGER NOT NULL
+            ) STRICT",
+            @"INSERT INTO profile_firfit_elements (element_id, taps)
+            SELECT e.id, 2047 FROM profile_elements AS e JOIN element_types AS t ON t.id = e.element_type_id WHERE t.name = 'firfit'",
+        ]),
     ];
 
     /// <inheritdoc/>
