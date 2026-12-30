@@ -20,18 +20,18 @@ namespace LuxDsp.Sources.Roon;
 /// <remarks>
 /// The control connects to the Core at the host of the settings and connects again when the connection ends or a ping
 /// goes unanswered, waiting from 1 to 10 seconds. A Core counts as connected once it has pushed its services and has
-/// the profile of the settings. A LuxDSP player is known by the MAC address it announces on SlimProto, from the time
-/// it is attached: the Squeezebox device of the Core with exactly that MAC is the player's. The control sets the device
-/// up once in the life of the player: it enables a disabled device with the defaults of LuxDSP and, when the Core
-/// enables it without a name, names its zone after the player, as the Roon app asks for a name; it tries again on the
-/// next connection when that fails, and records the device as set up once it finds it enabled; from then on enabling
-/// or disabling it is the user's choice in Roon. The players are the LuxDSP players whose
-/// device is enabled and alone in its zone, named after its endpoint; every command, play and volume goes only to that
-/// zone, and a player that is not one fails with <see cref="ControlErrorKind.NotFound"/> before anything reaches the
-/// Core. After each change the Core pushes, the players and the snapshots of the followed players are read again from
-/// the objects of the session and published when they differ. The queue version is the count, the length and the
-/// current item of the queue, and the moves the control made in it. A queue edit names items by their positions in the
-/// queue as the Core lists it when the command arrives; a position past its end fails with
+/// the profile of the settings. A LuxDSP player is known by what it tells the Core about itself on the transport of the
+/// source, from the time it is attached: the audio device of the Core with exactly that key is the player's. The
+/// control sets the device up once in the life of the player on each transport: it enables a disabled device with the
+/// defaults of LuxDSP and, when the Core enables it without a name, names its zone after the player, as the Roon app
+/// asks for a name; it tries again on the next connection when that fails, and records the device as set up once it
+/// finds it enabled; from then on enabling or disabling it is the user's choice in Roon. The players are the LuxDSP
+/// players whose device is enabled and alone in its zone, named after its endpoint; every command, play and volume goes
+/// only to that zone, and a player that is not one fails with <see cref="ControlErrorKind.NotFound"/> before anything
+/// reaches the Core. After each change the Core pushes, the players and the snapshots of the followed players are read
+/// again from the objects of the session and published when they differ. The queue version is the count, the length and
+/// the current item of the queue, and the moves the control made in it. A queue edit names items by their positions in
+/// the queue as the Core lists it when the command arrives; a position past its end fails with
 /// <see cref="ControlErrorKind.NotFound"/>.
 /// </remarks>
 public sealed partial class RoonPlayerControl : IPlayerControl
@@ -135,7 +135,8 @@ public sealed partial class RoonPlayerControl : IPlayerControl
     private readonly Lock _gate = new Lock();
 
     /// <summary>
-    /// Wakes the reading of the players when the registered or followed players change
+    /// Wakes the reading of the players when the registered or followed players change. The disposal leaves it, since the
+    /// players and the feeds let go of the control after it.
     /// </summary>
     private readonly SemaphoreSlim _changed = new SemaphoreSlim(0);
 
@@ -170,6 +171,16 @@ public sealed partial class RoonPlayerControl : IPlayerControl
     private readonly IRoonDeviceRecords _devices;
 
     /// <summary>
+    /// The transport of the devices
+    /// </summary>
+    private readonly TransportKind _transport;
+
+    /// <summary>
+    /// The key of the device of a player on the transport
+    /// </summary>
+    private readonly Func<PlayerIdentity, RoonDeviceKey> _keyOf;
+
+    /// <summary>
     /// The session of the connected Core, <see langword="null"/> while there is none
     /// </summary>
     private RoonSession? _session;
@@ -188,12 +199,22 @@ public sealed partial class RoonPlayerControl : IPlayerControl
     /// </summary>
     /// <param name="host">The host of the Core</param>
     /// <param name="profileId">The id of the profile the library, the search and the playback belong to</param>
+    /// <param name="transport">The transport of the devices</param>
+    /// <param name="keyOf">The key of the device of a player on the transport</param>
     /// <param name="devices">Where the players whose device is set up are kept</param>
     /// <param name="logger">The log of the control</param>
-    public RoonPlayerControl(string host, byte[] profileId, IRoonDeviceRecords devices, ILogger logger)
+    public RoonPlayerControl(
+        string host,
+        byte[] profileId,
+        TransportKind transport,
+        Func<PlayerIdentity, RoonDeviceKey> keyOf,
+        IRoonDeviceRecords devices,
+        ILogger logger)
     {
         this._host = host;
         this._profileId = profileId;
+        this._transport = transport;
+        this._keyOf = keyOf;
         this._devices = devices;
         this._logger = logger;
         this._running = Task.Run(this.ConnectLoopAsync);
@@ -227,10 +248,10 @@ public sealed partial class RoonPlayerControl : IPlayerControl
     /// <inheritdoc/>
     public Task<QueuePage> GetQueueAsync(string playerId, int offset, int count, CancellationToken cancellationToken)
     {
-        byte[] mac = this.MacOf(playerId);
+        RoonDeviceKey key = this.KeyOf(playerId);
         return this.CallAsync(async (session, token) =>
         {
-            RoonOwnedZone zone = session.OwnedZone(mac);
+            RoonOwnedZone zone = session.OwnedZone(key);
             int moves;
             // Read before the items: a move in between leaves an older version, which the next snapshot replaces
             lock (this._gate)
@@ -266,10 +287,10 @@ public sealed partial class RoonPlayerControl : IPlayerControl
     /// <inheritdoc/>
     public Task ExecuteAsync(string playerId, PlayerCommand command, CancellationToken cancellationToken)
     {
-        byte[] mac = this.MacOf(playerId);
+        RoonDeviceKey key = this.KeyOf(playerId);
         return this.CallAsync(async (session, token) =>
         {
-            RoonOwnedZone zone = session.OwnedZone(mac);
+            RoonOwnedZone zone = session.OwnedZone(key);
             switch (command)
             {
                 case PlayerCommand.Play:
@@ -388,13 +409,13 @@ public sealed partial class RoonPlayerControl : IPlayerControl
     /// <inheritdoc/>
     public IPlayerLink Attach(PlayerIdentity player)
     {
-        byte[] mac = player.Mac.ToArray();
+        RoonDeviceKey key = this._keyOf(player);
         Registration registration;
         lock (this._gate)
         {
-            if (!this._registered.TryGetValue(player.Id, out registration!) || !registration.Mac.AsSpan().SequenceEqual(mac))
+            if (!this._registered.TryGetValue(player.Id, out registration!) || registration.Key != key)
             {
-                registration = new Registration(mac);
+                registration = new Registration(key);
                 this._registered[player.Id] = registration;
             }
 
@@ -403,7 +424,7 @@ public sealed partial class RoonPlayerControl : IPlayerControl
         }
 
         this.Wake();
-        return new RoonPlayerLink(this, player, mac, () => this.Detach(player.Id, registration), this._logger);
+        return new RoonPlayerLink(this, player, key, () => this.Detach(player.Id, registration), this._logger);
     }
 
     /// <summary>
@@ -424,11 +445,11 @@ public sealed partial class RoonPlayerControl : IPlayerControl
     #region Internal methods
 
     /// <summary>
-    /// The volume of the endpoint of the device with <paramref name="mac"/>, while it is in a zone of its own
+    /// The volume of the endpoint of the device with <paramref name="key"/>, while it is in a zone of its own
     /// </summary>
-    /// <param name="mac">The MAC address of the device</param>
+    /// <param name="key">The key of the device</param>
     /// <returns>The volume, <see langword="null"/> when it is not known, and whether the endpoint is muted</returns>
-    internal EndpointState EndpointVolume(byte[] mac)
+    internal EndpointState EndpointVolume(RoonDeviceKey key)
     {
         RoonSession? session;
         lock (this._gate)
@@ -438,7 +459,7 @@ public sealed partial class RoonPlayerControl : IPlayerControl
 
         try
         {
-            Endpoint? endpoint = session?.OwnedZone(mac).Endpoint;
+            Endpoint? endpoint = session?.OwnedZone(key).Endpoint;
             return new EndpointState(endpoint?.Volume, endpoint?.IsMuted == true);
         }
         catch (Exception error)
@@ -451,12 +472,12 @@ public sealed partial class RoonPlayerControl : IPlayerControl
     }
 
     /// <summary>
-    /// Whether the Squeezebox device with <paramref name="mac"/> is connected to the Core: also when more than one
+    /// Whether the device with <paramref name="key"/> is connected to the Core: also when more than one
     /// device has it, a fault that then stays visible
     /// </summary>
-    /// <param name="mac">The MAC address of the device</param>
+    /// <param name="key">The key of the device</param>
     /// <returns>Whether the device is connected</returns>
-    internal bool SqueezeboxConnected(byte[] mac)
+    internal bool DeviceConnected(RoonDeviceKey key)
     {
         RoonSession? session;
         lock (this._gate)
@@ -466,7 +487,7 @@ public sealed partial class RoonPlayerControl : IPlayerControl
 
         try
         {
-            return session?.ResolveSqueezebox(mac) is not null;
+            return session?.ResolveDevice(key) is not null;
         }
         catch (ObjectDisposedException)
         {
@@ -479,15 +500,15 @@ public sealed partial class RoonPlayerControl : IPlayerControl
     }
 
     /// <summary>
-    /// Sets the volume of the endpoint of the device with <paramref name="mac"/>, while it is in a zone of its own
+    /// Sets the volume of the endpoint of the device with <paramref name="key"/>, while it is in a zone of its own
     /// </summary>
-    /// <param name="mac">The MAC address of the device</param>
+    /// <param name="key">The key of the device</param>
     /// <param name="volume">The volume, 0 to 100</param>
     /// <returns>A task that completes once the Core took the volume</returns>
-    internal Task SetEndpointVolumeAsync(byte[] mac, int volume) =>
+    internal Task SetEndpointVolumeAsync(RoonDeviceKey key, int volume) =>
         this.CallAsync(async (session, token) =>
         {
-            await session.OwnedZone(mac).SetVolumeAsync(volume, token);
+            await session.OwnedZone(key).SetVolumeAsync(volume, token);
             return true;
         }, CancellationToken.None);
 
@@ -656,16 +677,16 @@ public sealed partial class RoonPlayerControl : IPlayerControl
     }
 
     /// <summary>
-    /// The MAC address of a LuxDSP player attached to the control
+    /// The key of the device of a LuxDSP player attached to the control
     /// </summary>
     /// <param name="playerId">The id of the player</param>
-    /// <returns>The MAC address</returns>
+    /// <returns>The key</returns>
     /// <exception cref="ControlException">The player is not attached</exception>
-    private byte[] MacOf(string playerId)
+    private RoonDeviceKey KeyOf(string playerId)
     {
         lock (this._gate)
         {
-            return this._registered.GetValueOrDefault(playerId)?.Mac
+            return this._registered.GetValueOrDefault(playerId)?.Key
                    ?? throw new ControlException(ControlErrorKind.NotFound, $"unknown player {playerId}");
         }
     }
@@ -828,7 +849,7 @@ public sealed partial class RoonPlayerControl : IPlayerControl
         // Without the records no device is enabled: one the user disabled would be enabled again
         try
         {
-            setUp = new HashSet<string>(await this._devices.SetUpAsync(this._stop.Token), StringComparer.Ordinal);
+            setUp = new HashSet<string>(await this._devices.SetUpAsync(this._transport, this._stop.Token), StringComparer.Ordinal);
         }
         catch (DbException error)
         {
@@ -965,14 +986,14 @@ public sealed partial class RoonPlayerControl : IPlayerControl
         {
             string playerId = entry.Key;
             Registration registration = entry.Value;
-            RoonSqueezeboxIdentity? identity;
+            RoonDeviceIdentity? identity;
             Zone zone;
             Endpoint endpoint;
             string name;
 
             try
             {
-                identity = session.ResolveSqueezebox(registration.Mac);
+                identity = session.ResolveDevice(registration.Key);
             }
             catch (InvalidDataException error)
             {
@@ -982,13 +1003,13 @@ public sealed partial class RoonPlayerControl : IPlayerControl
                 continue;
             }
 
-            this.SetUpDevice(session, playerId, registration.Mac, registration.Name, identity?.Enabled);
+            this.SetUpDevice(session, playerId, registration.Key, registration.Name, identity?.Enabled);
             if (identity is null || identity.Enabled != true || !identity.HasExclusiveZone)
                 continue;
 
             try
             {
-                RoonOwnedZone owned = session.OwnedZone(registration.Mac);
+                RoonOwnedZone owned = session.OwnedZone(registration.Key);
                 zone = owned.Zone;
                 endpoint = owned.Endpoint;
             }
@@ -1018,10 +1039,10 @@ public sealed partial class RoonPlayerControl : IPlayerControl
     /// </summary>
     /// <param name="session">The session of the connected Core</param>
     /// <param name="playerId">The id of the player</param>
-    /// <param name="mac">The MAC address of its device</param>
+    /// <param name="key">The key of its device</param>
     /// <param name="name">The name of the player, the name of the zone of a device enabled without one</param>
     /// <param name="enabled">Whether the device is enabled; <see langword="null"/> while the device or its state is missing</param>
-    private void SetUpDevice(RoonSession session, string playerId, byte[] mac, string name, bool? enabled)
+    private void SetUpDevice(RoonSession session, string playerId, RoonDeviceKey key, string name, bool? enabled)
     {
         DeviceStep step;
 
@@ -1044,7 +1065,7 @@ public sealed partial class RoonPlayerControl : IPlayerControl
         }
         else if (step == DeviceStep.Enable)
         {
-            _ = this.EnableAsync(session, playerId, mac, name);
+            _ = this.EnableAsync(session, playerId, key, name);
         }
     }
 
@@ -1099,16 +1120,16 @@ public sealed partial class RoonPlayerControl : IPlayerControl
     /// </summary>
     /// <param name="session">The session of the connected Core</param>
     /// <param name="playerId">The id of the player</param>
-    /// <param name="mac">The MAC address of its device</param>
+    /// <param name="key">The key of its device</param>
     /// <param name="name">The name of the player</param>
     /// <returns>A task that completes once the device is enabled or the enabling failed</returns>
-    private async Task EnableAsync(RoonSession session, string playerId, byte[] mac, string name)
+    private async Task EnableAsync(RoonSession session, string playerId, RoonDeviceKey key, string name)
     {
         using CancellationTokenSource deadline = CancellationTokenSource.CreateLinkedTokenSource(this._stop.Token);
         deadline.CancelAfter(s_requestTimeout);
         try
         {
-            await session.EnableSqueezeboxWithDefaultsAsync(mac, name, deadline.Token);
+            await session.EnableDeviceWithDefaultsAsync(key, name, deadline.Token);
             LogDeviceEnabled(this._logger, playerId);
         }
         catch (Exception error)
@@ -1129,7 +1150,7 @@ public sealed partial class RoonPlayerControl : IPlayerControl
     {
         try
         {
-            await this._devices.MarkSetUpAsync(playerId, this._stop.Token);
+            await this._devices.MarkSetUpAsync(playerId, this._transport, this._stop.Token);
         }
         catch (Exception error)
         {
@@ -1262,13 +1283,13 @@ public sealed partial class RoonPlayerControl : IPlayerControl
     /// <summary>
     /// A LuxDSP player attached to the control
     /// </summary>
-    /// <param name="mac">The MAC address the player announces on SlimProto</param>
-    private sealed class Registration(byte[] mac)
+    /// <param name="key">The key of its device</param>
+    private sealed class Registration(RoonDeviceKey key)
     {
         /// <summary>
-        /// The MAC address the player announces on SlimProto
+        /// The key of its device
         /// </summary>
-        public byte[] Mac { get; } = mac;
+        public RoonDeviceKey Key { get; } = key;
 
         /// <summary>
         /// The name of the player, as it last attached

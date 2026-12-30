@@ -14,8 +14,8 @@ namespace LuxDsp.Server.Data;
 
 /// <summary>
 /// The schema of the server's tables: the row of the instance in <c>runtime_settings</c> with the tables of its source,
-/// the radio sources of the LMS players, the players whose Roon device is set up, the devices of the remote access and
-/// the sessions of the web interface
+/// the radio sources of the LMS players, the players whose Roon device is set up, the RAAT devices of the players, the
+/// devices of the remote access and the sessions of the web interface
 /// </summary>
 public sealed class ServerSchema : DatabaseSchema
 {
@@ -174,6 +174,25 @@ public sealed class ServerSchema : DatabaseSchema
         new SchemaStep(
         [
             "INSERT INTO transport_kinds (name) VALUES ('raat')",
+            "ALTER TABLE runtime_settings ADD COLUMN server_key TEXT",
+            @"CREATE TABLE IF NOT EXISTS raat_devices (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                player_id INTEGER NOT NULL UNIQUE REFERENCES registered_players(id) ON DELETE CASCADE,
+                volume INTEGER NOT NULL,
+                muted INTEGER NOT NULL,
+                configuration TEXT
+            ) STRICT",
+            // A Roon device is set up once on each transport: the ones already set up are Squeezebox devices
+            @"CREATE TABLE roon_devices_set_up_rebuilt (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                player_id INTEGER NOT NULL REFERENCES registered_players(id) ON DELETE CASCADE,
+                transport_kind_id INTEGER NOT NULL REFERENCES transport_kinds(id),
+                UNIQUE (player_id, transport_kind_id)
+            ) STRICT",
+            @"INSERT INTO roon_devices_set_up_rebuilt (id, player_id, transport_kind_id)
+                SELECT id, player_id, (SELECT id FROM transport_kinds WHERE name = 'slimproto') FROM roon_devices_set_up",
+            "DROP TABLE roon_devices_set_up",
+            "ALTER TABLE roon_devices_set_up_rebuilt RENAME TO roon_devices_set_up",
         ]),
     ];
 
@@ -190,13 +209,14 @@ public sealed class ServerSchema : DatabaseSchema
 
     /// <summary>
     /// The row of the instance, at revision 1, with the engine on one thread of the CPU, no source and no failures,
-    /// which every store of the server then reads and updates
+    /// which every store of the server then reads and updates, and the identity of the installation
     /// </summary>
     protected override IReadOnlyList<string> InitialRows { get; } =
     [
         $@"INSERT INTO runtime_settings (revision, max_pipelines, multi_threaded, engine_backend_id, wrong_passwords, wrong_codes)
             SELECT 1, {SettingsStore.DefaultMaxPipelines}, 0, (SELECT id FROM engine_backends WHERE name = '{BackendCpu}'), 0, 0
             WHERE NOT EXISTS (SELECT 1 FROM runtime_settings)",
+        "UPDATE runtime_settings SET server_key = lower(hex(randomblob(16))) WHERE server_key IS NULL",
     ];
 
     #endregion

@@ -4,7 +4,6 @@
 using Microsoft.Extensions.Logging;
 using LuxDsp.Sources;
 using LuxHPA.RoonBroker.Raat;
-using System.Collections.Concurrent;
 using System.Diagnostics.Tracing;
 using System.Reflection;
 
@@ -18,11 +17,6 @@ public sealed partial class RaatServer : IAsyncDisposable
     #region Static fields
 
     /// <summary>
-    /// The identity of LuxDSP in the Core
-    /// </summary>
-    private static readonly Guid s_id = new Guid("5b7c1c1e-6f0b-4b52-9a53-0d8f6f4f2a10");
-
-    /// <summary>
     /// How long the name of the Core may take to resolve
     /// </summary>
     private static readonly TimeSpan s_resolveTimeout = TimeSpan.FromSeconds(10);
@@ -30,6 +24,11 @@ public sealed partial class RaatServer : IAsyncDisposable
     #endregion
 
     #region Fields
+
+    /// <summary>
+    /// The identity of LuxDSP in the Core
+    /// </summary>
+    private readonly Guid _id;
 
     /// <summary>
     /// The host of the Core
@@ -40,6 +39,11 @@ public sealed partial class RaatServer : IAsyncDisposable
     /// The curve of the volumes the Core sets
     /// </summary>
     private readonly VolumeCurve _volumeCurve;
+
+    /// <summary>
+    /// Where the devices are kept
+    /// </summary>
+    private readonly IRaatDeviceRecords _devices;
 
     /// <summary>
     /// Free when no server has an endpoint open
@@ -54,10 +58,10 @@ public sealed partial class RaatServer : IAsyncDisposable
     /// <summary>
     /// What each player keeps between its sessions, by player id
     /// </summary>
-    private readonly ConcurrentDictionary<string, RaatDeviceState> _states = new ConcurrentDictionary<string, RaatDeviceState>();
+    private readonly Dictionary<string, RaatDeviceState> _states = new Dictionary<string, RaatDeviceState>();
 
     /// <summary>
-    /// Guards the endpoint
+    /// Guards the endpoint and the states
     /// </summary>
     private readonly SemaphoreSlim _gate = new SemaphoreSlim(1);
 
@@ -78,14 +82,18 @@ public sealed partial class RaatServer : IAsyncDisposable
     /// <summary>
     /// Creates the server without opening its endpoint
     /// </summary>
+    /// <param name="id">The identity of LuxDSP in the Core</param>
     /// <param name="host">The host of the Core</param>
     /// <param name="volumeCurve">The curve of the volumes the Core sets</param>
+    /// <param name="devices">Where the devices are kept</param>
     /// <param name="owner">Free when no server has an endpoint open</param>
     /// <param name="logger">The logger</param>
-    internal RaatServer(string host, VolumeCurve volumeCurve, SemaphoreSlim owner, ILogger logger)
+    internal RaatServer(Guid id, string host, VolumeCurve volumeCurve, IRaatDeviceRecords devices, SemaphoreSlim owner, ILogger logger)
     {
+        this._id = id;
         this._host = host;
         this._volumeCurve = volumeCurve;
+        this._devices = devices;
         this._owner = owner;
         this._logger = logger;
     }
@@ -108,12 +116,13 @@ public sealed partial class RaatServer : IAsyncDisposable
         {
             abandoned.Token.ThrowIfCancellationRequested();
             this._endpoint ??= await this.OpenAsync(abandoned.Token);
-            RaatSession session = new RaatSession(
-                player,
-                this._states.GetOrAdd(player.Id, _ => new RaatDeviceState()),
-                this._volumeCurve,
-                this._endpoint,
-                this._logger);
+            if (!this._states.TryGetValue(player.Id, out RaatDeviceState? state))
+            {
+                state = new RaatDeviceState(player.Id, await this._devices.ReadAsync(player.Id, abandoned.Token), this._devices, this._logger);
+                this._states.Add(player.Id, state);
+            }
+
+            RaatSession session = new RaatSession(player, state, this._volumeCurve, this._endpoint, this._logger);
             this._endpoint.Add(session);
             return new Session(session, session);
         }
@@ -137,6 +146,9 @@ public sealed partial class RaatServer : IAsyncDisposable
 
             this._endpoint.Dispose();
             this._endpoint = null;
+            // Before the next server reads them
+            foreach (RaatDeviceState state in this._states.Values)
+                await state.DisposeAsync();
             this._owner.Release();
         }
         finally
@@ -164,8 +176,8 @@ public sealed partial class RaatServer : IAsyncDisposable
             return new RaatEndpoint(new RaatEndpointSettings
             {
                 Core = await HostAddress.ResolveAsync(this._host, timeout.Token),
-                Id = s_id,
-                MachineId = s_id,
+                Id = this._id,
+                MachineId = this._id,
                 MachineName = Environment.MachineName,
                 Vendor = "Lux High Precision Audio",
                 Model = "LuxDSP",

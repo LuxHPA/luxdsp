@@ -5,6 +5,8 @@ using Microsoft.Data.Sqlite;
 using LuxDsp.Engine;
 using LuxDsp.Engine.Players;
 using LuxDsp.Server.Data;
+using LuxDsp.Transports.Raat;
+using LuxDsp.Transports.SlimProto;
 using LuxHPA.Common.Database;
 using LuxHPA.Protocol.Identity;
 
@@ -73,18 +75,25 @@ public sealed class SchemaStepTests : IDisposable
     }
 
     /// <summary>
-    /// The transport added by the second step of the server schema leaves the source stored before on its transport
+    /// The second step of the server schema leaves the source stored before on its transport and the devices set up
+    /// before as Squeezebox devices, and gives the installation an identity that stays
     /// </summary>
     [Fact]
-    public async Task TheNewTransportKeepsTheStoredOne()
+    public async Task TheRaatTransportKeepsWhatWasStored()
     {
         string path = Path.Combine(this._directory, "luxdsp.sqlite3");
         SqliteDatabase before = new SqliteDatabase(path);
         await new EngineSchema().ApplyAsync(before);
         await new ServerSchema().ApplyAsync(before);
+        await new PlayerStore(before).RegisterAsync("player-a", null, false, Mac("player-a"), CancellationToken.None);
         await ExecuteAsync(
             before,
             "UPDATE runtime_settings SET transport_kind_id = (SELECT id FROM transport_kinds WHERE name = 'slimproto'), slimproto_port = 3483",
+            "DROP TABLE raat_devices",
+            "DROP TABLE roon_devices_set_up",
+            "CREATE TABLE roon_devices_set_up (id INTEGER PRIMARY KEY AUTOINCREMENT, player_id INTEGER NOT NULL UNIQUE REFERENCES registered_players(id) ON DELETE CASCADE) STRICT",
+            "INSERT INTO roon_devices_set_up (player_id) SELECT id FROM registered_players",
+            "ALTER TABLE runtime_settings DROP COLUMN server_key",
             "DELETE FROM transport_kinds WHERE name = 'raat'",
             "UPDATE schema_versions SET version = 1 WHERE name = 'server'");
 
@@ -92,10 +101,42 @@ public sealed class SchemaStepTests : IDisposable
         await new EngineSchema().ApplyAsync(after);
         await new ServerSchema().ApplyAsync(after);
 
-        Assert.Equal(1, await ScalarAsync(after, "SELECT COUNT(*) FROM transport_kinds WHERE name = 'raat'"));
         Assert.Equal(1, await ScalarAsync(
             after,
             "SELECT COUNT(*) FROM runtime_settings JOIN transport_kinds ON transport_kinds.id = transport_kind_id WHERE name = 'slimproto' AND slimproto_port = 3483"));
+        RoonDeviceRecordStore devices = new RoonDeviceRecordStore(after);
+        Assert.Equal(["player-a"], await devices.SetUpAsync(SlimProtoTransport.Kind, CancellationToken.None));
+        Assert.Empty(await devices.SetUpAsync(RaatTransport.Kind, CancellationToken.None));
+        await devices.MarkSetUpAsync("player-a", RaatTransport.Kind, CancellationToken.None);
+        Assert.Equal(["player-a"], await devices.SetUpAsync(RaatTransport.Kind, CancellationToken.None));
+
+        RaatDeviceStore raat = new RaatDeviceStore(after);
+        Guid server = await raat.ReadServerIdAsync(CancellationToken.None);
+        await new ServerSchema().ApplyAsync(after);
+        Assert.NotEqual(Guid.Empty, server);
+        Assert.Equal(server, await raat.ReadServerIdAsync(CancellationToken.None));
+    }
+
+    /// <summary>
+    /// The device of a player comes back as it was last stored, and a player that is gone stores nothing
+    /// </summary>
+    [Fact]
+    public async Task TheRaatDeviceComesBackAsStored()
+    {
+        SqliteDatabase database = new SqliteDatabase(Path.Combine(this._directory, "luxdsp.sqlite3"));
+        await new EngineSchema().ApplyAsync(database);
+        await new ServerSchema().ApplyAsync(database);
+        await new PlayerStore(database).RegisterAsync("player-a", null, false, Mac("player-a"), CancellationToken.None);
+        RaatDeviceStore store = new RaatDeviceStore(database);
+        RaatDeviceRecord last = new RaatDeviceRecord(12, true, "{\"volume\":{}}");
+
+        Assert.Null(await store.ReadAsync("player-a", CancellationToken.None));
+        await store.SaveAsync("player-a", new RaatDeviceRecord(7, false, null));
+        Assert.Equal(new RaatDeviceRecord(7, false, null), await store.ReadAsync("player-a", CancellationToken.None));
+        await store.SaveAsync("player-a", last);
+        await store.SaveAsync("player-b", last);
+        Assert.Equal(last, await store.ReadAsync("player-a", CancellationToken.None));
+        Assert.Equal(1, await ScalarAsync(database, "SELECT COUNT(*) FROM raat_devices"));
     }
 
     /// <summary>

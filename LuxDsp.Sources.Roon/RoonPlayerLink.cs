@@ -3,14 +3,15 @@
 
 using Microsoft.Extensions.Logging;
 using LuxDsp.Control;
+using LuxHPA.RoonBroker;
 using System.Threading.Channels;
 
 namespace LuxDsp.Sources.Roon;
 
 /// <summary>
 /// A LuxDSP player known to the control of Roon, which sends the volumes the player takes on its device to Roon as the
-/// volume of the endpoint of its Squeezebox device. Roon answers a volume that changes the one of the endpoint with one
-/// <c>audg</c>, of the gain of volume 0 while the endpoint is muted, and a volume equal to the one of the endpoint with
+/// volume of the endpoint of its device. Roon answers a volume that changes the one of the endpoint with one volume on
+/// the stream, of the gain of volume 0 while the endpoint is muted, and a volume equal to the one of the endpoint with
 /// none, so such a volume is not sent. A volume waiting to be sent gives way to a newer one. Disposing stops the sending
 /// once the volume already queued is sent.
 /// </summary>
@@ -24,9 +25,9 @@ internal sealed partial class RoonPlayerLink : IPlayerLink
     private readonly RoonPlayerControl _control;
 
     /// <summary>
-    /// The MAC address of the player on SlimProto
+    /// The key of the device of the player
     /// </summary>
-    private readonly byte[] _mac;
+    private readonly RoonDeviceKey _key;
 
     /// <summary>
     /// Called once when the link is disposed
@@ -52,13 +53,13 @@ internal sealed partial class RoonPlayerLink : IPlayerLink
     /// </summary>
     /// <param name="control">The control that reaches the endpoint</param>
     /// <param name="player">The player</param>
-    /// <param name="mac">The MAC address of the player on SlimProto</param>
+    /// <param name="key">The key of the device of the player</param>
     /// <param name="closed">Called once when the link is disposed</param>
     /// <param name="logger">The log of the volumes sent</param>
-    public RoonPlayerLink(RoonPlayerControl control, PlayerIdentity player, byte[] mac, Action closed, ILogger logger)
+    public RoonPlayerLink(RoonPlayerControl control, PlayerIdentity player, RoonDeviceKey key, Action closed, ILogger logger)
     {
         this._control = control;
-        this._mac = mac;
+        this._key = key;
         this._closed = closed;
         _ = Task.Run(() => this.SendVolumesAsync(player, logger));
     }
@@ -70,8 +71,8 @@ internal sealed partial class RoonPlayerLink : IPlayerLink
     /// <inheritdoc/>
     public int? Send(int volume)
     {
-        RoonPlayerControl.EndpointState endpoint = this._control.EndpointVolume(this._mac);
-        if (endpoint.Volume == volume || !this._control.SqueezeboxConnected(this._mac))
+        RoonPlayerControl.EndpointState endpoint = this._control.EndpointVolume(this._key);
+        if (endpoint.Volume == volume || !this._control.DeviceConnected(this._key))
             return null;
 
         this._volumes.Writer.TryWrite(volume);
@@ -93,19 +94,18 @@ internal sealed partial class RoonPlayerLink : IPlayerLink
     #region Private methods
 
     /// <summary>
-    /// The reason Roon did not take a volume, for <see cref="Failure"/>: none while the Squeezebox of the player is not
-    /// connected to Roon, as while the player is paused or reconnects, since Roon then has no endpoint to take it and
-    /// sends its own volume once the Squeezebox connects
+    /// The reason Roon did not take a volume, for <see cref="Failure"/>: none while the device of the player is not
+    /// connected to Roon, as while the player is paused or reconnects, since Roon then has no endpoint to take it
     /// </summary>
     /// <param name="kind">How the request failed</param>
-    /// <param name="squeezeboxConnected">Whether the Squeezebox of the player is connected to Roon</param>
+    /// <param name="deviceConnected">Whether the device of the player is connected to Roon</param>
     /// <returns><c>roon_unreachable</c>, <c>roon_volume_not_sent</c>, or <see langword="null"/></returns>
-    private static string? FailureOf(ControlErrorKind kind, bool squeezeboxConnected)
+    private static string? FailureOf(ControlErrorKind kind, bool deviceConnected)
     {
         if (kind == ControlErrorKind.Unavailable)
             return "roon_unreachable";
 
-        return squeezeboxConnected ? "roon_volume_not_sent" : null;
+        return deviceConnected ? "roon_volume_not_sent" : null;
     }
 
     /// <summary>
@@ -121,7 +121,7 @@ internal sealed partial class RoonPlayerLink : IPlayerLink
         {
             try
             {
-                await this._control.SetEndpointVolumeAsync(this._mac, volume);
+                await this._control.SetEndpointVolumeAsync(this._key, volume);
                 LogVolumeSent(logger, player.Id, volume);
                 if (this.Failure.Current.Value is not null)
                     this.Failure.Publish(null);
@@ -129,7 +129,7 @@ internal sealed partial class RoonPlayerLink : IPlayerLink
             catch (ControlException error)
             {
                 LogVolumeNotSent(logger, player.Id, volume, error.Message);
-                this.Failure.Publish(FailureOf(error.Kind, this._control.SqueezeboxConnected(this._mac)));
+                this.Failure.Publish(FailureOf(error.Kind, this._control.DeviceConnected(this._key)));
             }
         }
     }

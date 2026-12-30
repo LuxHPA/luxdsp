@@ -125,14 +125,14 @@ public sealed partial class RoonPlayerControl
     /// <inheritdoc/>
     public Task<Page<CatalogItem>> GetFavoritesAsync(string playerId, int offset, int count, CancellationToken cancellationToken)
     {
-        this.MacOf(playerId);
+        this.KeyOf(playerId);
         return Task.FromResult(new Page<CatalogItem>(offset, s_favorites.Length, [.. Slice(s_favorites, offset, count)]));
     }
 
     /// <inheritdoc/>
     public async Task<CatalogFolder> GetFolderAsync(string playerId, string folderRef, int offset, int count, CancellationToken cancellationToken)
     {
-        this.MacOf(playerId);
+        this.KeyOf(playerId);
         string kind = folderRef.Split(':')[0];
         switch (kind)
         {
@@ -152,7 +152,7 @@ public sealed partial class RoonPlayerControl
     /// <inheritdoc/>
     public Task<Page<Service>> GetServicesAsync(string playerId, int offset, int count, CancellationToken cancellationToken)
     {
-        this.MacOf(playerId);
+        this.KeyOf(playerId);
         return this.CallAsync((session, _) =>
         {
             List<Service> services =
@@ -168,7 +168,7 @@ public sealed partial class RoonPlayerControl
     /// <inheritdoc/>
     public async Task<CatalogDetail> GetServiceAsync(string playerId, string serviceRef, int offset, int count, CancellationToken cancellationToken)
     {
-        this.MacOf(playerId);
+        this.KeyOf(playerId);
         StreamingService service = await this.LoggedInAsync(ValueOf(serviceRef, "service"), serviceRef, cancellationToken);
         List<CatalogItem> items =
         [

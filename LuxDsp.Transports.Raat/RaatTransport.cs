@@ -14,6 +14,11 @@ public sealed class RaatTransport
     #region Fields
 
     /// <summary>
+    /// Where the devices are kept
+    /// </summary>
+    private readonly IRaatDeviceRecords _devices;
+
+    /// <summary>
     /// The logger of the endpoints
     /// </summary>
     private readonly ILogger _logger;
@@ -30,9 +35,13 @@ public sealed class RaatTransport
     /// <summary>
     /// Creates the transport
     /// </summary>
+    /// <param name="serverId">The identity of this installation of LuxDSP, the same at every start</param>
+    /// <param name="devices">Where the devices are kept</param>
     /// <param name="logger">The logger of the endpoints</param>
-    public RaatTransport(ILogger logger)
+    public RaatTransport(Guid serverId, IRaatDeviceRecords devices, ILogger logger)
     {
+        this.ServerId = serverId;
+        this._devices = devices;
         this._logger = logger;
     }
 
@@ -47,11 +56,24 @@ public sealed class RaatTransport
     /// <param name="host">The host of the Core, a name or an IPv4 address</param>
     /// <param name="volumeCurve">The curve that gives the gain of each volume the Core sets</param>
     /// <returns>The server, which the caller disposes</returns>
-    public RaatServer Serve(string host, VolumeCurve volumeCurve) => new RaatServer(host, volumeCurve, this._endpoint, this._logger);
+    public RaatServer Serve(string host, VolumeCurve volumeCurve) =>
+        new RaatServer(this.ServerId, host, volumeCurve, this._devices, this._endpoint, this._logger);
+
+    /// <summary>
+    /// The id of the device of a player, from its MAC
+    /// </summary>
+    /// <param name="player">The player</param>
+    /// <returns>The id</returns>
+    public static Guid DeviceIdOf(PlayerIdentity player) => new Guid(0, 0, 0, [0, 0, .. player.Mac.ToArray()]);
 
     #endregion
 
     #region Properties
+
+    /// <summary>
+    /// The identity of this installation of LuxDSP, by which a Core knows its devices
+    /// </summary>
+    public Guid ServerId { get; }
 
     /// <summary>
     /// The kind of the transport, as the settings name it

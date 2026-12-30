@@ -121,35 +121,35 @@ public sealed partial class RoonPlayerControl
     /// <inheritdoc/>
     public Task<Page<Artist>> SearchArtistsAsync(string playerId, string text, int offset, int count, CancellationToken cancellationToken)
     {
-        this.MacOf(playerId);
+        this.KeyOf(playerId);
         return this.ArtistsAsync(MainPerformers(LibrarySort.Name, text), offset, count, cancellationToken);
     }
 
     /// <inheritdoc/>
     public Task<Page<Album>> SearchAlbumsAsync(string playerId, string text, int offset, int count, CancellationToken cancellationToken)
     {
-        this.MacOf(playerId);
+        this.KeyOf(playerId);
         return this.AlbumsAsync(new AlbumQueryCriteria { Ordering = AlbumsBy(LibrarySort.Name), TextFilter = text }, offset, count, cancellationToken);
     }
 
     /// <inheritdoc/>
     public Task<Page<Track>> SearchTracksAsync(string playerId, string text, int offset, int count, CancellationToken cancellationToken)
     {
-        this.MacOf(playerId);
+        this.KeyOf(playerId);
         return this.TracksAsync(new TrackQueryCriteria { TextFilter = text, Ordering = TracksBy(LibrarySort.Name) }, offset, count, cancellationToken);
     }
 
     /// <inheritdoc/>
     public Task<Page<Playlist>> SearchPlaylistsAsync(string playerId, string text, int offset, int count, CancellationToken cancellationToken)
     {
-        this.MacOf(playerId);
+        this.KeyOf(playerId);
         return this.PlaylistsAsync(text, offset, count, cancellationToken);
     }
 
     /// <inheritdoc/>
     public Task<Page<Genre>> SearchGenresAsync(string playerId, string text, int offset, int count, CancellationToken cancellationToken)
     {
-        this.MacOf(playerId);
+        this.KeyOf(playerId);
         return this.GenresAsync(text, offset, count, cancellationToken);
     }
 
@@ -196,14 +196,14 @@ public sealed partial class RoonPlayerControl
     /// <inheritdoc/>
     public Task<Page<Album>> GetFavoriteAlbumsAsync(string playerId, int offset, int count, CancellationToken cancellationToken)
     {
-        this.MacOf(playerId);
+        this.KeyOf(playerId);
         return this.AlbumsAsync(new AlbumQueryCriteria { Ordering = AlbumsBy(LibrarySort.Name), RequireIsFavorite = true }, offset, count, cancellationToken);
     }
 
     /// <inheritdoc/>
     public async Task<CatalogDetail> GetRadioAsync(string playerId, int offset, int count, CancellationToken cancellationToken)
     {
-        this.MacOf(playerId);
+        this.KeyOf(playerId);
         return new CatalogDetail(await this.StationsAsync(offset, count, cancellationToken));
     }
 
@@ -352,13 +352,13 @@ public sealed partial class RoonPlayerControl
     /// <inheritdoc/>
     public async Task<PlayResult> PlayAsync(string playerId, ItemPlay play, CancellationToken cancellationToken)
     {
-        byte[] mac = this.MacOf(playerId);
+        RoonDeviceKey key = this.KeyOf(playerId);
         if (play.From is not null && play.Action != ItemAction.PlayNow)
             throw new ControlException(ControlErrorKind.NotSupported, "only playing now starts from a track");
 
         await this.CallAsync(async (session, token) =>
         {
-            RoonOwnedZone zone = session.OwnedZone(mac);
+            RoonOwnedZone zone = session.OwnedZone(key);
             if (play.Action == ItemAction.StartRadio)
             {
                 await this.StartRadioAsync(session, zone, play.Ref, token);

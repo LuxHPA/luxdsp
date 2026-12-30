@@ -120,7 +120,11 @@ try
     // The sources of the server, one provider per kind, each with the transports it uses; built before the settings,
     // which only take the sources they register
     SlimProtoTransport slimProto = new SlimProtoTransport(serverLog.CreateLogger(typeof(SlimProtoTransport).FullName!));
-    RaatTransport raat = new RaatTransport(serverLog.CreateLogger(typeof(RaatTransport).FullName!));
+    RaatDeviceStore raatDevices = new RaatDeviceStore(database);
+    RaatTransport raat = new RaatTransport(
+        await raatDevices.ReadServerIdAsync(CancellationToken.None),
+        raatDevices,
+        serverLog.CreateLogger(typeof(RaatTransport).FullName!));
     LmsRadioSourceStore radioSources = new LmsRadioSourceStore(database);
     ISourceProvider[] sourceProviders =
     [

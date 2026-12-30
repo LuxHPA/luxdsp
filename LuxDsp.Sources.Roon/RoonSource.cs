@@ -5,12 +5,13 @@ using Microsoft.Extensions.Logging;
 using LuxDsp.Control;
 using LuxDsp.Transports.Raat;
 using LuxDsp.Transports.SlimProto;
+using LuxHPA.RoonBroker;
 
 namespace LuxDsp.Sources.Roon;
 
 /// <summary>
 /// A running Roon: its players take the stream over SlimProto as Squeezebox devices or over RAAT as audio devices of
-/// the Core. The control, when the settings have one, takes the volumes of the Squeezebox devices.
+/// the Core. The control, when the settings have one, knows the players by those devices.
 /// </summary>
 internal sealed class RoonSource : IControlSource
 {
@@ -40,18 +41,24 @@ internal sealed class RoonSource : IControlSource
     /// <param name="logger">The log of the control</param>
     public RoonSource(RoonSourceSettings settings, SlimProtoTransport slimProto, RaatTransport raat, IRoonDeviceRecords devices, ILogger logger)
     {
+        TransportKind kind;
+        Func<PlayerIdentity, RoonDeviceKey> keyOf;
         if (settings.Transport is SlimProtoSettings transport)
         {
+            kind = SlimProtoTransport.Kind;
+            keyOf = player => new RoonSqueezeboxKey(player.Mac.ToArray());
             SlimProtoServer server = new SlimProtoServer(settings.Host, transport.Port, this.VolumeCurve);
             this._connect = (player, cancellation) => slimProto.ConnectAsync(server, player, cancellation);
         }
         else
         {
+            kind = RaatTransport.Kind;
+            keyOf = player => new RoonRaatKey(raat.ServerId, RaatTransport.DeviceIdOf(player));
             this._raat = raat.Serve(settings.Host, this.VolumeCurve);
             this._connect = this._raat.ConnectAsync;
         }
         this.Control = settings.Control is RoonControlSettings control
-            ? new RoonPlayerControl(settings.Host, Convert.FromHexString(control.ProfileId), devices, logger)
+            ? new RoonPlayerControl(settings.Host, Convert.FromHexString(control.ProfileId), kind, keyOf, devices, logger)
             : null;
     }
 
@@ -61,8 +68,7 @@ internal sealed class RoonSource : IControlSource
 
     /// <inheritdoc/>
     public ISourcePlayer Attach(PlayerIdentity player) =>
-        // The control knows the players by their Squeezebox device
-        new SourcePlayer(cancel => this._connect(player, cancel), this._raat is null ? this.Control?.Attach(player) : null);
+        new SourcePlayer(cancel => this._connect(player, cancel), this.Control?.Attach(player));
 
     /// <inheritdoc/>
     public async ValueTask DisposeAsync()

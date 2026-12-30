@@ -108,7 +108,7 @@ internal sealed partial class RaatSession : ICommandSource, IReportSink, IRaatPl
         this._volumeCurve = volumeCurve;
         this._endpoint = endpoint;
         this._logger = logger;
-        this.Id = new Guid(0, 0, 0, [0, 0, .. player.Mac.ToArray()]);
+        this.Id = RaatTransport.DeviceIdOf(player);
         this.ApplyVolume(state.Volume);
     }
 
