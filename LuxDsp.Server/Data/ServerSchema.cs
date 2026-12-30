@@ -178,8 +178,6 @@ public sealed class ServerSchema : DatabaseSchema
             @"CREATE TABLE IF NOT EXISTS raat_devices (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 player_id INTEGER NOT NULL UNIQUE REFERENCES registered_players(id) ON DELETE CASCADE,
-                volume INTEGER NOT NULL,
-                muted INTEGER NOT NULL,
                 configuration TEXT
             ) STRICT",
             // A Roon device is set up once on each transport: the ones already set up are Squeezebox devices

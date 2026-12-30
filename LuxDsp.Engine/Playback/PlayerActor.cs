@@ -56,6 +56,7 @@ internal sealed class PlayerActor
     /// <param name="slots">The streams that may play at once</param>
     /// <param name="joined">The player in the source, released when the actor ends</param>
     /// <param name="curve">The volume curve of the music server</param>
+    /// <param name="output">The output of the player and the level held on it</param>
     /// <param name="logger">The log of the actor</param>
     public PlayerActor(
         ActivePlayer active,
@@ -67,6 +68,7 @@ internal sealed class PlayerActor
         PipelineSlots slots,
         ISourcePlayer joined,
         VolumeCurve curve,
+        OutputLevel output,
         ILogger logger)
     {
         this.Active = active;
@@ -78,6 +80,7 @@ internal sealed class PlayerActor
         this.Slots = slots;
         this._joined = joined;
         this._curve = curve;
+        this.Output = output;
         this.Logger = logger;
     }
 
@@ -132,7 +135,7 @@ internal sealed class PlayerActor
             if (session is not null)
             {
                 this.Registry.SetSourceStatus(this.Active.Id, this.Active.Generation, true, null);
-                MusicServerVolume volume = new MusicServerVolume(this._curve, joined.VolumeReturn);
+                MusicServerVolume volume = new MusicServerVolume(this._curve, joined.VolumeReturn, session.VolumeReturn);
                 Connection connection = new Connection(this, session, volume, cancel);
                 try
                 {
@@ -297,6 +300,11 @@ internal sealed class PlayerActor
     /// The streams that may play at once
     /// </summary>
     public PipelineSlots Slots { get; }
+
+    /// <summary>
+    /// The output of the player and the level held on it
+    /// </summary>
+    public OutputLevel Output { get; }
 
     /// <summary>
     /// The log of the actor

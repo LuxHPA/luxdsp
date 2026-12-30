@@ -183,6 +183,16 @@ internal sealed class Connection
     private Gains? _blockedVolume;
 
     /// <summary>
+    /// The device volume is the volume 0 of an output where no level of the music server was set
+    /// </summary>
+    private bool _newOutput;
+
+    /// <summary>
+    /// The adjustable levels of the music server in this session
+    /// </summary>
+    private readonly SettledLevels _levels = new SettledLevels();
+
+    /// <summary>
     /// The observation of the player still to be turned into group boundary notifications
     /// </summary>
     private PendingGroupObservation? _pendingObservation;
@@ -256,6 +266,12 @@ internal sealed class Connection
         this._deviceVolumeUnreported = this._deviceLevel is not null;
         if (pendingVolume is PendingVolume pending)
             this._deviceVolume = new Gains(pending.Left, pending.Right);
+        if (this._actor.Output.Untouched && this._deviceVolume is Gains found)
+        {
+            this._deviceVolume = null;
+            this._deviceVolumeUnreported = false;
+            await registry.ClearDeviceVolumeAsync(active, found.Left, found.Right);
+        }
 
         using SessionWaits waits = new SessionWaits(this._cancel, wake.NotifyWaiters, failureSeen, volumeSeen, lifecycleSeen);
         Exception ended;
@@ -263,6 +279,8 @@ internal sealed class Connection
         {
             while (true)
             {
+                await this.FollowOutputAsync(this._sourceFixed);
+                this.TakeChosenLevel();
                 this.ReportDeviceVolume();
                 await this.AdvanceAsync();
                 WireU64? streamId = this._current?.StreamId;
@@ -311,12 +329,70 @@ internal sealed class Connection
     #region Private methods
 
     /// <summary>
-    /// Tells the source the volume set on the device of the player, once the source has sent a command
+    /// Follows the output of the player: on one where no level of the music server was set the volume is 0 at once, a
+    /// device volume no level of the music server exceeds until it holds it
+    /// </summary>
+    /// <param name="fixedLevel">The source holds the output level fixed, which plays at unity on any output</param>
+    /// <returns>A task that completes once the volume is 0 on a new output</returns>
+    /// <exception cref="InvalidOperationException">The player refused the volume</exception>
+    private async Task FollowOutputAsync(bool fixedLevel)
+    {
+        ActivePlayer active = this._actor.Active;
+        OutputLevel level = this._actor.Output;
+        if (this._actor.Registry.OutputOf(active.Id, active.Generation) is not DeviceRef output)
+            return;
+
+        level.Follow(output);
+        if (level.Held || this._newOutput || fixedLevel)
+            return;
+
+        PlaybackLog.NewOutput(this._actor.Logger, output.Backend.Kind, output.Id);
+        Gains? earlier = this._deviceVolume;
+        SourceVolume lowest = this._musicServerVolume.Lowest;
+        Gains silent = new Gains(lowest.GainQ16_16, lowest.GainQ16_16);
+        this._newOutput = true;
+        this._deviceVolume = silent;
+        this._deviceLevel = lowest.NeutralVolume;
+        this._deviceVolumeUnreported = true;
+        this._blockedVolume = null;
+        this._levels.Restart();
+        this.TakeVolume(silent, lowest.NeutralVolume, false);
+        if (earlier is Gains device)
+            await this._actor.Registry.ClearDeviceVolumeAsync(active, device.Left, device.Right);
+    }
+
+    /// <summary>
+    /// Ends the volume 0 of a new output on the level a music server that cannot be told a volume was set to since
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The player refused the volume</exception>
+    private void TakeChosenLevel()
+    {
+        if (!this._newOutput || this._musicServerVolume.TellsNewOutput || this._levels.Chosen() is not SessionCommand.Volume chosen)
+            return;
+
+        this._newOutput = false;
+        this._actor.Output.Held = true;
+        this._deviceVolume = null;
+        this._deviceVolumeUnreported = false;
+        this.TakeVolume(new Gains((int)chosen.Left, (int)chosen.Right), chosen.NeutralVolume, false);
+    }
+
+    /// <summary>
+    /// Tells the source the volume set on the device of the player, or the volume 0 of a new output, once the source
+    /// has sent a command
     /// </summary>
     private void ReportDeviceVolume()
     {
         if (!this.SourceHeard || !this._deviceVolumeUnreported)
             return;
+
+        // A music server that holds the output level fixed has no volume to take: its first adjustable level tells. One
+        // the player is not connected to yet is told in a later turn.
+        if (this._newOutput)
+        {
+            this._deviceVolumeUnreported = !this._levels.Heard || !this._musicServerVolume.Reset();
+            return;
+        }
 
         this._deviceVolumeUnreported = false;
         if (this._deviceVolume is not null && this._deviceLevel is int level && this._musicServerVolume.Send(level) is SourceVolume adopted)
@@ -500,7 +576,7 @@ internal sealed class Connection
 
                 if (message is not null)
                 {
-                    this.OnPlayerEvent(message, streamId);
+                    await this.OnPlayerEventAsync(message, streamId);
                     return;
                 }
             }
@@ -836,18 +912,25 @@ internal sealed class Connection
         ILogger logger = this._actor.Logger;
         bool fixedLevel = volume.Fixed;
         Gains gains = new Gains((int)volume.Left, (int)volume.Right);
+        // The output may have changed since the turn began: its first level finds the volume 0 in place
+        await this.FollowOutputAsync(fixedLevel);
+        if (!fixedLevel)
+            this._levels.Received(volume);
         switch (this._musicServerVolume.Received(volume))
         {
             case VolumeEcho.Echo:
                 PlaybackLog.VolumeEchoed(logger, Math.Max(gains.Left, gains.Right));
                 return;
-            case VolumeEcho.Confirmation:
+            // While the volume 0 of a new output is still to be sent, the echo is that of an earlier volume
+            case VolumeEcho.Confirmation when !this._newOutput || !this._deviceVolumeUnreported:
                 // The music server holds the device volume: LuxDSP stops capping its volumes
                 PlaybackLog.LatestVolumeEchoed(logger, Math.Max(gains.Left, gains.Right));
                 if (this._deviceVolume is Gains held)
                 {
                     this._deviceVolume = null;
                     PlaybackLog.DeviceVolumeHeld(logger, held.Left, held.Right);
+                    this._actor.Output.Held |= this._newOutput;
+                    this._newOutput = false;
                     await this._actor.Registry.ClearDeviceVolumeAsync(active, held.Left, held.Right);
                 }
                 return;
@@ -863,13 +946,14 @@ internal sealed class Connection
                 PlaybackLog.DeviceVolumeReplaced(logger, device.Left, device.Right);
                 await this._actor.Registry.ClearDeviceVolumeAsync(active, device.Left, device.Right);
             }
+            this._newOutput = false;
             this._deviceVolumeUnreported = false;
             this._blockedVolume = null;
         }
         // Until the source holds the device volume, a higher gain is a level of the source older than the device, and
         // the device volume is told to the source again. A lower one passes and leaves the wait as it is: LMS lowers
         // the volume on its way back up to its own level when it mutes and fades.
-        else if (this._musicServerVolume.TwoWay
+        else if ((this._musicServerVolume.TwoWay || this._newOutput)
             && this._deviceVolume is Gains device
             && Math.Max(gains.Left, gains.Right) > Math.Min(device.Left, device.Right))
         {
@@ -882,17 +966,28 @@ internal sealed class Connection
 
         // A repeat of the stored gains has nothing to apply, since every stored value is forwarded here or when the
         // next track is prepared
-        if (this._volume == gains && this._sourceFixed == fixedLevel)
-            return;
+        if (this._volume != gains || this._sourceFixed != fixedLevel)
+            this.TakeVolume(gains, volume.NeutralVolume, fixedLevel);
+    }
 
+    /// <summary>
+    /// Makes a volume the one of the player: the playing track gets it at once, and the next ones when prepared
+    /// </summary>
+    /// <param name="gains">The gains of the two channels</param>
+    /// <param name="neutralVolume">The neutral volume that goes with the gains</param>
+    /// <param name="fixedLevel">The output level is fixed</param>
+    /// <exception cref="InvalidOperationException">The player refused the volume</exception>
+    private void TakeVolume(Gains gains, int neutralVolume, bool fixedLevel)
+    {
         this._volume = gains;
-        this._sourceVolume = volume.NeutralVolume;
+        this._sourceVolume = neutralVolume;
         this._sourceFixed = fixedLevel;
         this._volumeReported = false;
         if (this._current is CurrentTrack track && track.Prepared)
         {
-            PlaybackLog.VolumeForwarded(logger, track.Epoch.Value, gains.Left, gains.Right, volume.NeutralVolume, fixedLevel, false);
-            this.ApplyVolume(track.Epoch, gains, volume.NeutralVolume, fixedLevel, false, "apply volume");
+            PlaybackLog.VolumeForwarded(
+                this._actor.Logger, track.Epoch.Value, gains.Left, gains.Right, neutralVolume, fixedLevel, false);
+            this.ApplyVolume(track.Epoch, gains, neutralVolume, fixedLevel, false, "apply volume");
         }
     }
 
@@ -970,7 +1065,7 @@ internal sealed class Connection
                     if (track.Epoch != prepared.Epoch)
                         break;
 
-                    this.OnPrepared(track, prepared);
+                    await this.OnPreparedAsync(track, prepared);
                     return;
                 case TrackEvent.Swapping swapping:
                     this.OnSwapping(track, swapping);
@@ -1038,12 +1133,14 @@ internal sealed class Connection
     /// </summary>
     /// <param name="track">The current track</param>
     /// <param name="prepared">The event of the epoch prepared</param>
+    /// <returns>A task that completes once the epoch is taken</returns>
     /// <exception cref="InvalidOperationException">The player refused a command; the event stays unacknowledged</exception>
-    private void OnPrepared(CurrentTrack track, TrackEvent.Prepared prepared)
+    private async Task OnPreparedAsync(CurrentTrack track, TrackEvent.Prepared prepared)
     {
         ActivePlayer active = this._actor.Active;
         try
         {
+            await this.FollowOutputAsync(this._sourceFixed);
             if (this._volume is Gains volume)
             {
                 PlaybackLog.VolumeForwarded(this._actor.Logger, prepared.Epoch.Value, volume.Left, volume.Right, this._sourceVolume, this._sourceFixed, this._volumeReported);
@@ -1187,8 +1284,9 @@ internal sealed class Connection
     /// </summary>
     /// <param name="message">The message</param>
     /// <param name="streamId">The stream of the current track, if any</param>
+    /// <returns>A task that completes once the message is applied</returns>
     /// <exception cref="InvalidOperationException">The player rejected a control or failed fatally</exception>
-    private void OnPlayerEvent(ControlMessage message, WireU64? streamId)
+    private async Task OnPlayerEventAsync(ControlMessage message, WireU64? streamId)
     {
         ILogger logger = this._actor.Logger;
         switch (message)
@@ -1199,7 +1297,11 @@ internal sealed class Connection
                 this._writer.Ir(ir.Code, ir.PlayerJiffies);
                 break;
             case ControlMessage.DeviceVolumeChanged changed:
-                this.OnDeviceVolumeChanged(changed.NeutralVolume);
+                await this.OnDeviceVolumeChangedAsync(changed.NeutralVolume);
+                break;
+            // The volume sent, not the level the player took from its device while it opened
+            case ControlMessage.VolumeApplied applied when this._volume == new Gains(applied.LeftGainQ16_16, applied.RightGainQ16_16):
+                this._actor.Output.Applied = true;
                 break;
             case ControlMessage.PlaybackStatus status:
                 if (this._current is not CurrentTrack track || track.Epoch != status.Epoch || track.Failed)
@@ -1258,7 +1360,8 @@ internal sealed class Connection
     /// it held meanwhile and then with the device volume: none of them reaches the player above the device
     /// </summary>
     /// <param name="neutralVolume">The neutral volume of the level</param>
-    private void OnDeviceVolumeChanged(int neutralVolume)
+    /// <returns>A task that completes once the level is taken or let go</returns>
+    private async Task OnDeviceVolumeChangedAsync(int neutralVolume)
     {
         int gain = this._actor.Active.Handle.DeviceGain(neutralVolume);
         PlaybackLog.DeviceVolumeChanged(this._actor.Logger, neutralVolume, gain);
@@ -1275,8 +1378,19 @@ internal sealed class Connection
             return;
         }
 
+        // The level a device was left at was not set on this output, and a music server that cannot be told the level
+        // of a new output would go back over it: the volume in force stays
+        OutputLevel output = this._actor.Output;
+        if (output.Untouched || (this._newOutput && !this._musicServerVolume.TwoWay))
+        {
+            await this._actor.Registry.ClearDeviceVolumeAsync(this._actor.Active, gain, gain);
+            return;
+        }
+
         if (this._deviceVolume is null || this._deviceLevel != neutralVolume)
         {
+            output.Held |= this._newOutput;
+            this._newOutput = false;
             this._deviceVolume = new Gains(gain, gain);
             this._deviceLevel = neutralVolume;
             this._deviceVolumeUnreported = true;

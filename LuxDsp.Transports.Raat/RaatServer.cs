@@ -124,14 +124,14 @@ public sealed partial class RaatServer : IAsyncDisposable
             this._endpoint ??= await this.OpenAsync(abandoned.Token);
             if (!this._states.TryGetValue(player.Id, out RaatDeviceState? state))
             {
-                state = new RaatDeviceState(player.Id, await this._devices.ReadAsync(player.Id, abandoned.Token), this._devices, this._logger);
+                state = new RaatDeviceState(player.Id, await this._devices.ReadConfigurationAsync(player.Id, abandoned.Token), this._devices, this._logger);
                 this._states.Add(player.Id, state);
             }
 
             RaatSession session = new RaatSession(player, state, this._volumeCurve, this._endpoint, this._logger);
             this._endpoint.Add(session);
             this._sessions[player.Id] = session;
-            return new Session(session, session);
+            return new Session(session, session, session);
         }
         finally
         {

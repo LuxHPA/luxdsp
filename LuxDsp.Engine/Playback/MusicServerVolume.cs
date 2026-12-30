@@ -8,8 +8,8 @@ namespace LuxDsp.Engine.Playback;
 /// <summary>
 /// The volume of the music server during one session of a player: the levels the player takes on its device go back to
 /// the music server, and the volumes the music server sets on the stream are told apart from the echoes of those
-/// levels. Without a return to the music server the player follows its volume one way, so every volume of the music
-/// server is a command. Called from the loop of the session only.
+/// levels. The volume 0 of a new output goes to the music server too. Without a return to the music server the player
+/// follows its volume one way, so every volume of the music server is a command. Called from the loop of the session only.
 /// </summary>
 internal sealed class MusicServerVolume
 {
@@ -24,6 +24,11 @@ internal sealed class MusicServerVolume
     /// Where the levels of the player go back to the music server; <see langword="null"/> when they do not
     /// </summary>
     private readonly IVolumeReturn? _return;
+
+    /// <summary>
+    /// Where the volume of a new output goes to the music server; <see langword="null"/> when it cannot be told
+    /// </summary>
+    private readonly IVolumeReturn? _resetReturn;
 
     /// <summary>
     /// The volumes sent whose gain has not come back yet
@@ -45,10 +50,15 @@ internal sealed class MusicServerVolume
     /// </summary>
     /// <param name="curve">The volume curve of the music server</param>
     /// <param name="volumeReturn">Where the levels of the player go back to the music server, if anywhere</param>
-    public MusicServerVolume(VolumeCurve curve, IVolumeReturn? volumeReturn)
+    /// <param name="sessionReturn">
+    /// Where the session itself tells the music server the volume of a new output, in place of
+    /// <paramref name="volumeReturn"/>
+    /// </param>
+    public MusicServerVolume(VolumeCurve curve, IVolumeReturn? volumeReturn, IVolumeReturn? sessionReturn)
     {
         this._curve = curve;
         this._return = volumeReturn;
+        this._resetReturn = sessionReturn ?? volumeReturn;
         this._echoes = new VolumeEchoes(curve);
         this.Failure = volumeReturn?.Failure ?? new Watch<string?>(null);
     }
@@ -78,6 +88,19 @@ internal sealed class MusicServerVolume
     }
 
     /// <summary>
+    /// Sends the music server volume 0, the one of a new output, and waits for its echo
+    /// </summary>
+    /// <returns>Whether the volume goes to the music server, which then answers with its echo</returns>
+    public bool Reset()
+    {
+        if (this._resetReturn?.Send(0) is not int echo)
+            return false;
+
+        this._echoes.Sent(echo);
+        return true;
+    }
+
+    /// <summary>
     /// Tells a volume the music server sets on the stream: a change between a fixed and an adjustable output level is a
     /// command, and otherwise the larger gain of the two channels tells a command from the echo of a volume sent
     /// </summary>
@@ -86,9 +109,6 @@ internal sealed class MusicServerVolume
     public VolumeEcho Received(SessionCommand.Volume volume)
     {
         bool? lastFixed = this._fixed;
-
-        if (this._return is null)
-            return VolumeEcho.Command;
 
         this._fixed = volume.Fixed;
         if (lastFixed != volume.Fixed)
@@ -105,6 +125,17 @@ internal sealed class MusicServerVolume
     /// Whether the levels of the player go back to the music server
     /// </summary>
     public bool TwoWay => this._return is not null;
+
+    /// <summary>
+    /// Whether the music server can be told the volume 0 of a new output: there is a way, and the last volume sent
+    /// did not fail
+    /// </summary>
+    public bool TellsNewOutput => this._resetReturn is not null && this._resetReturn.Failure.Current.Value is null;
+
+    /// <summary>
+    /// The volume 0 of the music server and its gain
+    /// </summary>
+    public SourceVolume Lowest => this._curve.Adopt(0);
 
     /// <summary>
     /// Becomes the code of the reason when the music server did not take the last volume sent, and

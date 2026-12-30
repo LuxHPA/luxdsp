@@ -143,24 +143,23 @@ public sealed class SchemaStepTests : IDisposable
     }
 
     /// <summary>
-    /// The device of a player comes back as it was last stored, and a player that is gone stores nothing
+    /// The configuration of a RAAT device comes back as it was last stored, and a player that is gone stores nothing
     /// </summary>
     [Fact]
-    public async Task TheRaatDeviceComesBackAsStored()
+    public async Task TheRaatConfigurationComesBackAsStored()
     {
         SqliteDatabase database = new SqliteDatabase(Path.Combine(this._directory, "luxdsp.sqlite3"));
         await new EngineSchema().ApplyAsync(database);
         await new ServerSchema().ApplyAsync(database);
         await new PlayerStore(database).RegisterAsync("player-a", null, false, Mac("player-a"), CancellationToken.None);
         RaatDeviceStore store = new RaatDeviceStore(database);
-        RaatDeviceRecord last = new RaatDeviceRecord(12, true, "{\"volume\":{}}");
+        const string Last = "{\"volume\":{}}";
 
-        Assert.Null(await store.ReadAsync("player-a", CancellationToken.None));
-        await store.SaveAsync("player-a", new RaatDeviceRecord(7, false, null));
-        Assert.Equal(new RaatDeviceRecord(7, false, null), await store.ReadAsync("player-a", CancellationToken.None));
-        await store.SaveAsync("player-a", last);
-        await store.SaveAsync("player-b", last);
-        Assert.Equal(last, await store.ReadAsync("player-a", CancellationToken.None));
+        Assert.Null(await store.ReadConfigurationAsync("player-a", CancellationToken.None));
+        await store.SaveConfigurationAsync("player-a", "{}");
+        await store.SaveConfigurationAsync("player-a", Last);
+        await store.SaveConfigurationAsync("player-b", Last);
+        Assert.Equal(Last, await store.ReadConfigurationAsync("player-a", CancellationToken.None));
         Assert.Equal(1, await ScalarAsync(database, "SELECT COUNT(*) FROM raat_devices"));
     }
 

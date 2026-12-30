@@ -81,6 +81,16 @@ public sealed class PlaybackService
     /// </summary>
     private readonly ILogger _logger;
 
+    /// <summary>
+    /// The output of each player by its id, and the level of <see cref="_joinedSource"/> held on it
+    /// </summary>
+    private readonly Dictionary<string, OutputLevel> _outputs = new Dictionary<string, OutputLevel>();
+
+    /// <summary>
+    /// The source the last actor joined: the levels of another music server were not set on these outputs
+    /// </summary>
+    private ISource? _joinedSource;
+
     #endregion
 
     #region Constructor
@@ -222,6 +232,17 @@ public sealed class PlaybackService
             return new RunningActor(new CancellationTokenSource(), Task.CompletedTask);
         }
 
+        if (source != this._joinedSource)
+        {
+            this._joinedSource = source;
+            this._outputs.Clear();
+        }
+        if (!this._outputs.TryGetValue(player.Id, out OutputLevel? output))
+        {
+            output = new OutputLevel();
+            this._outputs.Add(player.Id, output);
+        }
+
         ISourcePlayer joined = source.Attach(player.Identity);
         try
         {
@@ -243,6 +264,7 @@ public sealed class PlaybackService
             slots,
             joined,
             source.VolumeCurve,
+            output,
             this._logger);
         Task task = Task.Run(async () =>
         {
