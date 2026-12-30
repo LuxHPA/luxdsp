@@ -1,0 +1,17 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+/* The host takes the line, the port stays at its width */
+.address-row { display: flex; align-items: flex-end; gap: var(--lux-space-20); }
+.address-row ::deep .host-field { flex: 1 1 auto; min-width: 0; }
+.address-row ::deep .port-field { flex: 0 0 10rem; }
+.control-field { display: flex; align-items: center; gap: var(--lux-space-20); }
+
+/* Phones: the host has its own row, the port the next one */
+@media (width < 600px) {
+  .address-row { flex-wrap: wrap; }
+  .address-row ::deep .host-field { flex-basis: 100%; }
+  .address-row ::deep .port-field { flex: 1 1 0; min-width: 0; }
+}

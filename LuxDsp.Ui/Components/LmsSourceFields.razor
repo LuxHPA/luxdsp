@@ -3,80 +3,37 @@ SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
 SPDX-License-Identifier: GPL-3.0-or-later
 *@
 
+@inherits SourceFields<LmsSourceDraft>
+
 @*
-    The control of LMS: the port of its web interface and, when its password protection is on, the user and the password
+    LMS: the fields of a music server on a host and, for its control, the port of its web interface and, when its
+    password protection is on, the user and the password
 *@
-<div class="form-grid">
-    <LuxNumberInput TValue="int?"
-                    Label="@L["source.webPort"]"
-                    Name="webPort"
-                    Min="1"
-                    Max="65535"
-                    Step="1"
-                    Immediate
-                    Value="WebPort"
-                    ValueChanged="WebPortChanged" />
-    <LuxTextInput Label="@L["source.username"]"
-                  Name="lmsUsername"
-                  AutoComplete="off"
-                  spellcheck="false"
-                  Immediate
-                  Value="@Username"
-                  ValueChanged="UsernameChanged" />
-    <LuxTextInput Label="@L["source.password"]"
-                  Name="lmsPassword"
-                  Type="password"
-                  AutoComplete="new-password"
-                  Placeholder="@(KeepsPassword ? L["source.passwordSet"].Value : null)"
-                  Immediate
-                  Value="@Password"
-                  ValueChanged="PasswordChanged" />
-</div>
-
-@code {
-    #region Properties
-
-    /// <summary>
-    /// The port of the web interface of LMS
-    /// </summary>
-    [Parameter]
-    public int? WebPort { get; set; }
-
-    /// <summary>
-    /// Raised with the port typed
-    /// </summary>
-    [Parameter]
-    public EventCallback<int?> WebPortChanged { get; set; }
-
-    /// <summary>
-    /// The user of the web interface
-    /// </summary>
-    [Parameter]
-    public string Username { get; set; } = string.Empty;
-
-    /// <summary>
-    /// Raised with the user typed
-    /// </summary>
-    [Parameter]
-    public EventCallback<string> UsernameChanged { get; set; }
-
-    /// <summary>
-    /// The password of the web interface, empty to keep the saved one
-    /// </summary>
-    [Parameter]
-    public string Password { get; set; } = string.Empty;
-
-    /// <summary>
-    /// Raised with the password typed
-    /// </summary>
-    [Parameter]
-    public EventCallback<string> PasswordChanged { get; set; }
-
-    /// <summary>
-    /// The server keeps the saved password: it belongs to the user written
-    /// </summary>
-    [Parameter]
-    public bool KeepsPassword { get; set; }
-
-    #endregion
-}
+<HostSourceFields Draft="Draft" Offered="Offered" OnEdited="OnEdited" OnRead="OnRead">
+    <div class="form-grid">
+        <LuxNumberInput TValue="int?"
+                        Label="@L["source.webPort"]"
+                        Name="webPort"
+                        Min="1"
+                        Max="65535"
+                        Step="1"
+                        Immediate
+                        @bind-Value="Draft.WebPort"
+                        @bind-Value:after="OnEdited.InvokeAsync" />
+        <LuxTextInput Label="@L["source.username"]"
+                      Name="lmsUsername"
+                      AutoComplete="off"
+                      spellcheck="false"
+                      Immediate
+                      @bind-Value="Draft.Username"
+                      @bind-Value:after="OnEdited.InvokeAsync" />
+        <LuxTextInput Label="@L["source.password"]"
+                      Name="lmsPassword"
+                      Type="password"
+                      AutoComplete="new-password"
+                      Placeholder="@(Draft.KeepsPassword ? L["source.passwordSet"].Value : null)"
+                      Immediate
+                      @bind-Value="Draft.Password"
+                      @bind-Value:after="OnEdited.InvokeAsync" />
+    </div>
+</HostSourceFields>

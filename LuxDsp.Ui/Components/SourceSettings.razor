@@ -4,20 +4,18 @@ SPDX-License-Identifier: GPL-3.0-or-later
 *@
 
 @implements IDisposable
-@using Source = LuxHPA.Api.SourceSettings
 @inject LuxDspApi Api
 @inject LiveState Live
 @inject Toasts Toasts
 
 @*
-    The music server: its kind, the transport of its stream when it takes more than one, its host and the port of a
-    SlimProto stream with the reachability check, its control, on or off, with the fields of the music server chosen and
-    the state of the saved control beside it, and their saving
+    The music server: its kind, the fields of the kind chosen with the reachability check of their address, and their
+    saving
 *@
 <form class="source-form" @onsubmit="SaveAsync" novalidate>
     <div class="card-header">
         <h2 id="source-title" data-marquee><span class="marquee-text">@L["settings.sourceTitle"]</span></h2>
-        <IconButton Icon="LuxIcons.Retry" Label="@L["common.check"]" Disabled="@(Address is null)" Loading="@_checking" LoadingLabel="@L["common.checking"]" OnClick="CheckAsync" />
+        <IconButton Icon="LuxIcons.Retry" Label="@L["common.check"]" Disabled="@(Draft.Address is null)" Loading="@_checking" LoadingLabel="@L["common.checking"]" OnClick="CheckAsync" />
         @if (!Wizard)
         {
             <SaveAction Disabled="@(_saving || !Dirty || Live.Stale || string.IsNullOrEmpty(_source))" Dirty="Dirty" Saving="_saving" OnSave="SaveAsync" />
@@ -33,75 +31,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
           OptionValue="@(source => source.Kind)"
           Value="_source"
           ValueChanged="SourceChangedAsync" />
-    @if (Offered?.Transports.Count > 1)
-    {
-        <Yard TOption="string"
-              TValue="string"
-              Name="transport"
-              Label="@L["source.transport"]"
-              Items="Offered.Transports"
-              OptionText="@(transport => L["source.transports." + transport])"
-              OptionValue="@(transport => transport)"
-              Value="_transport"
-              ValueChanged="TransportChangedAsync" />
-    }
-    <div class="address-row">
-        <LuxTextInput Class="host-field"
-                      Label="@L["source.host"]"
-                      Name="sourceHost"
-                      AutoComplete="off"
-                      spellcheck="false"
-                      Mono
-                      Immediate
-                      @bind-Value="_host"
-                      @bind-Value:after="EditedAsync" />
-        @if (_transport == SlimProtoValue)
-        {
-            <LuxNumberInput TValue="int?"
-                            Class="port-field"
-                            Label="@L["source.port"]"
-                            Name="sourcePort"
-                            Min="1"
-                            Max="65535"
-                            Step="1"
-                            Immediate
-                            @bind-Value="_port"
-                            @bind-Value:after="EditedAsync" />
-        }
-    </div>
-    @if (Offered is not null)
-    {
-        <LuxDivider />
-        <div class="control-field">
-            <LuxCheckbox Label="@L["source.control"]"
-                         Name="control"
-                         @bind-Value="_control"
-                         @bind-Value:after="ControlChangedAsync" />
-            @if (_control && SavedControl && _source == SavedSource)
-            {
-                <ControlStateText State="@(Live.Snapshot?.Control ?? ControlState.None)" />
-            }
-        </div>
-        @if (_control && _source == LmsValue)
-        {
-            <LmsSourceFields @bind-WebPort="_webPort"
-                             @bind-WebPort:after="EditedAsync"
-                             @bind-Username="_username"
-                             @bind-Username:after="EditedAsync"
-                             @bind-Password="_password"
-                             @bind-Password:after="EditedAsync"
-                             KeepsPassword="KeepsPassword" />
-        }
-        else if (_control && _source == RoonValue)
-        {
-            <RoonSourceFields @bind-ProfileId="_profileId"
-                              @bind-ProfileId:after="EditedAsync"
-                              Profiles="RoonProfiles"
-                              Reading="_readingProfiles"
-                              CanRead="@(Address is not null)"
-                              OnRead="ReadProfilesAsync" />
-        }
-    }
+    <DynamicComponent Type="Draft.Fields" Parameters="FieldsParameters" />
     @if (!string.IsNullOrEmpty(_error))
     {
         <p class="field-error" role="alert" data-marquee><span class="marquee-text">@_error</span></p>
@@ -109,50 +39,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
 </form>
 
 @code {
-    #region Constants
-
-    /// <summary>
-    /// The kind of LMS
-    /// </summary>
-    private const string LmsValue = "lms";
-
-    /// <summary>
-    /// The kind of Roon
-    /// </summary>
-    private const string RoonValue = "roon";
-
-    /// <summary>
-    /// The kind of the SlimProto transport
-    /// </summary>
-    private const string SlimProtoValue = "slimproto";
-
-    /// <summary>
-    /// The kind of the RAAT transport
-    /// </summary>
-    private const string RaatValue = "raat";
-
-    /// <summary>
-    /// The port of the web interface of LMS a new LMS control starts with
-    /// </summary>
-    private const int LmsPort = 9000;
-
-    /// <summary>
-    /// The host an LMS chosen on an empty address starts with
-    /// </summary>
-    private const string LmsHost = "127.0.0.1";
-
-    /// <summary>
-    /// The SlimProto port a music server chosen without a port starts with
-    /// </summary>
-    private const int SlimProtoPort = 3483;
-
-    /// <summary>
-    /// The port the check of a Roon Core connects to over RAAT, where the Core is the one that connects to the players
-    /// </summary>
-    private const int RoonCorePort = 9332;
-
-    #endregion
-
     #region Fields
 
     /// <summary>
@@ -191,59 +77,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
     private string _source = string.Empty;
 
     /// <summary>
-    /// The kind of transport of the source chosen
+    /// The drafts of the kinds of source
     /// </summary>
-    private string _transport = SlimProtoValue;
-
-    /// <summary>
-    /// The host of the music server, as typed
-    /// </summary>
-    private string _host = string.Empty;
-
-    /// <summary>
-    /// The SlimProto port of the music server
-    /// </summary>
-    private int? _port;
-
-    /// <summary>
-    /// The control of the music server is on
-    /// </summary>
-    private bool _control;
-
-    /// <summary>
-    /// The port of the web interface of LMS
-    /// </summary>
-    private int? _webPort = LmsPort;
-
-    /// <summary>
-    /// The user of the web interface of LMS
-    /// </summary>
-    private string _username = string.Empty;
-
-    /// <summary>
-    /// The password of the web interface of LMS, empty to keep the saved one
-    /// </summary>
-    private string _password = string.Empty;
-
-    /// <summary>
-    /// The id of the Roon profile chosen, empty when none is
-    /// </summary>
-    private string _profileId = string.Empty;
-
-    /// <summary>
-    /// The profiles of the Roon Core last read
-    /// </summary>
-    private IReadOnlyList<RoonProfile> _profiles = [];
-
-    /// <summary>
-    /// The host of the Roon Core the profiles were read from
-    /// </summary>
-    private string _profilesHost = string.Empty;
-
-    /// <summary>
-    /// A read of the profiles is in flight
-    /// </summary>
-    private bool _readingProfiles;
+    private readonly SourceDrafts _drafts = new SourceDrafts();
 
     /// <summary>
     /// The result of the last reachability check
@@ -253,7 +89,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     /// <summary>
     /// The address the last check was made on
     /// </summary>
-    private SourceAddress? _checkedAddress;
+    private SourceCheckRequest? _checkedAddress;
 
     /// <summary>
     /// A check is in flight
@@ -291,9 +127,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
     /// <returns><see langword="true"/> when the saved source answered the check</returns>
     public async Task<bool> CommitAsync()
     {
-        if (this._result?.Reachable != true || this._checkedAddress != this.Address)
+        if (this._result?.Reachable != true || this._checkedAddress != this.Draft.Address)
             await this.CheckAsync();
-        if (this._result?.Reachable != true || this._checkedAddress != this.Address)
+        if (this._result?.Reachable != true || this._checkedAddress != this.Draft.Address)
             return false;
         await this.SaveAsync();
         return !this.Dirty;
@@ -365,40 +201,16 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
 
     /// <summary>
-    /// Takes the source chosen; the saved source is back on its transport and another one starts on SlimProto, a source
-    /// chosen without a port starts on the default port, an LMS chosen on an empty address starts on this host, the
-    /// control keeps its switch, and the profiles of a Roon Core are read when it is on
+    /// Takes the source chosen, and reads what its fields choose among
     /// </summary>
     /// <param name="kind">The kind of the source</param>
     private async Task SourceChangedAsync(string kind)
     {
         this._source = kind;
-        this._transport = kind == this.SavedSource ? this.SavedTransportKind : SlimProtoValue;
-        if (kind == LmsValue && string.IsNullOrWhiteSpace(this._host))
-            this._host = LmsHost;
-        this._port ??= SlimProtoPort;
+        this.Draft.Choose();
         await this.EditedAsync();
-        await this.ReadSavedProfilesAsync();
-    }
-
-    /// <summary>
-    /// Takes the transport chosen; SlimProto chosen without a port starts on the default one
-    /// </summary>
-    /// <param name="kind">The kind of the transport</param>
-    private Task TransportChangedAsync(string kind)
-    {
-        this._transport = kind;
-        this._port ??= SlimProtoPort;
-        return this.EditedAsync();
-    }
-
-    /// <summary>
-    /// Reads the profiles of the Core once the Roon control is switched on
-    /// </summary>
-    private async Task ControlChangedAsync()
-    {
-        await this.EditedAsync();
-        await this.ReadSavedProfilesAsync();
+        if (this.Draft.Unread)
+            await this.ReadAsync();
     }
 
     /// <summary>
@@ -407,9 +219,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
     private void ListSources()
     {
         IReadOnlyList<SourceInfo> offered = this._system?.Sources ?? [];
-        this._sources = string.IsNullOrEmpty(this.SavedSource) || offered.Any(entry => entry.Kind == this.SavedSource)
+        string saved = this._drafts.SavedKind;
+        this._sources = string.IsNullOrEmpty(saved) || offered.Any(entry => entry.Kind == saved)
             ? offered
-            : [.. offered, new SourceInfo(this.SavedSource, this.SavedSource, [])];
+            : [.. offered, new SourceInfo(saved, saved, [])];
     }
 
     /// <summary>
@@ -417,7 +230,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     /// </summary>
     private async Task CheckAsync()
     {
-        SourceAddress? address = this.Address;
+        SourceCheckRequest? address = this.Draft.Address;
         if (address is null)
             return;
 
@@ -449,44 +262,29 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
 
     /// <summary>
-    /// Reads the profiles of the Roon Core on the host the form names
+    /// Reads from the music server of the form what its fields choose among
     /// </summary>
-    private async Task ReadProfilesAsync()
+    private async Task ReadAsync()
     {
-        SourceAddress? address = this.Address;
-        if (address is null)
+        SourceDraft draft = this.Draft;
+        if (draft.Address is null)
             return;
 
-        this._readingProfiles = true;
         this._error = string.Empty;
-        // Drawn now: the read waits for the Core, and the reads at the taking of the settings run where no draw follows
-        this.StateHasChanged();
         try
         {
-            this._profiles = await this.Api.GetRoonProfilesAsync(address.Host);
-            this._profilesHost = address.Host;
+            Task reading = draft.ReadAsync(this.Api);
+            // Drawn now: the read waits for the music server, and the reads at the taking of the settings run where no
+            // draw follows
+            this.StateHasChanged();
+            await reading;
         }
         catch (Exception failure)
         {
             if (!failure.IsRequestFailure())
                 throw;
-            this._error = this.L.ApiErrorMessage(failure, this.L["source.roonProfilesFailed"]);
+            this._error = this.L.ApiErrorMessage(failure, this.L[draft.ReadFailed]);
         }
-        this._readingProfiles = false;
-    }
-
-    /// <summary>
-    /// Reads the profiles of the Core the form names once, when the Roon control is on and they were not read from it,
-    /// so that the chosen profile shows among them
-    /// </summary>
-    private async Task ReadSavedProfilesAsync()
-    {
-        if (this._source != RoonValue || !this._control || this._readingProfiles)
-            return;
-
-        SourceAddress? address = this.Address;
-        if (address is not null && address.Host != this._profilesHost)
-            await this.ReadProfilesAsync();
     }
 
     /// <summary>
@@ -497,73 +295,16 @@ SPDX-License-Identifier: GPL-3.0-or-later
         if (this._settings is null || !this.Dirty || this._saving)
             return;
 
-        if (Uri.CheckHostName(this._host.Trim()) == UriHostNameType.Unknown)
+        bool control = this.Offered is not null;
+        if (this.Draft.Problem(control) is string problem)
         {
-            this._error = this.L["source.invalidHost"];
+            this._error = this.L[problem];
             return;
         }
-        if (this._transport == RaatValue && Uri.CheckHostName(this._host.Trim()) == UriHostNameType.IPv6)
+        if (this.Draft.Update(control) is not SourceUpdate update)
         {
-            this._error = this.L["source.raatHost"];
+            this._error = this.L["source.saveFailed"];
             return;
-        }
-        SourceAddress? address = this.Address;
-        if (address is null)
-        {
-            this._error = this.L["source.portInvalid"];
-            return;
-        }
-
-        bool control = this._control && this.Offered is not null;
-        SourceUpdate update;
-        switch (this._source)
-        {
-            case LmsValue:
-                LmsControlUpdate? lmsControl = null;
-                if (control)
-                {
-                    if (this._webPort is null || this._webPort < 1 || this._webPort > 65535)
-                    {
-                        this._error = this.L["source.portInvalid"];
-                        return;
-                    }
-                    if (string.IsNullOrEmpty(this._username) != (string.IsNullOrEmpty(this._password) && !this.KeepsPassword))
-                    {
-                        this._error = this.L["source.credentialsIncomplete"];
-                        return;
-                    }
-
-                    // An empty password keeps the stored one
-                    CredentialsUpdate? credentials = null;
-                    if (!string.IsNullOrEmpty(this._username))
-                        credentials = new CredentialsUpdate(this._username, string.IsNullOrEmpty(this._password) ? null : this._password);
-                    lmsControl = new LmsControlUpdate((ushort)this._webPort.Value, credentials);
-                }
-                update = new SourceUpdate.Lms(address.Host, this.Transport!, lmsControl);
-                break;
-            case RoonValue:
-                RoonControl? roonControl = null;
-                if (control)
-                {
-                    // The profile must be one read from the Core the form names, unless it is the stored one on the
-                    // stored host: none is ever taken in its place
-                    bool storedProfile = !string.IsNullOrEmpty(this._profileId)
-                        && this._settings.Source is Source.Roon savedRoon
-                        && savedRoon.Control is not null
-                        && this._profileId == savedRoon.Control.ProfileId
-                        && address.Host == savedRoon.Host;
-                    if (!storedProfile && !this.RoonProfiles.Any(profile => profile.Id == this._profileId))
-                    {
-                        this._error = this.L["source.roonProfileRequired"];
-                        return;
-                    }
-                    roonControl = new RoonControl(this._profileId);
-                }
-                update = new SourceUpdate.Roon(address.Host, this.Transport!, roonControl);
-                break;
-            default:
-                this._error = this.L["source.saveFailed"];
-                return;
         }
 
         this._saving = true;
@@ -615,23 +356,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
     {
         bool keepDraft = !overwrite && this.Dirty;
         this._settings = saved;
+        this._drafts.Follow(saved.Source, !keepDraft);
         if (!keepDraft)
-        {
-            this._source = this.SavedSource;
-            this._transport = this.SavedTransportKind;
-            this._host = this.SavedHost;
-            this._port = this.SavedPort;
-            this._control = this.SavedControl;
-            this._webPort = this.StoredLms.Port;
-            this._username = this.StoredLms.Credentials?.Username ?? string.Empty;
-            this._password = string.Empty;
-            this._profileId = this.StoredRoon.ProfileId;
-        }
+            this._source = this._drafts.SavedKind;
         this.ListSources();
         await this.EmitReadyAsync();
 
-        if (!keepDraft)
-            await this.ReadSavedProfilesAsync();
+        if (!keepDraft && this.Draft.Unread)
+            await this.ReadAsync();
     }
 
     /// <summary>
@@ -639,7 +371,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     /// </summary>
     private async Task EmitReadyAsync()
     {
-        bool now = !string.IsNullOrEmpty(this._source) && this.Address is not null;
+        bool now = !string.IsNullOrEmpty(this._source) && this.Draft.Address is not null;
         if (this._ready != now)
         {
             this._ready = now;
@@ -669,129 +401,25 @@ SPDX-License-Identifier: GPL-3.0-or-later
     private SourceInfo? Offered => this._system?.Sources.FirstOrDefault(entry => entry.Kind == this._source);
 
     /// <summary>
-    /// The transport the form names; <see langword="null"/> while the port is not valid
+    /// The draft of the source chosen
     /// </summary>
-    private TransportSettings? Transport => this._transport == RaatValue ? new TransportSettings.Raat()
-        : this._port is >= 1 and <= 65535 ? new TransportSettings.SlimProto((ushort)this._port.Value)
-        : null;
+    private SourceDraft Draft => this._drafts.Of(this._source);
 
     /// <summary>
-    /// The host the form names and the port that tells whether it answers; <see langword="null"/> while the host is
-    /// empty or the port is not valid
+    /// The parameters of the fields of the source chosen, those of <see cref="SourceFields{TDraft}"/>
     /// </summary>
-    private SourceAddress? Address
+    private Dictionary<string, object?> FieldsParameters => new Dictionary<string, object?>
     {
-        get
-        {
-            string host = this._host.Trim();
-            if (string.IsNullOrEmpty(host) || this.Transport is not TransportSettings transport)
-                return null;
-            return new SourceAddress(host, transport is TransportSettings.SlimProto slimProto ? slimProto.Port : (ushort)RoonCorePort);
-        }
-    }
-
-    /// <summary>
-    /// The kind of the saved source
-    /// </summary>
-    private string SavedSource => this._settings?.Source switch
-    {
-        Source.Lms => LmsValue,
-        Source.Roon => RoonValue,
-        _ => string.Empty,
-    };
-
-    /// <summary>
-    /// The host of the saved source
-    /// </summary>
-    private string SavedHost => this._settings?.Source switch
-    {
-        Source.Lms lms => lms.Host,
-        Source.Roon roon => roon.Host,
-        _ => string.Empty,
-    };
-
-    /// <summary>
-    /// The transport of the saved source
-    /// </summary>
-    private TransportSettings? SavedTransport => this._settings?.Source switch
-    {
-        Source.Lms lms => lms.Transport,
-        Source.Roon roon => roon.Transport,
-        _ => null,
-    };
-
-    /// <summary>
-    /// The kind of transport of the saved source, SlimProto without one
-    /// </summary>
-    private string SavedTransportKind => this.SavedTransport is TransportSettings.Raat ? RaatValue : SlimProtoValue;
-
-    /// <summary>
-    /// The SlimProto port of the saved source
-    /// </summary>
-    private int? SavedPort => (this.SavedTransport as TransportSettings.SlimProto)?.Port;
-
-    /// <summary>
-    /// The saved source has its control on
-    /// </summary>
-    private bool SavedControl => this._settings?.Source switch
-    {
-        Source.Lms lms => lms.Control is not null,
-        Source.Roon roon => roon.Control is not null,
-        _ => false,
+        [nameof(SourceFields<SourceDraft>.Draft)] = this.Draft,
+        [nameof(SourceFields<SourceDraft>.Offered)] = this.Offered,
+        [nameof(SourceFields<SourceDraft>.OnEdited)] = EventCallback.Factory.Create(this, this.EditedAsync),
+        [nameof(SourceFields<SourceDraft>.OnRead)] = EventCallback.Factory.Create(this, this.ReadAsync),
     };
 
     /// <summary>
     /// The fields differ from the saved settings
     /// </summary>
-    private bool Dirty
-    {
-        get
-        {
-            if (this._settings is null)
-                return false;
-            if (this._source != this.SavedSource || this._host.Trim() != this.SavedHost || this.Transport != this.SavedTransport
-                || this._control != this.SavedControl)
-                return true;
-            if (!this._control)
-                return false;
-            if (this._source == LmsValue)
-                return this._webPort != this.StoredLms.Port || this._username != (this.StoredLms.Credentials?.Username ?? string.Empty) || !string.IsNullOrEmpty(this._password);
-            if (this._source == RoonValue)
-                return this._profileId != this.StoredRoon.ProfileId;
-            return false;
-        }
-    }
-
-    /// <summary>
-    /// The stored LMS control, or the defaults of one when the stored source has none
-    /// </summary>
-    private LmsControl StoredLms => (this._settings?.Source as Source.Lms)?.Control ?? new LmsControl(LmsPort, null);
-
-    /// <summary>
-    /// The stored Roon control, or the defaults of one when the stored source has none
-    /// </summary>
-    private RoonControl StoredRoon => (this._settings?.Source as Source.Roon)?.Control ?? new RoonControl(string.Empty);
-
-    /// <summary>
-    /// The profiles read from the Core the form names; none when they were read from another host or not at all
-    /// </summary>
-    private IReadOnlyList<RoonProfile> RoonProfiles => this._profilesHost == this.Address?.Host ? this._profiles : [];
-
-    /// <summary>
-    /// The server keeps the stored password: it belongs to the user written
-    /// </summary>
-    private bool KeepsPassword => !string.IsNullOrEmpty(this._username) && this._username == this.StoredLms.Credentials?.Username;
-
-    #endregion
-
-    #region Nested classes
-
-    /// <summary>
-    /// Where a music server answers
-    /// </summary>
-    /// <param name="Host">The host, trimmed</param>
-    /// <param name="Port">The port</param>
-    private sealed record SourceAddress(string Host, ushort Port);
+    private bool Dirty => this._settings is not null && (this._source != this._drafts.SavedKind || this.Draft.Dirty);
 
     #endregion
 }

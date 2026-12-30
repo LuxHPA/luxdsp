@@ -1,0 +1,103 @@
+@*
+SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
+SPDX-License-Identifier: GPL-3.0-or-later
+*@
+
+@inherits SourceFields<HostSourceDraft>
+@inject LiveState Live
+
+@*
+    The fields of the music servers on a host: the transport of the stream when the source takes more than one, the host
+    and the port of a SlimProto stream, the control, on or off, with the state of the saved one beside it, and the
+    fields of the control of the kind
+*@
+@if (Offered?.Transports.Count > 1)
+{
+    <Yard TOption="string"
+          TValue="string"
+          Name="transport"
+          Label="@L["source.transport"]"
+          Items="Offered.Transports"
+          OptionText="@(transport => L["source.transports." + transport])"
+          OptionValue="@(transport => transport)"
+          Value="Draft.Connection.Transport"
+          ValueChanged="TransportChangedAsync" />
+}
+<div class="address-row">
+    <LuxTextInput Class="host-field"
+                  Label="@L["source.host"]"
+                  Name="sourceHost"
+                  AutoComplete="off"
+                  spellcheck="false"
+                  Mono
+                  Immediate
+                  @bind-Value="Draft.Connection.Host"
+                  @bind-Value:after="OnEdited.InvokeAsync" />
+    @if (Draft.OnSlimProto)
+    {
+        <LuxNumberInput TValue="int?"
+                        Class="port-field"
+                        Label="@L["source.port"]"
+                        Name="sourcePort"
+                        Min="1"
+                        Max="65535"
+                        Step="1"
+                        Immediate
+                        @bind-Value="Draft.Connection.Port"
+                        @bind-Value:after="OnEdited.InvokeAsync" />
+    }
+</div>
+@if (Offered is not null)
+{
+    <LuxDivider />
+    <div class="control-field">
+        <LuxCheckbox Label="@L["source.control"]"
+                     Name="control"
+                     @bind-Value="Draft.Connection.Control"
+                     @bind-Value:after="ControlChangedAsync" />
+        @if (Draft.Connection.Control && Draft.SavedControl)
+        {
+            <ControlStateText State="@(Live.Snapshot?.Control ?? ControlState.None)" />
+        }
+    </div>
+    @if (Draft.Connection.Control)
+    {
+        @ChildContent
+    }
+}
+
+@code {
+    #region Private methods
+
+    /// <summary>
+    /// Takes the transport chosen
+    /// </summary>
+    /// <param name="kind">The kind of the transport</param>
+    private Task TransportChangedAsync(string kind)
+    {
+        this.Draft.ChooseTransport(kind);
+        return this.OnEdited.InvokeAsync();
+    }
+
+    /// <summary>
+    /// Reads what the control just switched on chooses among
+    /// </summary>
+    private async Task ControlChangedAsync()
+    {
+        await this.OnEdited.InvokeAsync();
+        if (this.Draft.Unread)
+            await this.OnRead.InvokeAsync();
+    }
+
+    #endregion
+
+    #region Properties
+
+    /// <summary>
+    /// The fields of the control of the kind, shown while the control is on
+    /// </summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    #endregion
+}
