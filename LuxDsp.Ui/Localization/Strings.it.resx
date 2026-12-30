@@ -283,7 +283,7 @@
     <value>Indirizzo (URL)</value>
   </data>
   <data name="source.invalidAddress" xml:space="preserve">
-    <value>Indirizzo non valido: scrivilo per intero, per esempio http://192.168.1.10:4533.</value>
+    <value>Indirizzo non valido: scrivilo per intero, per esempio http://192.168.1.10:{0}.</value>
   </data>
   <data name="source.user" xml:space="preserve">
     <value>Utente</value>
@@ -323,6 +323,12 @@
   </data>
   <data name="source.quickConnectCode" xml:space="preserve">
     <value>Approva questo codice in Jellyfin.</value>
+  </data>
+  <data name="source.plexLogin" xml:space="preserve">
+    <value>Accedi con Plex</value>
+  </data>
+  <data name="source.plexCode" xml:space="preserve">
+    <value>Scrivi questo codice su {0}.</value>
   </data>
   <data name="source.codeWaiting" xml:space="preserve">
     <value>In attesa dell'approvazione…</value>
@@ -2154,20 +2160,41 @@
   <data name="errors.codes.certificate_refused.changed" xml:space="preserve">
     <value>Il certificato del server è cambiato.</value>
   </data>
+  <data name="errors.codes.login_required" xml:space="preserve">
+    <value>Accedi al server.</value>
+  </data>
+  <data name="errors.codes.code_expired" xml:space="preserve">
+    <value>Il codice è scaduto: accedi di nuovo.</value>
+  </data>
   <data name="errors.codes.jellyfin_unreachable" xml:space="preserve">
     <value>A questo indirizzo non risponde nessun server Jellyfin.</value>
   </data>
   <data name="errors.codes.jellyfin_version_unsupported" xml:space="preserve">
     <value>Serve Jellyfin 12 o successivo.</value>
   </data>
-  <data name="errors.codes.jellyfin_login_required" xml:space="preserve">
-    <value>Accedi al server.</value>
-  </data>
   <data name="errors.codes.jellyfin_quick_connect_off" xml:space="preserve">
     <value>Quick Connect è disattivato sul server.</value>
   </data>
-  <data name="errors.codes.jellyfin_quick_connect_expired" xml:space="preserve">
-    <value>Il codice è scaduto: accedi di nuovo.</value>
+  <data name="errors.codes.plex_unreachable" xml:space="preserve">
+    <value>A questo indirizzo non risponde nessun server Plex.</value>
+  </data>
+  <data name="errors.codes.plex_version_unsupported" xml:space="preserve">
+    <value>Serve Plex Media Server 1.41.9 o successivo.</value>
+  </data>
+  <data name="errors.codes.plex_credentials_refused" xml:space="preserve">
+    <value>Il server ha rifiutato l'accesso: accedi di nuovo.</value>
+  </data>
+  <data name="errors.codes.plex_server_not_in_account" xml:space="preserve">
+    <value>L'account Plex non ha accesso a questo server.</value>
+  </data>
+  <data name="errors.codes.plex_tv_unreachable" xml:space="preserve">
+    <value>plex.tv non è raggiungibile.</value>
+  </data>
+  <data name="errors.codes.plex_tv_certificate_refused" xml:space="preserve">
+    <value>Il certificato di plex.tv non è riconosciuto.</value>
+  </data>
+  <data name="errors.codes.plex_tv_credentials_refused" xml:space="preserve">
+    <value>plex.tv ha rifiutato l'accesso: accedi di nuovo.</value>
   </data>
   <data name="players.sourceErrors.disconnected" xml:space="preserve">
     <value>Sorgente: disconnessa</value>

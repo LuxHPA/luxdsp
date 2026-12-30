@@ -69,7 +69,7 @@ public sealed class PlexSourceProvider : MusicServerProvider<PlexSourceSettings>
     {
         if (settings.Server.Id.Length == 0 || settings.Server.ClientId.Length == 0)
             return "source.server must have the ids of the server and of LuxDSP";
-        if (settings.Login is PlexLogin login && (login.AccountToken.Length == 0 || login.ServerToken.Length == 0))
+        if (settings.Login.AccountToken.Length == 0 || settings.Login.ServerToken.Length == 0)
             return "source.login must have the tokens of the account and of the server";
 
         return ServerAddress.Problem(settings.Server.Address, settings.Server.AcceptedCertificate);

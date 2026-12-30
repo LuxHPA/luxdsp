@@ -46,9 +46,8 @@ public sealed class PlexSourceSettingsRecords : MusicServerSettingsRecords<PlexS
                 new Uri(row.GetString(0)),
                 row.IsDBNull(1) ? null : row.GetString(1),
                 row.GetString(2),
-                row.GetString(3),
                 this._clientId),
-            row.IsDBNull(4) ? null : new PlexLogin(row.GetString(4), row.GetString(5)),
+            new PlexLogin(row.GetString(3), row.GetString(4)),
             folders);
 
     /// <inheritdoc/>
@@ -57,9 +56,8 @@ public sealed class PlexSourceSettingsRecords : MusicServerSettingsRecords<PlexS
         settings.Server.Address.OriginalString,
         settings.Server.AcceptedCertificate,
         settings.Server.Id,
-        settings.Server.Name,
-        settings.Login?.AccountToken,
-        settings.Login?.ServerToken,
+        settings.Login.AccountToken,
+        settings.Login.ServerToken,
     ];
 
     #endregion
@@ -74,7 +72,7 @@ public sealed class PlexSourceSettingsRecords : MusicServerSettingsRecords<PlexS
 
     /// <inheritdoc/>
     protected override IReadOnlyList<string> Columns { get; } =
-        ["address", "accepted_certificate", "server_key", "server_name", "account_token", "server_token"];
+        ["address", "accepted_certificate", "server_key", "account_token", "server_token"];
 
     #endregion
 }

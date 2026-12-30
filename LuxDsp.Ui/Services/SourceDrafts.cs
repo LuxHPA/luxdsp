@@ -39,6 +39,7 @@ public sealed class SourceDrafts
             new RoonSourceDraft(connection),
             new OpenSubsonicSourceDraft(),
             new JellyfinSourceDraft(),
+            new PlexSourceDraft(),
         ];
     }
 

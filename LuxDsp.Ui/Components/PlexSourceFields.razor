@@ -1,0 +1,15 @@
+@*
+SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
+SPDX-License-Identifier: GPL-3.0-or-later
+*@
+
+@inherits SourceFields<PlexSourceDraft>
+
+@* Plex, with the login through a code the user types at plex.tv *@
+<LoginSourceFields Draft="Draft"
+                   OnEdited="OnEdited"
+                   OnRead="OnRead"
+                   OnLogIn="OnLogIn"
+                   Label="@L["source.plexLogin"]"
+                   CodeTitle="Plex"
+                   CodeText="@L["source.plexCode"]" />

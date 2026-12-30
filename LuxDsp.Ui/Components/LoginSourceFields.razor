@@ -1,0 +1,178 @@
+@*
+SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
+SPDX-License-Identifier: GPL-3.0-or-later
+*@
+
+@inherits SourceFields<LoginSourceDraft>
+@inject LuxDspApi Api
+@inject PageScript Script
+@inject Toasts Toasts
+
+@*
+    A music server the user logs in to: its address, written or taken from the servers found on the network, the login,
+    with a code unless the kind gives another one, which saves the source, the state of the saved one and the music
+    libraries to show
+*@
+<ServerAddressField Draft="Draft" OnEdited="OnEdited">
+    <LuxButton Id="@_searchId"
+               Loading="@_searching"
+               LoadingLabel="@L["source.searching"]"
+               OnClick="SearchAsync">@L["source.search"]</LuxButton>
+</ServerAddressField>
+<LuxMenu Anchor="@_searchId">
+    @foreach (FoundServer server in _servers)
+    {
+        <LuxMenuItem OnClick="@(() => TakeAsync(server))">
+            <ChildContent>@server.Name</ChildContent>
+            <End><span class="muted">@server.Address</span></End>
+        </LuxMenuItem>
+    }
+</LuxMenu>
+@ChildContent
+<div class="control-row">
+    <LuxButton Loading="@_loggingIn"
+               LoadingLabel="@L["login.submitting"]"
+               OnClick="LogInAsync">@Label</LuxButton>
+    <SourceControlState Draft="Draft" />
+</div>
+<SourceLibraries Draft="Draft" OnEdited="OnEdited" OnRead="OnRead" />
+<CodeDialog @ref="_codeDialog" Title="@CodeTitle" Text="@CodeText" />
+
+@code {
+    #region Fields
+
+    /// <summary>
+    /// The id of the search, which the menu of the servers found opens at
+    /// </summary>
+    private readonly string _searchId = LuxId.New();
+
+    /// <summary>
+    /// The servers the last search found
+    /// </summary>
+    private IReadOnlyList<FoundServer> _servers = [];
+
+    /// <summary>
+    /// A search is in flight
+    /// </summary>
+    private bool _searching;
+
+    /// <summary>
+    /// A login is in flight
+    /// </summary>
+    private bool _loggingIn;
+
+    /// <summary>
+    /// The dialog with the code of a login
+    /// </summary>
+    private CodeDialog? _codeDialog;
+
+    #endregion
+
+    #region Public methods
+
+    /// <summary>
+    /// Logs in, unless a login is in flight
+    /// </summary>
+    public async Task LogInAsync()
+    {
+        if (this._loggingIn)
+            return;
+        this._loggingIn = true;
+        try
+        {
+            await this.OnLogIn.InvokeAsync(this.LogIn ?? this.LogInWithCodeAsync);
+        }
+        finally
+        {
+            this._loggingIn = false;
+        }
+    }
+
+    #endregion
+
+    #region Private methods
+
+    /// <summary>
+    /// Searches the servers on the network of LuxDSP and lists them
+    /// </summary>
+    private async Task SearchAsync()
+    {
+        this._searching = true;
+        try
+        {
+            this._servers = await this.Api.FindServersAsync(this.Draft.Kind);
+            this.StateHasChanged();
+            if (this._servers.Count > 0)
+                await this.Script.OpenPopupAsync(this._searchId);
+            else
+                await this.Toasts.ErrorAsync(this.L["source.searchNone"]);
+        }
+        catch (Exception failure)
+        {
+            if (!failure.IsRequestFailure())
+                throw;
+            await this.Toasts.ErrorAsync(this.L["source.searchNone"], this.L.ApiErrorMessage(failure));
+        }
+        finally
+        {
+            this._searching = false;
+        }
+    }
+
+    /// <summary>
+    /// Takes the address of a server found
+    /// </summary>
+    /// <param name="server">The server</param>
+    private Task TakeAsync(FoundServer server)
+    {
+        this.Draft.Url = server.Address;
+        return this.OnEdited.InvokeAsync();
+    }
+
+    /// <summary>
+    /// Shows the code of a login until the user approves it
+    /// </summary>
+    /// <returns>The settings saved; <see langword="null"/> when the user cancelled</returns>
+    private async Task<RuntimeSettings?> LogInWithCodeAsync()
+    {
+        LoginCode code = await this.Api.StartLoginAsync(this.Draft.Kind, this.Draft.Update(true));
+        return await this._codeDialog!.WaitAsync(
+            code, async stop => (await this.Api.FinishLoginAsync(this.Draft.Kind, code, stop)).Settings);
+    }
+
+    #endregion
+
+    #region Properties
+
+    /// <summary>
+    /// The text of the login
+    /// </summary>
+    [Parameter, EditorRequired]
+    public string Label { get; set; } = string.Empty;
+
+    /// <summary>
+    /// What the code of a login is of
+    /// </summary>
+    [Parameter, EditorRequired]
+    public string CodeTitle { get; set; } = string.Empty;
+
+    /// <summary>
+    /// The <see cref="CodeDialog.Text"/> of the code
+    /// </summary>
+    [Parameter, EditorRequired]
+    public string CodeText { get; set; } = string.Empty;
+
+    /// <summary>
+    /// The login in place of the one with a code, which gives the settings saved
+    /// </summary>
+    [Parameter]
+    public Func<Task<RuntimeSettings?>>? LogIn { get; set; }
+
+    /// <summary>
+    /// The fields of the login
+    /// </summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    #endregion
+}

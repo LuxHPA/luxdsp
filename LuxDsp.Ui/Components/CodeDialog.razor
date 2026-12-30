@@ -9,8 +9,17 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <LuxDialog @ref="_dialog" Title="@Title" Closed="Cancel">
     <ChildContent>
         <div class="code-wait">
-            <p>@Text</p>
-            <code>@_code</code>
+            <p>
+                @foreach ((int index, string part) in Text.Split("{0}").Index())
+                {
+                    if (index > 0 && _code?.Link is string link)
+                    {
+                        <a href="@link" target="_blank" rel="noopener">@NameOf(link)</a>
+                    }
+                    @part
+                }
+            </p>
+            <code>@_code?.Code</code>
             <LoadingThread Label="@L["source.codeWaiting"]" />
         </div>
     </ChildContent>
@@ -38,9 +47,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
     private LuxDialog? _dialog;
 
     /// <summary>
-    /// The code shown
+    /// The code shown; <see langword="null"/> before the first
     /// </summary>
-    private string _code = string.Empty;
+    private LoginCode? _code;
 
     /// <summary>
     /// Stops the wait; <see langword="null"/> without one
@@ -61,7 +70,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     /// caller
     /// </param>
     /// <returns>What the approval gave; <see langword="null"/> when the user cancelled</returns>
-    public async Task<T?> WaitAsync<T>(string code, Func<CancellationToken, Task<T?>> ask)
+    public async Task<T?> WaitAsync<T>(LoginCode code, Func<CancellationToken, Task<T?>> ask)
         where T : class
     {
         using CancellationTokenSource stop = new CancellationTokenSource();
@@ -109,6 +118,17 @@ SPDX-License-Identifier: GPL-3.0-or-later
         this._stop?.Cancel();
     }
 
+    /// <summary>
+    /// A link as it is read
+    /// </summary>
+    /// <param name="link">The link</param>
+    /// <returns>Its host and its path</returns>
+    private static string NameOf(string link)
+    {
+        Uri page = new Uri(link);
+        return page.Host + page.AbsolutePath.TrimEnd('/');
+    }
+
     #endregion
 
     #region Properties
@@ -120,7 +140,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     public string Title { get; set; } = string.Empty;
 
     /// <summary>
-    /// Where the code is approved
+    /// Where the code is approved, with <c>{0}</c> in the place of the link of the code
     /// </summary>
     [Parameter, EditorRequired]
     public string Text { get; set; } = string.Empty;

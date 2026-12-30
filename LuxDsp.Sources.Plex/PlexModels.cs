@@ -160,31 +160,9 @@ internal sealed record PlexTvPin(long Id, string Code, string? AuthToken);
 /// <summary>
 /// A device of an account
 /// </summary>
-/// <param name="Name">The name</param>
 /// <param name="ClientIdentifier">The id</param>
-/// <param name="Provides">What it is, separated by commas, with <c>server</c> for one with a library</param>
-/// <param name="Owned">Whether it is of the account, and not shared with it</param>
 /// <param name="AccessToken">The token of the account for it</param>
-/// <param name="HttpsRequired">Whether it refuses the connections without a certificate</param>
-/// <param name="Connections">Its addresses</param>
-internal sealed record PlexTvDevice(
-    string Name,
-    string ClientIdentifier,
-    string? Provides,
-    bool Owned,
-    string? AccessToken,
-    bool HttpsRequired,
-    IReadOnlyList<PlexTvConnection>? Connections);
-
-/// <summary>
-/// An address of a device
-/// </summary>
-/// <param name="Uri">The address, whose name has a certificate of Plex</param>
-/// <param name="Address">The number or the name of the machine</param>
-/// <param name="Port">The port</param>
-/// <param name="Local">Whether it is in the network of the device</param>
-/// <param name="Relay">Whether it goes through the servers of Plex</param>
-internal sealed record PlexTvConnection(string Uri, string Address, int Port, bool Local, bool Relay);
+internal sealed record PlexTvDevice(string ClientIdentifier, string? AccessToken);
 
 /// <summary>
 /// The JSON of the server and of <c>plex.tv</c>

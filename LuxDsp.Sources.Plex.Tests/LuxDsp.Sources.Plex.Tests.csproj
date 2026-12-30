@@ -27,6 +27,7 @@
     <Compile Include="..\LuxDsp.Sources.Jellyfin.Tests\FakeRestServer.cs" Link="FakeRestServer.cs" />
     <Compile Include="..\LuxDsp.Sources.OpenSubsonic.Tests\CertificateCheck.cs" Link="CertificateCheck.cs" />
     <Compile Include="..\LuxDsp.Sources.OpenSubsonic.Tests\FakeMusicServer.cs" Link="FakeMusicServer.cs" />
+    <Compile Include="..\LuxDsp.Sources.Jellyfin.Tests\SearchCheck.cs" Link="SearchCheck.cs" />
   </ItemGroup>
 
 </Project>

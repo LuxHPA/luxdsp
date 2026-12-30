@@ -42,7 +42,7 @@ public sealed class PlexControlTests
         await server.WaitAsync();
         server.Refusal = request =>
             request.Path == FakePlex.Resources || request.Headers["X-Plex-Token"] == "new" ? null : 401;
-        server.Answers[FakePlex.Resources] = _ => $"[{FakePlex.Device(FakePlex.Id, FakePlex.Name, "new")}]";
+        server.Answers[FakePlex.Resources] = _ => $"[{FakePlex.Device(FakePlex.Id, "new")}]";
         await Task.WhenAll(Enumerable.Range(0, 4).Select(
             _ => server.Control.GetPlaylistsAsync(0, 10, null, null, CancellationToken.None)));
         RestRequest asked = Assert.Single(server.Of(FakePlex.Resources));

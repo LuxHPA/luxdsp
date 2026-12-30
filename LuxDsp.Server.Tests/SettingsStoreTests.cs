@@ -10,6 +10,7 @@ using LuxDsp.Sources.Jellyfin;
 using LuxDsp.Sources.Lms;
 using LuxDsp.Sources.OpenSubsonic;
 using LuxDsp.Sources.Plex;
+using LuxDsp.Sources.Queue;
 using LuxDsp.Transports.SlimProto;
 using Microsoft.Extensions.Logging.Abstractions;
 using M = LuxHPA.Api;
@@ -44,7 +45,7 @@ public sealed class SettingsStoreTests : IDisposable
     /// The settings of a Plex source with the same libraries
     /// </summary>
     private static readonly PlexSourceSettings s_plex = new PlexSourceSettings(
-        new PlexServer(s_server.Address, s_server.AcceptedCertificate, "key", "Home", TemporaryDatabase.DeviceId),
+        new PlexServer(s_server.Address, s_server.AcceptedCertificate, "key", TemporaryDatabase.DeviceId),
         new PlexLogin("account", "server"),
         s_server.MusicFolders);
 
@@ -76,7 +77,7 @@ public sealed class SettingsStoreTests : IDisposable
             s_jellyfin,
             s_jellyfin with { MusicFolders = one },
             s_plex,
-            s_plex with { Login = null, MusicFolders = one },
+            s_plex with { MusicFolders = one },
         ];
         foreach (SourceSettings source in sources)
         {
@@ -111,34 +112,35 @@ public sealed class SettingsStoreTests : IDisposable
     }
 
     /// <summary>
-    /// The stored token goes only to the address it was stored for: any other needs a login
+    /// A save keeps the login stored for its address; at any other address, and over another kind of source, it needs
+    /// one
     /// </summary>
     [Fact]
     public void TheLoginStaysWithItsAddress()
     {
-        JellyfinSourceApi api = new JellyfinSourceApi(
-            [new JellyfinSourceProvider(NullLogger.Instance)], TemporaryDatabase.DeviceId);
-        M.SourceUpdate same = new M.SourceUpdate.Jellyfin(s_jellyfin.Server.Address.OriginalString, null, []);
-        Assert.Equal(s_jellyfin.Login, ((JellyfinSourceSettings)api.ToDomain(same, s_jellyfin)).Login);
-        M.SourceUpdate other = new M.SourceUpdate.Jellyfin("https://other.example", null, []);
-        ApiError refused = Assert.Throws<ApiError>(() => api.ToDomain(other, s_jellyfin));
-        Assert.Equal("jellyfin_login_required", refused.Code);
-    }
-
-    /// <summary>
-    /// A save keeps the server and the login of Plex stored, and without them it needs a login
-    /// </summary>
-    [Fact]
-    public void ASaveKeepsTheServerOfPlex()
-    {
-        PlexSourceApi api = new PlexSourceApi(
-            [new PlexSourceProvider(NullLogger.Instance)], new PlexAccess(TemporaryDatabase.DeviceId));
-        M.SourceUpdate update =
-            new M.SourceUpdate.Plex(s_server.AcceptedCertificate, [new M.MusicLibrary("2", "Classical")]);
-        Assert.Equal(
-            s_plex with { MusicFolders = [s_server.MusicFolders[1]] }, api.ToDomain(update, s_plex));
-        ApiError refused = Assert.Throws<ApiError>(() => api.ToDomain(update, s_jellyfin));
-        Assert.Equal("plex_login_required", refused.Code);
+        MusicFolder chosen = s_server.MusicFolders[1];
+        M.MusicLibrary[] libraries = [new M.MusicLibrary(chosen.Id, chosen.Name)];
+        (ISourceApi Api, MusicServerSettings Stored, Func<string, M.SourceUpdate> Update)[] sources =
+        [
+            (new JellyfinSourceApi([new JellyfinSourceProvider(NullLogger.Instance)], TemporaryDatabase.DeviceId),
+                s_jellyfin,
+                address => new M.SourceUpdate.Jellyfin(address, s_server.AcceptedCertificate, libraries)),
+            (new PlexSourceApi(
+                [new PlexSourceProvider(NullLogger.Instance)], new PlexAccess(TemporaryDatabase.DeviceId)),
+                s_plex,
+                address => new M.SourceUpdate.Plex(address, s_server.AcceptedCertificate, libraries)),
+        ];
+        foreach ((ISourceApi api, MusicServerSettings stored, Func<string, M.SourceUpdate> update) in sources)
+        {
+            M.SourceUpdate same = update(s_server.Address.OriginalString);
+            Assert.Equal(stored with { MusicFolders = [chosen] }, api.ToDomain(same, stored));
+            ApiError[] refused =
+            [
+                Assert.Throws<ApiError>(() => api.ToDomain(update("https://other.example"), stored)),
+                Assert.Throws<ApiError>(() => api.ToDomain(same, s_server)),
+            ];
+            Assert.All(refused, error => Assert.Equal($"{api.Kind}_login_required", error.Code));
+        }
     }
 
     /// <summary>

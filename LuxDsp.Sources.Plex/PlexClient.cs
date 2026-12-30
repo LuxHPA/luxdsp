@@ -27,7 +27,7 @@ internal sealed class PlexClient : PlexHttp
     /// Creates the client of a server
     /// </summary>
     /// <param name="server">The server</param>
-    /// <param name="login">The access to it; <see langword="null"/> for a server without an account</param>
+    /// <param name="login">The access to it; <see langword="null"/> before the login</param>
     /// <param name="plexTv">The addresses of <c>plex.tv</c>, which renews the token</param>
     public PlexClient(PlexServer server, PlexLogin? login, PlexTvAddresses plexTv)
         : base(

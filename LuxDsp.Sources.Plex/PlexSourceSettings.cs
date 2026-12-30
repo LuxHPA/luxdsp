@@ -10,9 +10,9 @@ namespace LuxDsp.Sources.Plex;
 /// The settings of a Plex music server, which <see cref="PlexAccess"/> gives
 /// </summary>
 /// <param name="Server">The server</param>
-/// <param name="Login">The access to it; <see langword="null"/> for a server without an account</param>
+/// <param name="Login">The access to it</param>
 /// <param name="MusicFolders">The music libraries of the server to show; none for all of them</param>
-public sealed record PlexSourceSettings(PlexServer Server, PlexLogin? Login, IReadOnlyList<MusicFolder> MusicFolders)
+public sealed record PlexSourceSettings(PlexServer Server, PlexLogin Login, IReadOnlyList<MusicFolder> MusicFolders)
     : MusicServerSettings(MusicFolders)
 {
     #region Properties
@@ -33,10 +33,9 @@ public sealed record PlexSourceSettings(PlexServer Server, PlexLogin? Login, IRe
 /// The <see cref="CertificateFingerprint"/> of the certificate to accept although this machine does not recognise it,
 /// as a self-signed one; <see langword="null"/> for none
 /// </param>
-/// <param name="Id">The id of the server, the same at each of its addresses</param>
-/// <param name="Name">Its name in the account; empty for a server without one</param>
+/// <param name="Id">The id of the server, which tells it from another one at the same address</param>
 /// <param name="ClientId">The id LuxDSP has among the devices of the account</param>
-public sealed record PlexServer(Uri Address, string? AcceptedCertificate, string Id, string Name, string ClientId);
+public sealed record PlexServer(Uri Address, string? AcceptedCertificate, string Id, string ClientId);
 
 /// <summary>
 /// The access of an account to a Plex server

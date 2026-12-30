@@ -53,6 +53,9 @@ public abstract class MusicServerDraft : SourceDraft
     }
 
     /// <inheritdoc/>
+    public abstract override SourceUpdate.MusicServer Update(bool control);
+
+    /// <inheritdoc/>
     public override string? Problem(bool control) => this.Problem(this.AccessProblem);
 
     /// <inheritdoc/>
@@ -60,9 +63,12 @@ public abstract class MusicServerDraft : SourceDraft
     {
         Access? written = this.Written;
         this._accepted = null;
-        await this._read.ReadAsync(this.Asked!, () => this.ReadLibrariesAsync(api));
+        await this._read.ReadAsync(this.Asked!, () => api.GetMusicLibrariesAsync(this.Kind, this.Update(true)));
         this._accepted = written;
     }
+
+    /// <inheritdoc/>
+    public override void Forget() => this._read.Forget();
 
     /// <inheritdoc/>
     public override void Accept(string certificate)
@@ -95,13 +101,6 @@ public abstract class MusicServerDraft : SourceDraft
     #endregion
 
     #region Protected methods
-
-    /// <summary>
-    /// Reads the libraries of the server of the fields
-    /// </summary>
-    /// <param name="api">The API of the server, which asks the music server</param>
-    /// <returns>The libraries</returns>
-    protected abstract Task<List<MusicLibrary>> ReadLibrariesAsync(LuxDspApi api);
 
     /// <summary>
     /// Why the fields cannot be sent
@@ -181,6 +180,9 @@ public abstract class MusicServerDraft : SourceDraft
     public override string ReadFailed => "source.librariesFailed";
 
     /// <inheritdoc/>
+    public override object[] ProblemValues => [this.DefaultPort];
+
+    /// <inheritdoc/>
     public override bool IsSaved => this.Stored is not null;
 
     /// <inheritdoc/>
@@ -198,14 +200,19 @@ public abstract class MusicServerDraft : SourceDraft
     protected override bool AtSavedAddress => this.Server == Parse(this.Stored?.Address);
 
     /// <summary>
-    /// What the saved source has of the shared fields; <see langword="null"/> when it is of another kind
+    /// The port the server listens on unless it is told another one
     /// </summary>
-    protected abstract MusicServerSource? Stored { get; }
+    protected abstract int DefaultPort { get; }
 
     /// <summary>
-    /// The user the libraries are read as
+    /// The saved source; <see langword="null"/> when it is of another kind
     /// </summary>
-    protected abstract string Username { get; }
+    protected abstract SourceSettings.MusicServer? Stored { get; }
+
+    /// <summary>
+    /// The user the libraries are read as; empty when only the login tells
+    /// </summary>
+    protected virtual string Username => string.Empty;
 
     /// <summary>
     /// The password written, empty for the stored access
@@ -260,15 +267,6 @@ public abstract class MusicServerDraft : SourceDraft
     #endregion
 
     #region Nested classes
-
-    /// <summary>
-    /// The shared fields of a saved source
-    /// </summary>
-    /// <param name="Address">The address of the server</param>
-    /// <param name="AcceptedCertificate">The fingerprint of the certificate accepted, if any</param>
-    /// <param name="Libraries">The libraries to show, none for all</param>
-    protected sealed record MusicServerSource(
-        string Address, string? AcceptedCertificate, IReadOnlyList<MusicLibrary> Libraries);
 
     /// <summary>
     /// A user of a server, who may not see all of its libraries

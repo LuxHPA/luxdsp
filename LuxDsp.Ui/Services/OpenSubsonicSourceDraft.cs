@@ -20,25 +20,7 @@ public sealed class OpenSubsonicSourceDraft : MusicServerDraft
     }
 
     /// <inheritdoc/>
-    public override SourceUpdate? Update(bool control) => this.Update();
-
-    #endregion
-
-    #region Protected methods
-
-    /// <inheritdoc/>
-    protected override Task<List<MusicLibrary>> ReadLibrariesAsync(LuxDspApi api) =>
-        api.GetOpenSubsonicLibrariesAsync(this.Update());
-
-    #endregion
-
-    #region Private methods
-
-    /// <summary>
-    /// The save of the fields
-    /// </summary>
-    /// <returns>The save</returns>
-    private SourceUpdate.OpenSubsonic Update() =>
+    public override SourceUpdate.OpenSubsonic Update(bool control) =>
         new SourceUpdate.OpenSubsonic(this.Text, this.Credentials.Update()!, this.Certificate, this.Chosen);
 
     #endregion
@@ -65,9 +47,10 @@ public sealed class OpenSubsonicSourceDraft : MusicServerDraft
     public override bool Dirty => base.Dirty || this.Credentials.Differs(this.StoredUsername);
 
     /// <inheritdoc/>
-    protected override MusicServerSource? Stored => this.Saved is SourceSettings.OpenSubsonic saved
-        ? new MusicServerSource(saved.Address, saved.AcceptedCertificate, saved.Libraries)
-        : null;
+    protected override int DefaultPort => 4533;
+
+    /// <inheritdoc/>
+    protected override SourceSettings.OpenSubsonic? Stored => this.Saved as SourceSettings.OpenSubsonic;
 
     /// <inheritdoc/>
     protected override string Username => this.Credentials.Username;
@@ -84,7 +67,7 @@ public sealed class OpenSubsonicSourceDraft : MusicServerDraft
     /// <summary>
     /// The user whose password is stored; <see langword="null"/> without one
     /// </summary>
-    private string? StoredUsername => (this.Saved as SourceSettings.OpenSubsonic)?.Username;
+    private string? StoredUsername => this.Stored?.Username;
 
     #endregion
 }

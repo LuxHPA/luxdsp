@@ -5,6 +5,7 @@ using LuxHPA.Api;
 using LuxHPA.Api.Client;
 using LuxHPA.Api.Json;
 using System.Net.Http.Headers;
+using System.Net.Http.Json;
 
 namespace LuxDsp.Ui.Services;
 
@@ -101,35 +102,26 @@ public sealed class LuxDspApi : ApiClient
         this.SendAsync<List<RoonProfile>>(HttpMethod.Post, "api/settings/roon-profiles", this.Json(new RoonProfilesRequest(host)), cancellationToken);
 
     /// <summary>
-    /// Reads the music libraries of an OpenSubsonic server
+    /// Reads the music libraries of a server
     /// </summary>
-    /// <param name="server">The server, saved or not: without a password it is read with the stored one</param>
+    /// <param name="kind">The kind of the source</param>
+    /// <param name="server">The server, saved or not: without a password it is read with the stored access</param>
     /// <param name="cancellationToken">Cancels the request</param>
     /// <returns>The libraries</returns>
-    public Task<List<MusicLibrary>> GetOpenSubsonicLibrariesAsync(
-        SourceUpdate.OpenSubsonic server, CancellationToken cancellationToken = default) =>
+    public Task<List<MusicLibrary>> GetMusicLibrariesAsync(
+        string kind, SourceUpdate.MusicServer server, CancellationToken cancellationToken = default) =>
         this.SendAsync<List<MusicLibrary>>(
-            HttpMethod.Post, "api/settings/opensubsonic-libraries", this.Json(server), cancellationToken);
+            HttpMethod.Post, $"api/settings/{kind}-libraries", Json(server), cancellationToken);
 
     /// <summary>
-    /// Reads the music libraries of a Jellyfin server
+    /// Searches the music servers of a kind on the network of LuxDSP
     /// </summary>
-    /// <param name="server">The server, with the login stored for its address</param>
-    /// <param name="cancellationToken">Cancels the request</param>
-    /// <returns>The libraries</returns>
-    public Task<List<MusicLibrary>> GetJellyfinLibrariesAsync(
-        SourceUpdate.Jellyfin server, CancellationToken cancellationToken = default) =>
-        this.SendAsync<List<MusicLibrary>>(
-            HttpMethod.Post, "api/settings/jellyfin-libraries", this.Json(server), cancellationToken);
-
-    /// <summary>
-    /// Searches the Jellyfin servers on the network of LuxDSP
-    /// </summary>
+    /// <param name="kind">The kind of the source</param>
     /// <param name="cancellationToken">Cancels the request</param>
     /// <returns>The servers that answered</returns>
-    public Task<List<FoundJellyfinServer>> FindJellyfinServersAsync(CancellationToken cancellationToken = default) =>
-        this.SendAsync<List<FoundJellyfinServer>>(
-            HttpMethod.Get, "api/settings/jellyfin-servers", null, cancellationToken);
+    public Task<List<FoundServer>> FindServersAsync(string kind, CancellationToken cancellationToken = default) =>
+        this.SendAsync<List<FoundServer>>(
+            HttpMethod.Get, $"api/settings/{kind}-servers", null, cancellationToken);
 
     /// <summary>
     /// Logs in to a Jellyfin server with the password, and saves the source
@@ -143,26 +135,28 @@ public sealed class LuxDspApi : ApiClient
             HttpMethod.Post, "api/settings/jellyfin-login", this.Json(login), cancellationToken);
 
     /// <summary>
-    /// Starts a Quick Connect, whose login saves the source
+    /// Starts a login with a code, which saves the source
     /// </summary>
+    /// <param name="kind">The kind of the source</param>
     /// <param name="source">The source</param>
     /// <param name="cancellationToken">Cancels the request</param>
     /// <returns>The code the user approves</returns>
-    public Task<JellyfinQuickConnect> StartJellyfinQuickConnectAsync(
-        SourceUpdate.Jellyfin source, CancellationToken cancellationToken = default) =>
-        this.SendAsync<JellyfinQuickConnect>(
-            HttpMethod.Post, "api/settings/jellyfin-quick-connect", this.Json(source), cancellationToken);
+    public Task<LoginCode> StartLoginAsync(
+        string kind, SourceUpdate.MusicServer source, CancellationToken cancellationToken = default) =>
+        this.SendAsync<LoginCode>(
+            HttpMethod.Post, $"api/settings/{kind}-code", Json(source), cancellationToken);
 
     /// <summary>
-    /// Logs in once the user approved a Quick Connect
+    /// Logs in once the user approved the code
     /// </summary>
-    /// <param name="quickConnect">The code</param>
+    /// <param name="kind">The kind of the source</param>
+    /// <param name="code">The code</param>
     /// <param name="cancellationToken">Cancels the request</param>
     /// <returns>The settings saved, once the code is approved</returns>
-    public Task<JellyfinLogin> FinishJellyfinQuickConnectAsync(
-        JellyfinQuickConnect quickConnect, CancellationToken cancellationToken = default) =>
-        this.SendAsync<JellyfinLogin>(
-            HttpMethod.Post, "api/settings/jellyfin-quick-connect/login", this.Json(quickConnect), cancellationToken);
+    public Task<LoginOutcome> FinishLoginAsync(
+        string kind, LoginCode code, CancellationToken cancellationToken = default) =>
+        this.SendAsync<LoginOutcome>(
+            HttpMethod.Post, $"api/settings/{kind}-code/login", this.Json(code), cancellationToken);
 
     /// <summary>
     /// Records that the first-start procedure has been completed
@@ -638,6 +632,14 @@ public sealed class LuxDspApi : ApiClient
             cache = this.SendAsync<T>(HttpMethod.Get, uri, null, CancellationToken.None);
         return cache;
     }
+
+    /// <summary>
+    /// The JSON body of a music server, without its kind, which the address of the request tells
+    /// </summary>
+    /// <param name="server">The server</param>
+    /// <returns>The body</returns>
+    private static JsonContent Json(SourceUpdate.MusicServer server) =>
+        JsonContent.Create(server, ApiJsonContext.Default.Options.GetTypeInfo(server.GetType()));
 
     #endregion
 

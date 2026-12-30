@@ -6,10 +6,9 @@ using LuxHPA.Api;
 namespace LuxDsp.Ui.Services;
 
 /// <summary>
-/// The draft of Jellyfin, whose user changes only with a login: the login saves the fields, and a save keeps the login
-/// stored for the address
+/// The draft of Jellyfin, whose user logs in with a password or with a Quick Connect
 /// </summary>
-public sealed class JellyfinSourceDraft : MusicServerDraft
+public sealed class JellyfinSourceDraft : LoginSourceDraft
 {
     #region Public methods
 
@@ -21,22 +20,8 @@ public sealed class JellyfinSourceDraft : MusicServerDraft
     }
 
     /// <inheritdoc/>
-    public override SourceUpdate? Update(bool control) => this.Update();
-
-    /// <summary>
-    /// The save of the fields
-    /// </summary>
-    /// <returns>The save</returns>
-    public SourceUpdate.Jellyfin Update() =>
+    public override SourceUpdate.Jellyfin Update(bool control) =>
         new SourceUpdate.Jellyfin(this.Text, this.Certificate, this.Chosen);
-
-    #endregion
-
-    #region Protected methods
-
-    /// <inheritdoc/>
-    protected override Task<List<MusicLibrary>> ReadLibrariesAsync(LuxDspApi api) =>
-        api.GetJellyfinLibrariesAsync(this.Update());
 
     #endregion
 
@@ -63,21 +48,18 @@ public sealed class JellyfinSourceDraft : MusicServerDraft
         this.Problem(this.QuickConnect || this.Credentials.HasUsername ? null : "source.credentialsRequired");
 
     /// <inheritdoc/>
-    protected override MusicServerSource? Stored => this.Saved is SourceSettings.Jellyfin saved
-        ? new MusicServerSource(saved.Address, saved.AcceptedCertificate, saved.Libraries)
-        : null;
+    protected override int DefaultPort => 8096;
+
+    /// <inheritdoc/>
+    protected override SourceSettings.Jellyfin? Stored => this.Saved as SourceSettings.Jellyfin;
 
     /// <inheritdoc/>
     protected override string Username => this.StoredUsername ?? string.Empty;
 
-    /// <inheritdoc/>
-    protected override string? AccessProblem =>
-        this.IsSaved && this.AtSavedAddress ? null : "errors.codes.jellyfin_login_required";
-
     /// <summary>
     /// The user logged in; <see langword="null"/> without one
     /// </summary>
-    private string? StoredUsername => (this.Saved as SourceSettings.Jellyfin)?.Username;
+    private string? StoredUsername => this.Stored?.Username;
 
     #endregion
 }

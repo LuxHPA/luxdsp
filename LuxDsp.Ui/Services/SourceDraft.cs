@@ -44,6 +44,13 @@ public abstract class SourceDraft
     public virtual Task ReadAsync(LuxDspApi api) => Task.CompletedTask;
 
     /// <summary>
+    /// Forgets what <see cref="ReadAsync"/> read, which another user may not have access to
+    /// </summary>
+    public virtual void Forget()
+    {
+    }
+
+    /// <summary>
     /// Accepts the certificate a request to the music server was refused for
     /// </summary>
     /// <param name="certificate">The fingerprint of the certificate</param>
@@ -111,6 +118,11 @@ public abstract class SourceDraft
     /// <see langword="null"/> without one
     /// </summary>
     public virtual string? LoginProblem => null;
+
+    /// <summary>
+    /// The values in the texts of <see cref="Problem"/> and of <see cref="LoginProblem"/>
+    /// </summary>
+    public virtual object[] ProblemValues => [];
 
     /// <summary>
     /// The draft has a control, as the saved source, which is of this kind

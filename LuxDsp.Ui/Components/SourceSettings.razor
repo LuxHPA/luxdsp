@@ -334,7 +334,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         this.ClearError();
         if (this.Draft.LoginProblem is string problem)
         {
-            this._error = this.L[problem];
+            this._error = this.L[problem, this.Draft.ProblemValues];
             return;
         }
 
@@ -344,7 +344,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
         await this.AskAsync(async () => saved = await logIn(), "source.saveFailed");
         this._saving = false;
         if (saved is not null)
+        {
+            this.Draft.Forget();
             await this.SavedAsync(saved);
+        }
     }
 
     /// <summary>
@@ -395,7 +398,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         if (this.Draft.Problem(control) is string problem)
         {
             this.ClearError();
-            this._error = this.L[problem];
+            this._error = this.L[problem, this.Draft.ProblemValues];
             return;
         }
         if (this.Draft.Update(control) is not SourceUpdate update)

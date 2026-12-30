@@ -20,7 +20,7 @@ namespace LuxDsp.Server.Sources;
 /// <typeparam name="TUpdate">The source in a save</typeparam>
 public abstract class MusicServerSourceApi<TSettings, TUpdate> : ISourceApi
     where TSettings : SourceSettings
-    where TUpdate : M.SourceUpdate
+    where TUpdate : M.SourceUpdate.MusicServer
 {
     #region Fields
 
@@ -126,19 +126,19 @@ public abstract class MusicServerSourceApi<TSettings, TUpdate> : ISourceApi
     /// <summary>
     /// Saves the source a login gave, over the settings in force
     /// </summary>
-    /// <param name="source">The source, from the one in force, if any</param>
+    /// <param name="source">The source</param>
     /// <param name="settings">The stored settings</param>
     /// <param name="sources">The sources, which map the settings of their kind</param>
     /// <param name="logger">The log of the saves</param>
     /// <returns>The settings saved, as the API shows them</returns>
     /// <exception cref="SettingsUpdateException">The settings are not valid</exception>
     protected static async Task<M.RuntimeSettings> SaveAsync(
-        Func<SourceSettings?, TSettings> source,
+        TSettings source,
         SettingsStore settings,
         SourceApis sources,
         ILogger<SettingsStore> logger) =>
         ControlEndpoints.Saved(
-            await settings.UpdateAsync(current => current with { Source = source(current.Source) }), sources, logger);
+            await settings.UpdateAsync(current => current with { Source = source }), sources, logger);
 
     /// <summary>
     /// Refuses settings that are not valid

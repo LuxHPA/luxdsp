@@ -5,53 +5,35 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 @inherits SourceFields<JellyfinSourceDraft>
 @inject LuxDspApi Api
-@inject PageScript Script
-@inject Toasts Toasts
 
-@*
-    Jellyfin: its address, written or taken from the servers found on the network, the login with the password or with a
-    Quick Connect, which saves the source, the state of the saved one and the music libraries to show
-*@
-<ServerAddressField Draft="Draft" OnEdited="OnEdited">
-    <LuxButton Id="@_searchId"
-               Loading="@_searching"
-               LoadingLabel="@L["source.searching"]"
-               OnClick="SearchAsync">@L["source.search"]</LuxButton>
-</ServerAddressField>
-<LuxMenu Anchor="@_searchId">
-    @foreach (FoundJellyfinServer server in _servers)
+@* Jellyfin, with the login with the password or with a Quick Connect *@
+<LoginSourceFields @ref="_fields"
+                   Draft="Draft"
+                   OnEdited="OnEdited"
+                   OnRead="OnRead"
+                   OnLogIn="OnLogIn"
+                   Label="@L["login.submit"]"
+                   CodeTitle="@QuickConnectName"
+                   CodeText="@L["source.quickConnectCode"]"
+                   LogIn="@(Draft.QuickConnect ? null : PasswordAsync)">
+    <Yard TOption="bool"
+          TValue="bool"
+          Name="sourceAccess"
+          Label="@L["source.access"]"
+          Items="s_accesses"
+          OptionText="@(quickConnect => quickConnect ? QuickConnectName : L["common.password"])"
+          @bind-Value="Draft.QuickConnect"
+          @bind-Value:after="OnEdited.InvokeAsync" />
+    @if (!Draft.QuickConnect)
     {
-        <LuxMenuItem OnClick="@(() => TakeAsync(server))">
-            <ChildContent>@server.Name</ChildContent>
-            <End><span class="muted">@server.Address</span></End>
-        </LuxMenuItem>
+        <div class="form-grid" @onkeydown="KeyAsync">
+            <CredentialsFields Draft="Draft.Credentials"
+                               UsernameLabel="@L["source.user"]"
+                               PasswordLabel="@L["common.password"]"
+                               OnEdited="OnEdited" />
+        </div>
     }
-</LuxMenu>
-<Yard TOption="bool"
-      TValue="bool"
-      Name="sourceAccess"
-      Label="@L["source.access"]"
-      Items="s_accesses"
-      OptionText="@(quickConnect => quickConnect ? QuickConnectName : L["common.password"])"
-      @bind-Value="Draft.QuickConnect"
-      @bind-Value:after="OnEdited.InvokeAsync" />
-@if (!Draft.QuickConnect)
-{
-    <div class="form-grid">
-        <CredentialsFields Draft="Draft.Credentials"
-                           UsernameLabel="@L["source.user"]"
-                           PasswordLabel="@L["common.password"]"
-                           OnEdited="OnEdited" />
-    </div>
-}
-<div class="control-row">
-    <LuxButton Loading="@_loggingIn"
-               LoadingLabel="@L["login.submitting"]"
-               OnClick="LogInAsync">@L["login.submit"]</LuxButton>
-    <SourceControlState Draft="Draft" />
-</div>
-<SourceLibraries Draft="Draft" OnEdited="OnEdited" OnRead="OnRead" />
-<CodeDialog @ref="_codeDialog" Title="@QuickConnectName" Text="@L["source.quickConnectCode"]" />
+</LoginSourceFields>
 
 @code {
     #region Constants
@@ -75,86 +57,20 @@ SPDX-License-Identifier: GPL-3.0-or-later
     #region Fields
 
     /// <summary>
-    /// The id of the search, which the menu of the servers found opens at
+    /// The fields, which log in
     /// </summary>
-    private readonly string _searchId = LuxId.New();
-
-    /// <summary>
-    /// The servers the last search found
-    /// </summary>
-    private IReadOnlyList<FoundJellyfinServer> _servers = [];
-
-    /// <summary>
-    /// A search is in flight
-    /// </summary>
-    private bool _searching;
-
-    /// <summary>
-    /// A login is in flight
-    /// </summary>
-    private bool _loggingIn;
-
-    /// <summary>
-    /// The dialog with the code of a Quick Connect
-    /// </summary>
-    private CodeDialog? _codeDialog;
+    private LoginSourceFields? _fields;
 
     #endregion
 
     #region Private methods
 
     /// <summary>
-    /// Searches the servers on the network of LuxDSP and lists them
+    /// Logs in at the Enter key
     /// </summary>
-    private async Task SearchAsync()
-    {
-        this._searching = true;
-        try
-        {
-            this._servers = await this.Api.FindJellyfinServersAsync();
-            this.StateHasChanged();
-            if (this._servers.Count > 0)
-                await this.Script.OpenPopupAsync(this._searchId);
-            else
-                await this.Toasts.ErrorAsync(this.L["source.searchNone"]);
-        }
-        catch (Exception failure)
-        {
-            if (!failure.IsRequestFailure())
-                throw;
-            await this.Toasts.ErrorAsync(this.L["source.searchNone"], this.L.ApiErrorMessage(failure));
-        }
-        finally
-        {
-            this._searching = false;
-        }
-    }
-
-    /// <summary>
-    /// Takes the address of a server found
-    /// </summary>
-    /// <param name="server">The server</param>
-    private Task TakeAsync(FoundJellyfinServer server)
-    {
-        this.Draft.Url = server.Address;
-        return this.OnEdited.InvokeAsync();
-    }
-
-    /// <summary>
-    /// Logs in with the access chosen
-    /// </summary>
-    private async Task LogInAsync()
-    {
-        this._loggingIn = true;
-        try
-        {
-            await this.OnLogIn.InvokeAsync(this.Draft.QuickConnect ? this.QuickConnectAsync : this.PasswordAsync);
-        }
-        finally
-        {
-            this._loggingIn = false;
-        }
-    }
+    /// <param name="args">The key</param>
+    private Task KeyAsync(KeyboardEventArgs args) =>
+        args.Key == "Enter" ? this._fields!.LogInAsync() : Task.CompletedTask;
 
     /// <summary>
     /// Logs in with the password
@@ -162,18 +78,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     /// <returns>The settings saved</returns>
     private async Task<RuntimeSettings?> PasswordAsync() =>
         await this.Api.LogInToJellyfinAsync(
-            new JellyfinPasswordLogin(this.Draft.Update(), this.Draft.Credentials.Update()!));
-
-    /// <summary>
-    /// Shows the code of a Quick Connect until the user approves it
-    /// </summary>
-    /// <returns>The settings saved; <see langword="null"/> when the user cancelled</returns>
-    private async Task<RuntimeSettings?> QuickConnectAsync()
-    {
-        JellyfinQuickConnect started = await this.Api.StartJellyfinQuickConnectAsync(this.Draft.Update());
-        return await this._codeDialog!.WaitAsync(
-            started.Code, async stop => (await this.Api.FinishJellyfinQuickConnectAsync(started, stop)).Settings);
-    }
+            new JellyfinPasswordLogin(this.Draft.Update(true), this.Draft.Credentials.Update()!));
 
     #endregion
 }

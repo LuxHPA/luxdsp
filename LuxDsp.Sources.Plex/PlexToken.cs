@@ -117,9 +117,7 @@ internal sealed class PlexToken : DelegatingHandler
                     || Environment.TickCount64 - asked >= s_renewInterval.TotalMilliseconds))
             {
                 this._asked = Environment.TickCount64;
-                IReadOnlyList<PlexTvDevice> servers = await this._plexTv.GetServersAsync(cancellationToken);
-                this._token = servers.FirstOrDefault(server => server.ClientIdentifier == this._serverId)?.AccessToken
-                    ?? refused;
+                this._token = await this._plexTv.GetServerTokenAsync(this._serverId, cancellationToken) ?? refused;
             }
             return this._token != refused;
         }

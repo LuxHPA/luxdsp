@@ -327,6 +327,20 @@ def main() -> None:
                 f"sources mismatch: {sources!r}",
             )
 
+            # The music servers with a login save the source once the user approves a code: a save without the login is
+            # refused, and so are the code of a server that does not answer and one that was not given
+            for kind in ("jellyfin", "plex"):
+                source = {"address": f"http://127.0.0.1:{free_port()}", "accepted_certificate": None, "libraries": []}
+                refusals = [
+                    ("PUT", "/api/settings", {**configured, "revision": 2, "source": {"kind": kind, **source}}, "login_required"),
+                    ("POST", f"/api/settings/{kind}-libraries", source, "login_required"),
+                    ("POST", f"/api/settings/{kind}-code", source, "unreachable"),
+                    ("POST", f"/api/settings/{kind}-code/login", {"code": "0000"}, "code_expired"),
+                ]
+                for method, path, request, reason in refusals:
+                    status, _, body = server.request(method, path, request, cookie=cookie, csrf=csrf)
+                    check(status == 422 and error_code(body) == f"{kind}_{reason}", f"{kind} {path}: {status}, {body!r}")
+
             # The output configuration of a player the server does not know
             output = {
                 "name": "Living room",

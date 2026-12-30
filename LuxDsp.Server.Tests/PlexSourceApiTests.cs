@@ -66,7 +66,9 @@ public sealed class PlexSourceApiTests : IAsyncLifetime
     public async Task InitializeAsync()
     {
         this._plex = await FakePlex.StartAsync("1");
-        this.List(FakePlex.Device(FakePlex.Id, FakePlex.Name, FakePlex.ServerToken, At(this._plex.Address)));
+        this._plex.Answers[FakePlex.StartPin] = _ => FakePlex.Pin(null);
+        this._plex.Answers[FakePlex.ReadPin] = _ => FakePlex.Pin(FakePlex.AccountToken);
+        this._plex.Answers[FakePlex.Resources] = _ => $"[{FakePlex.Device(FakePlex.Id, FakePlex.ServerToken)}]";
         this._settings = await this._database.LoadSettingsAsync();
 
         WebApplicationBuilder builder = WebApplication.CreateSlimBuilder();
@@ -97,106 +99,75 @@ public sealed class PlexSourceApiTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// A login gives the servers of the account once the user approves it, and the choice of one saves the source with
-    /// its tokens, which end the login
+    /// A login saves the source once the user approves its code, which ends it, and its token reads the libraries
     /// </summary>
     [Fact]
-    public async Task TheChoiceAfterALoginSavesTheSource()
+    public async Task TheApprovedCodeSavesTheSource()
     {
-        this._plex.Answers[FakePlex.StartPin] = _ => FakePlex.Pin(null);
         this._plex.Answers[FakePlex.ReadPin] = _ => FakePlex.Pin(null);
-        M.PlexPin pin = await this.PostAsync("plex-login", null, ApiJsonContext.Relaxed.PlexPin);
-        Assert.Equal(new M.PlexPin("AB2D", "https://plex.tv/link/?pin=AB2D"), pin);
-        Assert.Null((await this.ServersAsync(pin)).Servers);
+        M.SourceUpdate.Plex source = SourceAt(this._plex.Address);
+        M.LoginCode code = await this.StartAsync(source);
+        Assert.Equal(new M.LoginCode("AB2D", "https://plex.tv/link/?pin=AB2D"), code);
+        Assert.Null(await this.FinishAsync(code));
 
         this._plex.Answers[FakePlex.ReadPin] = _ => FakePlex.Pin(FakePlex.AccountToken);
-        M.PlexServer server = Assert.Single((await this.ServersAsync(pin)).Servers!);
-        Assert.Equal(new M.PlexServer(FakePlex.Id, FakePlex.Name), server);
-
-        M.PlexServerChoice choice = new M.PlexServerChoice(server.Id, null, pin.Code);
-        M.RuntimeSettings saved = await this.ChooseAsync(choice);
-        M.SourceSettings.Plex shown = Assert.IsType<M.SourceSettings.Plex>(saved.Source);
-        Assert.Equal((server, this._plex.Address.OriginalString), (shown.Server, shown.Address));
-        Assert.Empty(shown.Libraries);
+        M.SourceSettings.Plex shown = Assert.IsType<M.SourceSettings.Plex>((await this.FinishAsync(code))!.Source);
+        Assert.Equal(source.Address, shown.Address);
+        Assert.Equal(source.Libraries, shown.Libraries);
         Assert.Equal(
             this._plex.Settings with
             {
                 Server = this._plex.Settings.Server with { ClientId = TemporaryDatabase.DeviceId },
-                MusicFolders = [],
             },
             (await this._database.LoadSettingsAsync()).Current.Source);
+        Assert.Equal(
+            ["One", "Two"],
+            (await this.PostAsync("plex-libraries", source, ApiJsonContext.Relaxed.ListMusicLibrary))
+            .Select(library => library.Name));
 
-        Assert.Equal("plex_pin_expired", (await this.FailAsync("plex-server", choice)).Code);
+        Assert.Equal("plex_code_expired", (await this.FailAsync("plex-code/login", code)).Code);
     }
 
     /// <summary>
-    /// The account of the saved source lists its servers and gives another one without a login: the libraries chosen
-    /// stay with their server
+    /// The user is given a code only for a server that answers
     /// </summary>
     [Fact]
-    public async Task TheStoredLoginChangesServer()
+    public async Task AnAddressWithoutAServerGivesNoCode()
     {
-        await using FakePlex other = await FakePlex.StartAsync();
-        other.Answers["GET identity"] = _ => FakePlex.Identity("1.43.6", "x");
-        this.List(
-            FakePlex.Device(FakePlex.Id, FakePlex.Name, FakePlex.ServerToken, At(this._plex.Address)),
-            FakePlex.Device("x", "Cabin", FakePlex.ServerToken, At(other.Address)));
-        Assert.Equal(
-            "plex_login_required", (await this.FailAsync("plex-server", new M.PlexServerChoice("x", null))).Code);
+        M.ErrorBody refused = await this.FailAsync("plex-code", SourceAt(new Uri("http://127.0.0.1:1")));
+        Assert.Equal("plex_unreachable", refused.Code);
+        Assert.Empty(this._plex.Of(FakePlex.StartPin));
+    }
 
-        await this.StoreAsync();
-        Assert.Equal(
-            [new M.PlexServer("x", "Cabin"), new M.PlexServer(FakePlex.Id, FakePlex.Name)],
-            await this.ReadAsync(
-                await this._client.GetAsync("plex-servers"), ApiJsonContext.Relaxed.ListPlexServer));
-        Assert.Equal(
-            ["One", "Two"],
-            (await this.PostAsync(
-                "plex-libraries",
-                new M.SourceUpdate.Plex(null, []),
-                ApiJsonContext.Relaxed.ListMusicLibrary)).Select(library => library.Name));
-
-        M.RuntimeSettings same = await this.ChooseAsync(new M.PlexServerChoice(FakePlex.Id, null));
-        Assert.Equal("1", Assert.Single(((M.SourceSettings.Plex)same.Source!).Libraries).Id);
-        M.SourceSettings.Plex moved =
-            (M.SourceSettings.Plex)(await this.ChooseAsync(new M.PlexServerChoice("x", null))).Source!;
-        Assert.Equal((new M.PlexServer("x", "Cabin"), 0), (moved.Server, moved.Libraries.Count));
-
-        M.ErrorBody gone = await this.FailAsync("plex-server", new M.PlexServerChoice("y", null));
-        Assert.Equal(("not_found", "plex_server"), (gone.Code, gone.Params!["resource"]));
+    /// <summary>
+    /// An account without the server saves nothing
+    /// </summary>
+    [Fact]
+    public async Task AnAccountWithoutTheServerIsRefused()
+    {
+        this._plex.Answers[FakePlex.Resources] = _ => $"[{FakePlex.Device("x", FakePlex.ServerToken)}]";
+        M.LoginCode code = await this.StartAsync(SourceAt(this._plex.Address));
+        Assert.Equal("plex_server_not_in_account", (await this.FailAsync("plex-code/login", code)).Code);
+        Assert.Null(this._settings.Current.Source);
     }
 
     /// <summary>
     /// A certificate this machine does not recognise is told with its fingerprint, and passes once it is accepted
     /// </summary>
     [Fact]
-    public async Task AServerIsChosenWithItsCertificateAccepted()
+    public async Task AServerIsLoggedInToWithItsCertificateAccepted()
     {
         using X509Certificate2 certificate = CertificateCheck.CreateCertificate();
         await using LoopbackServer server = await LoopbackServer.StartAsync(
             context => context.Response.WriteAsync(FakePlex.Identity("1.43.6")), certificate);
-        this.List(FakePlex.Device(FakePlex.Id, FakePlex.Name, FakePlex.ServerToken, At(server.Address)));
-        await this.StoreAsync();
-
-        M.PlexServerChoice choice = new M.PlexServerChoice(FakePlex.Id, null);
-        M.ErrorBody refused = await this.FailAsync("plex-server", choice);
+        M.SourceUpdate.Plex source = SourceAt(server.Address);
+        M.ErrorBody refused = await this.FailAsync("plex-code", source);
         string fingerprint = CertificateFingerprint.Of(certificate);
         Assert.Equal(("plex_certificate_refused", fingerprint), (refused.Code, refused.Params!["certificate"]));
 
-        M.RuntimeSettings saved = await this.ChooseAsync(choice with { AcceptedCertificate = fingerprint });
-        Assert.Equal(fingerprint, ((M.SourceSettings.Plex)saved.Source!).AcceptedCertificate);
-    }
-
-    /// <summary>
-    /// An account that no longer takes its token is told apart from a server that does not
-    /// </summary>
-    [Fact]
-    public async Task ARefusedAccountNeedsALogin()
-    {
-        await this.StoreAsync();
-        this._plex.Refusal = request => request.Path == FakePlex.Resources ? 401 : null;
-        M.ErrorBody refused = await this.FailAsync("plex-server", new M.PlexServerChoice(FakePlex.Id, null));
-        Assert.Equal("plex_tv_credentials_refused", refused.Code);
+        M.LoginCode code = await this.StartAsync(source with { AcceptedCertificate = fingerprint });
+        M.RuntimeSettings? saved = await this.FinishAsync(code);
+        Assert.Equal(fingerprint, ((M.SourceSettings.Plex)saved!.Source!).AcceptedCertificate);
     }
 
     #endregion
@@ -204,51 +175,44 @@ public sealed class PlexSourceApiTests : IAsyncLifetime
     #region Private methods
 
     /// <summary>
-    /// The JSON of an address in the network of a server
+    /// A source with one of the libraries of the server
     /// </summary>
     /// <param name="address">The address</param>
-    /// <returns>The address</returns>
-    private static string At(Uri address) => FakePlex.Connection(address.OriginalString, local: true);
+    /// <returns>The source</returns>
+    private static M.SourceUpdate.Plex SourceAt(Uri address) =>
+        new M.SourceUpdate.Plex(address.OriginalString, null, [new M.MusicLibrary("1", "1")]);
 
     /// <summary>
-    /// Sets the devices of the account
+    /// Starts a login
     /// </summary>
-    /// <param name="devices">The JSON of the devices</param>
-    private void List(params string[] devices) =>
-        this._plex.Answers[FakePlex.Resources] = _ => $"[{string.Join(',', devices)}]";
-
-    /// <summary>
-    /// Stores the source of the server, with one of its libraries
-    /// </summary>
-    private Task StoreAsync() =>
-        this._settings.UpdateAsync(current => current with { Source = this._plex.Settings });
+    /// <param name="source">The source it saves</param>
+    /// <returns>The code</returns>
+    private Task<M.LoginCode> StartAsync(M.SourceUpdate.Plex source) =>
+        this.PostAsync("plex-code", source, ApiJsonContext.Relaxed.LoginCode);
 
     /// <summary>
     /// Asks what became of a login
     /// </summary>
-    /// <param name="pin">The login</param>
-    /// <returns>The answer</returns>
-    private Task<M.PlexLogin> ServersAsync(M.PlexPin pin) =>
-        this.PostAsync("plex-login/servers", pin, ApiJsonContext.Relaxed.PlexLogin);
-
-    /// <summary>
-    /// Chooses a server
-    /// </summary>
-    /// <param name="choice">The choice</param>
-    /// <returns>The settings saved</returns>
-    private Task<M.RuntimeSettings> ChooseAsync(M.PlexServerChoice choice) =>
-        this.PostAsync("plex-server", choice, ApiJsonContext.Relaxed.RuntimeSettings);
+    /// <param name="code">The code</param>
+    /// <returns>The settings saved; <see langword="null"/> until the user approves the code</returns>
+    private async Task<M.RuntimeSettings?> FinishAsync(M.LoginCode code) =>
+        (await this.PostAsync("plex-code/login", code, ApiJsonContext.Relaxed.LoginOutcome)).Settings;
 
     /// <summary>
     /// Sends a request that is carried out
     /// </summary>
     /// <typeparam name="T">The answer</typeparam>
     /// <param name="path">The route among the settings</param>
-    /// <param name="body">The body; <see langword="null"/> for none</param>
+    /// <param name="body">The body</param>
     /// <param name="type">The JSON of the answer</param>
     /// <returns>The answer</returns>
-    private async Task<T> PostAsync<T>(string path, object? body, JsonTypeInfo<T> type) =>
-        await this.ReadAsync(await this.SendAsync(path, body), type);
+    private async Task<T> PostAsync<T>(string path, object body, JsonTypeInfo<T> type)
+    {
+        HttpResponseMessage response = await this.SendAsync(path, body);
+        string text = await TextAsync(response);
+        Assert.True(response.StatusCode == HttpStatusCode.OK, text);
+        return JsonSerializer.Deserialize(text, type)!;
+    }
 
     /// <summary>
     /// Sends a request that is refused
@@ -267,28 +231,11 @@ public sealed class PlexSourceApiTests : IAsyncLifetime
     /// Sends a request
     /// </summary>
     /// <param name="path">The route among the settings</param>
-    /// <param name="body">The body; <see langword="null"/> for none</param>
+    /// <param name="body">The body</param>
     /// <returns>The answer</returns>
-    private Task<HttpResponseMessage> SendAsync(string path, object? body) =>
+    private Task<HttpResponseMessage> SendAsync(string path, object body) =>
         this._client.PostAsync(
-            path,
-            body is null
-                ? null
-                : JsonContent.Create(body, ApiJsonContext.Relaxed.Options.GetTypeInfo(body.GetType())));
-
-    /// <summary>
-    /// Reads the answer of a request that was carried out
-    /// </summary>
-    /// <typeparam name="T">The answer</typeparam>
-    /// <param name="response">The response</param>
-    /// <param name="type">The JSON of the answer</param>
-    /// <returns>The answer</returns>
-    private async Task<T> ReadAsync<T>(HttpResponseMessage response, JsonTypeInfo<T> type)
-    {
-        string text = await TextAsync(response);
-        Assert.True(response.StatusCode == HttpStatusCode.OK, text);
-        return JsonSerializer.Deserialize(text, type)!;
-    }
+            path, JsonContent.Create(body, ApiJsonContext.Relaxed.Options.GetTypeInfo(body.GetType())));
 
     /// <summary>
     /// The text of an answer, which never holds a token

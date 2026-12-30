@@ -5,8 +5,6 @@ using LuxDsp.Control;
 using LuxDsp.Sources.Tests;
 using Microsoft.Extensions.Logging.Abstractions;
 using System.Globalization;
-using System.Net;
-using System.Net.Sockets;
 
 namespace LuxDsp.Sources.Jellyfin.Tests;
 
@@ -263,21 +261,16 @@ public sealed class JellyfinControlTests
     [Fact]
     public async Task TheServersOfTheNetworkAreFound()
     {
-        using UdpClient network = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
-        Task<IReadOnlyList<FoundServer>> search = JellyfinAccess.SearchAsync(
-            [(IPEndPoint)network.Client.LocalEndPoint!], CancellationToken.None);
-        UdpReceiveResult question = await network.ReceiveAsync().WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.Equal("Who is JellyfinServer?"u8.ToArray(), question.Buffer);
-        byte[][] answers =
-        [
-            """{"Address":"http://127.0.0.1:8096","Id":"a","Name":"Attic"}"""u8.ToArray(),
-            """{"Address":"http://127.0.0.1:8096","Id":"a","Name":"Attic"}"""u8.ToArray(),
-            """{"Address":"file:///etc","Id":"b","Name":"Other"}"""u8.ToArray(),
-            "not a server"u8.ToArray(),
-        ];
-        foreach (byte[] answer in answers)
-            await network.SendAsync(answer, question.RemoteEndPoint);
-        Assert.Equal([new FoundServer("a", "Attic", new Uri("http://127.0.0.1:8096"))], await search);
+        const string Server = """{"Address":"http://127.0.0.1:8096","Id":"a","Name":"Attic"}""";
+        Assert.Equal(
+            [new FoundServer("a", "Attic", new Uri("http://127.0.0.1:8096"))],
+            await SearchCheck.RunAsync(
+                JellyfinAccess.Search,
+                "Who is JellyfinServer?",
+                Server,
+                Server,
+                """{"Address":"file:///etc","Id":"b","Name":"Other"}""",
+                "not a server"));
     }
 
     #endregion

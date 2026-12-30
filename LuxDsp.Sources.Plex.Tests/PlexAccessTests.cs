@@ -3,11 +3,13 @@
 
 using LuxDsp.Control;
 using LuxDsp.Sources.Tests;
+using Microsoft.AspNetCore.Http;
+using System.Security.Cryptography.X509Certificates;
 
 namespace LuxDsp.Sources.Plex.Tests;
 
 /// <summary>
-/// The login through <c>plex.tv</c> and the choice of the address of a server
+/// The search of the servers and the login through <c>plex.tv</c>
 /// </summary>
 public sealed class PlexAccessTests
 {
@@ -45,47 +47,81 @@ public sealed class PlexAccessTests
         server.Refusal = _ => 404;
         ControlException error = await Assert.ThrowsAsync<ControlException>(
             () => access.FinishPinAsync(pin.Id, CancellationToken.None));
-        Assert.Equal("plex_pin_expired", error.Message);
+        Assert.Equal("plex_code_expired", error.Message);
     }
 
     /// <summary>
-    /// Of the devices of the account only the servers are listed, and the address chosen is the best at which that
-    /// server answers: a closed port and another server are passed over, and a relay comes last
+    /// The account gives its token for the server at the address, and an account without that server is told apart
     /// </summary>
     [Fact]
-    public async Task TheServerIsReachedAtItsBestAddress()
+    public async Task TheAccountGivesTheTokenOfTheServer()
     {
         await using FakePlex server = await FakePlex.StartAsync();
-        await using FakePlex other = await FakePlex.StartAsync();
-        other.Answers["GET identity"] = _ => FakePlex.Identity("1.43.6", "x");
-        string home = FakePlex.Device(
-            FakePlex.Id,
-            FakePlex.Name,
-            FakePlex.ServerToken,
-            FakePlex.Connection($"{server.Address}?relay", relay: true),
-            FakePlex.Connection($"{server.Address}"),
-            FakePlex.Connection("http://127.0.0.1:1", local: true),
-            FakePlex.Connection($"{other.Address}", local: true));
-        server.Answers[FakePlex.Resources] = _ =>
-            $$"""
-            [{"name":"Phone","clientIdentifier":"p","provides":"client,player","accessToken":"t","connections":[]},
-            {{home}}]
-            """;
         PlexAccess access = new PlexAccess("lux", server.PlexTvAddresses);
-        PlexAccountServer found = Assert.Single(
-            await access.GetServersAsync(FakePlex.AccountToken, CancellationToken.None));
-        Assert.Equal(PlexReach.Relayed, found.Addresses.Single(address => address.Address.Query.Length > 0).Reach);
-        PlexServer chosen = await access.ConnectAsync(found, null, CancellationToken.None);
-        Assert.Equal(server.Settings.Server, chosen);
+        PlexServer found = await access.GetServerAsync(server.Address, null, CancellationToken.None);
+        Assert.Equal(server.Settings.Server, found);
+
+        string other = FakePlex.Device("x", "other");
+        server.Answers[FakePlex.Resources] = _ => $"[{other},{FakePlex.Device(FakePlex.Id, FakePlex.ServerToken)}]";
+        PlexLogin login = await access.LogInAsync(found, FakePlex.AccountToken, CancellationToken.None);
+        Assert.Equal(server.Settings.Login, login);
         Assert.Equal(
             ["One", "Two"],
-            (await access.ReadMusicFoldersAsync(chosen, found.Login, CancellationToken.None))
-            .Select(folder => folder.Name));
+            (await access.ReadMusicFoldersAsync(found, login, CancellationToken.None)).Select(folder => folder.Name));
 
+        server.Answers[FakePlex.Resources] = _ => $"[{other}]";
+        ControlException error = await Assert.ThrowsAsync<ControlException>(
+            () => access.LogInAsync(found, FakePlex.AccountToken, CancellationToken.None));
+        Assert.Equal("plex_server_not_in_account", error.Message);
+    }
+
+    /// <summary>
+    /// A server too old is told apart from one that is not there
+    /// </summary>
+    [Fact]
+    public async Task AnOldServerIsRefused()
+    {
+        await using FakePlex server = await FakePlex.StartAsync();
         server.Answers["GET identity"] = _ => FakePlex.Identity("1.40.0.1-abc");
         ControlException error = await Assert.ThrowsAsync<ControlException>(
-            () => access.ConnectAsync(found, null, CancellationToken.None));
+            () => new PlexAccess("lux").GetServerAsync(server.Address, null, CancellationToken.None));
         Assert.Equal("plex_version_unsupported", error.Message);
+    }
+
+    /// <summary>
+    /// A certificate of <c>plex.tv</c> that this machine does not recognise is not one the user can accept
+    /// </summary>
+    [Fact]
+    public async Task TheCertificateOfPlexTvIsNotOffered()
+    {
+        using X509Certificate2 certificate = CertificateCheck.CreateCertificate();
+        await using LoopbackServer web = await LoopbackServer.StartAsync(
+            context => context.Response.WriteAsync(FakePlex.Pin(null)), certificate);
+        PlexAccess access = new PlexAccess("lux", new PlexTvAddresses(web.Address, web.Address));
+        ControlException error = await Assert.ThrowsAsync<ControlException>(
+            () => access.StartPinAsync(CancellationToken.None));
+        Assert.Equal("plex_tv_certificate_refused", error.Message);
+        Assert.IsNotType<CertificateRefusedException>(error.GetBaseException());
+    }
+
+    /// <summary>
+    /// The servers that answer on the network are found at the address they answer from, without the players
+    /// </summary>
+    [Fact]
+    public async Task TheServersOfTheNetworkAreFound()
+    {
+        const string Server =
+            "HTTP/1.0 200 OK\r\nContent-Type: plex/media-server\r\nName: Attic: music\r\nPort: 32400\r\n"
+            + "Resource-Identifier: a\r\nVersion: 1.43.6\r\n\r\n";
+        Assert.Equal(
+            [new FoundServer("a", "Attic: music", new Uri("http://127.0.0.1:32400"))],
+            await SearchCheck.RunAsync(
+                PlexAccess.Search,
+                "M-SEARCH * HTTP/1.0",
+                Server,
+                Server,
+                Server.Replace("plex/media-server", "plex/media-player").Replace("Identifier: a", "Identifier: b"),
+                "not a server"));
     }
 
     #endregion

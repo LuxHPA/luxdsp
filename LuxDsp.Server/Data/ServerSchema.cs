@@ -236,9 +236,8 @@ public sealed class ServerSchema : DatabaseSchema
                 address TEXT NOT NULL,
                 accepted_certificate TEXT,
                 server_key TEXT NOT NULL,
-                server_name TEXT NOT NULL,
-                account_token TEXT,
-                server_token TEXT
+                account_token TEXT NOT NULL,
+                server_token TEXT NOT NULL
             ) STRICT",
         ]),
     ];

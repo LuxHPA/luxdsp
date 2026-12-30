@@ -47,6 +47,11 @@ public sealed class ServerChoices<TServer, TItem>
     }
 
     /// <summary>
+    /// Forgets the values
+    /// </summary>
+    public void Forget() => this._server = null;
+
+    /// <summary>
     /// Whether the values were read from a server
     /// </summary>
     /// <param name="server">The server, or <see langword="null"/> while the fields do not tell</param>

@@ -2,9 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using LuxDsp.Control;
-using LuxHPA.Protocol.Discovery;
 using System.Net;
-using System.Net.Sockets;
 using System.Text.Json;
 using Parameter = System.Collections.Generic.KeyValuePair<string, string>;
 
@@ -18,79 +16,7 @@ namespace LuxDsp.Sources.Jellyfin;
 /// </summary>
 public static class JellyfinAccess
 {
-    #region Constants
-
-    /// <summary>
-    /// The port the servers answer a search on
-    /// </summary>
-    private const int SearchPort = 7359;
-
-    #endregion
-
-    #region Static fields
-
-    /// <summary>
-    /// How long the answers to a search are waited for
-    /// </summary>
-    private static readonly TimeSpan s_searchTime = TimeSpan.FromSeconds(2);
-
-    #endregion
-
     #region Public methods
-
-    /// <summary>
-    /// Searches the servers of the networks of this machine
-    /// </summary>
-    /// <param name="cancellationToken">Stops the search</param>
-    /// <returns>The servers that answered within 2 seconds, by name</returns>
-    public static Task<IReadOnlyList<FoundServer>> SearchAsync(CancellationToken cancellationToken) =>
-        SearchAsync(
-            [.. LocalNetwork.Broadcasts().Select(network => new IPEndPoint(network, SearchPort))], cancellationToken);
-
-    /// <summary>
-    /// Searches the servers that answer at some addresses
-    /// </summary>
-    /// <param name="targets">The addresses, of a server or the broadcast ones of a network</param>
-    /// <param name="cancellationToken">Stops the search</param>
-    /// <returns>The servers, by name</returns>
-    internal static async Task<IReadOnlyList<FoundServer>> SearchAsync(
-        IReadOnlyList<IPEndPoint> targets, CancellationToken cancellationToken)
-    {
-        Dictionary<string, FoundServer> found = new Dictionary<string, FoundServer>(StringComparer.Ordinal);
-        using Socket socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
-        socket.EnableBroadcast = true;
-        socket.Bind(new IPEndPoint(IPAddress.Any, 0));
-        foreach (IPEndPoint target in targets)
-        {
-            try
-            {
-                await socket.SendToAsync("Who is JellyfinServer?"u8.ToArray(), target, cancellationToken);
-            }
-            catch (SocketException)
-            {
-                // A network that takes no broadcast has no server to find; the others are searched all the same
-            }
-        }
-
-        using CancellationTokenSource time = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        time.CancelAfter(s_searchTime);
-        byte[] answer = new byte[ushort.MaxValue];
-        try
-        {
-            while (true)
-            {
-                SocketReceiveFromResult read = await socket.ReceiveFromAsync(
-                    answer, new IPEndPoint(IPAddress.Any, 0), time.Token);
-                if (ServerOf(answer.AsSpan(0, read.ReceivedBytes)) is FoundServer server)
-                    found[server.Id] = server;
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-        }
-        return [.. found.Values.OrderBy(server => server.Name, StringComparer.OrdinalIgnoreCase)];
-    }
 
     /// <summary>
     /// Logs a user in with the password, which serves only for this
@@ -148,7 +74,7 @@ public static class JellyfinAccess
     /// <param name="cancellationToken">Stops the requests</param>
     /// <returns>Whether <see cref="FinishQuickConnectAsync"/> can follow</returns>
     /// <exception cref="ControlException">
-    /// The server no longer has it: <c>jellyfin_quick_connect_expired</c>
+    /// The server no longer has it: <c>jellyfin_code_expired</c>
     /// </exception>
     public static Task<bool> IsQuickConnectApprovedAsync(
         JellyfinServer server, string secret, CancellationToken cancellationToken) =>
@@ -166,7 +92,7 @@ public static class JellyfinAccess
     /// <param name="cancellationToken">Stops the requests</param>
     /// <returns>The login to save</returns>
     /// <exception cref="ControlException">
-    /// The server no longer has it: <c>jellyfin_quick_connect_expired</c>
+    /// The server no longer has it: <c>jellyfin_code_expired</c>
     /// </exception>
     public static Task<JellyfinLogin> FinishQuickConnectAsync(
         JellyfinServer server, string secret, CancellationToken cancellationToken) =>
@@ -245,7 +171,7 @@ public static class JellyfinAccess
             if (error.Kind != ControlErrorKind.NotFound)
                 throw;
 
-            throw new ControlException(ControlErrorKind.Unavailable, "jellyfin_quick_connect_expired", error);
+            throw new ControlException(ControlErrorKind.Unavailable, "jellyfin_code_expired", error);
         }
     }
 
@@ -261,8 +187,9 @@ public static class JellyfinAccess
     /// The server of an answer to a search
     /// </summary>
     /// <param name="answer">The answer</param>
+    /// <param name="sender">Unused: the server tells its address, which may be the one of a proxy</param>
     /// <returns>The server; <see langword="null"/> when the answer is of something else</returns>
-    private static FoundServer? ServerOf(ReadOnlySpan<byte> answer)
+    private static FoundServer? ServerOf(ReadOnlySpan<byte> answer, IPAddress sender)
     {
         try
         {
@@ -280,17 +207,18 @@ public static class JellyfinAccess
     }
 
     #endregion
-}
 
-/// <summary>
-/// A server found on the network
-/// </summary>
-/// <param name="Id">The id of the server</param>
-/// <param name="Name">Its name</param>
-/// <param name="Address">
-/// The address it gives itself: in a container without a published address, one only the container knows
-/// </param>
-public sealed record FoundServer(string Id, string Name, Uri Address);
+    #region Properties
+
+    /// <summary>
+    /// The search of the servers of the network. A server in a container without a published address answers with one
+    /// only the container knows.
+    /// </summary>
+    public static ServerSearch Search { get; } =
+        new ServerSearch(7359, "Who is JellyfinServer?"u8.ToArray(), ServerOf);
+
+    #endregion
+}
 
 /// <summary>
 /// A login the user approves on another device

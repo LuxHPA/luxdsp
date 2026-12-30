@@ -21,11 +21,6 @@ internal sealed class FakePlex : FakeRestServer
     public const string Id = "0a1b2c";
 
     /// <summary>
-    /// The name of the server
-    /// </summary>
-    public const string Name = "Home";
-
-    /// <summary>
     /// The token of the account
     /// </summary>
     public const string AccountToken = "account-token";
@@ -88,7 +83,7 @@ internal sealed class FakePlex : FakeRestServer
         {
             fake.Address = new Uri(address, Under);
             fake.Settings = new PlexSourceSettings(
-                new PlexServer(fake.Address, null, Id, Name, "lux"),
+                new PlexServer(fake.Address, null, Id, "lux"),
                 new PlexLogin(AccountToken, ServerToken),
                 [.. musicFolders.Select(id => new MusicFolder(id, id))]);
             return fake.StartSource();
@@ -128,31 +123,13 @@ internal sealed class FakePlex : FakeRestServer
         $$"""{"id":7,"code":"AB2D","authToken":{{JsonSerializer.Serialize(token)}} }""";
 
     /// <summary>
-    /// The JSON of a server among the devices of the account
+    /// The JSON of a device of the account
     /// </summary>
     /// <param name="id">The id</param>
-    /// <param name="name">The name</param>
     /// <param name="token">The token of the account for it</param>
-    /// <param name="connections">The JSON of its addresses</param>
     /// <returns>The device</returns>
-    public static string Device(string id, string name, string token, params IEnumerable<string> connections) =>
-        $$"""
-        {"name":"{{name}}","clientIdentifier":"{{id}}","provides":"server","owned":true,"accessToken":"{{token}}",
-        "httpsRequired":true,"connections":[{{string.Join(',', connections)}}]}
-        """;
-
-    /// <summary>
-    /// The JSON of an address of a device
-    /// </summary>
-    /// <param name="address">The address</param>
-    /// <param name="local">Whether it is in the network of the device</param>
-    /// <param name="relay">Whether it goes through the servers of Plex</param>
-    /// <returns>The address</returns>
-    public static string Connection(string address, bool local = false, bool relay = false) =>
-        $$"""
-        {"uri":"{{address}}","address":"a","port":1,"local":{{JsonSerializer.Serialize(local)}},
-        "relay":{{JsonSerializer.Serialize(relay)}} }
-        """;
+    public static string Device(string id, string token) =>
+        $$"""{"name":"Home","clientIdentifier":"{{id}}","provides":"server","accessToken":"{{token}}"}""";
 
     /// <summary>
     /// The JSON of a page of a list
