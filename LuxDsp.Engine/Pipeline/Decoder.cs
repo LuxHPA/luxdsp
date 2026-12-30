@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using Microsoft.Extensions.Logging;
+using LuxDsp.Engine.Media;
 using LuxDsp.Engine.Sources;
 using LuxDsp.Sources;
 using LuxHPA.Protocol.Messages;
 using System.Buffers;
-using System.Buffers.Binary;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
@@ -36,7 +36,8 @@ internal abstract record DecoderInput
     /// is read until the end of the stream, whatever the header says about its length.
     /// </summary>
     /// <param name="SoxType">The SoX type of the stream</param>
-    public sealed record Encoded(string SoxType) : DecoderInput;
+    /// <param name="Discard">The audio to drop from its beginning</param>
+    public sealed record Encoded(string SoxType, TimeSpan Discard) : DecoderInput;
 
     /// <summary>
     /// Integer PCM with this layout
@@ -56,9 +57,9 @@ internal sealed class Decoder
     #region Constants
 
     /// <summary>
-    /// Most bytes of the WAV header SoX writes before the <c>data</c> chunk
+    /// Most bytes of a chunk SoX writes before the <c>data</c> chunk
     /// </summary>
-    private const ulong WaveHeaderLimit = 64 * 1024;
+    private const ulong WaveChunkLimit = 64 * 1024;
 
     #endregion
 
@@ -270,20 +271,27 @@ internal sealed class Decoder
         }
         else
         {
+            DecoderInput.Encoded encoded = (DecoderInput.Encoded)kind;
             args =
             [
-                "-D", "-t", ((DecoderInput.Encoded)kind).SoxType, "-",
+                "-D", "-t", encoded.SoxType, "-",
                 "-t", "wav", "-e", "floating-point", "-b", "64", "-c", "2", "-",
-                // `gain -h` attenuates by the largest row sum of the position matrix of `channels`, so the mix peaks at full scale
-                "gain", "-h", "channels", "2",
             ];
+            // `trim` turns seconds into the nearest sample
+            if (encoded.Discard > TimeSpan.Zero)
+            {
+                decimal seconds = (decimal)encoded.Discard.Ticks / TimeSpan.TicksPerSecond;
+                args.AddRange(["trim", seconds.ToString("F7", CultureInfo.InvariantCulture)]);
+            }
+            // `gain -h` attenuates by the largest row sum of the position matrix of `channels`, so the mix peaks at full scale
+            args.AddRange(["gain", "-h", "channels", "2"]);
         }
         return args;
     }
 
     /// <summary>
-    /// Copies the source into the stdin of SoX until its end, then closes the stdin. <paramref name="cancel"/> also
-    /// ends a wait of the source for its next bytes.
+    /// Copies the source into the stdin of SoX until its end, or until SoX needs no more, then closes the stdin.
+    /// <paramref name="cancel"/> also ends a wait of the source for its next bytes.
     /// </summary>
     /// <param name="source">The source</param>
     /// <param name="stdin">The stdin of SoX</param>
@@ -323,6 +331,12 @@ internal sealed class Decoder
                             throw;
                         throw new InvalidOperationException("decoder input cancelled");
                     }
+                    catch (IOException)
+                    {
+                        // SoX closes its input after the last sample, ahead of the tags that follow; its exit tells
+                        // a failure
+                        return source.TransportBytes;
+                    }
                 }
             }
             finally
@@ -333,45 +347,21 @@ internal sealed class Decoder
     }
 
     /// <summary>
-    /// Reads the WAV header SoX writes up to the <c>data</c> chunk, checking the stereo float 64 format
+    /// Reads the WAV header SoX writes up to the samples, checking the stereo float 64 format
     /// </summary>
     /// <param name="reader">The stdout of SoX</param>
     /// <param name="cancel">Stops the reads</param>
     /// <returns>The rate of the decoded samples</returns>
     private static async Task<uint> WaveRateAsync(System.IO.Stream reader, CancellationToken cancel)
     {
-        byte[] header = new byte[12];
-        await reader.ReadExactlyAsync(header, cancel);
-        if (!header.AsSpan(0, 4).SequenceEqual("RIFF"u8) || !header.AsSpan(8, 4).SequenceEqual("WAVE"u8))
-            throw new InvalidOperationException("SoX decoder did not emit a RIFF/WAVE stream");
-        ulong consumed = 12;
-        uint? rate = null;
-        while (true)
-        {
-            await reader.ReadExactlyAsync(header.AsMemory(0, 8), cancel);
-            consumed += 8;
-            ulong length = BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(4, 4));
-            if (header.AsSpan(0, 4).SequenceEqual("data"u8))
-                return rate ?? throw new InvalidOperationException("SoX WAVE data precedes fmt");
-            ulong padded = length + (length & 1);
-            if (consumed + padded > WaveHeaderLimit)
-                throw new InvalidOperationException("SoX WAVE header exceeds the bounded prefix");
-            byte[] body = new byte[padded];
-            await reader.ReadExactlyAsync(body, cancel);
-            consumed += padded;
-            if (header.AsSpan(0, 4).SequenceEqual("fmt "u8))
-            {
-                if (length < 16)
-                    throw new InvalidOperationException("unsupported SoX WAVE fmt chunk");
-                ushort encoding = BinaryPrimitives.ReadUInt16LittleEndian(body.AsSpan(0, 2));
-                ushort channels = BinaryPrimitives.ReadUInt16LittleEndian(body.AsSpan(2, 2));
-                uint sampleRate = BinaryPrimitives.ReadUInt32LittleEndian(body.AsSpan(4, 4));
-                ushort bits = BinaryPrimitives.ReadUInt16LittleEndian(body.AsSpan(14, 2));
-                if ((encoding != 3 && encoding != 0xfffe) || channels != 2 || sampleRate == 0 || bits != 64)
-                    throw new InvalidOperationException("unexpected SoX decoded WAVE tuple");
-                rate = sampleRate;
-            }
-        }
+        PcmFileHeader? header = await PcmFileHeader.ReadAsync(
+            buffer => reader.ReadAtLeastAsync(buffer, buffer.Length, false, cancel),
+            count => count <= WaveChunkLimit
+                ? reader.ReadExactlyAsync(new byte[count], cancel)
+                : throw new InvalidOperationException("SoX WAVE header exceeds the bounded prefix"));
+        if (header is not { Float: true, Channels: 2, Bits: 64, Rate: not 0 })
+            throw new InvalidOperationException("SoX decoder did not emit a stereo float 64 WAVE stream");
+        return header.Rate;
     }
 
     #endregion

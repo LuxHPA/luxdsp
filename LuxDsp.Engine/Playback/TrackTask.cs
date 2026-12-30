@@ -559,6 +559,7 @@ internal static class TrackTask
     {
         HttpOrigin http => await HttpSource.OpenAsync(http.Endpoint, http.Request, cancel),
         PushedOrigin pushed => new OpenedTrackSource(new PushedSource(pushed.Audio, cancel), null),
+        FileOrigin file => new OpenedTrackSource(await FileSource.OpenAsync(file, cancel), null),
         _ => throw new UnreachableException(),
     };
 
@@ -618,20 +619,20 @@ internal static class TrackTask
         try
         {
             // The layout a pushed source declares holds for its bytes, which play without a look at their content
-            bool pushed = source is PushedSource;
-            if (pushed && format is SourceFormat.RawDsd raw)
+            if (format is SourceFormat.RawDsd raw)
                 return BitstreamInput(DsdReader.OfRaw(source), raw.BitRateHz, format.Label);
 
-            bool declaredPcm = format is SourceFormat.Pcm;
-            Container? container = pushed && declaredPcm ? null : await ContainerDetection.DetectAsync(source, declaredPcm);
-            if (container is null && format is SourceFormat.Pcm pcm)
+            SourceFormat.Pcm? pcm = format as SourceFormat.Pcm;
+            Container? container = source is PushedSource ? null : await ContainerDetection.DetectAsync(source, pcm is not null);
+            if (container is null && pcm is not null)
                 return await OpenRawAsync(engine, source, pcm.Layout, logger, cancel);
 
             Container detected = container ?? throw new InvalidOperationException("source content is not a recognized audio format");
             string label = detected.Label();
+            FileSource? file = source is FileSource opened && opened.Start > TimeSpan.Zero ? opened : null;
             if (detected.IsDsd())
             {
-                (DsdReader reader, AudioFormat dsdFormat) = await DsdReader.OpenAsync(source);
+                (DsdReader reader, AudioFormat dsdFormat) = await DsdReader.OpenAsync(source, file?.Start ?? TimeSpan.Zero);
                 if (dsdFormat is not AudioFormat.Dsd dsd)
                 {
                     reader.Dispose();
@@ -643,9 +644,11 @@ internal static class TrackTask
             if (!engine.Sox.Formats.Contains(detected.SoxType()) || !detected.SoxCodecs().All(engine.Sox.Codecs.Contains))
                 throw new InvalidOperationException($"SoX cannot decode {label} sources");
 
+            TimeSpan discard = file is null ? TimeSpan.Zero : await TrackStart.SeekAsync(file, detected);
+
             // FLAC declares its sample size; the other decoded containers leave it unknown
             ushort? bits = detected == Container.Flac ? await ContainerDetection.FlacBitsAsync(source) : null;
-            Decoder decoder = await Decoder.OpenAsync(engine.Decoder(), source, new DecoderInput.Encoded(detected.SoxType()), logger, cancel);
+            Decoder decoder = await Decoder.OpenAsync(engine.Decoder(), source, new DecoderInput.Encoded(detected.SoxType(), discard), logger, cancel);
             uint rate = decoder.Rate;
             if (rate < Conversions.MinSourceRateHz)
             {

@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using LuxDsp.Engine.Pipeline;
 using System.Buffers;
+using System.Runtime.CompilerServices;
 
 namespace LuxDsp.Engine.Sources;
 
@@ -99,10 +101,7 @@ internal abstract class TrackSource : IDisposable
         this._returned.AsSpan(this._returnedStart, returned).CopyTo(destination.Span);
         this._returnedStart += returned;
         if (this._returnedStart == this._returnedEnd)
-        {
-            ArrayPool<byte>.Shared.Return(this._returned);
-            this._returned = null;
-        }
+            this.DropReturned();
 
         return ValueTask.FromResult(returned);
     }
@@ -123,7 +122,7 @@ internal abstract class TrackSource : IDisposable
             return;
         }
 
-        int held = this._returned is null ? 0 : this._returnedEnd - this._returnedStart;
+        int held = this.Returned;
         byte[] buffer = ArrayPool<byte>.Shared.Rent(bytes.Length + held);
         bytes.CopyTo(buffer);
         if (this._returned is not null)
@@ -138,6 +137,59 @@ internal abstract class TrackSource : IDisposable
     }
 
     /// <summary>
+    /// Fills <paramref name="destination"/>, or as much of it as the audio has left
+    /// </summary>
+    /// <param name="destination">Where the bytes go</param>
+    /// <returns>The bytes read, fewer than asked for at the end of the audio</returns>
+    [AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder<>))]
+    public async ValueTask<int> FillAsync(Memory<byte> destination)
+    {
+        int filled = 0;
+        while (filled < destination.Length)
+        {
+            int count = await this.ReadAsync(destination.Slice(filled));
+            if (count == 0)
+                break;
+
+            filled += count;
+        }
+
+        return filled;
+    }
+
+    /// <summary>
+    /// Reads and drops <paramref name="count"/> bytes, or what is left before the end of the audio
+    /// </summary>
+    /// <param name="count">The bytes to drop</param>
+    public async ValueTask DropAsync(ulong count)
+    {
+        byte[] buffer = ArrayPool<byte>.Shared.Rent(PipelineFormat.SourceReadBytes);
+        try
+        {
+            while (count > 0)
+            {
+                int wanted = (int)Math.Min(count, PipelineFormat.SourceReadBytes);
+                int dropped = await this.ReadAsync(buffer.AsMemory(0, wanted));
+                if (dropped == 0)
+                    return;
+
+                count -= (ulong)dropped;
+            }
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
+    }
+
+    /// <summary>
+    /// Goes past the next <paramref name="count"/> bytes, or to the end of the audio
+    /// </summary>
+    /// <param name="count">The bytes to pass</param>
+    /// <returns>A task that completes once the next read returns what follows them</returns>
+    public virtual ValueTask SkipAsync(ulong count) => this.DropAsync(count);
+
+    /// <summary>
     /// Ends the read in progress and every later one: a reader that stops the source from another task does not wait
     /// for the next bytes
     /// </summary>
@@ -147,11 +199,7 @@ internal abstract class TrackSource : IDisposable
     public virtual void Dispose()
     {
         this.Interruption.Dispose();
-        if (this._returned is not null)
-        {
-            ArrayPool<byte>.Shared.Return(this._returned);
-            this._returned = null;
-        }
+        this.DropReturned();
     }
 
     #endregion
@@ -164,6 +212,18 @@ internal abstract class TrackSource : IDisposable
     /// <param name="destination">Where the bytes go</param>
     /// <returns>The bytes read; 0 at the end of the audio</returns>
     protected abstract ValueTask<int> ReadNextAsync(Memory<byte> destination);
+
+    /// <summary>
+    /// Forgets the bytes put back by <see cref="Unread"/>
+    /// </summary>
+    protected void DropReturned()
+    {
+        if (this._returned is null)
+            return;
+
+        ArrayPool<byte>.Shared.Return(this._returned);
+        this._returned = null;
+    }
 
     #endregion
 
@@ -178,6 +238,11 @@ internal abstract class TrackSource : IDisposable
     /// Body bytes received so far, ICY metadata included
     /// </summary>
     public ulong TransportBytes => this.Transport.Bytes;
+
+    /// <summary>
+    /// Bytes put back by <see cref="Unread"/> and not read again yet
+    /// </summary>
+    protected int Returned => this._returned is null ? 0 : this._returnedEnd - this._returnedStart;
 
     /// <summary>
     /// Ends the reads when cancelled

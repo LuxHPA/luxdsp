@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using LuxDsp.Engine.Media;
 using System.Buffers;
-using System.Numerics;
 
 namespace LuxDsp.Engine.Sources;
 
@@ -12,7 +12,7 @@ namespace LuxDsp.Engine.Sources;
 internal enum Container
 {
     /// <summary>
-    /// RIFF WAVE
+    /// RIFF WAVE, with 64-bit sizes too (RF64)
     /// </summary>
     Wav,
 
@@ -241,10 +241,7 @@ internal static class ContainerDetection
                         continue;
                     }
 
-                    // The rest of the tag is read and dropped
-                    if (!await DropAsync(source, chunk, tag.Value - length))
-                        return null;
-
+                    await source.SkipAsync((ulong)(tag.Value - length));
                     length = 0;
                     continue;
                 }
@@ -294,29 +291,19 @@ internal static class ContainerDetection
     /// <returns>The bits per sample, or <see langword="null"/> when the stream does not start with STREAMINFO</returns>
     public static async ValueTask<ushort?> FlacBitsAsync(TrackSource source)
     {
-        // Marker, block header, then STREAMINFO up to its sample size field
-        const int head = 22;
+        int infoAt = FlacHeaders.Marker.Length + FlacHeaders.BlockHeaderBytes;
+        int head = infoAt + FlacHeaders.StreamInfoBytes;
         byte[] buffer = ArrayPool<byte>.Shared.Rent(head);
         try
         {
-            int length = 0;
-            while (length < head)
-            {
-                int count = await source.ReadAsync(buffer.AsMemory(length, head - length));
-                if (count == 0)
-                    break;
-
-                length += count;
-            }
-
+            int length = await source.FillAsync(buffer.AsMemory(0, head));
             source.Unread(buffer.AsSpan(0, length));
 
-            // STREAMINFO is block type 0; its bits per sample minus one are the 5 bits after the 20-bit rate and the
-            // 3-bit channel count
-            if (length < head || !buffer.AsSpan(0, 4).SequenceEqual("fLaC"u8) || (buffer[4] & 0x7f) != 0)
+            // STREAMINFO is block type 0
+            if (length < head || !buffer.AsSpan().StartsWith(FlacHeaders.Marker) || (buffer[4] & 0x7f) != 0)
                 return null;
 
-            return (ushort)((((buffer[20] & 1) << 4) | (buffer[21] >> 4)) + 1);
+            return FlacHeaders.StreamInfo(buffer.AsSpan(infoAt)).Bits;
         }
         finally
         {
@@ -327,27 +314,6 @@ internal static class ContainerDetection
     #endregion
 
     #region Private methods
-
-    /// <summary>
-    /// Reads and drops <paramref name="remaining"/> bytes of <paramref name="source"/>
-    /// </summary>
-    /// <param name="source">The source</param>
-    /// <param name="chunk">The buffer of the reads</param>
-    /// <param name="remaining">The bytes to drop</param>
-    /// <returns>Whether they were all there before the end of the source</returns>
-    private static async ValueTask<bool> DropAsync(TrackSource source, byte[] chunk, int remaining)
-    {
-        while (remaining > 0)
-        {
-            int skipped = await source.ReadAsync(chunk.AsMemory(0, Math.Min(remaining, ChunkBytes)));
-            if (skipped == 0)
-                return false;
-
-            remaining -= skipped;
-        }
-
-        return true;
-    }
 
     /// <summary>
     /// Total size of a complete ID3v2 tag header at the start of <paramref name="bytes"/>
@@ -388,7 +354,7 @@ internal static class ContainerDetection
         ReadOnlySpan<byte> magic = bytes.Slice(0, 4);
         ReadOnlySpan<byte> second = bytes.Slice(4, 4);
         ReadOnlySpan<byte> third = bytes.Slice(8, 4);
-        if (magic.SequenceEqual("RIFF"u8) && third.SequenceEqual("WAVE"u8))
+        if ((magic.SequenceEqual("RIFF"u8) || magic.SequenceEqual("RF64"u8)) && third.SequenceEqual("WAVE"u8))
             return new Verdict(Outcome.Known, Container.Wav);
 
         if (magic.SequenceEqual("FORM"u8) && (third.SequenceEqual("AIFF"u8) || third.SequenceEqual("AIFC"u8)))
@@ -397,7 +363,7 @@ internal static class ContainerDetection
         if (second.SequenceEqual("ftyp"u8))
             return new Verdict(Outcome.Known, Container.Mp4);
 
-        if (magic.SequenceEqual("fLaC"u8))
+        if (magic.SequenceEqual(FlacHeaders.Marker))
             return new Verdict(Outcome.Known, Container.Flac);
 
         if (magic.SequenceEqual("wvpk"u8))
@@ -477,7 +443,7 @@ internal static class ContainerDetection
                 : new Verdict(Outcome.Unknown, default);
         }
 
-        bool? flac = FlacFrame(bytes) ?? (ended ? false : null);
+        bool? flac = FlacHeaders.Frame(bytes, out _) ?? (ended ? false : null);
         bool? adts = AdtsFrames(bytes) ?? (ended ? false : null);
         if (flac == true && adts == false)
             return new Verdict(Outcome.Known, Container.Flac);
@@ -489,80 +455,6 @@ internal static class ContainerDetection
             return new Verdict(Outcome.NeedMore, default);
 
         return new Verdict(Outcome.Unknown, default);
-    }
-
-    /// <summary>
-    /// A FLAC frame header (RFC 9639, 9.1) with the right CRC-8
-    /// </summary>
-    /// <param name="bytes">The bytes from the frame sync on</param>
-    /// <returns>Whether the header is valid; <see langword="null"/> while it is incomplete</returns>
-    private static bool? FlacFrame(ReadOnlySpan<byte> bytes)
-    {
-        int block = bytes[2] >> 4;
-        int rate = bytes[2] & 0x0f;
-        int channels = bytes[3] >> 4;
-        int depth = (bytes[3] >> 1) & 0x07;
-        if (block == 0 || rate == 0x0f || channels > 10 || depth == 3 || (bytes[3] & 0x01) != 0)
-            return false;
-
-        if (bytes.Length < 5)
-            return null;
-
-        // Frame or sample number in UTF-8 coding: 6 bytes at most, 7 with variable blocks
-        int ones = BitOperations.LeadingZeroCount((uint)(byte)~bytes[4]) - 24;
-        int extra;
-        if (ones == 0)
-        {
-            extra = 0;
-        }
-        else if (ones >= 2 && ones <= 7)
-        {
-            extra = ones - 1;
-        }
-        else
-        {
-            return false;
-        }
-
-        if (extra > 5 && bytes[1] == 0xf8)
-            return false;
-
-        if (bytes.Length < 5 + extra)
-            return null;
-
-        foreach (byte value in bytes.Slice(5, extra))
-        {
-            if ((value & 0xc0) != 0x80)
-                return false;
-        }
-
-        int blockBytes = block switch
-        {
-            6 => 1,
-            7 => 2,
-            _ => 0,
-        };
-        int rateBytes = rate switch
-        {
-            12 => 1,
-            13 => 2,
-            14 => 2,
-            _ => 0,
-        };
-        int length = 5 + extra + blockBytes + rateBytes;
-        if (bytes.Length <= length)
-            return null;
-
-        // CRC-8 of the header: polynomial x^8 + x^2 + x + 1, initial value 0
-        byte crc = 0;
-        foreach (byte value in bytes.Slice(0, length))
-        {
-            crc ^= value;
-            for (int bit = 0; bit < 8; bit++)
-                crc = (crc & 0x80) != 0 ? (byte)((crc << 1) ^ 0x07) : (byte)(crc << 1);
-        }
-
-        return crc == bytes[length];
     }
 
     /// <summary>
