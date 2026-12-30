@@ -84,8 +84,8 @@ public sealed class QueueControlTests
     }
 
     /// <summary>
-    /// A track that fails is skipped and told by its title, and the queue gives up once a whole round failed, repeat one
-    /// included
+    /// A track that fails is skipped and told by its title, and the queue gives up once a whole round failed, repeat
+    /// one included
     /// </summary>
     /// <param name="repeat">The repeat mode</param>
     /// <param name="starts">The starts after the first failure</param>
@@ -386,6 +386,69 @@ public sealed class QueueControlTests
         Assert.Equal(0, this._control.Attach(s_player).Send(0));
         Assert.Equal("mute v0", await engine.TakeAsync());
         Assert.False(this.Snapshot().Player.Volume.Muted);
+    }
+
+    /// <summary>
+    /// The music server is told what is heard: a track that is only ready is not, a seek goes on with the same
+    /// listening and counts the seconds heard alone, and a track that gives way to the next one was heard to its end
+    /// </summary>
+    [Fact]
+    public async Task OnlyWhatIsHeardIsTold()
+    {
+        FakeEngine engine = await this.PlayAsync("ABC");
+        engine.Heard(4, 4);
+        engine.Heard(12, 12);
+        engine.Report(SourceComplete);
+        Assert.Equal("B", await engine.TakeAsync());
+        Assert.Equal("AS0 AP12", await this._control.ToldAsync(2));
+        await this.SendAsync(new PlayerCommand.Seek(70));
+        Assert.Equal("stop A70", await engine.TakeAsync());
+        engine.Report(Started);
+        engine.Heard(5, 5);
+        engine.Report(SourceComplete);
+        Assert.Equal("B", await engine.TakeAsync());
+        engine.Report(Started);
+        Assert.Equal("AE42 BS0", await this._control.ToldAsync(2));
+        engine.Heard(3, 5);
+        await this.SendAsync(new PlayerCommand.Next());
+        Assert.Equal("BE3", await this._control.ToldAsync(1));
+        Assert.Equal("stop C", await engine.TakeAsync());
+        engine.Report(Started);
+        await this.EditAsync("remove 2");
+        Assert.Equal("CS0 CE0", await this._control.ToldAsync(2));
+    }
+
+    /// <summary>
+    /// A favorite shows on the current track once the music server took it, and stays when the server refuses the
+    /// change
+    /// </summary>
+    [Fact]
+    public async Task AFavoriteShowsOnceTheServerTookIt()
+    {
+        await this.PlayAsync("AB");
+        await this.SendAsync(new PlayerCommand.AddFavorite());
+        Assert.True(this.Snapshot().NowPlaying!.Favorite);
+        this._control.Answer = _ => throw new ControlException(ControlErrorKind.Failed, "no");
+        await Assert.ThrowsAsync<ControlException>(() => this.SendAsync(new PlayerCommand.RemoveFavorite()));
+        Assert.True(this.Snapshot().NowPlaying!.Favorite);
+    }
+
+    /// <summary>
+    /// The queue is saved in the order it plays
+    /// </summary>
+    [Fact]
+    public async Task TheQueueIsSavedAsItPlays()
+    {
+        await this.PlayAsync("ABC");
+        await this.EditAsync("move 2 1");
+        string saved = "";
+        this._control.Answer = item =>
+        {
+            saved = item;
+            return Task.CompletedTask;
+        };
+        await this.SendAsync(new PlayerCommand.SaveQueue("mine:"));
+        Assert.Equal("mine:ACB", saved);
     }
 
     #endregion

@@ -22,5 +22,10 @@ internal sealed class QueueEntry(string id, QueueTrack track)
     /// </summary>
     public QueueTrack Track { get; } = track;
 
+    /// <summary>
+    /// Whether the track is among the favorites; <see langword="null"/> when it cannot be one
+    /// </summary>
+    public bool? Favorite { get; set; } = track.Favorite;
+
     #endregion
 }

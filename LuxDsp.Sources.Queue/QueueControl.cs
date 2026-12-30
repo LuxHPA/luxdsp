@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using LuxDsp.Control;
+using System.Threading.Channels;
 
 namespace LuxDsp.Sources.Queue;
 
@@ -24,6 +25,11 @@ public abstract class QueueControl
     /// </summary>
     private readonly Dictionary<string, PlayerQueue> _queues =
         new Dictionary<string, PlayerQueue>(StringComparer.Ordinal);
+
+    /// <summary>
+    /// What the players heard and <see cref="ReportListeningAsync"/> has not told the music server yet
+    /// </summary>
+    private readonly Channel<Listening> _listenings = Channel.CreateUnbounded<Listening>();
 
     #endregion
 
@@ -69,10 +75,27 @@ public abstract class QueueControl
         Task.FromResult(this.KnownPlayer(playerId).Page(offset, count));
 
     /// <inheritdoc cref="IPlayerControl.ExecuteAsync"/>
-    public Task ExecuteAsync(string playerId, PlayerCommand command, CancellationToken cancellationToken)
+    public async Task ExecuteAsync(string playerId, PlayerCommand command, CancellationToken cancellationToken)
     {
-        this.KnownPlayer(playerId).Execute(command);
-        return Task.CompletedTask;
+        PlayerQueue queue = this.KnownPlayer(playerId);
+        switch (command)
+        {
+            case PlayerCommand.AddFavorite or PlayerCommand.RemoveFavorite:
+                QueueTrack track = queue.CurrentTrack
+                    ?? throw new ControlException(ControlErrorKind.NotFound, "the player has no current track");
+                if (track.Favorite is null)
+                    throw new ControlException(ControlErrorKind.NotSupported, "the current track cannot be a favorite");
+                bool favorite = command is PlayerCommand.AddFavorite;
+                await this.SetFavoriteAsync(track.Track.Ref, favorite, cancellationToken);
+                this.TakeFavorite(track.Track.Ref, favorite);
+                break;
+            case PlayerCommand.SaveQueue save:
+                await this.SaveQueueAsync(save.Name, queue.Tracks, cancellationToken);
+                break;
+            default:
+                queue.Execute(command);
+                break;
+        }
     }
 
     /// <inheritdoc cref="IPlayerControl.PlayAsync"/>
@@ -121,6 +144,68 @@ public abstract class QueueControl
     protected abstract Task<IReadOnlyList<QueueTrack>> GetQueueTracksAsync(
         string itemRef, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Adds a track to the favorites of the music server, or takes it from them
+    /// </summary>
+    /// <param name="trackRef">
+    /// The <see cref="Track.Ref"/> of a track whose <see cref="QueueTrack.Favorite"/> is set
+    /// </param>
+    /// <param name="favorite">Whether the track becomes a favorite</param>
+    /// <param name="cancellationToken">Stops the request</param>
+    /// <exception cref="ControlException">The music server did not take the change</exception>
+    protected abstract Task SetFavoriteAsync(string trackRef, bool favorite, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Saves the queue of a player as a playlist of the music server
+    /// </summary>
+    /// <param name="name">The name of the playlist</param>
+    /// <param name="tracks">The tracks, in the order they play</param>
+    /// <param name="cancellationToken">Stops the requests</param>
+    /// <exception cref="ControlException">The music server did not take the playlist</exception>
+    protected abstract Task SaveQueueAsync(
+        string name, IReadOnlyList<Track> tracks, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Tells the music server what a player hears. A track the engine only has ready is not told: a listening starts
+    /// once the track is heard.
+    /// </summary>
+    /// <param name="listening">The stage of the listening</param>
+    /// <param name="cancellationToken">Stops the requests</param>
+    protected abstract Task ReportAsync(Listening listening, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Runs <see cref="ReportAsync"/> on what the players hear, one at a time and in order, until
+    /// <paramref name="cancellationToken"/> is cancelled. The control calls it once, for as long as it runs.
+    /// </summary>
+    /// <param name="cancellationToken">Ends the reports</param>
+    protected async Task ReportListeningAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await foreach (Listening listening in this._listenings.Reader.ReadAllAsync(cancellationToken))
+                await this.ReportAsync(listening, cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            if (!cancellationToken.IsCancellationRequested)
+                throw;
+        }
+    }
+
+    /// <summary>
+    /// Shows a track as a favorite or not in every queue that has it
+    /// </summary>
+    /// <param name="trackRef">The reference of the track</param>
+    /// <param name="favorite">Whether the track is among the favorites</param>
+    protected void TakeFavorite(string trackRef, bool favorite)
+    {
+        PlayerQueue[] queues;
+        lock (this._gate)
+            queues = [.. this._queues.Values];
+        foreach (PlayerQueue queue in queues)
+            queue.TakeFavorite(trackRef, favorite);
+    }
+
     #endregion
 
     #region Private methods
@@ -137,7 +222,10 @@ public abstract class QueueControl
             PlayerQueue? queue = this._queues.GetValueOrDefault(player.Id);
             if (queue is null)
             {
-                queue = new PlayerQueue(player, () => this.OnChanged(player.Id));
+                queue = new PlayerQueue(
+                    player,
+                    () => this.OnChanged(player.Id),
+                    listening => this._listenings.Writer.TryWrite(listening));
                 this._queues.Add(player.Id, queue);
             }
             return queue;

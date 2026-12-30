@@ -14,4 +14,7 @@ namespace LuxDsp.Sources.Queue;
 /// <see cref="SourceFormat.Dsd"/> for DSD in its container, <see cref="SourceFormat.Encoded"/> for any other: tracks
 /// follow one another without a gap when both are DSD or neither is
 /// </param>
-public sealed record QueueTrack(Track Track, ITrackFile File, SourceFormat Format);
+/// <param name="Favorite">
+/// Whether the track is among the favorites of the music server; <see langword="null"/> when it cannot be one
+/// </param>
+public sealed record QueueTrack(Track Track, ITrackFile File, SourceFormat Format, bool? Favorite = null);

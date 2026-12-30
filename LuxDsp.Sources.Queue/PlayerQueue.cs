@@ -25,6 +25,11 @@ internal sealed class PlayerQueue : IPlayerLink
     private readonly Action _changed;
 
     /// <summary>
+    /// Takes each stage of what is heard, in order and under the lock
+    /// </summary>
+    private readonly Action<Listening> _listened;
+
+    /// <summary>
     /// The player, as of its last session
     /// </summary>
     private PlayerIdentity _player;
@@ -117,6 +122,11 @@ internal sealed class PlayerQueue : IPlayerLink
     private double _heard;
 
     /// <summary>
+    /// The listening of the current entry; <see langword="null"/> before it is heard
+    /// </summary>
+    private QueueListening? _listening;
+
+    /// <summary>
     /// The tracks that failed one after the other since the last one heard or the last command to play
     /// </summary>
     private int _errors;
@@ -135,10 +145,12 @@ internal sealed class PlayerQueue : IPlayerLink
     /// </summary>
     /// <param name="player">The player</param>
     /// <param name="changed">Called after each change of what the player shows, outside the lock of the queue</param>
-    public PlayerQueue(PlayerIdentity player, Action changed)
+    /// <param name="listened">Takes each stage of what is heard, in order: it must not wait</param>
+    public PlayerQueue(PlayerIdentity player, Action changed, Action<Listening> listened)
     {
         this._player = player;
         this._changed = changed;
+        this._listened = listened;
     }
 
     #endregion
@@ -353,6 +365,24 @@ internal sealed class PlayerQueue : IPlayerLink
     }
 
     /// <summary>
+    /// Marks the entries of a track as favorites or not
+    /// </summary>
+    /// <param name="trackRef">The reference of the track</param>
+    /// <param name="favorite">Whether the track is among the favorites</param>
+    public void TakeFavorite(string trackRef, bool favorite)
+    {
+        bool shown;
+        lock (this._gate)
+        {
+            shown = this.Current?.Track.Track.Ref == trackRef && this.Current.Favorite != favorite;
+            foreach (QueueEntry entry in this._added.Where(entry => entry.Track.Track.Ref == trackRef))
+                entry.Favorite = favorite;
+        }
+        if (shown)
+            this._changed();
+    }
+
+    /// <summary>
     /// Takes what the engine reports of a start
     /// </summary>
     /// <param name="playback">The start</param>
@@ -368,7 +398,10 @@ internal sealed class PlayerQueue : IPlayerLink
                 case SessionEventKind.Started or SessionEventKind.Failed when this._withdrawn.Contains(playback):
                     // The engine went on to a track already withdrawn: the one that belongs there takes its place
                     if (this._playing?.Heard == true)
+                    {
+                        this.EndListening(true);
                         this.GoOn();
+                    }
                     else
                         this.PlayFrom(0);
                     break;
@@ -383,6 +416,12 @@ internal sealed class PlayerQueue : IPlayerLink
                     this._errors = 0;
                     this._position = new PlayingPosition(position, !this._paused);
                     this._heard = position;
+                    if (this._listening is null)
+                    {
+                        this._listening = new QueueListening();
+                        this.Tell(ListeningStage.Started, position);
+                    }
+                    this._listening.Take(playback, 0);
                     if (playback.Read && this._next is null)
                         this.SendNext();
                     break;
@@ -398,6 +437,7 @@ internal sealed class PlayerQueue : IPlayerLink
                     if (this._next is null)
                     {
                         // The engine has nothing left, unless it went on to a track withdrawn too late
+                        this.EndListening(true);
                         if (this._withdrawn.Count == 0)
                             this._playing = null;
                         this.Stop();
@@ -423,6 +463,8 @@ internal sealed class PlayerQueue : IPlayerLink
                     {
                         this._position = new PlayingPosition(position, !this._paused);
                         this._heard = playback.Start.TotalSeconds + report.HeardMs / 1000.0;
+                        if (this._listening?.Take(playback, report.HeardMs / 1000.0) == true)
+                            this.Tell(ListeningStage.Progress, this._heard);
                     }
                     return;
             }
@@ -463,7 +505,7 @@ internal sealed class PlayerQueue : IPlayerLink
                     position,
                     track.ImageKey,
                     null,
-                    null,
+                    this.Current!.Favorite,
                     track.Ref,
                     track.AlbumRef,
                     track.ArtistRef,
@@ -563,6 +605,7 @@ internal sealed class PlayerQueue : IPlayerLink
     /// </summary>
     private void Stop()
     {
+        this.EndListening(false);
         this.HoldAt(0);
         this._paused = false;
     }
@@ -582,11 +625,13 @@ internal sealed class PlayerQueue : IPlayerLink
     }
 
     /// <summary>
-    /// Plays the current entry from a position
+    /// Plays the current entry from a position; a station, which has no duration, from what it sends now
     /// </summary>
     /// <param name="seconds">The position in seconds</param>
     private void PlayFrom(double seconds)
     {
+        if (!(this._order[this._current].Track.Track.Duration > 0))
+            seconds = 0;
         this.HoldAt(seconds);
         this._paused = false;
         this._playing = new QueuePlayback(this._order[this._current], TimeSpan.FromSeconds(seconds));
@@ -611,6 +656,7 @@ internal sealed class PlayerQueue : IPlayerLink
     /// <param name="index">Its index in the order</param>
     private void Jump(int index)
     {
+        this.EndListening(false);
         this._errors = 0;
         this._current = index;
         this.PlayFrom(0);
@@ -647,6 +693,7 @@ internal sealed class PlayerQueue : IPlayerLink
     /// </summary>
     private void GoOn()
     {
+        this.EndListening(false);
         if (this.Following() is int index)
         {
             this._current = index;
@@ -675,10 +722,48 @@ internal sealed class PlayerQueue : IPlayerLink
     /// </summary>
     private void Advance()
     {
+        this.EndListening(true);
         this._playing = this._next;
         this._next = null;
         this._current = this._order.IndexOf(this._playing!.Entry);
         this._position = new PlayingPosition(0, false);
+    }
+
+    /// <summary>
+    /// The current entry is no longer heard
+    /// </summary>
+    /// <param name="finished">
+    /// Whether it was heard up to its end, which the last time the player told comes before
+    /// </param>
+    private void EndListening(bool finished)
+    {
+        if (this._listening is null)
+            return;
+
+        if (finished && this._playing is QueuePlayback last && last.Entry.Track.Track.Duration is double duration)
+        {
+            this._listening.Take(last, duration - last.Start.TotalSeconds);
+            this._heard = duration;
+        }
+        this.Tell(ListeningStage.Ended, this._heard);
+        this._listening = null;
+    }
+
+    /// <summary>
+    /// Tells a stage of the listening of the current entry
+    /// </summary>
+    /// <param name="stage">The stage</param>
+    /// <param name="position">The position in the track, in seconds</param>
+    private void Tell(ListeningStage stage, double position)
+    {
+        QueueListening listening = this._listening!;
+        this._listened(new Listening(
+            this._player.Id,
+            this._order[this._current].Track.Track,
+            stage,
+            listening.StartedAt,
+            position,
+            listening.Listened));
     }
 
     /// <summary>
@@ -844,6 +929,30 @@ internal sealed class PlayerQueue : IPlayerLink
     /// their tracks
     /// </summary>
     public SemaphoreSlim Plays { get; } = new SemaphoreSlim(1);
+
+    /// <summary>
+    /// The tracks in the order they play
+    /// </summary>
+    public IReadOnlyList<Track> Tracks
+    {
+        get
+        {
+            lock (this._gate)
+                return [.. this._order.Select(entry => entry.Track.Track)];
+        }
+    }
+
+    /// <summary>
+    /// The current track; <see langword="null"/> in an empty queue
+    /// </summary>
+    public QueueTrack? CurrentTrack
+    {
+        get
+        {
+            lock (this._gate)
+                return this.Current?.Track;
+        }
+    }
 
     /// <summary>
     /// The current entry; <see langword="null"/> in an empty queue

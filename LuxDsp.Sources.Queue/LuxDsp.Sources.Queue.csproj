@@ -4,5 +4,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\LuxDsp.Control\LuxDsp.Control.csproj" />
+    <ProjectReference Include="..\LuxHPA.Common\LuxHPA.Common.csproj" />
   </ItemGroup>
 </Project>
