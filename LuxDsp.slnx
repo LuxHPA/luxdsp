@@ -10,6 +10,8 @@
   <Project Path="LuxDsp.Sources.Lms.Tests/LuxDsp.Sources.Lms.Tests.csproj" />
   <Project Path="LuxDsp.Sources.OpenSubsonic/LuxDsp.Sources.OpenSubsonic.csproj" />
   <Project Path="LuxDsp.Sources.OpenSubsonic.Tests/LuxDsp.Sources.OpenSubsonic.Tests.csproj" />
+  <Project Path="LuxDsp.Sources.Plex/LuxDsp.Sources.Plex.csproj" />
+  <Project Path="LuxDsp.Sources.Plex.Tests/LuxDsp.Sources.Plex.Tests.csproj" />
   <Project Path="LuxDsp.Sources.Queue/LuxDsp.Sources.Queue.csproj" />
   <Project Path="LuxDsp.Sources.Queue.Tests/LuxDsp.Sources.Queue.Tests.csproj" />
   <Project Path="LuxDsp.Sources.Roon/LuxDsp.Sources.Roon.csproj" />

@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\LuxDsp.Sources.Plex\LuxDsp.Sources.Plex.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\LuxDsp.Sources.Lms.Tests\LoopbackServer.cs" Link="LoopbackServer.cs" />
+    <Compile Include="..\LuxDsp.Sources.Jellyfin.Tests\FakeRestServer.cs" Link="FakeRestServer.cs" />
+    <Compile Include="..\LuxDsp.Sources.OpenSubsonic.Tests\CertificateCheck.cs" Link="CertificateCheck.cs" />
+    <Compile Include="..\LuxDsp.Sources.OpenSubsonic.Tests\FakeMusicServer.cs" Link="FakeMusicServer.cs" />
+  </ItemGroup>
+
+</Project>

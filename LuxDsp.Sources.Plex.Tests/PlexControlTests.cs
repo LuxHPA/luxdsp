@@ -1,0 +1,253 @@
+// SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+using LuxDsp.Control;
+using LuxDsp.Sources.Tests;
+using System.Globalization;
+
+namespace LuxDsp.Sources.Plex.Tests;
+
+/// <summary>
+/// The control of a Plex server, from the clients to the requests
+/// </summary>
+public sealed class PlexControlTests
+{
+    #region Public methods
+
+    /// <summary>
+    /// The tokens go out in the header, and never in an address or in what the settings print
+    /// </summary>
+    [Fact]
+    public async Task TheTokenGoesOutInTheHeader()
+    {
+        await using FakePlex server = await FakePlex.StartAsync();
+        await server.WaitAsync();
+        await server.Control.GetAlbumsAsync(0, 10, null, null, CancellationToken.None);
+        Assert.All(server.Requests, request =>
+        {
+            Assert.Equal(FakePlex.ServerToken, request.Headers["X-Plex-Token"]);
+            Assert.DoesNotContain(request.Query, parameter => $"{parameter.Value}".Contains("token"));
+        });
+        Assert.DoesNotContain("token", server.Settings.ToString());
+    }
+
+    /// <summary>
+    /// A refused token is asked again to the account, once for all the requests; when the account has no other, a new
+    /// login is needed
+    /// </summary>
+    [Fact]
+    public async Task ARefusedTokenIsRenewedOnce()
+    {
+        await using FakePlex server = await FakePlex.StartAsync();
+        await server.WaitAsync();
+        string resources = "GET plex.tv/api/v2/resources";
+        server.Refusal = request => request.Path == resources || request.Headers["X-Plex-Token"] == "new" ? null : 401;
+        server.Answers[resources] = _ =>
+            $$"""[{"name":"Home","clientIdentifier":"{{FakePlex.Id}}","provides":"server","accessToken":"new"}]""";
+        await Task.WhenAll(Enumerable.Range(0, 4).Select(
+            _ => server.Control.GetPlaylistsAsync(0, 10, null, null, CancellationToken.None)));
+        RestRequest asked = Assert.Single(server.Of(resources));
+        Assert.Equal(FakePlex.AccountToken, asked.Headers["X-Plex-Token"]);
+
+        server.Refusal = _ => 401;
+        await using ISource refused = server.StartSource();
+        IPlayerControl control = ((IControlSource)refused).Control!;
+        await FakePlex.UntilAsync(() => control.State.Current.Value == ControlState.CredentialsRejected);
+    }
+
+    /// <summary>
+    /// Another server at the address is not taken for the one of the settings, whose ids would name other items
+    /// </summary>
+    [Fact]
+    public async Task AnotherServerAtTheAddressIsRefused()
+    {
+        await using FakePlex server = await FakePlex.StartAsync();
+        await server.WaitAsync();
+        server.Answers["GET identity"] = _ =>
+            FakePlex.Container("\"machineIdentifier\":\"other\",\"version\":\"1.43.6\"");
+        int asked = server.Of("GET library/sections").Count;
+        await using ISource other = server.StartSource();
+        await FakePlex.UntilAsync(() => server.Of("GET identity").Count >= 3);
+        Assert.Equal(asked, server.Of("GET library/sections").Count);
+    }
+
+    /// <summary>
+    /// The server refuses a list of a library it no longer has: the others are shown all the same, and without any of
+    /// them the libraries that are not chosen stay hidden
+    /// </summary>
+    /// <param name="chosen">The ids of the libraries chosen</param>
+    /// <param name="read">The id of the one that is read</param>
+    [Theory]
+    [InlineData("9,2", "2")]
+    [InlineData("9", "9")]
+    public async Task ALibraryThatIsGoneLeavesTheOthers(string chosen, string read)
+    {
+        await using FakePlex server = await FakePlex.StartAsync(chosen.Split(','));
+        await server.WaitAsync();
+        await server.Control.GetAlbumsAsync(0, 10, null, null, CancellationToken.None);
+        Assert.Equal(
+            [$"GET library/sections/{read}/all"],
+            server.Requests.Select(request => request.Path).Where(path => path.EndsWith("/all")));
+    }
+
+    /// <summary>
+    /// The pages of more libraries are those of a single list in the order of the server, which only it knows, and
+    /// reading one far in the list does not read those before it
+    /// </summary>
+    [Fact]
+    public async Task ThePagesOfMoreLibrariesAreOfOneList()
+    {
+        // The server sorts the ids by an order that nothing in the items tells
+        static int Rank(int id) => id * 7919 % 10007;
+        int[] sorted = [.. Enumerable.Range(1, 3500).OrderBy(Rank)];
+        await using FakePlex server = await FakePlex.StartAsync();
+        await server.WaitAsync();
+        for (int library = 1; library <= 2; library++)
+        {
+            int[] own = [.. sorted.Where(id => (id % 7 == 0) == (library == 2))];
+            server.Answers[$"GET library/sections/{library}/all"] = request => FakePlex.List(
+                request, own.Length, index => $$"""{"ratingKey":"{{own[index]}}","title":"T"}""");
+        }
+        server.Answers["GET library/all"] = request =>
+        {
+            int[] ids =
+            [
+                .. $"{request.Query["id"]}".Split(',')
+                    .Select(id => int.Parse(id, CultureInfo.InvariantCulture))
+                    .OrderBy(Rank),
+            ];
+            return FakePlex.List(request, ids.Length, index => $$"""{"ratingKey":"{{ids[index]}}","title":"T"}""");
+        };
+        Page<Album> far = await server.Control.GetAlbumsAsync(2000, 50, null, null, CancellationToken.None);
+        Assert.InRange(
+            server.Requests.Where(request => request.Path.Contains("/sections/")).Sum(request => int.Parse(
+                $"0{request.Query["X-Plex-Container-Size"]}", CultureInfo.InvariantCulture)),
+            1,
+            400);
+
+        List<Album> all = new List<Album>();
+        while (all.Count < 3500)
+        {
+            Page<Album> page = await server.Control.GetAlbumsAsync(all.Count, 130, null, null, CancellationToken.None);
+            Assert.Equal(3500, page.Total);
+            all.AddRange(page.Items);
+        }
+        Assert.Equal(sorted.Select(id => $"album:{id}"), all.Select(album => album.Ref));
+        Assert.Equal(all.Skip(2000).Take(50), far.Items);
+    }
+
+    /// <summary>
+    /// The letters add up the libraries, and a letter the server sorts among the names of another counts with it
+    /// </summary>
+    [Fact]
+    public async Task TheLettersAreThoseOfTheSortedNames()
+    {
+        await using FakePlex server = await FakePlex.StartAsync();
+        await server.WaitAsync();
+        server.Answers["GET library/sections/1/firstCharacter"] = _ => FakePlex.Container(
+            """
+            "Directory":[{"key":"%23","title":"#","size":2},{"key":"L","title":"L","size":3},
+            {"key":"M","title":"M","size":1},{"key":"x","title":"Ł","size":1},{"key":"y","title":"М","size":1}]
+            """);
+        server.Answers["GET library/sections/2/firstCharacter"] = _ => FakePlex.Container(
+            """
+            "Directory":[{"key":"A","title":"A","size":4},{"key":"M","title":"M","size":1}]
+            """);
+        Assert.Equal(
+            [new IndexLetter('#', 0), new IndexLetter('A', 2), new IndexLetter('L', 6), new IndexLetter('M', 10)],
+            await server.Control.GetAlbumIndexAsync(LibrarySort.Name, CancellationToken.None));
+    }
+
+    /// <summary>
+    /// A track moves after the one that will come before it, and to the first place after none
+    /// </summary>
+    /// <param name="from">The index of the track</param>
+    /// <param name="to">The index it moves to</param>
+    /// <param name="after">The entry it goes after</param>
+    [Theory]
+    [InlineData(0, 2, "102")]
+    [InlineData(3, 1, "100")]
+    [InlineData(3, 0, "")]
+    public async Task ATrackOfAPlaylistMovesAfterAnother(int from, int to, string after)
+    {
+        await using FakePlex server = await FakePlex.StartAsync();
+        await server.WaitAsync();
+        server.Answers["GET playlists/5/items"] = request => FakePlex.List(
+            request, 4, index => FakePlex.Track(index, $"\"playlistItemID\":{100 + index},"));
+        await server.Control.EditPlaylistAsync(
+            new PlaylistEdit.MoveTrack(from, to) { PlaylistRef = "playlist:5" }, CancellationToken.None);
+        RestRequest moved = Assert.Single(server.Of($"PUT playlists/5/items/{100 + from}/move"));
+        Assert.Equal(after, $"{moved.Query["after"]}");
+    }
+
+    /// <summary>
+    /// The server takes what is heard with the position; the heart follows the rating given with other programs, and
+    /// is on only at its top
+    /// </summary>
+    [Fact]
+    public async Task ThePlayedTrackIsToldAndItsFavoriteFollowed()
+    {
+        int rating = 10;
+        await using FakePlex server = await FakePlex.StartAsync();
+        await server.WaitAsync();
+        server.Answers["GET library/metadata/7"] = request => FakePlex.List(
+            request, 1, _ => FakePlex.Track(7, $"\"userRating\":{rating},"));
+        Session session = await server.HearAsync(new ItemPlay("track:7", ItemAction.PlayNow), 0, 1, 15);
+        await FakePlex.UntilAsync(() => server.Of("POST :/timeline").Count == 2);
+        Assert.Equal(["0", "15000"], server.Of("POST :/timeline").Select(request => $"{request.Query["time"]}"));
+        Assert.True(server.Control.Snapshot("p")!.NowPlaying!.Favorite);
+
+        rating = 8;
+        session.Reports.Send(
+            new SessionEvent(SessionEventKind.Status), new PlaybackReport { HeardMs = 30000, ElapsedMs = 30000 });
+        await FakePlex.UntilAsync(() => server.Control.Snapshot("p")!.NowPlaying!.Favorite == false);
+
+        await server.Control.ExecuteAsync("p", new PlayerCommand.AddFavorite(), CancellationToken.None);
+        Assert.Equal("10", Assert.Single(server.Of("PUT :/rate")).Query["rating"]);
+    }
+
+    /// <summary>
+    /// A radio is the station the server makes; where it makes none, tracks of the libraries at random
+    /// </summary>
+    /// <param name="station">The tracks of the station, separated by commas</param>
+    /// <param name="queued">The tracks of the queue after the first</param>
+    [Theory]
+    [InlineData("7,8,9", new[] { 8, 9 })]
+    [InlineData("", new[] { 11, 12 })]
+    public async Task ARadioWithoutAStationIsAtRandom(string station, int[] queued)
+    {
+        await using FakePlex server = await FakePlex.StartAsync("1");
+        await server.WaitAsync();
+        server.Answers["GET library/metadata/7"] = request => FakePlex.List(request, 1, _ => FakePlex.Track(7));
+        server.Answers["POST playQueues"] = _ => FakePlex.Container(
+            $"\"Metadata\":[{string.Join(',', station.Split(',', StringSplitOptions.RemoveEmptyEntries)
+                .Select(id => FakePlex.Track(int.Parse(id, CultureInfo.InvariantCulture))))}]");
+        server.Answers["GET library/sections/1/all"] = request => FakePlex.List(
+            request, 2, index => FakePlex.Track(11 + index));
+        await server.ConnectAsync();
+        await server.Control.PlayAsync("p", new ItemPlay("track:7", ItemAction.StartRadio), CancellationToken.None);
+        QueuePage queue = await server.Control.GetQueueAsync("p", 0, 10, CancellationToken.None);
+        Assert.Equal("track:7", queue.Items[0].Ref);
+        Assert.Equal(
+            queued.Select(id => $"track:{id}"), queue.Items.Skip(1).Select(item => item.Ref!).Order());
+    }
+
+    /// <summary>
+    /// A reference goes in the path of a request, and an image in an address the server fetches: one that is not of the
+    /// library never leaves
+    /// </summary>
+    [Fact]
+    public async Task WhatIsNotOfTheLibraryIsNotSent()
+    {
+        await using FakePlex server = await FakePlex.StartAsync();
+        await server.WaitAsync();
+        int sent = server.Requests.Count;
+        Assert.Equal(ControlErrorKind.NotFound, (await Assert.ThrowsAsync<ControlException>(
+            () => server.Control.GetAlbumAsync("album:../prefs", 0, 1, CancellationToken.None))).Kind);
+        Assert.Equal(ControlErrorKind.NotFound, (await Assert.ThrowsAsync<ControlException>(
+            () => server.Control.GetImageAsync(TextKey.Of("http://host/"), 1, CancellationToken.None))).Kind);
+        Assert.Equal(sent, server.Requests.Count);
+    }
+
+    #endregion
+}
