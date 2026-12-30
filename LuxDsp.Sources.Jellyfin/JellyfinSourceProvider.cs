@@ -64,7 +64,8 @@ public sealed class JellyfinSourceProvider : ISourceProvider
         if (server.Login.Token.Length == 0 || server.Login.UserId.Length == 0)
             return "source.login must have a user and a token";
 
-        return ServerAddress.Problem(server.Server.Address);
+        return ServerAddress.Problem(server.Server.Address, server.Server.AcceptedCertificate)
+            ?? MusicFolder.Problem(server.MusicFolders);
     }
 
     #endregion

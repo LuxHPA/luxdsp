@@ -223,13 +223,18 @@ internal sealed class PlayerQueue : IPlayerLink
                     }
                     break;
                 case PlayerCommand.Pause:
-                    // A track not heard yet starts all the same
                     if (this.State == PlayState.Playing)
                     {
                         session.Pause();
                         this._paused = true;
                         this._position = new PlayingPosition(
                             this._position.Now(this.Current?.Track.Track.Duration), false);
+                    }
+                    else if (this.State == PlayState.Loading)
+                    {
+                        // The engine cannot hold a track that has not started, and its server may be away for long
+                        this.HoldAt(this._position.Told);
+                        this._paused = true;
                     }
                     break;
                 case PlayerCommand.Stop:

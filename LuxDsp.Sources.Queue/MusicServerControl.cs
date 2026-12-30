@@ -279,7 +279,7 @@ public abstract partial class MusicServerControl : QueueControl, IPlayerControl
     }
 
     /// <inheritdoc/>
-    protected sealed override Task SaveQueueAsync(
+    protected override Task SaveQueueAsync(
         string name, IReadOnlyList<Track> tracks, CancellationToken cancellationToken) =>
         this.Library.CreatePlaylistAsync(name, tracks, cancellationToken);
 

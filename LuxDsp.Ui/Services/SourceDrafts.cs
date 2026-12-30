@@ -33,7 +33,12 @@ public sealed class SourceDrafts
     {
         SourceConnection connection = new SourceConnection();
         this._unchosen = new HostSourceDraft(connection);
-        this._kinds = [new LmsSourceDraft(connection), new RoonSourceDraft(connection)];
+        this._kinds =
+        [
+            new LmsSourceDraft(connection),
+            new RoonSourceDraft(connection),
+            new OpenSubsonicSourceDraft(),
+        ];
     }
 
     #endregion

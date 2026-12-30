@@ -22,9 +22,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
     else if (_missing.Count > 0)
     {
-        <fieldset class="missing">
+        <fieldset class="chip-list">
             <legend class="data-rows-title" data-marquee><span class="marquee-text">@L["impulses.missing"]</span></legend>
-            <div class="rates">
+            <div class="chip-row">
                 @foreach (uint rate in _missing)
                 {
                     <LuxCheckbox @key="rate"

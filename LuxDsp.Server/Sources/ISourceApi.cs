@@ -28,11 +28,11 @@ public interface ISourceApi
     SourceSettings ToDomain(M.SourceUpdate update, SourceSettings? stored);
 
     /// <summary>
-    /// The host of the music server of the source
+    /// The address of the music server of the source, which tells it from the others of its kind
     /// </summary>
     /// <param name="settings">The settings, of the kind of this source</param>
-    /// <returns>The host</returns>
-    string Host(SourceSettings settings);
+    /// <returns>The host, or the whole address where the settings have one</returns>
+    string Address(SourceSettings settings);
 
     /// <summary>
     /// Maps the routes of the source among the settings

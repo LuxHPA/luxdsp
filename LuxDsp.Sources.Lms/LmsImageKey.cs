@@ -101,7 +101,7 @@ internal static class LmsImageKey
             return null;
 
         string address = text.Substring(Address.Length);
-        if (Uri.TryCreate(address, UriKind.Absolute, out Uri? absolute) && (absolute.Scheme == Uri.UriSchemeHttp || absolute.Scheme == Uri.UriSchemeHttps))
+        if (Uri.TryCreate(address, UriKind.Absolute, out Uri? absolute) && ServerHttp.IsHttp(absolute))
             return $"/imageproxy/{Uri.EscapeDataString(address)}/image_{size}.jpg";
 
         string path = address.Split('?')[0].TrimStart('/');

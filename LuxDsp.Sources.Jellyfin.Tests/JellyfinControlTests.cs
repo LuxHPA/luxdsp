@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using LuxDsp.Control;
+using LuxDsp.Sources.Tests;
 using Microsoft.Extensions.Logging.Abstractions;
 using System.Globalization;
 using System.Net;
@@ -47,6 +48,18 @@ public sealed class JellyfinControlTests
         });
         Assert.DoesNotContain(FakeJellyfin.Token, server.Settings.ToString());
     }
+
+    /// <summary>
+    /// A certificate that this machine does not recognise passes only when it is the one the user accepted
+    /// </summary>
+    [Fact]
+    public Task OnlyTheAcceptedCertificatePasses() => CertificateCheck.RunAsync(
+        JellyfinSourceProvider.SourceKind,
+        """{"ProductName":"Jellyfin Server","Version":"12.4.0","Items":[]}""",
+        (address, accepted) => JellyfinAccess.ReadMusicFoldersAsync(
+            new JellyfinServer(address, accepted, "device"),
+            new JellyfinLogin("user", "lux", "token"),
+            CancellationToken.None));
 
     /// <summary>
     /// A server too old is told apart from one that is not there, and is not connected to

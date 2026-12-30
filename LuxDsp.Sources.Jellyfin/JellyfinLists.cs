@@ -332,7 +332,7 @@ internal sealed class JellyfinLists
     #region Private methods
 
     /// <summary>
-    /// The music libraries of the settings the server still has. The server refuses a list of one it no longer has.
+    /// The music libraries of the settings, as <see cref="MusicFolder.Left"/>
     /// </summary>
     /// <param name="cancellationToken">Stops the request</param>
     /// <returns>The ids of the libraries; <see langword="null"/> for all those of the server</returns>
@@ -343,12 +343,8 @@ internal sealed class JellyfinLists
 
         IReadOnlyList<MusicFolder> present = await this._memory.GetAsync(
             "libraries", () => this._calls.CallAsync(this._client.GetMusicFoldersAsync, cancellationToken));
-        string[] left = [.. present.Select(folder => folder.Id).Where(this._chosen.Contains)];
-        // Without any of them the server goes on refusing: no restriction would show the libraries not chosen
-        if (left.Length == 0)
-            return this._chosen;
-
-        return left.Length == present.Count ? null : left;
+        IReadOnlyList<string> left = MusicFolder.Left(this._chosen, present);
+        return left.SequenceEqual(present.Select(folder => folder.Id)) ? null : left;
     }
 
     /// <summary>

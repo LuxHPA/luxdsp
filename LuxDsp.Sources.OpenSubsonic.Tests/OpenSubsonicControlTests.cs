@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using LuxDsp.Control;
+using LuxDsp.Sources.Tests;
+using Microsoft.AspNetCore.Http;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -91,6 +93,17 @@ public sealed class OpenSubsonicControlTests
     }
 
     /// <summary>
+    /// A certificate that this machine does not recognise passes only when it is the one the user accepted
+    /// </summary>
+    [Fact]
+    public Task OnlyTheAcceptedCertificatePasses() => CertificateCheck.RunAsync(
+        OpenSubsonicSourceProvider.SourceKind,
+        """{"subsonic-response":{"status":"ok"}}""",
+        (address, accepted) => OpenSubsonicSourceProvider.ReadMusicFoldersAsync(
+            new OpenSubsonicSourceSettings(address, new Credentials("lux", "pässword"), accepted, []),
+            CancellationToken.None));
+
+    /// <summary>
     /// The server does not tell how many songs a search finds: each page has the total all the same
     /// </summary>
     /// <param name="total">The songs found</param>
@@ -170,6 +183,69 @@ public sealed class OpenSubsonicControlTests
     }
 
     /// <summary>
+    /// The server refuses a list restricted to a library it no longer has: the lists ask for the chosen ones left, and
+    /// never for all of them
+    /// </summary>
+    /// <param name="present">The library the server has</param>
+    /// <param name="asked">The libraries the lists ask for</param>
+    [Theory]
+    [InlineData("5", "5")]
+    [InlineData("7", "2,5")]
+    public async Task ARemovedLibraryLeavesTheOthers(string present, string asked)
+    {
+        await using FakeSubsonic server = await FakeSubsonic.StartAsync(["2", "5"], [present]);
+        await server.WaitAsync();
+        await server.Control.GetNewMusicAsync(0, 10, CancellationToken.None);
+        Assert.Equal(asked, $"{server.Of("getAlbumList2")[0].Form["musicFolderId"]}");
+    }
+
+    /// <summary>
+    /// A station whose address is a playlist plays the address inside; the playlist of an HLS stream does not play
+    /// </summary>
+    /// <param name="path">The path of the address of the station</param>
+    /// <param name="playlist">What the server answers there</param>
+    /// <param name="plays">Whether the audio plays</param>
+    [Theory]
+    [InlineData("/audio", "", true)]
+    [InlineData("/list.m3u", "#EXTM3U\r\n#EXTINF:-1,Radio\r\n\r\naudio\r\nother\r\n", true)]
+    [InlineData("/list.PLS?id=1", "[playlist]\nNumberOfEntries=1\nfile1=/audio\nTitle1=Radio\n", true)]
+    [InlineData("/list.m3u", "#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXTINF:10,\naudio\n", false)]
+    [InlineData("/list.pls", "[playlist]\nNumberOfEntries=0\n", false)]
+    public async Task AStationPlaysTheAddressOfItsPlaylist(string path, string playlist, bool plays)
+    {
+        await using LoopbackServer radio = await LoopbackServer.StartAsync(context =>
+        {
+            bool audio = context.Request.Path == "/audio";
+            context.Response.ContentType = audio ? "audio/mpeg" : "audio/x-mpegurl";
+            return context.Response.WriteAsync(audio ? "sound" : playlist);
+        });
+        await using FakeSubsonic server = await FakeSubsonic.StartAsync();
+        await server.WaitAsync();
+        server.Answers["getInternetRadioStations"] = _ =>
+            $$"""
+            "internetRadioStations":{"internetRadioStation":[
+                {"id":"r","name":"Radio","streamUrl":"{{new Uri(radio.Address, path)}}"}]}
+            """;
+        Session session = await server.ConnectAsync();
+        await server.Control.PlayAsync("p", new ItemPlay("station:r", ItemAction.PlayNow), CancellationToken.None);
+        SessionCommand? command;
+        do
+            command = await session.Commands.NextAsync(CancellationToken.None);
+        while (command is not SessionCommand.Start);
+
+        ITrackFile file = Assert.IsType<FileOrigin>(((SessionCommand.Start)command).Track.Origin).File;
+        if (!plays)
+        {
+            await Assert.ThrowsAsync<InvalidDataException>(() => file.OpenAsync(0, CancellationToken.None));
+            return;
+        }
+
+        await using Stream sound = (await file.OpenAsync(0, CancellationToken.None)).Audio;
+        using StreamReader reader = new StreamReader(sound);
+        Assert.Equal("sound", await reader.ReadToEndAsync());
+    }
+
+    /// <summary>
     /// A track of a playlist moves by writing the list again, repeated tracks included, and a name already taken is
     /// refused, since the server would make a second playlist of it
     /// </summary>
@@ -189,6 +265,34 @@ public sealed class OpenSubsonicControlTests
             () => server.Control.CreatePlaylistAsync("Mine", CancellationToken.None));
         Assert.Equal(ControlErrorKind.Failed, error.Kind);
         Assert.Single(server.Of("createPlaylist"));
+    }
+
+    /// <summary>
+    /// The queue is saved with its songs only, the stations left out; without songs no playlist is created
+    /// </summary>
+    [Fact]
+    public async Task OnlyTheSongsOfTheQueueAreSaved()
+    {
+        await using FakeSubsonic server = await FakeSubsonic.StartAsync();
+        await server.WaitAsync();
+        server.Answers["getInternetRadioStations"] = _ =>
+            """
+            "internetRadioStations":{"internetRadioStation":[
+                {"id":"r","name":"Radio","streamUrl":"http://127.0.0.1/audio"}]}
+            """;
+        server.Answers["getSong"] = _ => """ "song":{"id":"x","title":"X"} """;
+        server.Answers["createPlaylist"] = _ => """ "playlist":{"id":"1","name":"Mine"} """;
+        await server.ConnectAsync();
+        await server.Control.PlayAsync("p", new ItemPlay("station:r", ItemAction.PlayNow), CancellationToken.None);
+        PlayerCommand save = new PlayerCommand.SaveQueue("Mine");
+        ControlException error = await Assert.ThrowsAsync<ControlException>(
+            () => server.Control.ExecuteAsync("p", save, CancellationToken.None));
+        Assert.Equal(ControlErrorKind.NotSupported, error.Kind);
+        Assert.Empty(server.Of("createPlaylist"));
+
+        await server.Control.PlayAsync("p", new ItemPlay("track:x", ItemAction.AddToQueue), CancellationToken.None);
+        await server.Control.ExecuteAsync("p", save, CancellationToken.None);
+        Assert.Equal("x", $"{Assert.Single(server.Of("createPlaylist")).Form["songId"]}");
     }
 
     /// <summary>

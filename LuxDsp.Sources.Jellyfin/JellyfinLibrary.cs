@@ -394,7 +394,7 @@ internal sealed class JellyfinLibrary : IServerLibrary
         string name, IReadOnlyList<Track> tracks, CancellationToken cancellationToken)
     {
         await this.CheckFreeAsync(name, cancellationToken);
-        JellyfinNewPlaylist body = new JellyfinNewPlaylist(name, [.. tracks.Select(TrackIdOf)], Tracks);
+        JellyfinNewPlaylist body = new JellyfinNewPlaylist(name, [.. tracks.Select(TrackIdOf)], Tracks, false);
         JellyfinItem created = await this._calls.CallAsync(
             token => this._client.PostAsync(
                 "Playlists",

@@ -32,7 +32,16 @@ SPDX-License-Identifier: GPL-3.0-or-later
           Value="_source"
           ValueChanged="SourceChangedAsync" />
     <DynamicComponent Type="Draft.Fields" Parameters="FieldsParameters" />
-    @if (!string.IsNullOrEmpty(_error))
+    @if (_refusedCertificate is not null)
+    {
+        <LuxMessageBar Kind="LuxMessageKind.Error" role="alert">
+            <ChildContent>@_error</ChildContent>
+            <Actions>
+                <LuxButton Appearance="LuxButtonAppearance.GhostSmall" OnClick="AcceptCertificateAsync">@L["source.acceptCertificate"]</LuxButton>
+            </Actions>
+        </LuxMessageBar>
+    }
+    else if (!string.IsNullOrEmpty(_error))
     {
         <p class="field-error" role="alert" data-marquee><span class="marquee-text">@_error</span></p>
     }
@@ -107,6 +116,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
     private string _error = string.Empty;
 
     /// <summary>
+    /// The fingerprint of the certificate the last read was refused for, which the user can accept
+    /// </summary>
+    private string? _refusedCertificate;
+
+    /// <summary>
     /// The last value raised by <see cref="ReadyChanged"/>
     /// </summary>
     private bool? _ready;
@@ -123,16 +137,27 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
     /// <summary>
     /// Checks the music server the form names, when it was not checked at that address, and saves the form once it answers
+    /// and accepts the user and the certificate
     /// </summary>
-    /// <returns><see langword="true"/> when the saved source answered the check</returns>
+    /// <returns><see langword="true"/> when the source is saved</returns>
     public async Task<bool> CommitAsync()
     {
         if (this._result?.Reachable != true || this._checkedAddress != this.Draft.Address)
             await this.CheckAsync();
-        if (this._result?.Reachable != true || this._checkedAddress != this.Draft.Address)
-            return false;
-        await this.SaveAsync();
-        return !this.Dirty;
+        bool ready = this._result?.Reachable == true && this._checkedAddress == this.Draft.Address;
+        if (ready && this.Draft.Unaccepted)
+        {
+            await this.ReadAsync();
+            ready = !this.Draft.Unaccepted;
+        }
+        if (ready)
+        {
+            await this.SaveAsync();
+            ready = !this.Dirty;
+        }
+        // The page around calls this from an event of its own, which draws the page and leaves the form as it was
+        this.StateHasChanged();
+        return ready;
     }
 
     #endregion
@@ -196,8 +221,27 @@ SPDX-License-Identifier: GPL-3.0-or-later
     private Task EditedAsync()
     {
         this._result = null;
-        this._error = string.Empty;
+        this.ClearError();
         return this.EmitReadyAsync();
+    }
+
+    /// <summary>
+    /// Takes away why the last action failed
+    /// </summary>
+    private void ClearError()
+    {
+        this._error = string.Empty;
+        this._refusedCertificate = null;
+    }
+
+    /// <summary>
+    /// Accepts the certificate the last read was refused for, and reads again
+    /// </summary>
+    private async Task AcceptCertificateAsync()
+    {
+        this.Draft.Accept(this._refusedCertificate!);
+        await this.EditedAsync();
+        await this.ReadAsync();
     }
 
     /// <summary>
@@ -235,7 +279,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
             return;
 
         this._checkedAddress = address;
-        this._error = string.Empty;
+        this.ClearError();
         this._result = null;
         this._checking = true;
         try
@@ -270,7 +314,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         if (draft.Address is null)
             return;
 
-        this._error = string.Empty;
+        this.ClearError();
         try
         {
             Task reading = draft.ReadAsync(this.Api);
@@ -284,6 +328,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
             if (!failure.IsRequestFailure())
                 throw;
             this._error = this.L.ApiErrorMessage(failure, this.L[draft.ReadFailed]);
+            this._refusedCertificate = (failure as ApiException)?.Parameters?.GetValueOrDefault("certificate");
         }
     }
 
@@ -295,9 +340,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
         if (this._settings is null || !this.Dirty || this._saving)
             return;
 
-        bool control = this.Offered is not null;
+        // Until what the server offers is read, only the saved source can be chosen, and its control goes with it
+        bool control = this._system is null || this.Offered is not null;
         if (this.Draft.Problem(control) is string problem)
         {
+            this.ClearError();
             this._error = this.L[problem];
             return;
         }
@@ -308,7 +355,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         }
 
         this._saving = true;
-        this._error = string.Empty;
+        this.ClearError();
         try
         {
             RuntimeSettings saved = await this.Api.UpdateSettingsAsync(new SettingsUpdate(

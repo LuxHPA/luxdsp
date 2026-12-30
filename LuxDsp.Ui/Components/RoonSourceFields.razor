@@ -23,7 +23,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                    ValueChanged="@((string? id) => ProfileChangedAsync(id ?? string.Empty))" />
         <LuxButton Disabled="@(Draft.Address is null)"
                    Loading="@Draft.Reading"
-                   LoadingLabel="@L["source.roonProfilesReading"]"
+                   LoadingLabel="@L["source.reading"]"
                    OnClick="@(() => OnRead.InvokeAsync())">@L["source.roonProfilesRead"]</LuxButton>
     </div>
 </HostSourceFields>

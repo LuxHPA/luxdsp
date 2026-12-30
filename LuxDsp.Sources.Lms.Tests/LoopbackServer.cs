@@ -5,6 +5,8 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
+using System.Net;
+using System.Security.Cryptography.X509Certificates;
 
 namespace LuxDsp.Sources.Tests;
 
@@ -41,11 +43,16 @@ internal sealed class LoopbackServer : IAsyncDisposable
     /// Starts a server
     /// </summary>
     /// <param name="answer">Answers the requests</param>
+    /// <param name="certificate">The certificate of an HTTPS server; <see langword="null"/> for an HTTP one</param>
     /// <returns>The started server</returns>
-    public static async Task<LoopbackServer> StartAsync(RequestDelegate answer)
+    public static async Task<LoopbackServer> StartAsync(RequestDelegate answer, X509Certificate2? certificate = null)
     {
         WebApplicationBuilder builder = WebApplication.CreateSlimBuilder();
-        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.WebHost.ConfigureKestrel(kestrel => kestrel.Listen(IPAddress.Loopback, 0, listen =>
+        {
+            if (certificate is not null)
+                listen.UseHttps(certificate);
+        }));
         builder.Logging.ClearProviders();
         WebApplication app = builder.Build();
         app.UseWebSockets();

@@ -72,9 +72,14 @@ internal sealed class OpenSubsonicLibrary : IServerLibrary
     private readonly ServerCalls _calls;
 
     /// <summary>
+    /// The ids of the music libraries of the settings; none for all
+    /// </summary>
+    private readonly IReadOnlyList<string> _chosen;
+
+    /// <summary>
     /// The parameters that restrict a method to the music libraries of the settings
     /// </summary>
-    private readonly Parameter[] _folders;
+    private volatile Parameter[] _folders;
 
     /// <summary>
     /// What was read and holds until the library changes
@@ -92,9 +97,9 @@ internal sealed class OpenSubsonicLibrary : IServerLibrary
     private volatile SubsonicPlaylist? _opened;
 
     /// <summary>
-    /// The end of the last scan
+    /// The state of the scan what was read is of; <see langword="null"/> before the first one
     /// </summary>
-    private string? _lastScan;
+    private SubsonicScanStatus? _scan;
 
     #endregion
 
@@ -110,7 +115,8 @@ internal sealed class OpenSubsonicLibrary : IServerLibrary
     {
         this._client = client;
         this._calls = calls;
-        this._folders = [.. musicFolders.Select(folder => new Parameter("musicFolderId", folder))];
+        this._chosen = musicFolders;
+        this._folders = RestrictionTo(musicFolders);
         this._formats = new AlbumFormatCache(
             async (id, token) => FormatOf((await this.ReadAlbumAsync(id, token)).Song?.FirstOrDefault()));
     }
@@ -120,15 +126,20 @@ internal sealed class OpenSubsonicLibrary : IServerLibrary
     #region Public methods
 
     /// <summary>
-    /// Forgets what was read while the server scans its files, and when a scan ended since the last status
+    /// Forgets what was read when the library changed. The server refuses every list restricted to a music library it
+    /// no longer has, and scans its files when it loses one: the lists go on with the others of the settings.
     /// </summary>
     /// <param name="status">The state of the scan</param>
-    public void TakeScan(SubsonicScanStatus status)
+    /// <param name="cancellationToken">Stops the request</param>
+    public async Task TakeScanAsync(SubsonicScanStatus status, CancellationToken cancellationToken)
     {
-        if (!status.Scanning && status.LastScan == this._lastScan)
+        if (this._scan is not null && !status.Scanning && status.LastScan == this._scan.LastScan)
             return;
 
-        this._lastScan = status.LastScan;
+        if (this._chosen.Count > 0)
+            this._folders = RestrictionTo(
+                MusicFolder.Left(this._chosen, await this._client.GetMusicFoldersAsync(cancellationToken)));
+        this._scan = status;
         this._memory.Forget();
         this._formats.Clear();
         this._opened = null;
@@ -684,6 +695,14 @@ internal sealed class OpenSubsonicLibrary : IServerLibrary
     #region Private methods
 
     /// <summary>
+    /// The parameters that restrict a method to music libraries
+    /// </summary>
+    /// <param name="folders">The ids of the libraries; none for all</param>
+    /// <returns>The parameters</returns>
+    private static Parameter[] RestrictionTo(IReadOnlyList<string> folders) =>
+        [.. folders.Select(folder => new Parameter("musicFolderId", folder))];
+
+    /// <summary>
     /// All the artists, in the order of the server
     /// </summary>
     /// <param name="cancellationToken">Stops the request</param>
@@ -710,7 +729,9 @@ internal sealed class OpenSubsonicLibrary : IServerLibrary
             SubsonicResult result = await this.CallAsync("getGenres", cancellationToken);
             List<string> genres =
             [
+                // The server goes on listing the genres of songs that are gone
                 .. (result.Response.Genres?.Items ?? [])
+                    .Where(genre => genre.SongCount != 0)
                     .Select(genre => genre.Value)
                     .OfType<string>()
                     .Order(StringComparer.OrdinalIgnoreCase),

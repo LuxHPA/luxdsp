@@ -153,6 +153,21 @@ public sealed class QueueControlTests
     }
 
     /// <summary>
+    /// A track not heard yet, whose server may be away, leaves the engine in pause and starts again on play
+    /// </summary>
+    [Fact]
+    public async Task ATrackThatLoadsCanBePaused()
+    {
+        FakeEngine engine = await this.PlayAsync("AB");
+        await this.SendAsync(new PlayerCommand.Seek(40));
+        await this.SendAsync(new PlayerCommand.Pause());
+        Assert.Equal("stop A40 stop", await engine.TakeAsync());
+        Assert.Equal((PlayState.Paused, 40), (this.Snapshot().Player.State, this.Snapshot().NowPlaying!.Position));
+        await this.SendAsync(new PlayerCommand.Play());
+        Assert.Equal("A40", await engine.TakeAsync());
+    }
+
+    /// <summary>
     /// Previous and next go around the ends of the queue; on the only track, previous starts it again, and next with
     /// repeat one too
     /// </summary>

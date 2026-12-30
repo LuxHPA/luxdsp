@@ -416,6 +416,11 @@ internal sealed record SubsonicGenre
     /// The name
     /// </summary>
     public string? Value { get; init; }
+
+    /// <summary>
+    /// The songs of the genre
+    /// </summary>
+    public int? SongCount { get; init; }
 }
 
 /// <summary>

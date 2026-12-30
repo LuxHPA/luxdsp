@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using LuxDsp.Control;
+using LuxHPA.Protocol.Discovery;
 using System.Net;
-using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Text.Json;
 using Parameter = System.Collections.Generic.KeyValuePair<string, string>;
@@ -43,17 +43,9 @@ public static class JellyfinAccess
     /// </summary>
     /// <param name="cancellationToken">Stops the search</param>
     /// <returns>The servers that answered within 2 seconds, by name</returns>
-    public static Task<IReadOnlyList<FoundServer>> SearchAsync(CancellationToken cancellationToken)
-    {
-        IEnumerable<IPAddress> networks = NetworkInterface.GetAllNetworkInterfaces()
-            .Where(network => network.OperationalStatus == OperationalStatus.Up)
-            .SelectMany(network => network.GetIPProperties().UnicastAddresses)
-            .Where(address => address.Address.AddressFamily == AddressFamily.InterNetwork)
-            .Select(address => new IPAddress(
-                BitConverter.ToUInt32(address.Address.GetAddressBytes())
-                | ~BitConverter.ToUInt32(address.IPv4Mask.GetAddressBytes())));
-        return SearchAsync([.. networks.Select(network => new IPEndPoint(network, SearchPort))], cancellationToken);
-    }
+    public static Task<IReadOnlyList<FoundServer>> SearchAsync(CancellationToken cancellationToken) =>
+        SearchAsync(
+            [.. LocalNetwork.Broadcasts().Select(network => new IPEndPoint(network, SearchPort))], cancellationToken);
 
     /// <summary>
     /// Searches the servers that answer at some addresses
@@ -277,7 +269,7 @@ public static class JellyfinAccess
             JellyfinAnnouncement? told = JsonSerializer.Deserialize(
                 answer, JellyfinJsonContext.Default.JellyfinAnnouncement);
             return told?.Id is string id && Uri.TryCreate(told.Address, UriKind.Absolute, out Uri? address)
-                && ServerAddress.Problem(address) is null
+                && ServerAddress.Problem(address, null) is null
                 ? new FoundServer(id, told.Name ?? address.Host, address)
                 : null;
         }

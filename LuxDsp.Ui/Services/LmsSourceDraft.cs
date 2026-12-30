@@ -44,8 +44,7 @@ public sealed class LmsSourceDraft : HostSourceDraft
     {
         base.Fill();
         this.WebPort = this.StoredControl.Port;
-        this.Username = this.StoredControl.Credentials?.Username ?? string.Empty;
-        this.Password = string.Empty;
+        this.Credentials.Fill(this.StoredUsername);
     }
 
     /// <summary>
@@ -63,14 +62,7 @@ public sealed class LmsSourceDraft : HostSourceDraft
     {
         LmsControlUpdate? update = null;
         if (control && this.Connection.Control)
-        {
-            // An empty password keeps the stored one
-            string? password = string.IsNullOrEmpty(this.Password) ? null : this.Password;
-            CredentialsUpdate? credentials = null;
-            if (!string.IsNullOrEmpty(this.Username))
-                credentials = new CredentialsUpdate(this.Username, password);
-            update = new LmsControlUpdate((ushort)this.WebPort!.Value, credentials);
-        }
+            update = new LmsControlUpdate((ushort)this.WebPort!.Value, this.Credentials.Update());
         return new SourceUpdate.Lms(this.Host, this.Transport!, update);
     }
 
@@ -83,7 +75,7 @@ public sealed class LmsSourceDraft : HostSourceDraft
     {
         if (this.WebPort is null || this.WebPort < 1 || this.WebPort > 65535)
             return "source.portInvalid";
-        if (string.IsNullOrEmpty(this.Username) != (string.IsNullOrEmpty(this.Password) && !this.KeepsPassword))
+        if (this.Credentials.HasUsername != (this.Credentials.HasPassword || this.KeepsPassword))
             return "source.credentialsIncomplete";
         return null;
     }
@@ -106,18 +98,12 @@ public sealed class LmsSourceDraft : HostSourceDraft
     /// <summary>
     /// The user of the web interface
     /// </summary>
-    public string Username { get; set; } = string.Empty;
-
-    /// <summary>
-    /// The password of the web interface, empty to keep the saved one
-    /// </summary>
-    public string Password { get; set; } = string.Empty;
+    public CredentialsDraft Credentials { get; } = new CredentialsDraft();
 
     /// <summary>
     /// The server keeps the stored password: it belongs to the user written
     /// </summary>
-    public bool KeepsPassword =>
-        !string.IsNullOrEmpty(this.Username) && this.Username == this.StoredControl.Credentials?.Username;
+    public bool KeepsPassword => this.Credentials.IsUser(this.StoredUsername);
 
     /// <inheritdoc/>
     protected override HostSource? Stored => this.Saved is SourceSettings.Lms saved
@@ -126,15 +112,18 @@ public sealed class LmsSourceDraft : HostSourceDraft
 
     /// <inheritdoc/>
     protected override bool ControlDirty =>
-        this.WebPort != this.StoredControl.Port
-        || this.Username != (this.StoredControl.Credentials?.Username ?? string.Empty)
-        || !string.IsNullOrEmpty(this.Password);
+        this.WebPort != this.StoredControl.Port || this.Credentials.Differs(this.StoredUsername);
 
     /// <summary>
     /// The stored control, or the defaults of one when the saved source has none
     /// </summary>
     private LmsControl StoredControl =>
         (this.Saved as SourceSettings.Lms)?.Control ?? new LmsControl(DefaultWebPort, null);
+
+    /// <summary>
+    /// The user whose password is stored; <see langword="null"/> without one
+    /// </summary>
+    private string? StoredUsername => this.StoredControl.Credentials?.Username;
 
     #endregion
 }

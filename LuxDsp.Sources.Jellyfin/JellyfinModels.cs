@@ -194,7 +194,8 @@ internal sealed record JellyfinAnnouncement(string? Id, string? Name, string? Ad
 /// <param name="Name">The name</param>
 /// <param name="Ids">The ids of the tracks</param>
 /// <param name="MediaType">What the playlist holds</param>
-internal sealed record JellyfinNewPlaylist(string Name, IReadOnlyList<string> Ids, string MediaType);
+/// <param name="IsPublic">Whether the other users of the server see it</param>
+internal sealed record JellyfinNewPlaylist(string Name, IReadOnlyList<string> Ids, string MediaType, bool IsPublic);
 
 /// <summary>
 /// The body that renames a playlist

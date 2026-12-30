@@ -40,7 +40,7 @@ public sealed class RoonSourceApi : ISourceApi
     }
 
     /// <inheritdoc/>
-    public string Host(SourceSettings settings) => ((RoonSourceSettings)settings).Host;
+    public string Address(SourceSettings settings) => ((RoonSourceSettings)settings).Host;
 
     /// <inheritdoc/>
     public void Map(RouteGroupBuilder session)

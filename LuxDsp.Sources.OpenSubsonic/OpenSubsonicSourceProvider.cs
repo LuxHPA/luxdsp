@@ -58,15 +58,7 @@ public sealed class OpenSubsonicSourceProvider : ISourceProvider
         OpenSubsonicSourceSettings settings, CancellationToken cancellationToken)
     {
         using OpenSubsonicClient client = new OpenSubsonicClient(settings);
-        return await ServerCalls.AskAsync(
-            SourceKind,
-            async token =>
-            {
-                SubsonicResponse response = (await client.CallAsync("getMusicFolders", token)).Response;
-                return (IReadOnlyList<MusicFolder>)[.. (response.MusicFolders?.Items ?? []).Select(
-                    folder => new MusicFolder($"{folder.Id}", folder.Name ?? $"{folder.Id}"))];
-            },
-            cancellationToken);
+        return await ServerCalls.AskAsync(SourceKind, client.GetMusicFoldersAsync, cancellationToken);
     }
 
     /// <inheritdoc/>
@@ -84,7 +76,10 @@ public sealed class OpenSubsonicSourceProvider : ISourceProvider
     {
         if (settings is not OpenSubsonicSourceSettings server)
             return $"OpenSubsonic does not take the settings of {settings.Kind}";
-        return ServerAddress.Problem(server.Address) ?? server.Credentials.Problem(this.Name, basic: false);
+
+        return ServerAddress.Problem(server.Address, server.AcceptedCertificate)
+            ?? MusicFolder.Problem(server.MusicFolders)
+            ?? server.Credentials.Problem(this.Name, basic: false);
     }
 
     #endregion

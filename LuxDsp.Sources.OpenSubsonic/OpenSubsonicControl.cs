@@ -93,7 +93,8 @@ internal sealed class OpenSubsonicControl : MusicServerControl
     public OpenSubsonicControl(OpenSubsonicSourceSettings settings, ILogger logger) : base("OpenSubsonic", logger)
     {
         this._client = new OpenSubsonicClient(settings);
-        this._library = new OpenSubsonicLibrary(this._client, this.Calls, settings.MusicFolders);
+        this._library = new OpenSubsonicLibrary(
+            this._client, this.Calls, [.. settings.MusicFolders.Select(folder => folder.Id)]);
         this.Start();
     }
 
@@ -141,8 +142,7 @@ internal sealed class OpenSubsonicControl : MusicServerControl
             return [.. (await this._library.GetSongsAsync(item, cancellationToken)).Select(this.QueueTrackOf)];
 
         SubsonicStation station = await this._library.GetStationAsync(item, cancellationToken);
-        if (!Uri.TryCreate(station.StreamUrl, UriKind.Absolute, out Uri? address)
-            || (address.Scheme != Uri.UriSchemeHttp && address.Scheme != Uri.UriSchemeHttps))
+        if (!Uri.TryCreate(station.StreamUrl, UriKind.Absolute, out Uri? address) || !ServerHttp.IsHttp(address))
             throw new ControlException(ControlErrorKind.Failed, $"the station {item.Term} has no HTTP address");
 
         Track track = new Track(
@@ -155,7 +155,8 @@ internal sealed class OpenSubsonicControl : MusicServerControl
             null,
             OpenSubsonicLibrary.ImageKeyOf(station.CoverArt),
             false);
-        HttpTrackFile stream = new HttpTrackFile(this._stations, () => new HttpRequestMessage(HttpMethod.Get, address));
+        HttpTrackFile stream = new HttpTrackFile(
+            this._stations, cancellation => StationAddress.RequestAsync(this._stations, address, cancellation));
         return [new QueueTrack(track, stream, SourceFormat.Encoded)];
     }
 
@@ -165,6 +166,17 @@ internal sealed class OpenSubsonicControl : MusicServerControl
             favorite ? "star" : "unstar",
             cancellationToken,
             new Parameter("id", LibraryRef.Parse(trackRef, OpenSubsonicLibrary.Track).Id));
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// A playlist holds only songs: the stations are left out, and a queue without songs is not saved, with
+    /// <see cref="ControlErrorKind.NotSupported"/>
+    /// </remarks>
+    protected override Task SaveQueueAsync(
+        string name, IReadOnlyList<Track> tracks, CancellationToken cancellationToken) =>
+        tracks.Any(track => OpenSubsonicLibrary.SongIdOf(track) is not null)
+            ? base.SaveQueueAsync(name, tracks, cancellationToken)
+            : throw new ControlException(ControlErrorKind.NotSupported, "the queue has no songs for a playlist");
 
     /// <inheritdoc/>
     protected override async Task TellAsync(Listening listening, CancellationToken cancellationToken)
@@ -204,7 +216,8 @@ internal sealed class OpenSubsonicControl : MusicServerControl
         while (true)
         {
             SubsonicResult result = await this._client.CallAsync("getScanStatus", cancellationToken);
-            this._library.TakeScan(result.Response.ScanStatus ?? new SubsonicScanStatus());
+            await this._library.TakeScanAsync(
+                result.Response.ScanStatus ?? new SubsonicScanStatus(), cancellationToken);
             this.Connection.Connected();
             await Task.Delay(s_pollInterval, cancellationToken);
         }

@@ -3,6 +3,7 @@
 
 using LuxDsp.Control;
 using LuxDsp.Engine;
+using LuxDsp.Server.Settings;
 using LuxDsp.Sources;
 using LuxHPA.Api;
 using LuxHPA.Api.Json;
@@ -85,6 +86,10 @@ public sealed class ApiErrorMiddleware
                 },
                 thrown.Code,
                 thrown.Parameters);
+        }
+        catch (SettingsUpdateException thrown)
+        {
+            error = thrown.Conflict ? ApiError.Conflict() : ApiError.Unprocessable("invalid_settings");
         }
         catch (ControlException thrown)
         {

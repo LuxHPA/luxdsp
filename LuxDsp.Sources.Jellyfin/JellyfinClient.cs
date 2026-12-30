@@ -62,7 +62,7 @@ internal sealed class JellyfinClient : IDisposable
             + $", Version=\"{version}\"";
         this._authorization = new AuthenticationHeaderValue(
             "MediaBrowser", token is null ? identity : $"{identity}, Token=\"{Uri.EscapeDataString(token)}\"");
-        this.Http = ServerHttp.Create(server.AcceptedCertificate is not null);
+        this.Http = ServerHttp.Create(server.AcceptedCertificate);
     }
 
     #endregion

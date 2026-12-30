@@ -320,6 +320,7 @@ def main() -> None:
                 and sources == [
                     {"kind": "lms", "name": "LMS", "transports": ["slimproto"]},
                     {"kind": "roon", "name": "Roon", "transports": ["slimproto", "raat"]},
+                    {"kind": "opensubsonic", "name": "Navidrome / OpenSubsonic", "transports": []},
                 ],
                 f"sources mismatch: {sources!r}",
             )

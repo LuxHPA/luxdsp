@@ -45,8 +45,8 @@ public sealed record JellyfinSourceSettings(
 /// The address of the server, <c>http</c> or <c>https</c>, with its port and the path a proxy serves it under
 /// </param>
 /// <param name="AcceptedCertificate">
-/// The SHA-256 fingerprint of the certificate the user accepted although this machine does not recognise it;
-/// <see langword="null"/> for none
+/// The <see cref="CertificateFingerprint"/> of the certificate to accept although this machine does not recognise it,
+/// as a self-signed one; <see langword="null"/> for none
 /// </param>
 /// <param name="DeviceId">
 /// The id LuxDSP has among the devices of the server. The server keeps one token for each device and user: with the

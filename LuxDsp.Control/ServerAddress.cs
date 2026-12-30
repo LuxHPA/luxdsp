@@ -12,16 +12,21 @@ public static class ServerAddress
     #region Public methods
 
     /// <summary>
-    /// Why an address is not one of a music server
+    /// Why an address, with the certificate accepted for it, is not one of a music server
     /// </summary>
     /// <param name="address">The address</param>
+    /// <param name="acceptedCertificate">
+    /// The <see cref="CertificateFingerprint"/> of the certificate accepted; <see langword="null"/> for none
+    /// </param>
     /// <returns>The problem; <see langword="null"/> without one</returns>
-    public static string? Problem(Uri address)
+    public static string? Problem(Uri address, string? acceptedCertificate)
     {
-        if (!address.IsAbsoluteUri || (address.Scheme != Uri.UriSchemeHttp && address.Scheme != Uri.UriSchemeHttps))
+        if (!ServerHttp.IsHttp(address))
             return "source.address must be an http or https address";
         if (address.UserInfo.Length > 0 || address.Query.Length > 0 || address.Fragment.Length > 0)
             return "source.address must have no user, query or fragment";
+        if (acceptedCertificate is not null && !CertificateFingerprint.IsValid(acceptedCertificate))
+            return "source.accepted_certificate must be a SHA-256 fingerprint";
 
         return null;
     }
@@ -36,10 +41,3 @@ public static class ServerAddress
 
     #endregion
 }
-
-/// <summary>
-/// A music library of a music server that has more, among which the user chooses the ones to show
-/// </summary>
-/// <param name="Id">The id</param>
-/// <param name="Name">The name</param>
-public sealed record MusicFolder(string Id, string Name);

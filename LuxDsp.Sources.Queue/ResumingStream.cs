@@ -1,31 +1,17 @@
 // SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-using LuxHPA.Common;
-using System.Diagnostics;
-using System.Net;
-
 namespace LuxDsp.Sources.Queue;
 
 /// <summary>
 /// The bytes of a file over connections that can drop: a file goes on from the byte it had reached, a station, which
-/// has no length, from what it sends now. The connection is tried again until the server has been away for
-/// <see cref="s_patience"/>.
+/// has no length, from what it sends now. The connection is tried again as <see cref="ServerWait"/> does.
 /// </summary>
 /// <param name="open">Opens the file at a byte</param>
 /// <param name="opened">The first connection</param>
 internal sealed class ResumingStream(
     Func<long, CancellationToken, Task<TrackFileStream>> open, TrackFileStream opened) : Stream
 {
-    #region Static fields
-
-    /// <summary>
-    /// The longest a server that restarts is waited for, and the longest silence of a connection that counts as open
-    /// </summary>
-    private static readonly TimeSpan s_patience = TimeSpan.FromSeconds(30);
-
-    #endregion
-
     #region Fields
 
     /// <summary>
@@ -39,15 +25,9 @@ internal sealed class ResumingStream(
     private long _position = opened.Offset;
 
     /// <summary>
-    /// The waits between the connections tried
+    /// The wait for the server while the connection is dropped
     /// </summary>
-    private readonly ExponentialBackoff _backoff =
-        new ExponentialBackoff(TimeSpan.FromMilliseconds(250), TimeSpan.FromSeconds(4));
-
-    /// <summary>
-    /// When the connection dropped; <see langword="null"/> while bytes arrive
-    /// </summary>
-    private long? _dropped;
+    private readonly ServerWait _wait = new ServerWait();
 
     #endregion
 
@@ -59,7 +39,8 @@ internal sealed class ResumingStream(
         while (true)
         {
             using CancellationTokenSource silence = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            silence.CancelAfter(s_patience);
+            // A connection silent for as long as a server is waited for counts as dropped
+            silence.CancelAfter(ServerWait.Patience);
             try
             {
                 int count = await this._connection.ReadAsync(buffer, silence.Token);
@@ -67,13 +48,12 @@ internal sealed class ResumingStream(
                     throw new EndOfStreamException($"the file ended at byte {this._position} of {opened.Length}");
 
                 this._position += count;
-                this._dropped = null;
-                this._backoff.Reset();
+                this._wait.Reset();
                 return count;
             }
             catch (Exception error)
             {
-                if (cancellationToken.IsCancellationRequested || this.GaveUp
+                if (cancellationToken.IsCancellationRequested || this._wait.IsOver
                     || !(error is IOException || error is OperationCanceledException))
                     throw;
                 // The connection broke after the last byte: the file is whole
@@ -130,40 +110,16 @@ internal sealed class ResumingStream(
     private async Task ResumeAsync(CancellationToken cancellationToken)
     {
         this._connection.Dispose();
-        while (true)
-        {
-            if (this._dropped is null)
-                this._dropped = Stopwatch.GetTimestamp();
-            else
-                await this._backoff.WaitAsync(cancellationToken);
-
-            try
-            {
-                TrackFileStream resumed = await open(opened.Length is null ? 0 : this._position, cancellationToken);
-                this._connection = resumed.Audio;
-                if (opened.Length is not null && (resumed.Offset != this._position || resumed.Length != opened.Length))
-                    throw new InvalidDataException(
-                        $"the server does not go on with the file from byte {this._position}");
-                return;
-            }
-            catch (Exception error)
-            {
-                bool away = error is HttpRequestException { StatusCode: null or >= HttpStatusCode.InternalServerError }
-                            || error is OperationCanceledException;
-                if (!away || cancellationToken.IsCancellationRequested || this.GaveUp)
-                    throw;
-            }
-        }
+        TrackFileStream resumed = await this._wait.OpenAsync(
+            cancellation => open(opened.Length is null ? 0 : this._position, cancellation), cancellationToken);
+        this._connection = resumed.Audio;
+        if (opened.Length is not null && (resumed.Offset != this._position || resumed.Length != opened.Length))
+            throw new InvalidDataException($"the server does not go on with the file from byte {this._position}");
     }
 
     #endregion
 
     #region Properties
-
-    /// <summary>
-    /// Whether the server has been away for longer than it is waited for
-    /// </summary>
-    private bool GaveUp => this._dropped is long dropped && Stopwatch.GetElapsedTime(dropped) > s_patience;
 
     /// <inheritdoc/>
     public override bool CanRead => true;

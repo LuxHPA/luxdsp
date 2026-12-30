@@ -63,11 +63,12 @@ public sealed class SourceApis
     }
 
     /// <summary>
-    /// The music server of a source, which the images of its control belong to: its kind and its host
+    /// The music server of a source, which the images of its control belong to: its kind and its address
     /// </summary>
     /// <param name="settings">The settings of the source</param>
     /// <returns>The music server</returns>
-    public string MusicServer(SourceSettings settings) => $"{settings.Kind}\n{this._sources[settings.Kind].Host(settings)}";
+    public string MusicServer(SourceSettings settings) =>
+        $"{settings.Kind}\n{this._sources[settings.Kind].Address(settings)}";
 
     /// <summary>
     /// Maps the routes of every source among the settings

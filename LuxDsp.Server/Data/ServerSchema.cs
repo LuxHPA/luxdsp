@@ -4,6 +4,7 @@
 using LuxDsp.Engine;
 using LuxDsp.Server.Settings;
 using LuxDsp.Sources.Lms;
+using LuxDsp.Sources.OpenSubsonic;
 using LuxDsp.Sources.Roon;
 using LuxDsp.Transports.Raat;
 using LuxDsp.Transports.SlimProto;
@@ -192,6 +193,25 @@ public sealed class ServerSchema : DatabaseSchema
             "DROP TABLE roon_devices_set_up",
             "ALTER TABLE roon_devices_set_up_rebuilt RENAME TO roon_devices_set_up",
         ]),
+        new SchemaStep(
+        [
+            "INSERT INTO source_kinds (name) VALUES ('opensubsonic')",
+            @"CREATE TABLE IF NOT EXISTS opensubsonic_sources (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                settings_id INTEGER NOT NULL UNIQUE REFERENCES runtime_settings(id) ON DELETE CASCADE,
+                address TEXT NOT NULL,
+                username TEXT NOT NULL,
+                password TEXT NOT NULL,
+                accepted_certificate TEXT
+            ) STRICT",
+            @"CREATE TABLE IF NOT EXISTS opensubsonic_source_libraries (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                source_id INTEGER NOT NULL REFERENCES opensubsonic_sources(id) ON DELETE CASCADE,
+                library_key TEXT NOT NULL,
+                name TEXT NOT NULL,
+                UNIQUE (source_id, library_key)
+            ) STRICT",
+        ]),
     ];
 
     /// <inheritdoc/>
@@ -199,7 +219,9 @@ public sealed class ServerSchema : DatabaseSchema
     [
         new DomainTable(EngineBackends, [BackendCpu, BackendCpuReference, BackendVulkan]),
         DomainTable.Of<VulkanProfile>(VulkanProfiles),
-        new DomainTable(SourceKinds, [LmsSourceProvider.SourceKind, RoonSourceProvider.SourceKind]),
+        new DomainTable(
+            SourceKinds,
+            [LmsSourceProvider.SourceKind, RoonSourceProvider.SourceKind, OpenSubsonicSourceProvider.SourceKind]),
         new DomainTable(TransportKinds, [SlimProtoTransport.Kind.Kind, RaatTransport.Kind.Kind]),
         DomainTable.Of<M.ServerLogLevel>(LogLevels),
         DomainTable.Of<SessionKind>(SessionKinds),

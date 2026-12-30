@@ -37,6 +37,39 @@ public sealed class HttpTrackFileTests
     }
 
     /// <summary>
+    /// A file opens once its server is back; a refusal of the server is told at once
+    /// </summary>
+    [Fact]
+    public async Task AServerThatIsAwayIsWaitedFor()
+    {
+        AnsweringServer server = new AnsweringServer(null, HttpStatusCode.BadGateway, HttpStatusCode.OK);
+        using HttpClient http = new HttpClient(server);
+        HttpTrackFile track = new HttpTrackFile(
+            http, () => new HttpRequestMessage(HttpMethod.Get, "http://server/file"));
+        Assert.Equal(1, (await track.OpenAsync(0, CancellationToken.None)).Length);
+
+        server.Answers.Enqueue(HttpStatusCode.NotFound);
+        HttpRequestException refused = await Assert.ThrowsAsync<HttpRequestException>(
+            () => track.OpenAsync(0, CancellationToken.None));
+        Assert.Equal(HttpStatusCode.NotFound, refused.StatusCode);
+    }
+
+    /// <summary>
+    /// The wait for a server ends with the command that no longer wants the track
+    /// </summary>
+    [Fact]
+    public async Task TheWaitForAServerCanBeAbandoned()
+    {
+        using HttpClient http = new HttpClient(new AnsweringServer(null, null, null, null, null, null));
+        HttpTrackFile track = new HttpTrackFile(
+            http, () => new HttpRequestMessage(HttpMethod.Get, "http://server/file"));
+        using CancellationTokenSource stop = new CancellationTokenSource();
+        Task<TrackFileStream> opening = track.OpenAsync(0, stop.Token);
+        await stop.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => opening.WaitAsync(TimeSpan.FromSeconds(5)));
+    }
+
+    /// <summary>
     /// A message of the server is not played as a file
     /// </summary>
     [Fact]
@@ -106,6 +139,33 @@ internal sealed class DroppingServer(byte[] file) : HttpMessageHandler
     /// Whether a connection was refused
     /// </summary>
     public bool Refused { get; private set; }
+
+    #endregion
+}
+
+/// <summary>
+/// A server that gives an answer to each request, in order, with a file of one byte
+/// </summary>
+/// <param name="answers">The status of each answer; <see langword="null"/> to refuse the connection</param>
+internal sealed class AnsweringServer(params HttpStatusCode?[] answers) : HttpMessageHandler
+{
+    #region Protected methods
+
+    /// <inheritdoc/>
+    protected override Task<HttpResponseMessage> SendAsync(
+        HttpRequestMessage request, CancellationToken cancellationToken) =>
+        this.Answers.Dequeue() is HttpStatusCode status
+            ? Task.FromResult(new HttpResponseMessage(status) { Content = new ByteArrayContent([1]) })
+            : throw new HttpRequestException("connection refused");
+
+    #endregion
+
+    #region Properties
+
+    /// <summary>
+    /// The answers left
+    /// </summary>
+    public Queue<HttpStatusCode?> Answers { get; } = new Queue<HttpStatusCode?>(answers);
 
     #endregion
 }

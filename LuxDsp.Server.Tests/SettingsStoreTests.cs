@@ -1,13 +1,17 @@
 // SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-using Microsoft.Data.Sqlite;
+using LuxDsp.Control;
 using LuxDsp.Server.Data;
 using LuxDsp.Server.Settings;
+using LuxDsp.Server.Sources;
 using LuxDsp.Sources;
 using LuxDsp.Sources.Lms;
+using LuxDsp.Sources.OpenSubsonic;
 using LuxDsp.Transports.SlimProto;
 using LuxHPA.Common.Database;
+using Microsoft.Extensions.Logging.Abstractions;
+using M = LuxHPA.Api;
 
 namespace LuxDsp.Server.Tests;
 
@@ -16,6 +20,19 @@ namespace LuxDsp.Server.Tests;
 /// </summary>
 public sealed class SettingsStoreTests : IDisposable
 {
+    #region Static fields
+
+    /// <summary>
+    /// The settings of an OpenSubsonic source with two of the libraries of its server
+    /// </summary>
+    private static readonly OpenSubsonicSourceSettings s_server = new OpenSubsonicSourceSettings(
+        new Uri("https://music.example:8443/library"),
+        new Credentials("lux", "password"),
+        new string('A', 64),
+        [new MusicFolder("7", "Jazz"), new MusicFolder("2", "Classical")]);
+
+    #endregion
+
     #region Fields
 
     /// <summary>
@@ -28,16 +45,43 @@ public sealed class SettingsStoreTests : IDisposable
     #region Public methods
 
     /// <summary>
-    /// A source without a transport comes back as it was stored, over a source that had one
+    /// A source without a transport comes back as it was stored, over a source that had one and over its own libraries
     /// </summary>
     [Fact]
-    public async Task ASourceWithoutATransportComesBackAsStored()
+    public async Task AnOpenSubsonicSourceComesBackAsStored()
     {
-        await this.StoreAsync(new StreamedSettings("lms.example", new SlimProtoSettings(3483)));
-        SourceSettings streamless = new StreamedSettings("https://music.example:8443/library", null);
-        await this.StoreAsync(streamless);
+        await this.StoreAsync(new LmsSourceSettings("lms.example", new SlimProtoSettings(3483), null));
+        await this.StoreAsync(s_server);
+        Assert.Equal(s_server, (await this.LoadAsync()).Current.Source);
 
-        Assert.Equal(streamless, (await this.LoadAsync()).Current.Source);
+        OpenSubsonicSourceSettings fewer = s_server with { MusicFolders = [s_server.MusicFolders[1]] };
+        await this.StoreAsync(fewer);
+        Assert.Equal(fewer, (await this.LoadAsync()).Current.Source);
+    }
+
+    /// <summary>
+    /// The stored password goes only to the address and the user it was stored for: any other needs it again
+    /// </summary>
+    /// <param name="address">The address of the save</param>
+    /// <param name="username">The user of the save</param>
+    /// <param name="keeps">Whether the save keeps the stored password</param>
+    [Theory]
+    [InlineData("https://music.example:8443/library", "lux", true)]
+    [InlineData("https://music.example:8443/library", "other", false)]
+    [InlineData("https://music.example/library", "lux", false)]
+    [InlineData("http://music.example:8443/library", "lux", false)]
+    [InlineData("https://other.example:8443/library", "lux", false)]
+    public void ThePasswordStaysWithItsAddress(string address, string username, bool keeps)
+    {
+        OpenSubsonicSourceApi api = new OpenSubsonicSourceApi(
+            [new OpenSubsonicSourceProvider(NullLogger.Instance)]);
+        M.SourceUpdate update =
+            new M.SourceUpdate.OpenSubsonic(address, new M.CredentialsUpdate(username), null, []);
+        if (keeps)
+            Assert.Equal(
+                s_server.Credentials, ((OpenSubsonicSourceSettings)api.ToDomain(update, s_server)).Credentials);
+        else
+            Assert.Throws<SettingsUpdateException>(() => api.ToDomain(update, s_server));
     }
 
     /// <summary>
@@ -59,7 +103,14 @@ public sealed class SettingsStoreTests : IDisposable
     private async Task<SettingsStore> LoadAsync()
     {
         SqliteDatabase database = await this._database.OpenAsync();
-        return await SettingsStore.LoadAsync(database, [new StreamedProvider()], [new StreamedRecords(database)]);
+        SlimProtoTransport slimProto = new SlimProtoTransport(NullLogger.Instance);
+        return await SettingsStore.LoadAsync(
+            database,
+            [
+                new LmsSourceProvider(slimProto, new LmsRadioSourceStore(database), NullLogger.Instance),
+                new OpenSubsonicSourceProvider(NullLogger.Instance),
+            ],
+            [new LmsSourceSettingsRecords(database), new OpenSubsonicSourceSettingsRecords(database)]);
     }
 
     /// <summary>
@@ -70,101 +121,6 @@ public sealed class SettingsStoreTests : IDisposable
     {
         SettingsStore store = await this.LoadAsync();
         await store.UpdateAsync(current => current with { Source = source });
-    }
-
-    #endregion
-
-    #region Nested classes
-
-    /// <summary>
-    /// The settings of a source whose transport is optional, under a kind the schema has
-    /// </summary>
-    /// <param name="Address">The address of the music server</param>
-    /// <param name="Transport">The transport, or <see langword="null"/> without one</param>
-    private sealed record StreamedSettings(string Address, TransportSettings? Transport) : SourceSettings
-    {
-        /// <inheritdoc/>
-        public override string Kind => LmsSourceProvider.SourceKind;
-    }
-
-    /// <summary>
-    /// The provider of <see cref="StreamedSettings"/>, which takes them all and starts none
-    /// </summary>
-    private sealed class StreamedProvider : ISourceProvider
-    {
-        #region Public methods
-
-        /// <inheritdoc/>
-        public ISource Start(SourceSettings settings) => throw new NotSupportedException();
-
-        /// <inheritdoc/>
-        public string? Problem(SourceSettings settings) => null;
-
-        #endregion
-
-        #region Properties
-
-        /// <inheritdoc/>
-        public string Kind => LmsSourceProvider.SourceKind;
-
-        /// <inheritdoc/>
-        public string Name => "Streamed";
-
-        /// <inheritdoc/>
-        public IReadOnlyList<TransportKind> Transports => [];
-
-        #endregion
-    }
-
-    /// <summary>
-    /// The records of <see cref="StreamedSettings"/>, with the address in the column of the host
-    /// </summary>
-    /// <param name="database">The database</param>
-    private sealed class StreamedRecords(SqliteDatabase database) : SourceSettingsRecords(database)
-    {
-        #region Public methods
-
-        /// <inheritdoc/>
-        public override async Task<SourceSettings> ReadAsync(
-            SqliteConnection connection, SqliteTransaction? transaction, long settingsId, TransportSettings? transport)
-        {
-            await using SqliteCommand command = Command(connection, transaction, "SELECT host FROM lms_sources");
-            return new StreamedSettings((string)(await command.ExecuteScalarAsync())!, transport);
-        }
-
-        /// <inheritdoc/>
-        public override TransportSettings? TransportOf(SourceSettings settings) =>
-            ((StreamedSettings)settings).Transport;
-
-        /// <inheritdoc/>
-        public override async Task WriteAsync(
-            SqliteConnection connection, SqliteTransaction transaction, long settingsId, SourceSettings settings)
-        {
-            await using SqliteCommand command = Command(
-                connection,
-                transaction,
-                "INSERT INTO lms_sources (settings_id, host) VALUES ($settings, $host)",
-                new CommandParameter("$settings", settingsId),
-                new CommandParameter("$host", ((StreamedSettings)settings).Address));
-            await command.ExecuteNonQueryAsync();
-        }
-
-        /// <inheritdoc/>
-        public override async Task DeleteAsync(
-            SqliteConnection connection, SqliteTransaction transaction, long settingsId)
-        {
-            await using SqliteCommand command = Command(connection, transaction, "DELETE FROM lms_sources");
-            await command.ExecuteNonQueryAsync();
-        }
-
-        #endregion
-
-        #region Properties
-
-        /// <inheritdoc/>
-        public override string Kind => LmsSourceProvider.SourceKind;
-
-        #endregion
     }
 
     #endregion

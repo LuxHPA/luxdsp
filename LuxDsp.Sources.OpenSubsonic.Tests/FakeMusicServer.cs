@@ -60,6 +60,14 @@ internal abstract class FakeMusicServer : IAsyncDisposable
     }
 
     /// <summary>
+    /// Connects a player
+    /// </summary>
+    /// <returns>Its session</returns>
+    public Task<Session> ConnectAsync() =>
+        this._source.Attach(new PlayerIdentity("p", "Player", new MacAddress(new byte[6]), true))
+            .ConnectAsync(CancellationToken.None);
+
+    /// <summary>
     /// Plays an item on a player whose engine then hears its first track
     /// </summary>
     /// <param name="play">The item</param>
@@ -67,8 +75,7 @@ internal abstract class FakeMusicServer : IAsyncDisposable
     /// <returns>The session of the player</returns>
     public async Task<Session> HearAsync(ItemPlay play, params uint[] seconds)
     {
-        PlayerIdentity player = new PlayerIdentity("p", "Player", new MacAddress(new byte[6]), true);
-        Session session = await this._source.Attach(player).ConnectAsync(CancellationToken.None);
+        Session session = await this.ConnectAsync();
         await this.Control.PlayAsync("p", play, CancellationToken.None);
         while (await session.Commands.NextAsync(CancellationToken.None) is not SessionCommand.Start)
         {
