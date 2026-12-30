@@ -337,6 +337,27 @@ def run_case(root: Path, server_binary: Path, player_binary: Path, sox: Path) ->
             time.sleep(0.5)
             consecutive(output.take(), 1, 24, 2)
 
+            # A pause before the first sample is heard: the Core resumes from a negative sample, half a second before it
+            device.command(f"start 0 {delay}")
+            device.answer("started")
+            time.sleep(0.5)
+            device.command("stop")
+            device.answer("stopped")
+            time.sleep(0.5)
+            check(output.take() == [], "audio before its instant")
+            asked = time.monotonic()
+            device.command(f"start -24000 {delay}")
+            device.answer("started")
+            output.wait(24_000, delay / 1e9 + 10, "the resume from a negative sample did not play")
+            frames = output.take()
+            offset = frames[0][1] - asked - delay / 1e9 - 0.5
+            check(abs(offset) < 0.4, offset)
+            consecutive(frames, 1, 24, 2)
+            device.command("stop")
+            device.answer("stopped")
+            time.sleep(0.5)
+            output.take()
+
             # Changed settings of the source: the endpoint opens again once the one before is closed
             settings = json.loads(server.request("GET", "/api/settings")[1])
             settings["source"]["host"] = "localhost"
