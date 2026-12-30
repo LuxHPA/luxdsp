@@ -14,6 +14,7 @@ using LuxDsp.Sources;
 using LuxHPA.Protocol.Messages;
 using System.Buffers;
 using System.Buffers.Binary;
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -366,7 +367,7 @@ internal static class TrackTask
     }
 
     /// <summary>
-    /// Opens the HTTP source of the track, waits for its release when the source asks for it, and opens its input
+    /// Opens the source of the track, waits for its release when the source asks for it, and opens its input
     /// </summary>
     /// <param name="start">The request of the track</param>
     /// <param name="actor">The actor of the player</param>
@@ -386,15 +387,15 @@ internal static class TrackTask
     {
         PlaybackEngines engine = actor.Engine;
         engine.Sox.EnsureReady();
-        (HttpSource source, ResponseHead response) = await HttpSource.OpenAsync(start.Origin.Endpoint, start.Origin.Request, cancel);
+        (TrackSource source, ResponseHead? response) = await OpenOriginAsync(start.Origin, cancel);
         Watch<WireU64> metadataStream = new Watch<WireU64>(epoch);
         JoinHandle metadataTask = SpawnMetadata(source, events, metadataStream, cancel);
         SourceInput input;
         try
         {
-            PlaybackLog.SourceConnected(actor.Logger, response.ContentType ?? "none");
-            await events.WriteAsync(new TrackEvent.Connected(epoch, 1, response.Raw, source.Transport), cancel);
-            if (response.Status < 200 || response.Status >= 300)
+            PlaybackLog.SourceConnected(actor.Logger, response?.ContentType ?? "none");
+            await events.WriteAsync(new TrackEvent.Connected(epoch, 1, response?.Raw, source.Transport), cancel);
+            if (response is { Status: < 200 or >= 300 })
                 throw new InvalidOperationException($"HTTP source returned status {response.Status}");
 
             if (start.AwaitsRelease)
@@ -412,7 +413,7 @@ internal static class TrackTask
                 {
                     throw new InvalidOperationException("track release closed");
                 }
-                source.ConfigureIcyMetadata(metaint);
+                (source as HttpSource)?.ConfigureIcyMetadata(metaint);
             }
 
             if (start.Format is SourceFormat.Unsupported unsupported)
@@ -549,18 +550,35 @@ internal static class TrackTask
     }
 
     /// <summary>
+    /// Opens the source <paramref name="origin"/> names; <paramref name="cancel"/> stops every later read as well
+    /// </summary>
+    /// <param name="origin">Where the bytes of the track come from</param>
+    /// <param name="cancel">Stops the open and every later read</param>
+    /// <returns>The source, with the response head of an HTTP one</returns>
+    private static async Task<OpenedTrackSource> OpenOriginAsync(TrackOrigin origin, CancellationToken cancel) => origin switch
+    {
+        HttpOrigin http => await HttpSource.OpenAsync(http.Endpoint, http.Request, cancel),
+        PushedOrigin pushed => new OpenedTrackSource(new PushedSource(pushed.Audio, cancel), null),
+        _ => throw new UnreachableException(),
+    };
+
+    /// <summary>
     /// Sends the ICY metadata of <paramref name="source"/> to the actor, tagged with the stream
     /// <paramref name="stream"/> holds, until the source closes or <paramref name="cancel"/>
     /// </summary>
-    /// <param name="source">The HTTP source</param>
+    /// <param name="source">The source; only an HTTP one carries metadata</param>
     /// <param name="events">The events of the track tasks</param>
     /// <param name="stream">The stream the metadata belongs to</param>
     /// <param name="cancel">Stops the task</param>
     /// <returns>The metadata task</returns>
-    private static JoinHandle SpawnMetadata(HttpSource source, ChannelWriter<TrackEvent> events, Watch<WireU64> stream, CancellationToken cancel)
+    private static JoinHandle SpawnMetadata(TrackSource source, ChannelWriter<TrackEvent> events, Watch<WireU64> stream, CancellationToken cancel)
     {
         Channel<byte[]> metadata = Channel.CreateBounded<byte[]>(MetadataBlocks);
-        source.SetMetadataSender(metadata.Writer);
+        if (source is HttpSource http)
+            http.SetMetadataSender(metadata.Writer);
+        else
+            metadata.Writer.Complete();
+
         return JoinHandle.Spawn(
             async token =>
             {
@@ -583,7 +601,7 @@ internal static class TrackTask
     /// The input of a source, with the source the conversion sees. The input owns <paramref name="source"/>.
     /// </summary>
     /// <param name="engine">The engines the player plays with</param>
-    /// <param name="source">The HTTP source</param>
+    /// <param name="source">The source</param>
     /// <param name="format">The format the music server declares</param>
     /// <param name="logger">The log of the player</param>
     /// <param name="cancel">Stops the opening of the decoder</param>
@@ -592,18 +610,28 @@ internal static class TrackTask
     /// <exception cref="ConversionRefusal">The source rate is below the server minimum</exception>
     private static async Task<SourceInput> OpenInputAsync(
         PlaybackEngines engine,
-        HttpSource source,
+        TrackSource source,
         SourceFormat format,
         ILogger logger,
         CancellationToken cancel)
     {
         try
         {
-            Container? container = await ContainerDetection.DetectAsync(source, format is SourceFormat.Pcm);
-            string label = container?.Label() ?? "pcm";
-            if (container is Container dsdContainer && dsdContainer.IsDsd())
+            if (source is not HttpSource http)
             {
-                (DsdReader reader, AudioFormat dsdFormat) = await DsdReader.OpenAsync(source);
+                PcmLayout pushed = (format as SourceFormat.Pcm)?.Layout ?? throw new InvalidOperationException("a pushed track requires a PCM layout");
+                return await OpenRawAsync(engine, source, pushed, logger, cancel);
+            }
+
+            Container? container = await ContainerDetection.DetectAsync(http, format is SourceFormat.Pcm);
+            if (container is null && format is SourceFormat.Pcm pcm)
+                return await OpenRawAsync(engine, http, pcm.Layout, logger, cancel);
+
+            Container detected = container ?? throw new InvalidOperationException("source content is not a recognized audio format");
+            string label = detected.Label();
+            if (detected.IsDsd())
+            {
+                (DsdReader reader, AudioFormat dsdFormat) = await DsdReader.OpenAsync(http);
                 if (dsdFormat is not AudioFormat.Dsd dsd)
                 {
                     reader.Dispose();
@@ -612,22 +640,11 @@ internal static class TrackTask
                 return new SourceInput(new TrackInput.Dsd(reader, dsd.BitRateHz), new Source.Dsd(dsd.BitRateHz), label, new Reading.Bitstream());
             }
 
-            if (container is null && format is SourceFormat.Pcm pcm)
-            {
-                PcmLayout layout = pcm.Layout;
-                if (layout.Rate < Conversions.MinSourceRateHz)
-                    throw ConversionRefusal.One(new Issue(IssueCode.SourceRateBelowMinimum).Rate(layout.Rate));
-
-                Decoder raw = await Decoder.OpenAsync(engine.Decoder(), source, new DecoderInput.Raw(layout), logger, cancel);
-                return new SourceInput(new TrackInput.Pcm(raw), new Source.Pcm(layout.Rate, layout.Bits), label, new Reading.Decoder(raw.Args, raw.Command));
-            }
-
-            Container detected = container ?? throw new InvalidOperationException("source content is not a recognized audio format");
             if (!engine.Sox.Formats.Contains(detected.SoxType()) || !detected.SoxCodecs().All(engine.Sox.Codecs.Contains))
-                throw new InvalidOperationException($"SoX cannot decode {detected.Label()} sources");
+                throw new InvalidOperationException($"SoX cannot decode {label} sources");
 
             // FLAC declares its sample size; the other decoded containers leave it unknown
-            ushort? bits = detected == Container.Flac ? await ContainerDetection.FlacBitsAsync(source) : null;
+            ushort? bits = detected == Container.Flac ? await ContainerDetection.FlacBitsAsync(http) : null;
             Decoder decoder = await Decoder.OpenAsync(engine.Decoder(), source, new DecoderInput.Encoded(detected.SoxType()), logger, cancel);
             uint rate = decoder.Rate;
             if (rate < Conversions.MinSourceRateHz)
@@ -650,6 +667,31 @@ internal static class TrackTask
             source.Dispose();
             throw;
         }
+    }
+
+    /// <summary>
+    /// The input of raw PCM samples
+    /// </summary>
+    /// <param name="engine">The engines the player plays with</param>
+    /// <param name="source">The source of the samples</param>
+    /// <param name="layout">The layout the music server declares</param>
+    /// <param name="logger">The log of the player</param>
+    /// <param name="cancel">Stops the decoder</param>
+    /// <returns>The input with what the signal path shows of it</returns>
+    /// <exception cref="InvalidOperationException">SoX could not start</exception>
+    /// <exception cref="ConversionRefusal">The source rate is below the server minimum</exception>
+    private static async Task<SourceInput> OpenRawAsync(
+        PlaybackEngines engine,
+        TrackSource source,
+        PcmLayout layout,
+        ILogger logger,
+        CancellationToken cancel)
+    {
+        if (layout.Rate < Conversions.MinSourceRateHz)
+            throw ConversionRefusal.One(new Issue(IssueCode.SourceRateBelowMinimum).Rate(layout.Rate));
+
+        Decoder raw = await Decoder.OpenAsync(engine.Decoder(), source, new DecoderInput.Raw(layout), logger, cancel);
+        return new SourceInput(new TrackInput.Pcm(raw), new Source.Pcm(layout.Rate, layout.Bits), "pcm", new Reading.Decoder(raw.Args, raw.Command));
     }
 
     /// <summary>
@@ -739,14 +781,14 @@ internal static class TrackTask
         TrackRequest start = request.Start;
         WireU64 stream = request.Stream;
         // An error of the next track fails it when it starts: the current one plays to the end
-        HttpSource source;
-        ResponseHead response;
+        TrackSource source;
+        ResponseHead? response;
         try
         {
             if (!start.Format.IsPlayable)
                 throw new InvalidOperationException("group next track requires a declared format");
 
-            (source, response) = await HttpSource.OpenAsync(start.Origin.Endpoint, start.Origin.Request, cancel);
+            (source, response) = await OpenOriginAsync(start.Origin, cancel);
         }
         catch (Exception error)
         {
@@ -754,17 +796,21 @@ internal static class TrackTask
             return;
         }
 
-        SourceConnection connection = new SourceConnection(response.Raw, source.Transport);
+        SourceConnection connection = new SourceConnection(response?.Raw, source.Transport);
         Watch<WireU64> metadataStream = new Watch<WireU64>(stream);
         JoinHandle metadataTask = SpawnMetadata(source, events, metadataStream, cancel);
         SourceInput input;
         try
         {
-            if (response.Status < 200 || response.Status >= 300)
+            if (response is { Status: < 200 or >= 300 })
                 throw new InvalidOperationException($"HTTP source returned status {response.Status}");
 
             if (start.AwaitsRelease)
-                source.ConfigureIcyMetadata(metaint ?? throw new InvalidOperationException("deferred group source was never released"));
+            {
+                uint interval = metaint ?? throw new InvalidOperationException("deferred group source was never released");
+                (source as HttpSource)?.ConfigureIcyMetadata(interval);
+            }
+
             input = await OpenInputAsync(actor.Engine, source, start.Format, actor.Logger, cancel);
         }
         catch (Exception error)

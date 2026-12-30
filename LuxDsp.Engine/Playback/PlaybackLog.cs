@@ -98,7 +98,7 @@ internal static partial class PlaybackLog
     /// A track the source asks to play
     /// </summary>
     /// <param name="logger">The log</param>
-    /// <param name="server">The address the track is read from</param>
+    /// <param name="server">The address the track is read from, <c>pushed</c> when the music server sends it on its own</param>
     /// <param name="path">The path of the track on <paramref name="server"/>, without its query</param>
     /// <param name="format">The format</param>
     /// <param name="autoplay">Whether the source asks to start as soon as the player is ready</param>
@@ -322,11 +322,11 @@ internal static partial class PlaybackLog
     public static partial void GroupTrackStarted(ILogger logger, ulong trackId);
 
     /// <summary>
-    /// The HTTP source of a track connected
+    /// The source of a track connected
     /// </summary>
     /// <param name="logger">The log</param>
     /// <param name="contentType">The content type of the response</param>
-    [LoggerMessage(Level = LogLevel.Debug, Message = "HTTP source connected content_type={ContentType}")]
+    [LoggerMessage(Level = LogLevel.Debug, Message = "source connected content_type={ContentType}")]
     public static partial void SourceConnected(ILogger logger, string contentType);
 
     /// <summary>

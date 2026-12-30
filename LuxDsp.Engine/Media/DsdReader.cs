@@ -217,7 +217,7 @@ internal sealed class DsdReader : IDisposable
     }
 
     /// <summary>
-    /// Ends the wait of an HTTP source on the network in progress and every later one; see <see cref="HttpSource.Abort"/>
+    /// Ends the wait of an HTTP source on the network in progress and every later one; see <see cref="TrackSource.Abort"/>
     /// </summary>
     public void Abort() => this._http?.Abort();
 

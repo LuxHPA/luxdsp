@@ -7,11 +7,37 @@ using System.Net;
 namespace LuxDsp.Sources;
 
 /// <summary>
-/// Where a track's bytes come from: an HTTP request the engine sends to an endpoint
+/// Where a track's bytes come from
+/// </summary>
+public abstract record TrackOrigin
+{
+    #region Constructor
+
+    /// <summary>
+    /// Restricts the derived origins to this project
+    /// </summary>
+    private protected TrackOrigin()
+    {
+    }
+
+    #endregion
+}
+
+/// <summary>
+/// An HTTP request the engine sends to an endpoint
 /// </summary>
 /// <param name="Endpoint">The address of the HTTP server</param>
 /// <param name="Request">The whole HTTP request, as the source wrote it</param>
-public sealed record HttpOrigin(IPEndPoint Endpoint, ReadOnlyMemory<byte> Request);
+public sealed record HttpOrigin(IPEndPoint Endpoint, ReadOnlyMemory<byte> Request) : TrackOrigin;
+
+/// <summary>
+/// Raw PCM samples the source sends on its own, in the declared <see cref="SourceFormat.Pcm"/> layout
+/// </summary>
+/// <param name="Audio">
+/// The samples, up to the end of the track. The engine disposes the stream once it has opened the track; the stream
+/// of a track it never opens stays with the transport.
+/// </param>
+public sealed record PushedOrigin(Stream Audio) : TrackOrigin;
 
 /// <summary>
 /// A track the source asks to play
@@ -20,7 +46,7 @@ public sealed record HttpOrigin(IPEndPoint Endpoint, ReadOnlyMemory<byte> Reques
 /// <param name="Format">What the source declares about it</param>
 /// <param name="Autoplay">Start playback as soon as the player is prepared</param>
 /// <param name="AwaitsRelease">Hold the source until the session sends <see cref="SessionCommand.Release"/></param>
-public sealed record TrackRequest(HttpOrigin Origin, SourceFormat Format, bool Autoplay, bool AwaitsRelease);
+public sealed record TrackRequest(TrackOrigin Origin, SourceFormat Format, bool Autoplay, bool AwaitsRelease);
 
 /// <summary>
 /// A command from the source

@@ -699,10 +699,17 @@ internal sealed class Connection
     /// <returns>A task that completes once the track is placed</returns>
     private async Task OnStartAsync(TrackRequest start)
     {
-        // The request line of the source names the track; its query may carry what is not for the log
-        string[] request = Encoding.ASCII.GetString(start.Origin.Request.Span).Split(' ', 3);
-        string path = request.Length > 1 ? request[1].Split('?', 2)[0] : string.Empty;
-        PlaybackLog.TrackRequested(this._actor.Logger, start.Origin.Endpoint.ToString(), path, start.Format.Label, start.Autoplay, start.AwaitsRelease);
+        string server = "pushed";
+        string path = string.Empty;
+        if (start.Origin is HttpOrigin http)
+        {
+            // The request line of the source names the track; its query may carry what is not for the log
+            server = http.Endpoint.ToString();
+            string[] request = Encoding.ASCII.GetString(http.Request.Span).Split(' ', 3);
+            if (request.Length > 1)
+                path = request[1].Split('?', 2)[0];
+        }
+        PlaybackLog.TrackRequested(this._actor.Logger, server, path, start.Format.Label, start.Autoplay, start.AwaitsRelease);
         PendingGroupRequest? joined = null;
         if (this._next is null && !start.AwaitsRelease)
             joined = this.GroupRequest(start);
@@ -947,7 +954,8 @@ internal sealed class Connection
                     {
                         track.PendingSourceCounters[connected.TrackId] = connected.SourceBytes;
                     }
-                    this._writer.SourceResponse(connected.Response);
+                    if (connected.Response is not null)
+                        this._writer.SourceResponse(connected.Response);
                     this._pendingNotifications.Push(streamId, new SessionEvent(SessionEventKind.SourceConnected), this._report);
                     return;
                 case TrackEvent.StreamReady ready:

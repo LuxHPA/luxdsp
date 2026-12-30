@@ -31,47 +31,6 @@ internal sealed record ResponseHead(
     uint? IcyMetaint);
 
 /// <summary>
-/// An opened HTTP source with the head of its response
-/// </summary>
-/// <param name="Source">The source, positioned at the body</param>
-/// <param name="Head">The response head</param>
-internal sealed record OpenedHttpSource(HttpSource Source, ResponseHead Head);
-
-/// <summary>
-/// Body bytes received by a source, ICY metadata included, readable from any thread
-/// </summary>
-internal sealed class TransportCounter
-{
-    #region Fields
-
-    /// <summary>
-    /// The bytes received so far
-    /// </summary>
-    private ulong _bytes;
-
-    #endregion
-
-    #region Public methods
-
-    /// <summary>
-    /// Counts <paramref name="count"/> more bytes
-    /// </summary>
-    /// <param name="count">The bytes received</param>
-    public void Add(int count) => Interlocked.Add(ref this._bytes, (ulong)count);
-
-    #endregion
-
-    #region Properties
-
-    /// <summary>
-    /// The bytes received so far
-    /// </summary>
-    public ulong Bytes => Volatile.Read(ref this._bytes);
-
-    #endregion
-}
-
-/// <summary>
 /// Minimal HTTP/1.1 and ICY client for the stream the music server serves: it sends the request the music server
 /// supplied unchanged, then reads an identity or chunked body and strips ICY metadata. Reads return the audio body.
 /// </summary>
@@ -79,7 +38,7 @@ internal sealed class TransportCounter
 /// The bytes arrive through a pipe that holds what the socket delivered; the reads copy out of it and their state
 /// machines come from a pool, so reading the body does not allocate.
 /// </remarks>
-internal sealed class HttpSource : IDisposable
+internal sealed class HttpSource : TrackSource
 {
     #region Constants
 
@@ -141,11 +100,6 @@ internal sealed class HttpSource : IDisposable
     /// Stops every wait of the source
     /// </summary>
     private readonly CancellationToken _cancel;
-
-    /// <summary>
-    /// Cancelled by <see cref="_cancel"/> or by the timer armed around each wait on the network
-    /// </summary>
-    private readonly CancellationTokenSource _timeout;
 
     /// <summary>
     /// One byte read on its own: an ICY length byte or a character of a chunk line
@@ -233,12 +187,12 @@ internal sealed class HttpSource : IDisposable
     /// <param name="cancel">Stops every wait of the source</param>
     /// <param name="timeout">Cancelled by <paramref name="cancel"/> or by the timer armed around each wait</param>
     private HttpSource(Socket socket, CancellationToken cancel, CancellationTokenSource timeout)
+        : base(timeout)
     {
         this._socket = socket;
         this._stream = new NetworkStream(socket, ownsSocket: false);
         this._reader = PipeReader.Create(this._stream, new StreamPipeReaderOptions(bufferSize: ReceiveBytes, leaveOpen: true));
         this._cancel = cancel;
-        this._timeout = timeout;
     }
 
     #endregion
@@ -258,7 +212,7 @@ internal sealed class HttpSource : IDisposable
     /// <exception cref="TimeoutException">The connect, the write or a read took too long</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancel"/> was cancelled</exception>
     /// <exception cref="SocketException">The connection failed</exception>
-    public static async Task<OpenedHttpSource> OpenAsync(IPEndPoint endpoint, ReadOnlyMemory<byte> request, CancellationToken cancel)
+    public static async Task<OpenedTrackSource> OpenAsync(IPEndPoint endpoint, ReadOnlyMemory<byte> request, CancellationToken cancel)
     {
         if (request.IsEmpty || request.Length > HeaderLimit)
             throw new ArgumentException("HTTP source request is empty or exceeds the header limit", nameof(request));
@@ -291,7 +245,7 @@ internal sealed class HttpSource : IDisposable
                 source._icyAudioRemaining = (int)head.IcyMetaint.Value;
             }
 
-            return new OpenedHttpSource(source, head);
+            return new OpenedTrackSource(source, head);
         }
         catch
         {
@@ -309,17 +263,13 @@ internal sealed class HttpSource : IDisposable
         }
     }
 
-    /// <summary>
-    /// Reads audio bytes into <paramref name="destination"/>
-    /// </summary>
-    /// <param name="destination">Where the bytes go</param>
-    /// <returns>The bytes read; 0 at the end of the body</returns>
+    /// <inheritdoc/>
     /// <exception cref="InvalidDataException">The body or its ICY metadata is malformed</exception>
     /// <exception cref="InvalidOperationException">The ICY metadata queue is full or closed</exception>
     /// <exception cref="TimeoutException">A read took too long</exception>
     /// <exception cref="OperationCanceledException">The source was cancelled</exception>
     [AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder<>))]
-    public async ValueTask<int> ReadAsync(Memory<byte> destination)
+    public override async ValueTask<int> ReadAsync(Memory<byte> destination)
     {
         if (this._returned is not null)
         {
@@ -440,20 +390,14 @@ internal sealed class HttpSource : IDisposable
     /// <param name="metadata">The bounded queue of the metadata blocks</param>
     public void SetMetadataSender(ChannelWriter<byte[]> metadata) => this._metadata = metadata;
 
-    /// <summary>
-    /// Ends the wait on the network in progress and every later one, as if they had timed out: a reader that stops
-    /// the source from another task does not wait for the next bytes
-    /// </summary>
-    public void Abort() => this._timeout.Cancel();
-
     /// <inheritdoc/>
-    public void Dispose()
+    public override void Dispose()
     {
         this._metadata?.TryComplete();
         this._reader.Complete();
         this._stream.Dispose();
         this._socket.Dispose();
-        this._timeout.Dispose();
+        base.Dispose();
         if (this._returned is not null)
         {
             ArrayPool<byte>.Shared.Return(this._returned);
@@ -466,7 +410,7 @@ internal sealed class HttpSource : IDisposable
     #region Private methods
 
     /// <summary>
-    /// The failure of a wait on the network that <see cref="_timeout"/> interrupted: the source was cancelled, or the
+    /// The failure of a wait on the network that <see cref="TrackSource.Interruption"/> interrupted: the source was cancelled, or the
     /// wait took longer than <see cref="s_ioTimeout"/>
     /// </summary>
     /// <param name="cancel">Stops every wait of the source</param>
@@ -489,10 +433,10 @@ internal sealed class HttpSource : IDisposable
         if (this._reader.TryRead(out ReadResult buffered))
             return buffered;
 
-        this._timeout.CancelAfter(s_ioTimeout);
+        this.Interruption.CancelAfter(s_ioTimeout);
         try
         {
-            return await this._reader.ReadAsync(this._timeout.Token);
+            return await this._reader.ReadAsync(this.Interruption.Token);
         }
         catch (OperationCanceledException)
         {
@@ -500,7 +444,7 @@ internal sealed class HttpSource : IDisposable
         }
         finally
         {
-            this._timeout.CancelAfter(Timeout.Infinite);
+            this.Interruption.CancelAfter(Timeout.Infinite);
         }
     }
 
@@ -798,16 +742,6 @@ internal sealed class HttpSource : IDisposable
     #endregion
 
     #region Properties
-
-    /// <summary>
-    /// Body bytes received, ICY metadata included, shared with whoever reports the transfer
-    /// </summary>
-    public TransportCounter Transport { get; } = new TransportCounter();
-
-    /// <summary>
-    /// Body bytes received so far, ICY metadata included
-    /// </summary>
-    public ulong TransportBytes => this.Transport.Bytes;
 
     /// <summary>
     /// The blank line that ends the headers

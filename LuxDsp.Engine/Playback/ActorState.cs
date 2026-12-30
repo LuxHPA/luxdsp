@@ -888,7 +888,7 @@ internal sealed class GroupPreparation
 /// What a group preparation opened for a track the stream cannot take. The music server serves a track once: the
 /// source is never opened again.
 /// </summary>
-/// <param name="Connection">The HTTP response and the byte counter; absent if the connection failed</param>
+/// <param name="Connection">The HTTP response, if any, and the byte counter; absent if the connection failed</param>
 /// <param name="Input">The source opened and ready to feed; absent when <paramref name="Error"/> fails the track</param>
 /// <param name="Error">The track's error, which fails it when it starts</param>
 internal sealed record OpenedSource(SourceConnection? Connection, OpenedInput? Input, Exception? Error)
@@ -909,11 +909,11 @@ internal sealed record OpenedSource(SourceConnection? Connection, OpenedInput? I
 }
 
 /// <summary>
-/// The answer of the HTTP source of a track
+/// The connected source of a track
 /// </summary>
-/// <param name="Response">The raw HTTP response head, for the music server</param>
+/// <param name="Response">The raw HTTP response head, for the music server; <see langword="null"/> for a pushed track</param>
 /// <param name="Counter">The byte counter of the source</param>
-internal sealed record SourceConnection(byte[] Response, TransportCounter Counter);
+internal sealed record SourceConnection(byte[]? Response, TransportCounter Counter);
 
 /// <summary>
 /// A source opened and ready to feed, with what the signal path shows of it
@@ -953,13 +953,13 @@ internal abstract record TrackEvent(WireU64 Stream)
     #region Nested classes
 
     /// <summary>
-    /// The source of a track answered
+    /// The source of a track is connected
     /// </summary>
     /// <param name="Stream">The stream</param>
     /// <param name="TrackId">The track</param>
-    /// <param name="Response">The raw HTTP response head</param>
+    /// <param name="Response">The raw HTTP response head; <see langword="null"/> for a pushed track</param>
     /// <param name="SourceBytes">The byte counter of the source</param>
-    public sealed record Connected(WireU64 Stream, ulong TrackId, byte[] Response, TransportCounter SourceBytes) : TrackEvent(Stream);
+    public sealed record Connected(WireU64 Stream, ulong TrackId, byte[]? Response, TransportCounter SourceBytes) : TrackEvent(Stream);
 
     /// <summary>
     /// In-band metadata of a source

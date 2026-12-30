@@ -123,7 +123,7 @@ internal sealed class Decoder
     /// <returns>The open decoder</returns>
     /// <exception cref="InvalidOperationException">SoX could not start or did not decode the stream</exception>
     /// <exception cref="IOException">The header could not be read</exception>
-    public static async Task<Decoder> OpenAsync(Invocation sox, HttpSource source, DecoderInput kind, ILogger logger, CancellationToken cancel)
+    public static async Task<Decoder> OpenAsync(Invocation sox, TrackSource source, DecoderInput kind, ILogger logger, CancellationToken cancel)
     {
         List<string> args = DecodeArgs(kind);
         List<string> command = sox.Command(args);
@@ -283,17 +283,17 @@ internal sealed class Decoder
 
     /// <summary>
     /// Copies the source into the stdin of SoX until its end, then closes the stdin. <paramref name="cancel"/> also
-    /// ends a wait of the source on the network.
+    /// ends a wait of the source for its next bytes.
     /// </summary>
     /// <param name="source">The source</param>
     /// <param name="stdin">The stdin of SoX</param>
     /// <param name="cancel">Stops the copy</param>
     /// <returns>The bytes received from the source</returns>
-    private static async Task<ulong> FeedAsync(HttpSource source, System.IO.Stream stdin, CancellationToken cancel)
+    private static async Task<ulong> FeedAsync(TrackSource source, System.IO.Stream stdin, CancellationToken cancel)
     {
         using (source)
         await using (stdin)
-        using (cancel.UnsafeRegister(static state => ((HttpSource)state!).Abort(), source))
+        using (cancel.UnsafeRegister(static state => ((TrackSource)state!).Abort(), source))
         {
             byte[] buffer = ArrayPool<byte>.Shared.Rent(PipelineFormat.SourceReadBytes);
             try
