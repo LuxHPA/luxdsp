@@ -437,7 +437,6 @@ public sealed partial class RoonPlayerControl : IPlayerControl
         await this._running;
         this._stop.Dispose();
         this._http.Dispose();
-        this._changed.Dispose();
     }
 
     #endregion
