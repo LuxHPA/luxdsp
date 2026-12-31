@@ -86,19 +86,11 @@ public sealed class PlexAccess
     /// <exception cref="ControlException"><c>plex.tv</c> no longer has it: <c>plex_code_expired</c></exception>
     public async Task<string?> FinishPinAsync(long id, CancellationToken cancellationToken)
     {
-        try
-        {
-            PlexTvPin pin = await this.AskPlexTvAsync(
-                null, (plexTv, token) => plexTv.GetPinAsync(id, token), cancellationToken);
-            return string.IsNullOrEmpty(pin.AuthToken) ? null : pin.AuthToken;
-        }
-        catch (ControlException error)
-        {
-            if (error.Kind != ControlErrorKind.NotFound)
-                throw;
-
-            throw new ControlException(ControlErrorKind.Unavailable, "plex_code_expired", error);
-        }
+        PlexTvPin pin = await this.AskPlexTvAsync(
+            null,
+            (plexTv, token) => ServerCalls.AskCodeAsync(PlexSourceProvider.SourceKind, plexTv.GetPinAsync(id, token)),
+            cancellationToken);
+        return string.IsNullOrEmpty(pin.AuthToken) ? null : pin.AuthToken;
     }
 
     /// <summary>

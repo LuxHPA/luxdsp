@@ -363,8 +363,7 @@ internal sealed class JellyfinLibrary : IServerLibrary
     public async Task<Playlist> CreatePlaylistAsync(
         string name, IReadOnlyList<Track> tracks, CancellationToken cancellationToken)
     {
-        LibraryLists.CheckFree(
-            (await this._lists.ReadAllAsync(s_playlists, cancellationToken)).Select(playlist => playlist.Name), name);
+        await this.CheckFreeAsync(name, cancellationToken);
         JellyfinNewPlaylist body = new JellyfinNewPlaylist(name, [.. tracks.Select(TrackIdOf)], Tracks, false);
         JellyfinItem created = await this._calls.CallAsync(
             token => this._client.PostAsync(
@@ -388,9 +387,7 @@ internal sealed class JellyfinLibrary : IServerLibrary
         switch (edit)
         {
             case PlaylistEdit.Rename rename:
-                LibraryLists.CheckFree(
-                    (await this._lists.ReadAllAsync(s_playlists, cancellationToken)).Select(playlist => playlist.Name),
-                    rename.Name);
+                await this.CheckFreeAsync(rename.Name, cancellationToken);
                 await this._calls.CallAsync(
                     token => this._client.PostAsync(
                         $"Playlists/{id}",
@@ -574,6 +571,14 @@ internal sealed class JellyfinLibrary : IServerLibrary
                 Extra = "MediaStreams",
             },
             cancellationToken);
+
+    /// <summary>
+    /// Refuses the name of another playlist, which the server would take
+    /// </summary>
+    /// <param name="name">The name</param>
+    /// <param name="cancellationToken">Stops the requests</param>
+    private async Task CheckFreeAsync(string name, CancellationToken cancellationToken) => LibraryLists.CheckFree(
+        (await this._lists.ReadAllAsync(s_playlists, cancellationToken)).Select(playlist => playlist.Name), name);
 
     /// <summary>
     /// The id of a track of a playlist

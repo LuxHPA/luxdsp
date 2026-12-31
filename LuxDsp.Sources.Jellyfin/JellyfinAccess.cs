@@ -157,23 +157,15 @@ public static class JellyfinAccess
     /// <param name="ask">The requests</param>
     /// <param name="cancellationToken">Stops the requests</param>
     /// <returns>The answer</returns>
-    private static async Task<T> AskQuickConnectAsync<T>(
+    private static Task<T> AskQuickConnectAsync<T>(
         JellyfinServer server,
         Func<JellyfinClient, CancellationToken, Task<T>> ask,
-        CancellationToken cancellationToken)
-    {
-        try
-        {
-            return await AskAsync(server, null, ask, cancellationToken);
-        }
-        catch (ControlException error)
-        {
-            if (error.Kind != ControlErrorKind.NotFound)
-                throw;
-
-            throw new ControlException(ControlErrorKind.Unavailable, "jellyfin_code_expired", error);
-        }
-    }
+        CancellationToken cancellationToken) =>
+        AskAsync(
+            server,
+            null,
+            (client, token) => ServerCalls.AskCodeAsync(JellyfinSourceProvider.SourceKind, ask(client, token)),
+            cancellationToken);
 
     /// <summary>
     /// The login of an answer

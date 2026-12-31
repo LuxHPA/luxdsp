@@ -204,5 +204,29 @@ public class ServerCalls
         }
     }
 
+    /// <summary>
+    /// Runs the request of a login with a code, which a server forgets after some minutes, among those of
+    /// <see cref="AskAsync"/>
+    /// </summary>
+    /// <typeparam name="T">The type of the answer</typeparam>
+    /// <param name="kind">The kind of the source, which begins the code of the failure</param>
+    /// <param name="request">The request that carries the code or its secret</param>
+    /// <returns>The answer</returns>
+    /// <exception cref="ControlException">The server no longer has the code: <c>{kind}_code_expired</c></exception>
+    public static async Task<T> AskCodeAsync<T>(string kind, Task<T> request)
+    {
+        try
+        {
+            return await request;
+        }
+        catch (ControlException error)
+        {
+            if (error.Kind != ControlErrorKind.NotFound)
+                throw;
+
+            throw new ControlException(ControlErrorKind.Unavailable, $"{kind}_code_expired", error);
+        }
+    }
+
     #endregion
 }
