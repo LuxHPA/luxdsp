@@ -2476,7 +2476,7 @@
     <value>Apri il dispositivo due volte</value>
   </data>
   <data name="output.device.pcmBridge" xml:space="preserve">
-    <value>PCM a 44,1 kHz prima del DSD nativo</value>
+    <value>Passaggio a 44,1 kHz fra PCM e DSD nativo</value>
   </data>
   <data name="output.device.priority" xml:space="preserve">
     <value>Priorità real-time</value>
