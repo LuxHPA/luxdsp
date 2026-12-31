@@ -405,7 +405,7 @@ internal sealed class JellyfinLists
     private async Task<IReadOnlyList<JellyfinItem>> UniteAsync(
         JellyfinList list, IReadOnlyList<string?> libraries, CancellationToken cancellationToken)
     {
-        // What a search finds is few, and of any text
+        // Kept in memory: the whole list of names. A search or a filter finds few names, of any text or value
         return !list.IsPersonal && list.Parameters.Count == 0
             ? await this._memory.GetAsync($"names:{list.Key}", ReadAsync)
             : await ReadAsync();

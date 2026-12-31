@@ -4,7 +4,7 @@
 namespace LuxDsp.Sources;
 
 /// <summary>
-/// The file of a track on a music server that can send it from any byte
+/// The file of a track on a music server
 /// </summary>
 public interface ITrackFile
 {

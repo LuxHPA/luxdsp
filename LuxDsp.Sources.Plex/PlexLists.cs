@@ -45,8 +45,9 @@ internal sealed record PlexList(int Kind, string Sort, params IReadOnlyList<Para
 
 /// <summary>
 /// Reads the lists of the music libraries of the settings. The server answers for one library in some milliseconds
-/// whatever its size, and for all of them at once only after sorting everything it has: each library is read alone, and
-/// more of them are put together in the order the server gives their items.
+/// whatever its size, and for all of them at once only after sorting everything it has: a long list is read from each
+/// library alone, and more of them are put together in the order the server gives their items; a list whose filter
+/// leaves few items is read from all the libraries at once.
 /// </summary>
 internal sealed class PlexLists
 {

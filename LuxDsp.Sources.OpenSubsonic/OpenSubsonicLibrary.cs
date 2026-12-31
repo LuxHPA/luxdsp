@@ -8,10 +8,10 @@ using Parameter = System.Collections.Generic.KeyValuePair<string, string>;
 namespace LuxDsp.Sources.OpenSubsonic;
 
 /// <summary>
-/// The library of an OpenSubsonic server. The albums come in pages with their total; the artists, the genres and the
-/// playlists only whole, in one answer each; the songs and what a search finds in pages without a total, which is found
-/// by asking for single items further on. The lists hold the music libraries of the settings; a playlist keeps the
-/// songs it has. The albums have no format: each takes the one of its first song.
+/// The library of an OpenSubsonic server. The artists, the genres and the playlists come only whole, in one answer each;
+/// the albums, the songs and what a search finds in pages. The total of a list, which some servers tell for the albums,
+/// is found otherwise by asking for single items further on. The lists hold the music libraries of the settings; a
+/// playlist keeps the songs it has. The albums have no format: each takes the one of its first song.
 /// </summary>
 internal sealed class OpenSubsonicLibrary : IServerLibrary
 {
@@ -205,7 +205,7 @@ internal sealed class OpenSubsonicLibrary : IServerLibrary
     /// </summary>
     /// <param name="offset">The index of the first song</param>
     /// <param name="count">Most songs returned</param>
-    /// <param name="sort">The order, which is always the name</param>
+    /// <param name="sort">Unused: the songs have no order to choose</param>
     /// <param name="filter">The text searched; <see langword="null"/> for all</param>
     /// <param name="cancellationToken">Stops the requests</param>
     /// <returns>The page</returns>
