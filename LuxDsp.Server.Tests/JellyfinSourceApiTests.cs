@@ -117,6 +117,29 @@ public sealed class JellyfinSourceApiTests : IAsyncLifetime
     }
 
     /// <summary>
+    /// A server proposed to the user shows in the settings without a source; the one whose login is stored is not
+    /// proposed, however its address ends
+    /// </summary>
+    [Fact]
+    public async Task AServerIsProposedUntilItsLoginIsStored()
+    {
+        M.ProposedSource server = new M.ProposedSource("jellyfin", this.Source.Address);
+        M.RuntimeSettings proposed = await this._routes.PostAsync(
+            "jellyfin-proposal", server, ApiJsonContext.Relaxed.RuntimeSettings);
+        Assert.Null(proposed.Source);
+        Assert.Equal(server, proposed.Proposed);
+        await this._routes.FailAsync("jellyfin-proposal", server with { Address = "ftp://127.0.0.1" });
+
+        await this._settings.UpdateAsync(current => current with { Source = this._server.Settings });
+        M.RuntimeSettings entered = await this._routes.PostAsync(
+            "jellyfin-proposal",
+            server with { Address = $"{server.Address.TrimEnd('/')}/" },
+            ApiJsonContext.Relaxed.RuntimeSettings);
+        Assert.Null(entered.Proposed);
+        Assert.Equal(this._server.Settings, this._settings.Current.Source);
+    }
+
+    /// <summary>
     /// A code the server forgot ends the login, and the reason goes in the log also when no page asks for it
     /// </summary>
     [Fact]

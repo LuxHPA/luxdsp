@@ -94,6 +94,27 @@ public sealed class SettingsStoreTests : IDisposable
     }
 
     /// <summary>
+    /// The music server proposed to the user stays over a save of the other settings, and goes with the save of another
+    /// source
+    /// </summary>
+    [Fact]
+    public async Task AProposedSourceStaysUntilAnotherIsStored()
+    {
+        ProposedSource proposed = new ProposedSource(JellyfinSourceProvider.SourceKind, new Uri("http://127.0.0.1:8096"));
+        await this.StoreAsync(s_server);
+        SettingsStore store = await this._database.LoadSettingsAsync();
+        await store.UpdateAsync(current => current with { Proposed = proposed });
+        await store.UpdateAsync(current => current with { MaxPipelines = current.MaxPipelines + 1 });
+
+        SettingsStore loaded = await this._database.LoadSettingsAsync();
+        Assert.Equal(proposed, loaded.Current.Proposed);
+        Assert.Equal(s_server, loaded.Current.Source);
+
+        await this.StoreAsync(s_jellyfin);
+        Assert.Null((await this._database.LoadSettingsAsync()).Current.Proposed);
+    }
+
+    /// <summary>
     /// The stored password goes only to the address and the user it was stored for: any other needs it again
     /// </summary>
     /// <param name="address">The address of the save</param>

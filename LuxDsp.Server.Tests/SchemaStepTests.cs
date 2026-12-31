@@ -24,6 +24,8 @@ public sealed class SchemaStepTests : IDisposable
     /// </summary>
     private static readonly string[] s_undoMusicServers =
     [
+        "ALTER TABLE runtime_settings DROP COLUMN proposed_source_kind_id",
+        "ALTER TABLE runtime_settings DROP COLUMN proposed_source_address",
         "DROP TABLE source_libraries",
         "DROP TABLE opensubsonic_sources",
         "DROP TABLE jellyfin_sources",

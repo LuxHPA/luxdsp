@@ -20,4 +20,21 @@ public sealed record RuntimeSettings(
     long Revision,
     SourceSettings? Source,
     ulong MaxPipelines,
-    EngineSettings Engine);
+    EngineSettings Engine)
+{
+    #region Properties
+
+    /// <summary>
+    /// The music server proposed to the user, until another source is stored; <see langword="null"/> without one
+    /// </summary>
+    public ProposedSource? Proposed { get; init; }
+
+    #endregion
+}
+
+/// <summary>
+/// A music server on this machine that the user has yet to enter
+/// </summary>
+/// <param name="Kind">Its kind</param>
+/// <param name="Address">Its address</param>
+public sealed record ProposedSource(string Kind, Uri Address);

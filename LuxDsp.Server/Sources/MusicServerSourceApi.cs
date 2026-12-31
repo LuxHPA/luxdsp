@@ -69,6 +69,23 @@ public abstract class MusicServerSourceApi<TSettings, TUpdate> : ISourceApi
                 server.AcceptedCertificate, () => this.ReadMusicFoldersAsync(server, http.RequestAborted));
             return TypedResults.Json(ToModels(folders), ApiJsonContext.Relaxed.ListMusicLibrary);
         });
+
+        // A server on this machine for the user to enter, unless it is the source in force
+        session.MapPost($"/settings/{this.Kind}-proposal", async (
+            HttpContext http, SettingsStore settings, SourceApis sources, ILogger<SettingsStore> logger) =>
+        {
+            Uri address = ParseAddress(
+                (await ApiJson.ReadAsync(http, ApiJsonContext.Relaxed.ProposedSource)).Address);
+            Check(ServerAddress.Problem(address, null));
+            RuntimeSettings saved = await settings.UpdateAsync(current => current with
+            {
+                Proposed = current.Source is TSettings stored && this.Address(stored) == AddressOf(address)
+                    ? null
+                    : new ProposedSource(this.Kind, address),
+            });
+            return TypedResults.Json(
+                ControlEndpoints.Saved(saved, sources, logger), ApiJsonContext.Relaxed.RuntimeSettings);
+        });
     }
 
     #endregion

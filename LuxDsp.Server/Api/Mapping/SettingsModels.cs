@@ -26,7 +26,12 @@ public static class SettingsModels
             settings.Revision,
             sources.ToModel(settings.Source),
             settings.MaxPipelines,
-            settings.Engine.ToModel());
+            settings.Engine.ToModel())
+        {
+            Proposed = settings.Proposed is ProposedSource proposed
+                ? new M.ProposedSource(proposed.Kind, proposed.Address.OriginalString)
+                : null,
+        };
 
     /// <summary>
     /// Maps <paramref name="engine"/> to its API model

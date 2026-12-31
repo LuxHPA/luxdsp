@@ -246,6 +246,11 @@ public sealed class ServerSchema : DatabaseSchema
                 UNIQUE (settings_id, address)
             ) STRICT",
         ]),
+        new SchemaStep(
+        [
+            "ALTER TABLE runtime_settings ADD COLUMN proposed_source_kind_id INTEGER REFERENCES source_kinds(id)",
+            "ALTER TABLE runtime_settings ADD COLUMN proposed_source_address TEXT",
+        ]),
     ];
 
     /// <inheritdoc/>

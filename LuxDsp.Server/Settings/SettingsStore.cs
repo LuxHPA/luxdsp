@@ -128,7 +128,7 @@ public sealed class SettingsStore : SqliteStore
             connection,
             transaction,
             @"SELECT id, revision, max_pipelines, multi_threaded, buffer_samples, engine_backend_id, vulkan_profile_id,
-                source_kind_id, transport_kind_id, slimproto_port
+                source_kind_id, transport_kind_id, slimproto_port, proposed_source_kind_id, proposed_source_address
             FROM runtime_settings"))
         await using (SqliteDataReader reader = await select.ExecuteReaderAsync())
         {
@@ -168,7 +168,13 @@ public sealed class SettingsStore : SqliteStore
                     MultiThreaded = reader.GetInt64(3) != 0,
                     BufferSamples = reader.IsDBNull(4) ? null : checked((uint)reader.GetInt64(4)),
                     Backend = backend,
-                });
+                })
+            {
+                Proposed = reader.IsDBNull(10)
+                    ? null
+                    : new ProposedSource(
+                        domains.Name(ServerSchema.SourceKinds, reader.GetInt64(10)), new Uri(reader.GetString(11))),
+            };
         }
         await transaction.CommitAsync();
 
@@ -180,7 +186,7 @@ public sealed class SettingsStore : SqliteStore
 
     /// <summary>
     /// Stores the settings <paramref name="change"/> gives from those in force, if they carry the current revision, and
-    /// returns them with the revision incremented
+    /// returns them with the revision incremented. Another source takes the place of the proposed one too.
     /// </summary>
     /// <param name="change">
     /// The settings to store from those in force, with the revision they were edited from; it throws
@@ -200,7 +206,11 @@ public sealed class SettingsStore : SqliteStore
             long expected = value.Revision;
             if (expected == long.MaxValue)
                 throw new SettingsUpdateException("revision exhausted", false);
-            value = value with { Revision = expected + 1 };
+            value = value with
+            {
+                Revision = expected + 1,
+                Proposed = value.Source == this._current.Source ? value.Proposed : null,
+            };
 
             await this.StoreAsync(value, expected);
             this._current = value;
@@ -275,7 +285,8 @@ public sealed class SettingsStore : SqliteStore
             transaction,
             @"UPDATE runtime_settings SET revision = $revision, max_pipelines = $max, multi_threaded = $threaded,
                 buffer_samples = $buffer, engine_backend_id = $backend, vulkan_profile_id = $profile,
-                source_kind_id = $source, transport_kind_id = $transport, slimproto_port = $port
+                source_kind_id = $source, transport_kind_id = $transport, slimproto_port = $port,
+                proposed_source_kind_id = $proposed, proposed_source_address = $address
             WHERE revision = $expected",
             new CommandParameter("$revision", value.Revision),
             new CommandParameter("$max", checked((long)value.MaxPipelines)),
@@ -286,6 +297,10 @@ public sealed class SettingsStore : SqliteStore
             new CommandParameter("$source", value.Source is null ? null : this.Domains.Id(ServerSchema.SourceKinds, value.Source.Kind)),
             new CommandParameter("$transport", transport is null ? null : this.Domains.Id(ServerSchema.TransportKinds, transport.Kind)),
             new CommandParameter("$port", slimProtoPort),
+            new CommandParameter(
+                "$proposed",
+                value.Proposed is null ? null : this.Domains.Id(ServerSchema.SourceKinds, value.Proposed.Kind)),
+            new CommandParameter("$address", value.Proposed?.Address.OriginalString),
             new CommandParameter("$expected", expected)))
         {
             if (await update.ExecuteNonQueryAsync() != 1)

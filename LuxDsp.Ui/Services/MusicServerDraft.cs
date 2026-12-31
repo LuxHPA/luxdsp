@@ -52,6 +52,17 @@ public abstract class MusicServerDraft : SourceDraft
     {
     }
 
+    /// <summary>
+    /// Fills the fields for a server the user has yet to enter
+    /// </summary>
+    /// <param name="address">The address of the server</param>
+    public void Propose(string address)
+    {
+        this.Url = address;
+        this._chosen = null;
+        this._certificate = null;
+    }
+
     /// <inheritdoc/>
     public abstract override SourceUpdate.MusicServer Update(bool control);
 

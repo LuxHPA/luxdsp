@@ -74,6 +74,13 @@ public sealed class SourceDrafts
     }
 
     /// <summary>
+    /// Takes the music server proposed to the user, over the fields of its kind
+    /// </summary>
+    /// <param name="proposed">The music server</param>
+    public void Propose(ProposedSource proposed) =>
+        ((MusicServerDraft)this.Of(proposed.Kind)).Propose(proposed.Address);
+
+    /// <summary>
     /// The source as a save that keeps it as it is: the stored secrets stay
     /// </summary>
     /// <param name="source">The source</param>

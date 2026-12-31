@@ -206,7 +206,13 @@ public static class ControlEndpoints
         Settings.RuntimeSettings saved = await settings.UpdateAsync(current =>
         {
             SourceSettings source = sources.ToDomain(update.Source, current.Source);
-            return new Settings.RuntimeSettings(update.Revision, source, update.MaxPipelines, update.Engine.ToDomain());
+            return current with
+            {
+                Revision = update.Revision,
+                Source = source,
+                MaxPipelines = update.MaxPipelines,
+                Engine = update.Engine.ToDomain(),
+            };
         });
         return TypedResults.Json(Saved(saved, sources, logger), ApiJsonContext.Relaxed.RuntimeSettings);
     }

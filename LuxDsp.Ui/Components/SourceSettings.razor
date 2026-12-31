@@ -453,7 +453,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
 
     /// <summary>
-    /// Takes saved settings: the fields follow them unless they hold a draft and <paramref name="overwrite"/> is false
+    /// Takes saved settings: the fields follow them, and the music server they propose, unless they hold a draft and
+    /// <paramref name="overwrite"/> is false
     /// </summary>
     /// <param name="saved">The saved settings</param>
     /// <param name="overwrite">The fields take the settings even over a draft</param>
@@ -463,7 +464,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
         this._settings = saved;
         this._drafts.Follow(saved.Source, !keepDraft);
         if (!keepDraft)
-            this._source = this._drafts.SavedKind;
+        {
+            this._source = saved.Proposed?.Kind ?? this._drafts.SavedKind;
+            if (saved.Proposed is ProposedSource proposed)
+                this._drafts.Propose(proposed);
+        }
         this.ListSources();
         await this.EmitReadyAsync();
 
