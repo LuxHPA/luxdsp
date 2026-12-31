@@ -86,9 +86,7 @@ public sealed class OpenSubsonicControlTests
         await using ISource refused = new OpenSubsonicSourceProvider(NullLogger.Instance).Start(server.Settings);
         IPlayerControl control = ((IControlSource)refused).Control!;
         await FakeSubsonic.UntilAsync(() => !server.Requests.IsEmpty && control.State.Current.Value == state);
-        // The next session would begin after a second
-        await Task.Delay(TimeSpan.FromSeconds(2));
-        Assert.Equal(again, server.Requests.Count > 1);
+        Assert.Equal(again, await server.IsAskedAgainAsync());
         Assert.Equal(state, control.State.Current.Value);
     }
 

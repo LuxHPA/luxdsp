@@ -191,6 +191,16 @@ internal abstract class FakeMusicServer<TRequest> : FakeMusicServer where TReque
     /// <returns>The requests, in order</returns>
     public IReadOnlyList<TRequest> Of(string path) => [.. this.Requests.Where(request => request.Path == path)];
 
+    /// <summary>
+    /// Whether requests go on once those of a session that failed are over: the next session begins after a second
+    /// </summary>
+    public async Task<bool> IsAskedAgainAsync()
+    {
+        this.Requests.Clear();
+        await Task.Delay(TimeSpan.FromSeconds(2));
+        return !this.Requests.IsEmpty;
+    }
+
     #endregion
 
     #region Properties

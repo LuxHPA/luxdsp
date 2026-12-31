@@ -37,7 +37,7 @@ public sealed class PlexControlTests
 
     /// <summary>
     /// A refused token is asked again to the account, once for all the requests; when the account has no other, a new
-    /// login is needed
+    /// login is needed and the server is not asked again
     /// </summary>
     [Fact]
     public async Task ARefusedTokenIsRenewedOnce()
@@ -52,10 +52,34 @@ public sealed class PlexControlTests
         RestRequest asked = Assert.Single(server.Of(FakePlex.Resources));
         Assert.Equal(FakePlex.AccountToken, asked.Headers["X-Plex-Token"]);
 
-        server.Refusal = _ => 401;
+        server.Refusal = request => request.Path == "GET identity" ? null : 401;
         await using ISource refused = server.StartSource();
         IPlayerControl control = ((IControlSource)refused).Control!;
         await FakePlex.UntilAsync(() => control.State.Current.Value == ControlState.CredentialsRejected);
+        Assert.False(await server.IsAskedAgainAsync());
+    }
+
+    /// <summary>
+    /// A token refused while <c>plex.tv</c> does not answer may still be renewed: the server is asked again
+    /// </summary>
+    [Fact]
+    public async Task ATokenRefusedWithoutPlexTvIsTriedAgain()
+    {
+        await using FakePlex server = await FakePlex.StartAsync();
+        await server.WaitAsync();
+        server.Requests.Clear();
+        server.Refusal = request => request.Path switch
+        {
+            "GET identity" => null,
+            FakePlex.Resources => 503,
+            _ => 401,
+        };
+        await using ISource refused = server.StartSource();
+        IPlayerControl control = ((IControlSource)refused).Control!;
+        await FakePlex.UntilAsync(() =>
+            server.Of(FakePlex.Resources).Count > 0 && control.State.Current.Value == ControlState.Unreachable);
+        Assert.True(await server.IsAskedAgainAsync());
+        Assert.Equal(ControlState.Unreachable, control.State.Current.Value);
     }
 
     /// <summary>

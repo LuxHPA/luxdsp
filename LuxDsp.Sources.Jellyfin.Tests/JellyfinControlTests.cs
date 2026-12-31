@@ -105,7 +105,7 @@ public sealed class JellyfinControlTests
     }
 
     /// <summary>
-    /// A token revoked on the server and a disabled user both ask for a new login
+    /// A token revoked on the server and a disabled user both ask for a new login, and the server is not asked again
     /// </summary>
     /// <param name="status">The status the server refuses the requests with</param>
     [Theory]
@@ -119,6 +119,7 @@ public sealed class JellyfinControlTests
         await using ISource refused = new JellyfinSourceProvider(NullLogger.Instance).Start(server.Settings);
         IPlayerControl control = ((IControlSource)refused).Control!;
         await FakeJellyfin.UntilAsync(() => control.State.Current.Value == ControlState.CredentialsRejected);
+        Assert.False(await server.IsAskedAgainAsync());
     }
 
     /// <summary>

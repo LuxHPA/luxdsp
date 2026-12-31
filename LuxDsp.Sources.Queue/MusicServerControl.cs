@@ -49,17 +49,17 @@ public abstract partial class MusicServerControl : QueueControl, IPlayerControl
     #region Constructor
 
     /// <summary>
-    /// Creates the control, which connects once <see cref="Start"/> is called
+    /// Creates the control, which connects once <see cref="Start"/> is called. Its credentials are those of the
+    /// settings: once the server refuses them, the control connects again only with other settings
     /// </summary>
     /// <param name="server">The name of the music server in the log and in the messages</param>
     /// <param name="logger">The log of the control</param>
-    /// <param name="endsWhenRefused">Whether refused credentials end the connection of the control</param>
-    protected MusicServerControl(string server, ILogger logger, bool endsWhenRefused = false)
+    protected MusicServerControl(string server, ILogger logger)
     {
         this._server = server;
         this._logger = logger;
         this.Calls = new ServerCalls(server, this.State);
-        this.Connection = new ServerConnection(server, logger, this.State.Publish, endsWhenRefused);
+        this.Connection = new ServerConnection(server, logger, this.State.Publish, endsWhenRefused: true);
     }
 
     #endregion
