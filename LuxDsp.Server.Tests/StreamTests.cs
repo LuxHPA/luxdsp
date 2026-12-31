@@ -49,7 +49,6 @@ public sealed class StreamTests
             track,
             player.Handle,
             new WireU64(1),
-            false,
             events.Writer,
             NullLogger.Instance,
             () => false,
@@ -58,7 +57,7 @@ public sealed class StreamTests
 
         await player.PrepareAsync(window);
         (await NextAsync<StreamEvent.Prepared>(events)).Acknowledged.SetResult();
-        stream.Handle.Swap(new WireU64(2), plan, false);
+        stream.Handle.Swap(new WireU64(2), plan);
         (await NextAsync<StreamEvent.Swapping>(events)).Acknowledged.SetResult();
         await player.StopAsync();
         await player.PrepareAsync(window);

@@ -553,6 +553,8 @@ internal sealed class CurrentTrack
         {
             this.Running = true;
         }
+        if (control.Kind != TransportKind.Skip)
+            this.TimedResume = control.Kind == TransportKind.Resume && control.Value != 0 ? control : null;
 
         if (this.Prepared)
         {
@@ -594,6 +596,20 @@ internal sealed class CurrentTrack
             return chain;
 
         return null;
+    }
+
+    /// <summary>
+    /// Moves the track to <paramref name="epoch"/>, which the player has yet to prepare: it goes on there as the last
+    /// control of the source left it
+    /// </summary>
+    /// <param name="epoch">The new epoch</param>
+    public void MoveTo(WireU64 epoch)
+    {
+        this.Epoch = epoch;
+        this.Prepared = false;
+        this.StartsPrepared = this.Running && this.TimedResume is null;
+        if (this.TimedResume is Transport timed)
+            this.DeferredControlQueue.Enqueue(timed);
     }
 
     /// <summary>
@@ -658,9 +674,19 @@ internal sealed class CurrentTrack
     public required bool Autoplay { get; init; }
 
     /// <summary>
-    /// Started, and not paused since
+    /// The player starts the current epoch as soon as it has prepared it
     /// </summary>
-    public bool Running { get; set; }
+    public required bool StartsPrepared { get; set; }
+
+    /// <summary>
+    /// Started, or to start once prepared, and not paused since
+    /// </summary>
+    public required bool Running { get; set; }
+
+    /// <summary>
+    /// The resume at an instant the player has not reached yet
+    /// </summary>
+    public Transport? TimedResume { get; set; }
 
     /// <summary>
     /// The track failed
@@ -1026,10 +1052,9 @@ internal abstract record TrackEvent(WireU64 Stream)
     /// <param name="Stream">The stream</param>
     /// <param name="Epoch">The epoch prepared</param>
     /// <param name="Format">The format the player receives</param>
-    /// <param name="Start">The player starts once the epoch is acknowledged</param>
     /// <param name="Command">The command line of the epoch's chain; <see langword="null"/> for native DSD</param>
     /// <param name="Acknowledged">Completed once the actor has taken the epoch</param>
-    public sealed record Prepared(WireU64 Stream, WireU64 Epoch, AudioFormat Format, bool Start, IReadOnlyList<string>? Command, TaskCompletionSource Acknowledged) : TrackEvent(Stream)
+    public sealed record Prepared(WireU64 Stream, WireU64 Epoch, AudioFormat Format, IReadOnlyList<string>? Command, TaskCompletionSource Acknowledged) : TrackEvent(Stream)
     {
         #region Public methods
 

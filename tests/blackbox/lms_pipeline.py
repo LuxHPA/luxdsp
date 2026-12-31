@@ -648,6 +648,8 @@ class FakePlayer:
         self.last_state: str | None = None
         self.last_buffered: int | None = None
         self.reported_position = 0
+        # The player keeps its position and its state to itself
+        self.silent = False
         if defer_attach:
             return
         self.attach()
@@ -763,7 +765,7 @@ class FakePlayer:
             now = time.monotonic()
             self.played_base = self._played(now)
             self.anchor = now + delay if running else None
-            self.state = "playing" if running else "paused"
+            self.state = ("scheduled" if delay else "playing") if running else "paused"
         self._report()
 
     def _accept(self, epoch: str, position: int, units: int, length: int) -> None:
@@ -781,9 +783,11 @@ class FakePlayer:
     def _report(self, *, event: bool = False) -> None:
         with self.output_lock:
             epoch = self.epoch
-            if epoch is None or self.state in ("buffering", "ended"):
+            if self.silent or epoch is None or self.state in ("buffering", "ended"):
                 return
             now = time.monotonic()
+            if self.state == "scheduled" and now >= (self.anchor or 0):
+                self.state = "playing"
             played = self._played(now)
             buffered = self.accepted_end - played
             due = (
@@ -858,7 +862,8 @@ class FakePlayer:
                             self.state = "playing"
                             self.anchor = time.monotonic()
                     self._report()
-                elif kind == "pause":
+                elif kind in ("pause", "pause_for"):
+                    # The tests replace the epoch before a timed pause ends
                     self._set_running(str(message["epoch"]), False)
                 elif kind == "resume":
                     self._set_running(str(message["epoch"]), True)
@@ -2812,6 +2817,50 @@ def run_group_withdraw_next_case(root: Path, server_binary: Path, sox: Path) -> 
                     print(f"PASS withdrawn next {name} {moment}: the replacement joins without a pause")
 
 
+def run_resume_swap_case(root: Path, server_binary: Path, sox: Path) -> None:
+    """A profile changed just after LMS resumes a paused track, before the instant of a timed resume, or during a timed
+    pause: the track goes on in the new epoch, at the instant LMS asked for."""
+    source = pcm_pattern(48_000 * 3, 0x01000000, -0x02000000)
+    for moment in ("resumed", "scheduled", "paused-for"):
+        with group_session(
+            root, server_binary, sox, f"resume-swap-{moment}", [PCM], buffer_seconds=0.5
+        ) as session:
+            player = session.player
+            session.play(HttpFixture(source, chunk_delay=0), b"p3421")
+            session.read_until(lambda: b"STMs" in session.events, 10, "the track did not start")
+            instant = 0
+            if moment == "paused-for":
+                session.lms.sendall(strm_control(b"p", 60_000))
+            else:
+                session.lms.sendall(strm_control(b"p"))
+            session.read_until(
+                lambda: (session.server.players()[0].get("playback") or {}).get("state") == "paused",
+                5,
+                "the player did not pause",
+            )
+            if moment == "resumed":
+                player.silent = True
+                session.lms.sendall(strm_control(b"u"))
+                session.read_until(lambda: "resume" in player.messages, 5, "the player did not resume")
+            elif moment == "scheduled":
+                instant = jiffies() + 3000
+                session.lms.sendall(strm_control(b"u", instant))
+                session.read_until(lambda: "resume_at" in player.messages, 5, "the player did not schedule the resume")
+            status, body, _ = session.server.request(
+                "PUT", f"/api/players/{player.player_id}/profile", {"profile_id": None}
+            )
+            check(status == 200, (status, body))
+            session.read_until(lambda: player.messages.count("prepare") == 2, 10, "the profile did not change")
+            player.silent = False
+            session.read_until(lambda: player.anchor is not None, 5, "the track did not go on")
+            if moment == "scheduled":
+                early = instant / 1000 - player.anchor
+                check(abs(early) < 0.1, f"the track went on {early:.3f} s before its instant")
+            session.read_until(lambda: b"STMu" in session.events, 15, "the track did not end")
+            check(player.error is None, player.error)
+            print(f"PASS profile changed on a track {moment}")
+
+
 def run_group_flush_encoded_reap_case(root: Path, server_binary: Path, sox: Path) -> None:
     """Flush must reap a slow encoded next decoder and leave the playing stream to the track sent instead."""
     source_pcm = pcm_pattern(48_000, 0x01000000, -0x02000000)
@@ -3125,6 +3174,7 @@ def main() -> None:
             "group-delayed-next",
             "group-three-track",
             "group-withdraw-next",
+            "resume-swap",
             "group-flush-encoded-reap",
             "group-rate-boundary",
             "fir-generated",
@@ -3165,6 +3215,8 @@ def main() -> None:
         run_group_delayed_next_case(root, server_binary, args.sox.resolve())
     elif args.case == "group-three-track":
         run_group_three_track_capacity_case(root, server_binary, args.sox.resolve())
+    elif args.case == "resume-swap":
+        run_resume_swap_case(root, server_binary, args.sox.resolve())
     elif args.case == "group-withdraw-next":
         run_group_withdraw_next_case(root, server_binary, args.sox.resolve())
     elif args.case == "group-flush-encoded-reap":

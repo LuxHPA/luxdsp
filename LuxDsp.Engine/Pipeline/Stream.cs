@@ -65,10 +65,9 @@ internal abstract record StreamEvent
     /// </summary>
     /// <param name="Epoch">The epoch</param>
     /// <param name="Format">Its output format</param>
-    /// <param name="Start">Playback starts as soon as it is prepared</param>
     /// <param name="Command">The command line of its chain; <see langword="null"/> for native DSD</param>
     /// <param name="Acknowledged">Completed by the actor</param>
-    public sealed record Prepared(WireU64 Epoch, AudioFormat Format, bool Start, IReadOnlyList<string>? Command, TaskCompletionSource Acknowledged) : StreamEvent;
+    public sealed record Prepared(WireU64 Epoch, AudioFormat Format, IReadOnlyList<string>? Command, TaskCompletionSource Acknowledged) : StreamEvent;
 
     #endregion
 }
@@ -93,8 +92,7 @@ internal sealed record StreamOutcome(
 /// </summary>
 /// <param name="Epoch">The epoch to continue in</param>
 /// <param name="Plan">The new chain</param>
-/// <param name="Start">Playback starts once it is prepared</param>
-internal sealed record Swap(WireU64 Epoch, StreamPlan Plan, bool Start);
+internal sealed record Swap(WireU64 Epoch, StreamPlan Plan);
 
 /// <summary>
 /// The actor's side of a running <see cref="Stream"/>
@@ -197,16 +195,14 @@ internal sealed class StreamHandle
     }
 
     /// <summary>
-    /// Asks the stream to continue in <paramref name="epoch"/> with <paramref name="plan"/>, starting playback when
-    /// <paramref name="start"/>
+    /// Asks the stream to continue in <paramref name="epoch"/> with <paramref name="plan"/>
     /// </summary>
     /// <param name="epoch">The epoch to continue in</param>
     /// <param name="plan">The new chain</param>
-    /// <param name="start">Playback starts once it is prepared</param>
     /// <exception cref="InvalidOperationException">The stream refused it</exception>
-    public void Swap(WireU64 epoch, StreamPlan plan, bool start)
+    public void Swap(WireU64 epoch, StreamPlan plan)
     {
-        if (!this._swaps.Writer.TryWrite(new Swap(epoch, plan, start)))
+        if (!this._swaps.Writer.TryWrite(new Swap(epoch, plan)))
             throw new InvalidOperationException($"stream rejected the chain swap: {(this._swapsClosed ? "channel closed" : "no available capacity")}");
     }
 
@@ -325,11 +321,6 @@ internal sealed class Stream
     private readonly PlayerHandle _player;
 
     /// <summary>
-    /// Playback starts as soon as the first epoch is prepared
-    /// </summary>
-    private readonly bool _autoplay;
-
-    /// <summary>
     /// Where the events for the actor go
     /// </summary>
     private readonly ChannelWriter<StreamEvent> _events;
@@ -385,15 +376,14 @@ internal sealed class Stream
 
     /// <summary>
     /// A stream of <paramref name="first"/> and the tracks queued after it, played with <paramref name="plan"/> in
-    /// <paramref name="epoch"/> on <paramref name="player"/>, starting playback as soon as the first epoch is prepared
-    /// when <paramref name="autoplay"/>. It reports to <paramref name="events"/> and stops at <paramref name="cancel"/>.
+    /// <paramref name="epoch"/> on <paramref name="player"/>. It reports to <paramref name="events"/> and stops at
+    /// <paramref name="cancel"/>.
     /// </summary>
     /// <param name="sox">The SoX of the chains</param>
     /// <param name="plan">The chain of the first epoch</param>
     /// <param name="first">The track the stream starts with</param>
     /// <param name="player">The player the stream plays on</param>
     /// <param name="epoch">The first epoch</param>
-    /// <param name="autoplay">Playback starts as soon as the first epoch is prepared</param>
     /// <param name="events">Where the events for the actor go</param>
     /// <param name="logger">The log of the player</param>
     /// <param name="waveforms">Whether the stream measures the envelope of its tracks</param>
@@ -404,7 +394,6 @@ internal sealed class Stream
         PreparedTrack first,
         PlayerHandle player,
         WireU64 epoch,
-        bool autoplay,
         ChannelWriter<StreamEvent> events,
         ILogger logger,
         Func<bool> waveforms,
@@ -416,7 +405,6 @@ internal sealed class Stream
         this._first = first;
         this._player = player;
         this._epoch = epoch;
-        this._autoplay = autoplay;
         this._events = events;
         this._cancel = cancel;
         this._buffer = new FrontBuffer(plan.Front);
@@ -492,7 +480,6 @@ internal sealed class Stream
     {
         // The content starts after the chain latency and the units the player's decoder drops
         Anchor anchor = new Anchor(this._epoch, this._plan.Latency + this._plan.CodecDelay, 0, this._plan.OutputRate, this._plan.Front.Rate);
-        bool start = this._autoplay;
         ulong startPosition = 0;
         // The first epoch starts with the chain latency ahead of the content; after a change the new chain's latency
         // is discarded
@@ -510,7 +497,7 @@ internal sealed class Stream
             await this.PrepareAsync(startPosition, latencyUnits);
             List<string>? command = this._plan.Command(this._sox, discard);
             TaskCompletionSource ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            await this.SendAsync(new StreamEvent.Prepared(this._epoch, this._plan.Output, start, command, ready));
+            await this.SendAsync(new StreamEvent.Prepared(this._epoch, this._plan.Output, command, ready));
             await this.WaitAsync(ready);
             using CancellationTokenSource epochCancel = CancellationTokenSource.CreateLinkedTokenSource(this._cancel);
             // An epoch left before its player held enough passes the wait on to the next
@@ -602,7 +589,6 @@ internal sealed class Stream
                     latencyUnits = 0;
                     this._plan = swap.Plan;
                     this._epoch = swap.Epoch;
-                    start = swap.Start;
                     break;
                 }
             }

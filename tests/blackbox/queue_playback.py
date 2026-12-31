@@ -124,18 +124,13 @@ class MusicServerHandler(BaseHTTPRequestHandler):
 
 
 class QueuePlayer(FakePlayer):
-    """A player that knows which song it plays, and that can keep its position to itself. As LuxPlayer, it reports
-    `buffering` until it has audio."""
-
-    silent = False
+    """A player that knows which song it plays. As LuxPlayer, it reports `buffering` until it has audio."""
 
     def _report(self, *, event: bool = False) -> None:
         with self.output_lock:
-            if self.silent:
-                return
             if self.state != "playing" or self.accepted_end > self.start_position:
                 super()._report(event=event)
-            elif time.monotonic() - self.last_report >= self.heartbeat:
+            elif not self.silent and time.monotonic() - self.last_report >= self.heartbeat:
                 self._status(self.epoch, "buffering", self.start_position, 0)
 
     def playing(self) -> str | None:

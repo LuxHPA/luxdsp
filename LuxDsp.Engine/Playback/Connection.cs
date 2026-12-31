@@ -719,11 +719,10 @@ internal sealed class Connection
             throw;
         }
 
-        bool start = track.Running && this._playbackState != PlaybackState.Paused;
         state.Leases.Queue(swapEpoch, planned.Leases);
         try
         {
-            state.Handle.Swap(swapEpoch, planned.Plan, start);
+            state.Handle.Swap(swapEpoch, planned.Plan);
         }
         catch (InvalidOperationException)
         {
@@ -1265,7 +1264,7 @@ internal sealed class Connection
                 this.ApplyVolume(prepared.Epoch, volume, this._sourceVolume, this._sourceFixed, this._volumeReported, "apply volume before playback");
             }
 
-            if (prepared.Start)
+            if (track.StartsPrepared)
             {
                 try
                 {
@@ -1275,7 +1274,6 @@ internal sealed class Connection
                 {
                     throw PlayerActor.HandleFailure(error);
                 }
-                track.Running = true;
             }
 
             while (track.DeferredControlQueue.TryDequeue(out Transport control))
@@ -1316,9 +1314,8 @@ internal sealed class Connection
         }
 
         PlaybackLog.ChainSwap(this._actor.Logger, track.Epoch.Value, swapping.Epoch.Value);
-        track.Epoch = swapping.Epoch;
+        track.MoveTo(swapping.Epoch);
         track.Setup = chain.Setup;
-        track.Prepared = false;
         track.FinalPosition = null;
         track.CutAt = null;
         if (track.Stream is StreamState stream)
@@ -1582,6 +1579,8 @@ internal sealed class Connection
                 Issues: s_noIssues),
             new ReportedUnderruns(status.Epoch.Value, status.Underruns.Value));
         this._playbackState = status.State;
+        if (status.State == PlaybackState.Playing)
+            track.TimedResume = null;
         this._report = this._report with
         {
             Epoch = status.Epoch,

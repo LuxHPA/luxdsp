@@ -80,6 +80,7 @@ Options of single scripts:
 | `pcm-input` | Every PCM source as a direct sox_ng2 run gives it, with the adjustments LMS asks for ignored |
 | `bit-perfect` | 16, 24 and 32-bit sources reaching the player unchanged |
 | `bit-perfect-switch` | Bit-perfect, a profile and bit-perfect again during one track |
+| `resume-swap` | A profile set around the resume of a paused track: once resumed, before a resume at an instant, and during a pause that ends by itself. The new epoch goes on, at its instant when it has one |
 | `signal-path-args` | The arguments of the sox_ng2 processes that the signal path shows |
 | `writer-queue` | The bounded queue towards a slow LMS and its teardown |
 | `fair-select` | The cancellation of a player served while LMS floods the server |

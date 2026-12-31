@@ -122,6 +122,8 @@ internal static class TrackTask
             Cancel = cancel,
             Task = task,
             Autoplay = start.Autoplay,
+            StartsPrepared = start.Autoplay,
+            Running = start.Autoplay,
             Requests = new Dictionary<ulong, TrackRequest> { [1] = start },
         };
     }
@@ -288,7 +290,7 @@ internal static class TrackTask
             Channel<StreamEvent> streamEvents = Channel.CreateBounded<StreamEvent>(StreamEvents);
             using CancellationTokenSource streamCancel = CancellationTokenSource.CreateLinkedTokenSource(cancel);
             PipelineStream stream = new PipelineStream(
-                sox, plan, track, active.Handle, epoch, start.Autoplay, streamEvents.Writer, actor.Logger, () => actor.Registry.Waveforms, streamCancel.Token);
+                sox, plan, track, active.Handle, epoch, streamEvents.Writer, actor.Logger, () => actor.Registry.Waveforms, streamCancel.Token);
             StreamState state = new StreamState
             {
                 Handle = stream.Handle,
@@ -386,34 +388,83 @@ internal static class TrackTask
         ChannelWriter<TrackEvent> events,
         CancellationToken cancel)
     {
-        PlaybackEngines engine = actor.Engine;
-        engine.Sox.EnsureReady();
+        actor.Engine.Sox.EnsureReady();
         (TrackSource source, ResponseHead? response) = await OpenOriginAsync(start.Origin, cancel);
-        Watch<WireU64> metadataStream = new Watch<WireU64>(epoch);
-        JoinHandle metadataTask = SpawnMetadata(source, events, metadataStream, cancel);
-        SourceInput input;
         try
         {
             PlaybackLog.SourceConnected(actor.Logger, response?.ContentType ?? "none");
             await events.WriteAsync(new TrackEvent.Connected(epoch, 1, response?.Raw, source.Transport), cancel);
+        }
+        catch
+        {
+            source.Dispose();
+            throw;
+        }
+
+        return await OpenTrackAsync(
+            source, response, start, 1, () => TakeReleaseAsync(released, cancel), actor, epoch, events, cancel);
+    }
+
+    /// <summary>
+    /// The release of the source of a track, once the music server gives it
+    /// </summary>
+    /// <param name="released">The releases of the track</param>
+    /// <param name="cancel">Stops the track</param>
+    /// <returns>The ICY metadata interval of the release</returns>
+    /// <exception cref="InvalidOperationException">The track ended before its release</exception>
+    private static async Task<uint> TakeReleaseAsync(ChannelReader<uint> released, CancellationToken cancel)
+    {
+        try
+        {
+            return await released.ReadAsync(cancel);
+        }
+        catch (OperationCanceledException)
+        {
+            throw new InvalidOperationException("track cancelled");
+        }
+        catch (ChannelClosedException)
+        {
+            throw new InvalidOperationException("track release closed");
+        }
+    }
+
+    /// <summary>
+    /// Opens the input of a track on its connected source, once released when the source asks for it, with the task
+    /// that sends its metadata. The track owns <paramref name="source"/>.
+    /// </summary>
+    /// <param name="source">The source</param>
+    /// <param name="response">The response head of an HTTP source</param>
+    /// <param name="start">The request of the track</param>
+    /// <param name="trackId">The id of the track in its stream</param>
+    /// <param name="release">Gives the ICY metadata interval of the release of the source</param>
+    /// <param name="actor">The actor of the player</param>
+    /// <param name="stream">The stream the metadata belongs to</param>
+    /// <param name="events">The events of the track tasks</param>
+    /// <param name="cancel">Stops the track</param>
+    /// <returns>The source ready to feed</returns>
+    /// <exception cref="InvalidOperationException">The source cannot play</exception>
+    private static async Task<OpenedInput> OpenTrackAsync(
+        TrackSource source,
+        ResponseHead? response,
+        TrackRequest start,
+        ulong trackId,
+        Func<Task<uint>> release,
+        PlayerActor actor,
+        WireU64 stream,
+        ChannelWriter<TrackEvent> events,
+        CancellationToken cancel)
+    {
+        Watch<WireU64> metadataStream = new Watch<WireU64>(stream);
+        JoinHandle metadataTask = SpawnMetadata(source, events, metadataStream, cancel);
+        SourceInput input;
+        try
+        {
             if (response is { Status: < 200 or >= 300 })
                 throw new InvalidOperationException($"HTTP source returned status {response.Status}");
 
             if (start.AwaitsRelease)
             {
-                uint metaint;
-                try
-                {
-                    metaint = await released.ReadAsync(cancel);
-                }
-                catch (OperationCanceledException)
-                {
-                    throw new InvalidOperationException("track cancelled");
-                }
-                catch (ChannelClosedException)
-                {
-                    throw new InvalidOperationException("track release closed");
-                }
+                uint metaint = await release();
                 (source as HttpSource)?.ConfigureIcyMetadata(metaint);
             }
 
@@ -423,7 +474,7 @@ internal static class TrackTask
             if (start.Format == SourceFormat.Pending)
                 throw new InvalidOperationException("source format was never declared");
 
-            input = await OpenInputAsync(engine, source, start.Format, actor.Logger, cancel);
+            input = await OpenInputAsync(actor.Engine, source, start.Format, actor.Logger, cancel);
         }
         catch
         {
@@ -433,7 +484,8 @@ internal static class TrackTask
             throw;
         }
 
-        return new OpenedInput(new PreparedTrack(1, input.Input, metadataTask), input.Source, input.Label, input.Reading, metadataStream);
+        PreparedTrack track = new PreparedTrack(trackId, input.Input, metadataTask);
+        return new OpenedInput(track, input.Source, input.Label, input.Reading, metadataStream);
     }
 
     /// <summary>
@@ -509,7 +561,7 @@ internal static class TrackTask
                         leases.Drop(refused.Epoch);
                         break;
                     case StreamEvent.Prepared prepared:
-                        forwarded = new TrackEvent.Prepared(epoch, prepared.Epoch, prepared.Format, prepared.Start, prepared.Command, prepared.Acknowledged);
+                        forwarded = new TrackEvent.Prepared(epoch, prepared.Epoch, prepared.Format, prepared.Command, prepared.Acknowledged);
                         leases.Promote(prepared.Epoch);
                         break;
                     default:
@@ -811,32 +863,28 @@ internal static class TrackTask
         }
 
         SourceConnection connection = new SourceConnection(response?.Raw, source.Transport);
-        Watch<WireU64> metadataStream = new Watch<WireU64>(stream);
-        JoinHandle metadataTask = SpawnMetadata(source, events, metadataStream, cancel);
-        SourceInput input;
+        OpenedInput input;
         try
         {
-            if (response is { Status: < 200 or >= 300 })
-                throw new InvalidOperationException($"HTTP source returned status {response.Status}");
-
-            if (start.AwaitsRelease)
-            {
-                uint interval = metaint ?? throw new InvalidOperationException("deferred group source was never released");
-                (source as HttpSource)?.ConfigureIcyMetadata(interval);
-            }
-
-            input = await OpenInputAsync(actor.Engine, source, start.Format, actor.Logger, cancel);
+            input = await OpenTrackAsync(
+                source,
+                response,
+                start,
+                request.TrackId,
+                () => Task.FromResult(
+                    metaint ?? throw new InvalidOperationException("deferred group source was never released")),
+                actor,
+                stream,
+                events,
+                cancel);
         }
         catch (Exception error)
         {
-            // The source closes before the wait for the metadata task
-            source.Dispose();
-            await PreparedTrack.JoinMetadataTaskAsync(metadataTask);
             await PublishGroupBreakAsync(events, request, new OpenedSource(connection, null, error), cancel);
             return;
         }
 
-        PreparedTrack track = new PreparedTrack(request.TrackId, input.Input, metadataTask);
+        PreparedTrack track = input.Track;
         ActivePlayer active = actor.Active;
         if (actor.Registry.TrackSetup(active.Id, active.Generation) is not TrackSetup setup)
         {
@@ -861,8 +909,7 @@ internal static class TrackTask
         Compatibility compatibility = Compatibility.Of(setup.Profile, planned.Plan);
         if (compatibility != request.Expected)
         {
-            OpenedSource opened = new OpenedSource(connection, new OpenedInput(track, input.Source, input.Label, input.Reading, metadataStream), null);
-            await PublishGroupBreakAsync(events, request, opened, cancel);
+            await PublishGroupBreakAsync(events, request, new OpenedSource(connection, input, null), cancel);
             return;
         }
 

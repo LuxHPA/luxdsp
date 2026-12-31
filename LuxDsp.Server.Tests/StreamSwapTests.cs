@@ -100,7 +100,7 @@ public sealed class StreamSwapTests : IAsyncLifetime
         this._player = new Player(this._cancel);
         string delay = (Filtered().Latency / 4).ToString(CultureInfo.InvariantCulture);
         this._stream = new Stream(
-            new Invocation("/bin/sh", ["-c", Program, delay]), Gain(-3), this.Track(1), this._player.Handle, new WireU64(1), true,
+            new Invocation("/bin/sh", ["-c", Program, delay]), Gain(-3), this.Track(1), this._player.Handle, new WireU64(1),
             this._player.Events, NullLogger.Instance, () => false, this._cancel.Token);
     }
 
@@ -142,7 +142,7 @@ public sealed class StreamSwapTests : IAsyncLifetime
         int stopped = second ? TrackBytes + SecondBytes / 10 : SecondBytes * 2;
         await this.PlayToAsync(1, 0, stopped);
 
-        this._stream.Handle.Swap(new WireU64(2), filtered ? Filtered() : Gain(-6), true);
+        this._stream.Handle.Swap(new WireU64(2), filtered ? Filtered() : Gain(-6));
         await this._player.ReceiveAsync(2, SecondBytes);
 
         Assert.Equal((ulong)stopped * 4, this._player.StartOf(2));
@@ -159,9 +159,9 @@ public sealed class StreamSwapTests : IAsyncLifetime
     public async Task ASecondChangeGoesOnFromTheFirst()
     {
         await this.PlayToAsync(1, 0, SecondBytes);
-        this._stream.Handle.Swap(new WireU64(2), Filtered(), true);
+        this._stream.Handle.Swap(new WireU64(2), Filtered());
         await this.PlayToAsync(2, SecondBytes, SecondBytes * 2);
-        this._stream.Handle.Swap(new WireU64(3), Gain(-6), true);
+        this._stream.Handle.Swap(new WireU64(3), Gain(-6));
         await this._player.ReceiveAsync(3, SecondBytes);
 
         Assert.Equal((ulong)SecondBytes * 2 * 4, this._player.StartOf(3));
@@ -176,7 +176,7 @@ public sealed class StreamSwapTests : IAsyncLifetime
     public async Task AChainThatStartsInAPlayedTrackIsMeasured()
     {
         await this.PlayToAsync(1, 0, TrackBytes + SecondBytes / 10);
-        this._stream.Handle.Swap(new WireU64(2), Gain(-6), true);
+        this._stream.Handle.Swap(new WireU64(2), Gain(-6));
         await this._player.ReceiveAsync(2, SecondBytes);
 
         ulong? clipped = this._stream.Handle.Meters.View().Chain?.ClippedLive;
