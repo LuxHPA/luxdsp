@@ -72,6 +72,10 @@ internal sealed class LetterControl(MemoryLogger<LetterControl> log) : MusicServ
     public new Task ReadFavoriteAsync(string trackRef, Func<Task<bool>> read) =>
         base.ReadFavoriteAsync(trackRef, read);
 
+    /// <inheritdoc cref="MusicServerControl.ReportAsync"/>
+    public new Task ReportAsync(Listening listening, CancellationToken cancellationToken) =>
+        base.ReportAsync(listening, cancellationToken);
+
     #endregion
 
     #region Protected methods

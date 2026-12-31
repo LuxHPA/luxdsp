@@ -687,6 +687,26 @@ public sealed class QueueControlTests
     }
 
     /// <summary>
+    /// A music server that refuses the credentials is told no listening
+    /// </summary>
+    [Fact]
+    public async Task ARefusingServerIsToldNothing()
+    {
+        List<string> told = new List<string>();
+        this._control.Answer = track =>
+        {
+            told.Add(track);
+            return Task.CompletedTask;
+        };
+        Track track = new Track("A", "A", null, null, 100, null, null, null, false);
+        Listening listening = new Listening(s_player.Id, track, ListeningStage.Progress, DateTimeOffset.UnixEpoch, 10, 10);
+        await this._control.ReportAsync(listening, CancellationToken.None);
+        this._control.State.Publish(ControlState.CredentialsRejected);
+        await this._control.ReportAsync(listening, CancellationToken.None);
+        Assert.Equal(["A"], told);
+    }
+
+    /// <summary>
     /// A favorite the music server fails to give goes in the log as such, and leaves what is told of the track
     /// </summary>
     [Fact]

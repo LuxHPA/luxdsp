@@ -322,9 +322,15 @@ public abstract partial class MusicServerControl : QueueControl, IPlayerControl
     protected abstract Task TellAsync(Listening listening, CancellationToken cancellationToken);
 
     /// <inheritdoc/>
-    /// <remarks>A listening that is not told, whatever the reason, goes in the log and leaves the others</remarks>
+    /// <remarks>
+    /// A listening that is not told, whatever the reason, goes in the log and leaves the others; a server that refuses
+    /// the credentials is told none
+    /// </remarks>
     protected sealed override async Task ReportAsync(Listening listening, CancellationToken cancellationToken)
     {
+        if (this.State.Current.Value == ControlState.CredentialsRejected)
+            return;
+
         try
         {
             await this.TellAsync(listening, cancellationToken);
