@@ -21,14 +21,9 @@ internal sealed class MusicServerVolume
     private readonly VolumeCurve _curve;
 
     /// <summary>
-    /// Where the levels of the player go back to the music server; <see langword="null"/> when they do not
+    /// Where the volumes go to the music server; <see langword="null"/> when it cannot be told any
     /// </summary>
     private readonly IVolumeReturn? _return;
-
-    /// <summary>
-    /// Where the volume of a new output goes to the music server; <see langword="null"/> when it cannot be told
-    /// </summary>
-    private readonly IVolumeReturn? _resetReturn;
 
     /// <summary>
     /// The volumes sent whose gain has not come back yet
@@ -51,16 +46,16 @@ internal sealed class MusicServerVolume
     /// <param name="curve">The volume curve of the music server</param>
     /// <param name="volumeReturn">Where the levels of the player go back to the music server, if anywhere</param>
     /// <param name="sessionReturn">
-    /// Where the session itself tells the music server the volume of a new output, in place of
-    /// <paramref name="volumeReturn"/>
+    /// Where the session itself tells the music server its volumes, in place of <paramref name="volumeReturn"/>: it
+    /// holds the volume, and takes one also while the music server has no zone of the player
     /// </param>
     public MusicServerVolume(VolumeCurve curve, IVolumeReturn? volumeReturn, IVolumeReturn? sessionReturn)
     {
         this._curve = curve;
-        this._return = volumeReturn;
-        this._resetReturn = sessionReturn ?? volumeReturn;
+        this._return = sessionReturn ?? volumeReturn;
         this._echoes = new VolumeEchoes(curve);
-        this.Failure = volumeReturn?.Failure ?? new Watch<string?>(null);
+        this.TwoWay = volumeReturn is not null;
+        this.Failure = this._return?.Failure ?? new Watch<string?>(null);
     }
 
     #endregion
@@ -77,13 +72,11 @@ internal sealed class MusicServerVolume
     /// </returns>
     public SourceVolume? Send(int neutralVolume)
     {
-        if (this._return is null)
+        if (!this.TwoWay)
             return null;
 
         SourceVolume adopted = this._curve.Adopt(neutralVolume);
-        if (this._return.Send(adopted.NeutralVolume) is int echo)
-            this._echoes.Sent(echo);
-
+        this.Tell(adopted.NeutralVolume);
         return adopted;
     }
 
@@ -91,14 +84,7 @@ internal sealed class MusicServerVolume
     /// Sends the music server volume 0, the one of a new output, and waits for its echo
     /// </summary>
     /// <returns>Whether the volume goes to the music server, which then answers with its echo</returns>
-    public bool Reset()
-    {
-        if (this._resetReturn?.Send(0) is not int echo)
-            return false;
-
-        this._echoes.Sent(echo);
-        return true;
-    }
+    public bool Reset() => this.Tell(0);
 
     /// <summary>
     /// Tells a volume the music server sets on the stream: a change between a fixed and an adjustable output level is a
@@ -119,18 +105,36 @@ internal sealed class MusicServerVolume
 
     #endregion
 
+    #region Private methods
+
+    /// <summary>
+    /// Sends the music server a volume, and waits for its echo when the music server sends one
+    /// </summary>
+    /// <param name="volume">The volume, 0 to 100</param>
+    /// <returns>Whether the music server answers with an echo</returns>
+    private bool Tell(int volume)
+    {
+        if (this._return?.Send(volume) is not int echo)
+            return false;
+
+        this._echoes.Sent(echo);
+        return true;
+    }
+
+    #endregion
+
     #region Properties
 
     /// <summary>
     /// Whether the levels of the player go back to the music server
     /// </summary>
-    public bool TwoWay => this._return is not null;
+    public bool TwoWay { get; }
 
     /// <summary>
     /// Whether the music server can be told the volume 0 of a new output: there is a way, and the last volume sent
     /// did not fail
     /// </summary>
-    public bool TellsNewOutput => this._resetReturn is not null && this._resetReturn.Failure.Current.Value is null;
+    public bool TellsNewOutput => this._return is not null && this._return.Failure.Current.Value is null;
 
     /// <summary>
     /// The volume 0 of the music server and its gain
@@ -139,7 +143,7 @@ internal sealed class MusicServerVolume
 
     /// <summary>
     /// Becomes the code of the reason when the music server did not take the last volume sent, and
-    /// <see langword="null"/> again once it takes one; never published when the levels do not go back
+    /// <see langword="null"/> again once it takes one; never published without a way to tell it any
     /// </summary>
     public Watch<string?> Failure { get; }
 

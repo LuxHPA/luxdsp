@@ -121,7 +121,7 @@ public record struct PlaybackReport
 /// <param name="Commands">The commands of the source</param>
 /// <param name="Reports">Where the engine reports the session's events</param>
 /// <param name="VolumeReturn">
-/// Where the session itself tells the music server the volume of a new output; <see langword="null"/> when only a
+/// Where the session itself tells the music server the volumes of the player; <see langword="null"/> when only a
 /// control of the music server can
 /// </param>
 public sealed record Session(ICommandSource Commands, IReportSink Reports, IVolumeReturn? VolumeReturn = null);
