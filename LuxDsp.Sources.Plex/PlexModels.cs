@@ -170,13 +170,26 @@ internal sealed record PlexTvDevice(
     string? AccessToken,
     string Name,
     string Provides,
-    IReadOnlyList<PlexTvConnection>? Connections);
+    IReadOnlyList<PlexTvConnection>? Connections)
+{
+    #region Properties
+
+    /// <summary>
+    /// The addresses to try, those of its own network first
+    /// </summary>
+    [JsonIgnore]
+    public IReadOnlyList<Uri> Addresses { get; } =
+        [.. (Connections ?? []).OrderByDescending(connection => connection.Local).Select(connection => connection.Uri)];
+
+    #endregion
+}
 
 /// <summary>
 /// An address of a device of an account
 /// </summary>
 /// <param name="Uri">The address, with its scheme and its port</param>
-internal sealed record PlexTvConnection(Uri Uri);
+/// <param name="Local">Whether it is of the network the device is in</param>
+internal sealed record PlexTvConnection(Uri Uri, bool Local);
 
 /// <summary>
 /// The JSON of the server and of <c>plex.tv</c>

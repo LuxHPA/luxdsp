@@ -30,6 +30,11 @@ public abstract record MusicServerSettings(IReadOnlyList<MusicFolder> MusicFolde
     public abstract Uri Address { get; }
 
     /// <summary>
+    /// The other addresses the server is reached at, tried in this order after <see cref="Address"/>
+    /// </summary>
+    public virtual IReadOnlyList<Uri> OtherAddresses => [];
+
+    /// <summary>
     /// The <see cref="CertificateFingerprint"/> of the certificate to accept although this machine does not recognise
     /// it, as a self-signed one; <see langword="null"/> for none
     /// </summary>

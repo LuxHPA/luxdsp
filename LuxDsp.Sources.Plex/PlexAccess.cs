@@ -22,6 +22,11 @@ public sealed class PlexAccess
     /// </summary>
     private const string PlexTvKind = "plex_tv";
 
+    /// <summary>
+    /// The reason of an account without the server
+    /// </summary>
+    private const string NotInAccount = "server_not_in_account";
+
     #endregion
 
     #region Fields
@@ -94,24 +99,45 @@ public sealed class PlexAccess
     }
 
     /// <summary>
-    /// The servers of an account, its own and those shared with it, to choose one before <see cref="LogInAsync"/>
+    /// The servers of an account, its own and those shared with it, to choose one with <see cref="ChooseServerAsync"/>
     /// </summary>
     /// <param name="accountToken">The token of <see cref="FinishPinAsync"/></param>
     /// <param name="cancellationToken">Stops the request</param>
-    /// <returns>The servers, by name, each once for every address it is reached at</returns>
+    /// <returns>The servers, by name, each at the first of the addresses to try</returns>
     public async Task<IReadOnlyList<FoundServer>> GetServersAsync(
         string accountToken, CancellationToken cancellationToken)
     {
-        IReadOnlyList<PlexTvDevice> devices = await this.AskPlexTvAsync(
-            accountToken, (plexTv, token) => plexTv.GetDevicesAsync(token), cancellationToken);
+        IReadOnlyList<PlexTvDevice> servers = await this.ReadServersAsync(accountToken, cancellationToken);
         return
         [
-            .. devices
-                .Where(device => device.Provides.Split(',').Contains("server"))
-                .OrderBy(device => device.Name, StringComparer.OrdinalIgnoreCase)
-                .SelectMany(device => (device.Connections ?? [])
-                    .Select(connection => new FoundServer(device.ClientIdentifier, device.Name, connection.Uri))),
+            .. servers
+                .OrderBy(server => server.Name, StringComparer.OrdinalIgnoreCase)
+                .Select(server => new FoundServer(server.ClientIdentifier, server.Name, server.Addresses[0])),
         ];
+    }
+
+    /// <summary>
+    /// Reaches a server chosen among those of an account, before <see cref="LogInAsync"/>
+    /// </summary>
+    /// <param name="address">Its address in <see cref="GetServersAsync"/></param>
+    /// <param name="acceptedCertificate">The certificate to accept, as in <see cref="GetServerAsync"/></param>
+    /// <param name="accountToken">The token of <see cref="FinishPinAsync"/></param>
+    /// <param name="cancellationToken">Stops the requests</param>
+    /// <returns>The server to save, with all of its addresses</returns>
+    /// <exception cref="ControlException">
+    /// The account has no server at the address: <c>plex_server_not_in_account</c>
+    /// </exception>
+    public async Task<PlexServer> ChooseServerAsync(
+        Uri address, string? acceptedCertificate, string accountToken, CancellationToken cancellationToken)
+    {
+        IReadOnlyList<PlexTvDevice> servers = await this.ReadServersAsync(accountToken, cancellationToken);
+        PlexTvDevice chosen = servers.FirstOrDefault(server => server.Addresses.Contains(address))
+            ?? throw ControlException.WithCode(PlexSourceProvider.SourceKind, NotInAccount);
+        PlexServer server = new PlexServer(address, acceptedCertificate, chosen.ClientIdentifier, this._clientId)
+        {
+            OtherAddresses = [.. chosen.Addresses.Except([address])],
+        };
+        return await this.ReachServerAsync(server, cancellationToken);
     }
 
     /// <summary>
@@ -132,7 +158,7 @@ public sealed class PlexAccess
             accountToken, (plexTv, token) => plexTv.GetServerTokenAsync(server.Id, token), cancellationToken);
         return serverToken is not null
             ? new PlexLogin(accountToken, serverToken)
-            : throw ControlException.WithCode(PlexSourceProvider.SourceKind, "server_not_in_account");
+            : throw ControlException.WithCode(PlexSourceProvider.SourceKind, NotInAccount);
     }
 
     /// <summary>
@@ -145,12 +171,20 @@ public sealed class PlexAccess
     /// </param>
     /// <param name="cancellationToken">Stops the request</param>
     /// <returns>The server to save</returns>
-    public async Task<PlexServer> GetServerAsync(
-        Uri address, string? acceptedCertificate, CancellationToken cancellationToken)
+    public Task<PlexServer> GetServerAsync(
+        Uri address, string? acceptedCertificate, CancellationToken cancellationToken) =>
+        this.ReachServerAsync(new PlexServer(address, acceptedCertificate, "", this._clientId), cancellationToken);
+
+    /// <summary>
+    /// Checks that a server answers at one of its addresses
+    /// </summary>
+    /// <param name="server">The server, whose id is empty while it is not known</param>
+    /// <param name="cancellationToken">Stops the requests</param>
+    /// <returns>The server to save, with its id</returns>
+    public async Task<PlexServer> ReachServerAsync(PlexServer server, CancellationToken cancellationToken)
     {
-        PlexServer server = new PlexServer(address, acceptedCertificate, "", this._clientId);
         PlexContainer identity = await this.AskAsync(
-            server, null, (client, token) => client.GetIdentityAsync(token), cancellationToken);
+            server, null, (client, token) => client.ReachAsync(token), cancellationToken);
         if (PlexClient.VersionProblem(identity) is string problem)
             throw ControlException.WithCode(
                 PlexSourceProvider.SourceKind, "version_unsupported", new NotSupportedException(problem));
@@ -171,12 +205,32 @@ public sealed class PlexAccess
             server,
             login,
             async (client, token) =>
-                [.. (await client.GetMusicLibrariesAsync(token)).Select(PlexLibrary.FolderOf)],
+            {
+                await client.ReachAsync(token);
+                return [.. (await client.GetMusicLibrariesAsync(token)).Select(PlexLibrary.FolderOf)];
+            },
             cancellationToken);
 
     #endregion
 
     #region Private methods
+
+    /// <summary>
+    /// Reads the servers of an account that have an address
+    /// </summary>
+    /// <param name="accountToken">The token of the account</param>
+    /// <param name="cancellationToken">Stops the request</param>
+    /// <returns>The servers</returns>
+    private async Task<IReadOnlyList<PlexTvDevice>> ReadServersAsync(
+        string accountToken, CancellationToken cancellationToken)
+    {
+        IReadOnlyList<PlexTvDevice> devices = await this.AskPlexTvAsync(
+            accountToken, (plexTv, token) => plexTv.GetDevicesAsync(token), cancellationToken);
+        return
+        [
+            .. devices.Where(device => device.Provides.Split(',').Contains("server") && device.Addresses.Count > 0),
+        ];
+    }
 
     /// <summary>
     /// Asks <c>plex.tv</c> something. A certificate refused is not told with its fingerprint, as the one the user can

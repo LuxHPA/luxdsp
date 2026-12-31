@@ -182,7 +182,7 @@ public abstract class ServerClient : IDisposable
     /// <summary>
     /// The address the paths are under
     /// </summary>
-    protected Uri Root { get; }
+    protected Uri Root { get; set; }
 
     /// <summary>
     /// The version the music servers list LuxDSP with

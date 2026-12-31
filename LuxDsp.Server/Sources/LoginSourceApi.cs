@@ -75,9 +75,9 @@ public abstract class LoginSourceApi<TSettings, TUpdate> : MusicServerSourceApi<
     public override SourceSettings ToDomain(M.SourceUpdate update, SourceSettings? stored)
     {
         TUpdate source = (TUpdate)update;
-        if (stored is not TSettings saved || this.Address(saved) != AddressOf(ParseAddress(source.Address)))
-            throw ApiError.Unprocessable($"{this.Kind}_login_required");
-        return this.KeepLogin(source, saved);
+        return this.StoredFor(source, stored) is TSettings saved
+            ? this.KeepLogin(source, saved)
+            : throw ApiError.Unprocessable($"{this.Kind}_login_required");
     }
 
     /// <inheritdoc/>
@@ -98,7 +98,8 @@ public abstract class LoginSourceApi<TSettings, TUpdate> : MusicServerSourceApi<
         {
             TUpdate source = await ApiJson.ReadAsync(http, this.UpdateJson);
             StartedLogin started = await AskAsync(
-                source.AcceptedCertificate, () => this.StartLoginAsync(source, http.RequestAborted));
+                source.AcceptedCertificate,
+                () => this.StartLoginAsync(source, settings.Current.Source, http.RequestAborted));
             CancellationTokenSource stop = new CancellationTokenSource();
             WaitingLogin waiting = new WaitingLogin(
                 started.Code, stop, this.CompleteAsync(started, settings, sources, logger, stop.Token));
@@ -149,11 +150,22 @@ public abstract class LoginSourceApi<TSettings, TUpdate> : MusicServerSourceApi<
     /// Starts a login with a code, for a source <see cref="CheckSource"/> takes
     /// </summary>
     /// <param name="source">The source to save with the login</param>
+    /// <param name="stored">The stored settings; <see langword="null"/> without a source</param>
     /// <param name="cancellationToken">Stops the requests</param>
     /// <returns>The login</returns>
     /// <exception cref="ControlException">The failures of <see cref="ServerCalls.AskAsync"/></exception>
     /// <exception cref="SettingsUpdateException">The settings are not valid</exception>
-    protected abstract Task<StartedLogin> StartLoginAsync(TUpdate source, CancellationToken cancellationToken);
+    protected abstract Task<StartedLogin> StartLoginAsync(
+        TUpdate source, SourceSettings? stored, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The stored settings of the kind of a source, at its address
+    /// </summary>
+    /// <param name="source">The source</param>
+    /// <param name="stored">The stored settings; <see langword="null"/> without a source</param>
+    /// <returns>The settings; <see langword="null"/> when the stored ones are of another server</returns>
+    protected TSettings? StoredFor(TUpdate source, SourceSettings? stored) =>
+        stored is TSettings saved && this.Address(saved) == AddressOf(ParseAddress(source.Address)) ? saved : null;
 
     /// <summary>
     /// Refuses a source to log in to whose settings are not valid

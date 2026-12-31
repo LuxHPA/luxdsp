@@ -78,7 +78,11 @@ public sealed class PlexSourceApi : LoginSourceApi<PlexSourceSettings, M.SourceU
 
             PlexSourceSettings source = await AskAsync(request.Source.AcceptedCertificate, async () =>
                 await this.LogInAsync(
-                    await this.GetServerAsync(request.Source, http.RequestAborted),
+                    await this._access.ChooseServerAsync(
+                        ParseAddress(request.Source.Address),
+                        request.Source.AcceptedCertificate,
+                        account.Token,
+                        http.RequestAborted),
                     account.Token,
                     request.Source,
                     http.RequestAborted));
@@ -105,13 +109,17 @@ public sealed class PlexSourceApi : LoginSourceApi<PlexSourceSettings, M.SourceU
 
     /// <inheritdoc/>
     protected override async Task<StartedLogin> StartLoginAsync(
-        M.SourceUpdate.Plex source, CancellationToken cancellationToken)
+        M.SourceUpdate.Plex source, SourceSettings? stored, CancellationToken cancellationToken)
     {
         PlexServer? server = null;
         if (source.Address.Length > 0)
         {
             CheckSource(source);
-            server = await this.GetServerAsync(source, cancellationToken);
+            // A server chosen among those of the account keeps its other addresses
+            server = this.StoredFor(source, stored) is { Server.OtherAddresses.Count: > 0 } saved
+                ? await this._access.ReachServerAsync(this.KeepLogin(source, saved).Server, cancellationToken)
+                : await this._access.GetServerAsync(
+                    ParseAddress(source.Address), source.AcceptedCertificate, cancellationToken);
         }
         PlexPin pin = await this._access.StartPinAsync(cancellationToken);
         return new StartedLogin(
@@ -138,15 +146,6 @@ public sealed class PlexSourceApi : LoginSourceApi<PlexSourceSettings, M.SourceU
     #endregion
 
     #region Private methods
-
-    /// <summary>
-    /// Recognises the server of a source
-    /// </summary>
-    /// <param name="source">The source</param>
-    /// <param name="cancellationToken">Stops the request</param>
-    /// <returns>The server</returns>
-    private Task<PlexServer> GetServerAsync(M.SourceUpdate.Plex source, CancellationToken cancellationToken) =>
-        this._access.GetServerAsync(ParseAddress(source.Address), source.AcceptedCertificate, cancellationToken);
 
     /// <summary>
     /// Logs an account in to the server of a source

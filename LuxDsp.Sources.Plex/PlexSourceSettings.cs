@@ -24,6 +24,9 @@ public sealed record PlexSourceSettings(PlexServer Server, PlexLogin Login, IRea
     public override Uri Address => this.Server.Address;
 
     /// <inheritdoc/>
+    public override IReadOnlyList<Uri> OtherAddresses => this.Server.OtherAddresses;
+
+    /// <inheritdoc/>
     public override string? AcceptedCertificate => this.Server.AcceptedCertificate;
 
     #endregion
@@ -33,7 +36,8 @@ public sealed record PlexSourceSettings(PlexServer Server, PlexLogin Login, IRea
 /// A Plex server and how LuxDSP presents itself to it
 /// </summary>
 /// <param name="Address">
-/// The address of the server, <c>http</c> or <c>https</c>, with its port and the path a proxy serves it under
+/// The address of the server, <c>http</c> or <c>https</c>, with its port and the path a proxy serves it under: the
+/// first tried of a server of the account
 /// </param>
 /// <param name="AcceptedCertificate">
 /// The <see cref="CertificateFingerprint"/> of the certificate to accept although this machine does not recognise it,
@@ -41,7 +45,31 @@ public sealed record PlexSourceSettings(PlexServer Server, PlexLogin Login, IRea
 /// </param>
 /// <param name="Id">The id of the server, which tells it from another one at the same address</param>
 /// <param name="ClientId">The id LuxDSP has among the devices of the account</param>
-public sealed record PlexServer(Uri Address, string? AcceptedCertificate, string Id, string ClientId);
+public sealed record PlexServer(Uri Address, string? AcceptedCertificate, string Id, string ClientId)
+{
+    #region Public methods
+
+    /// <inheritdoc/>
+    public bool Equals(PlexServer? other) =>
+        other is not null && this.Address == other.Address && this.AcceptedCertificate == other.AcceptedCertificate
+        && this.Id == other.Id && this.ClientId == other.ClientId
+        && this.OtherAddresses.SequenceEqual(other.OtherAddresses);
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => HashCode.Combine(this.Address, this.Id);
+
+    #endregion
+
+    #region Properties
+
+    /// <summary>
+    /// The other addresses the account knows the server at, tried in this order after <see cref="Address"/>; none for
+    /// an address written by the user
+    /// </summary>
+    public IReadOnlyList<Uri> OtherAddresses { get; init; } = [];
+
+    #endregion
+}
 
 /// <summary>
 /// The access of an account to a Plex server

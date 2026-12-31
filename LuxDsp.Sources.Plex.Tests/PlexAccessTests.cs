@@ -75,7 +75,8 @@ public sealed class PlexAccessTests
     }
 
     /// <summary>
-    /// The servers of the account are listed by name, each at all of its addresses, without the players
+    /// The servers of the account are listed by name, each once, at the address of its own network, without the players
+    /// and the servers that have no address
     /// </summary>
     [Fact]
     public async Task TheServersOfTheAccountAreListed()
@@ -86,16 +87,21 @@ public sealed class PlexAccessTests
         Uri shared = new Uri("https://198-51-100-7.y.plex.direct:32400");
         string[] devices =
         [
-            FakePlex.Device("s", "s", "Shared", "server", shared),
-            FakePlex.Device("p", "p", "Phone", "client,player", new Uri("http://192.168.1.9:32500")),
-            FakePlex.Device("h", "h", "Attic", "client,server", home, away),
+            FakePlex.Device("s", "s", "Shared", "server", new PlexTvConnection(shared, false)),
+            FakePlex.Device(
+                "p", "p", "Phone", "client,player", new PlexTvConnection(new Uri("http://192.168.1.9:32500"), true)),
+            FakePlex.Device("r", "r", "Relayed"),
+            FakePlex.Device(
+                "h",
+                "h",
+                "Attic",
+                "client,server",
+                new PlexTvConnection(away, false),
+                new PlexTvConnection(home, true)),
         ];
         server.Answers[FakePlex.Resources] = _ => $"[{string.Join(',', devices)}]";
         Assert.Equal(
-            [
-                new FoundServer("h", "Attic", home), new FoundServer("h", "Attic", away),
-                new FoundServer("s", "Shared", shared),
-            ],
+            [new FoundServer("h", "Attic", home), new FoundServer("s", "Shared", shared)],
             await new PlexAccess("lux", server.PlexTvAddresses).GetServersAsync(
                 FakePlex.AccountToken, CancellationToken.None));
         RestRequest asked = Assert.Single(server.Of(FakePlex.Resources));

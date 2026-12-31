@@ -130,13 +130,17 @@ internal sealed class FakePlex : FakeRestServer
     /// <param name="token">The token of the account for it</param>
     /// <param name="name">The name</param>
     /// <param name="provides">What it is</param>
-    /// <param name="addresses">The addresses it is reached at</param>
+    /// <param name="connections">The addresses it is reached at</param>
     /// <returns>The device</returns>
     public static string Device(
-        string id, string token, string name = "Home", string provides = "server", params IEnumerable<Uri> addresses) =>
+        string id,
+        string token,
+        string name = "Home",
+        string provides = "server",
+        params IEnumerable<PlexTvConnection> connections) =>
         $$"""
         {"name":"{{name}}","clientIdentifier":"{{id}}","provides":"{{provides}}","accessToken":"{{token}}",
-        "connections":[{{string.Join(',', addresses.Select(address => $$"""{"uri":"{{address.OriginalString}}"}"""))}}]}
+        "connections":{{JsonSerializer.Serialize(connections)}}}
         """;
 
     /// <summary>

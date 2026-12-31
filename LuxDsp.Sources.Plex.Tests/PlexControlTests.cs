@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using LuxDsp.Control;
+using Microsoft.Extensions.Logging.Abstractions;
 using System.Globalization;
 
 namespace LuxDsp.Sources.Plex.Tests;
@@ -73,6 +74,38 @@ public sealed class PlexControlTests
         Assert.Equal(asked, server.Of("GET library/sections").Count);
         Assert.All(server.Of("GET identity"), request =>
             Assert.DoesNotContain("X-Plex-Token", request.Headers.Keys, StringComparer.OrdinalIgnoreCase));
+    }
+
+    /// <summary>
+    /// A server of the account is reached at the first of its addresses that answers as it, looked for from the first
+    /// at each session, and an address with another server is not given the token
+    /// </summary>
+    [Fact]
+    public async Task TheServerIsReachedAtItsNextAddress()
+    {
+        await using FakePlex home = await FakePlex.StartAsync();
+        await using FakePlex away = await FakePlex.StartAsync();
+        await home.WaitAsync();
+        await away.WaitAsync();
+        home.Answers["GET identity"] = _ => FakePlex.Identity("1.43.6", "other");
+        away.Refusal = _ => 503;
+        home.Requests.Clear();
+        away.Requests.Clear();
+        PlexSourceSettings settings = home.Settings with
+        {
+            Server = home.Settings.Server with { OtherAddresses = [away.Address] },
+        };
+        await using ISource source =
+            new PlexSourceProvider(NullLogger.Instance, home.PlexTvAddresses).Start(settings);
+        IPlayerControl control = ((IControlSource)source).Control!;
+        await FakePlex.UntilAsync(() => away.Of("GET identity").Count >= 1);
+        away.Refusal = _ => null;
+        await FakePlex.UntilAsync(() => control.State.Current.Value == ControlState.Connected);
+        Assert.True(home.Of("GET identity").Count >= 2);
+
+        await control.GetPlaylistsAsync(0, 10, null, null, CancellationToken.None);
+        Assert.Single(away.Of("GET playlists"));
+        Assert.All(home.Requests, request => Assert.DoesNotContain("X-Plex-Token", request.Headers.Keys));
     }
 
     /// <summary>

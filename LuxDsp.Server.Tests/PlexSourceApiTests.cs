@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using LuxDsp.Control;
+using LuxDsp.Server.Api;
 using LuxDsp.Server.Settings;
 using LuxDsp.Server.Sources;
 using LuxDsp.Sources.Plex;
@@ -106,31 +107,51 @@ public sealed class PlexSourceApiTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// A login without an address gives the servers of the account, and the one chosen is saved: a choice that fails
-    /// can be followed by another, and the one saved ends the login
+    /// A login without an address gives each server of the account once, and the one chosen is saved with all of its
+    /// addresses, of which any that answers will do: a choice that fails can be followed by another, and the one saved
+    /// ends the login. Another login to the saved server keeps its addresses.
     /// </summary>
     [Fact]
     public async Task AServerOfTheAccountIsChosen()
     {
+        Uri home = new Uri("http://127.0.0.1:1");
+        PlexTvConnection[] connections =
+            [new PlexTvConnection(this._plex.Address, false), new PlexTvConnection(home, true)];
         this._plex.Answers[FakePlex.Resources] = _ =>
-            $"[{FakePlex.Device(FakePlex.Id, FakePlex.ServerToken, "Home", "server", this._plex.Address)}]";
-        M.SourceUpdate.Plex source = SourceAt(this._plex.Address);
+            $"[{FakePlex.Device(FakePlex.Id, FakePlex.ServerToken, "Home", "server", connections)}]";
+        M.SourceUpdate.Plex source = SourceAt(home);
         M.LoginCode code = await this.StartAsync(source with { Address = "" });
         Assert.Equal(
             [new M.FoundServer("Home", source.Address)], (await this._routes.EndLoginAsync("plex", code)).Servers!);
         Assert.Null(this._settings.Current.Source);
 
-        M.SourceUpdate.Plex away = SourceAt(new Uri("http://127.0.0.1:1"));
-        Assert.Equal(
-            "plex_unreachable",
-            (await this._routes.FailAsync("plex-login", new M.PlexServerLogin(away, code))).Code);
         M.PlexServerLogin choice = new M.PlexServerLogin(source, code);
+        this._plex.Refusal = request => request.Path == "GET identity" ? 503 : null;
+        Assert.Equal("plex_unreachable", (await this._routes.FailAsync("plex-login", choice)).Code);
+        this._plex.Refusal = _ => null;
         Assert.Equal(
             source.Address,
             ((M.SourceSettings.Plex)(await this._routes.PostAsync(
                 "plex-login", choice, ApiJsonContext.Relaxed.RuntimeSettings)).Source!).Address);
-        Assert.Equal(this._plex.Settings.Login, ((PlexSourceSettings)this._settings.Current.Source!).Login);
+        PlexSourceSettings saved = this._plex.Settings with
+        {
+            Server = new PlexServer(home, null, FakePlex.Id, TemporaryDatabase.DeviceId)
+            {
+                OtherAddresses = [this._plex.Address],
+            },
+        };
+        Assert.Equal(saved, this._settings.Current.Source);
         Assert.Equal("plex_code_expired", (await this._routes.FailAsync("plex-login", choice)).Code);
+        Assert.Equal(
+            2, (await this._routes.PostAsync("plex-libraries", source, ApiJsonContext.Relaxed.ListMusicLibrary)).Count);
+
+        // Nothing listens at its first address, and the check that the saved server is there passes all the same
+        M.SourceCheckRequest check = new M.SourceCheckRequest(home.Host, (ushort)home.Port);
+        Assert.True((await ControlEndpoints.CheckSourceAsync(check, saved, CancellationToken.None)).Reachable);
+        Assert.False((await ControlEndpoints.CheckSourceAsync(check, null, CancellationToken.None)).Reachable);
+
+        await this._routes.EndLoginAsync("plex", await this.StartAsync(source));
+        Assert.Equal(saved, this._settings.Current.Source);
     }
 
     /// <summary>

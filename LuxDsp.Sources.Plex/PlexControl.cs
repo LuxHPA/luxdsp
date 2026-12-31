@@ -11,7 +11,8 @@ namespace LuxDsp.Sources.Plex;
 /// <summary>
 /// The control of a Plex server: its library, and the queues LuxDSP keeps for the players. The events of the server
 /// tell each step of a scan and leave out the ratings: its libraries are asked again and again, with the number each
-/// raises when it changes.
+/// raises when it changes. Each session begins at the first address the server answers at, as the one of its own
+/// network is out of reach from elsewhere.
 /// </summary>
 internal sealed class PlexControl : MusicServerControl
 {
@@ -57,11 +58,6 @@ internal sealed class PlexControl : MusicServerControl
     #region Fields
 
     /// <summary>
-    /// The settings of the server
-    /// </summary>
-    private readonly PlexServer _server;
-
-    /// <summary>
     /// The interface of the server
     /// </summary>
     private readonly PlexClient _client;
@@ -83,7 +79,6 @@ internal sealed class PlexControl : MusicServerControl
     /// <param name="logger">The log of the control</param>
     public PlexControl(PlexSourceSettings settings, PlexTvAddresses plexTv, ILogger logger) : base("Plex", logger)
     {
-        this._server = settings.Server;
         this._client = new PlexClient(settings.Server, settings.Login, plexTv, token => this.OnRenewed(
             settings with { Login = settings.Login with { ServerToken = token } }));
         this._library = new PlexLibrary(this._client, this.Calls, settings);
@@ -184,11 +179,9 @@ internal sealed class PlexControl : MusicServerControl
     /// <inheritdoc/>
     protected override async Task SessionAsync(CancellationToken cancellationToken)
     {
-        PlexContainer identity = await this._client.GetIdentityAsync(cancellationToken);
+        PlexContainer identity = await this._client.ReachAsync(cancellationToken);
         if (PlexClient.VersionProblem(identity) is string problem)
             throw new InvalidDataException(problem);
-        if (identity.MachineIdentifier != this._server.Id)
-            throw new InvalidDataException($"another server answers at {this._server.Address}");
 
         await this.PollAsync(
             async token => this._library.Take(await this._client.GetMusicLibrariesAsync(token)), cancellationToken);

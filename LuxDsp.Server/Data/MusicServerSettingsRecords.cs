@@ -17,6 +17,24 @@ namespace LuxDsp.Server.Data;
 public abstract class MusicServerSettingsRecords<TSettings> : SourceSettingsRecords
     where TSettings : MusicServerSettings
 {
+    #region Constants
+
+    /// <summary>
+    /// The table of the music libraries
+    /// </summary>
+    private const string Libraries = "source_libraries";
+
+    #endregion
+
+    #region Static fields
+
+    /// <summary>
+    /// The columns of a music library
+    /// </summary>
+    private static readonly string[] s_libraryColumns = ["library_key", "name"];
+
+    #endregion
+
     #region Constructor
 
     /// <summary>
@@ -36,7 +54,13 @@ public abstract class MusicServerSettingsRecords<TSettings> : SourceSettingsReco
     public override async Task<SourceSettings> ReadAsync(
         SqliteConnection connection, SqliteTransaction? transaction, long settingsId, TransportSettings? transport)
     {
-        IReadOnlyList<MusicFolder> folders = await ReadLibrariesAsync(connection, transaction, settingsId);
+        IReadOnlyList<MusicFolder> folders = await ReadListAsync(
+            connection,
+            transaction,
+            settingsId,
+            Libraries,
+            s_libraryColumns,
+            row => new MusicFolder(row.GetString(0), row.GetString(1)));
         return await this.ReadRowAsync(
             connection,
             transaction,
@@ -58,19 +82,18 @@ public abstract class MusicServerSettingsRecords<TSettings> : SourceSettingsReco
         SqliteConnection connection, SqliteTransaction transaction, long settingsId, SourceSettings settings)
     {
         TSettings source = (TSettings)settings;
-        await using SqliteCommand command = Command(
+        await InsertAsync(
             connection,
             transaction,
-            $@"INSERT INTO {this.Table} (settings_id, {string.Join(", ", this.Columns)})
-            VALUES ($settings_id, {string.Join(", ", this.Columns.Select(column => $"${column}"))})",
-            [
-                new CommandParameter("$settings_id", settingsId),
-                .. this.Columns.Zip(
-                    [.. this.AccessValues(source), source.Address.OriginalString, source.AcceptedCertificate],
-                    (column, value) => new CommandParameter($"${column}", value)),
-            ]);
-        await command.ExecuteNonQueryAsync();
-        await WriteLibrariesAsync(connection, transaction, settingsId, source.MusicFolders);
+            settingsId,
+            this.Table,
+            this.Columns,
+            [.. this.AccessValues(source), source.Address.OriginalString, source.AcceptedCertificate]);
+        foreach (MusicFolder folder in source.MusicFolders)
+        {
+            await InsertAsync(
+                connection, transaction, settingsId, Libraries, s_libraryColumns, [folder.Id, folder.Name]);
+        }
     }
 
     /// <inheritdoc/>
@@ -80,12 +103,7 @@ public abstract class MusicServerSettingsRecords<TSettings> : SourceSettingsReco
     public override async Task DeleteAsync(SqliteConnection connection, SqliteTransaction transaction, long settingsId)
     {
         await base.DeleteAsync(connection, transaction, settingsId);
-        await using SqliteCommand command = Command(
-            connection,
-            transaction,
-            "DELETE FROM source_libraries WHERE settings_id = $settings",
-            new CommandParameter("$settings", settingsId));
-        await command.ExecuteNonQueryAsync();
+        await DeleteAsync(connection, transaction, settingsId, Libraries);
     }
 
     #endregion
@@ -110,56 +128,64 @@ public abstract class MusicServerSettingsRecords<TSettings> : SourceSettingsReco
     /// <returns>The values of the <see cref="AccessColumns"/>, in their order</returns>
     protected abstract IReadOnlyList<object?> AccessValues(TSettings settings);
 
-    #endregion
-
-    #region Private methods
-
     /// <summary>
-    /// The music libraries of the source of the row <paramref name="settingsId"/> of <c>runtime_settings</c>
+    /// Reads a list of the source of the row <paramref name="settingsId"/> of <c>runtime_settings</c>
     /// </summary>
+    /// <typeparam name="T">What a row holds</typeparam>
     /// <param name="connection">The open connection</param>
     /// <param name="transaction">The transaction of the read, if any</param>
     /// <param name="settingsId">The id of the row of <c>runtime_settings</c></param>
-    /// <returns>The libraries, in the order they were written</returns>
-    private static async Task<IReadOnlyList<MusicFolder>> ReadLibrariesAsync(
-        SqliteConnection connection, SqliteTransaction? transaction, long settingsId)
+    /// <param name="table">The table of the list</param>
+    /// <param name="columns">The columns to read</param>
+    /// <param name="read">Reads them, in their order</param>
+    /// <returns>The list, in the order it was written</returns>
+    protected static async Task<IReadOnlyList<T>> ReadListAsync<T>(
+        SqliteConnection connection,
+        SqliteTransaction? transaction,
+        long settingsId,
+        string table,
+        IReadOnlyList<string> columns,
+        Func<SqliteDataReader, T> read)
     {
-        List<MusicFolder> folders = new List<MusicFolder>();
+        List<T> items = new List<T>();
         await using SqliteCommand command = Command(
             connection,
             transaction,
-            "SELECT library_key, name FROM source_libraries WHERE settings_id = $settings ORDER BY id",
+            $"SELECT {string.Join(", ", columns)} FROM {table} WHERE settings_id = $settings ORDER BY id",
             new CommandParameter("$settings", settingsId));
         await using SqliteDataReader reader = await command.ExecuteReaderAsync();
         while (await reader.ReadAsync())
-            folders.Add(new MusicFolder(reader.GetString(0), reader.GetString(1)));
-        return folders;
+            items.Add(read(reader));
+        return items;
     }
 
     /// <summary>
-    /// Writes the music libraries of the source of the row <paramref name="settingsId"/> of <c>runtime_settings</c>
+    /// Writes a row for the row <paramref name="settingsId"/> of <c>runtime_settings</c>
     /// </summary>
     /// <param name="connection">The open connection</param>
     /// <param name="transaction">The transaction of the write</param>
     /// <param name="settingsId">The id of the row of <c>runtime_settings</c></param>
-    /// <param name="folders">The libraries</param>
-    private static async Task WriteLibrariesAsync(
+    /// <param name="table">The table</param>
+    /// <param name="columns">The columns, without the row of <c>runtime_settings</c></param>
+    /// <param name="values">Their values, in their order</param>
+    protected static async Task InsertAsync(
         SqliteConnection connection,
         SqliteTransaction transaction,
         long settingsId,
-        IReadOnlyList<MusicFolder> folders)
+        string table,
+        IReadOnlyList<string> columns,
+        IReadOnlyList<object?> values)
     {
-        foreach (MusicFolder folder in folders)
-        {
-            await using SqliteCommand command = Command(
-                connection,
-                transaction,
-                "INSERT INTO source_libraries (settings_id, library_key, name) VALUES ($settings, $key, $name)",
-                new CommandParameter("$settings", settingsId),
-                new CommandParameter("$key", folder.Id),
-                new CommandParameter("$name", folder.Name));
-            await command.ExecuteNonQueryAsync();
-        }
+        await using SqliteCommand command = Command(
+            connection,
+            transaction,
+            $@"INSERT INTO {table} (settings_id, {string.Join(", ", columns)})
+            VALUES ($settings_id, {string.Join(", ", columns.Select(column => $"${column}"))})",
+            [
+                new CommandParameter("$settings_id", settingsId),
+                .. columns.Zip(values, (column, value) => new CommandParameter($"${column}", value)),
+            ]);
+        await command.ExecuteNonQueryAsync();
     }
 
     #endregion

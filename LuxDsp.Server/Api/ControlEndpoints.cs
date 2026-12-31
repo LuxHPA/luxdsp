@@ -9,6 +9,7 @@ using LuxDsp.Server.Security;
 using LuxDsp.Server.Settings;
 using LuxDsp.Server.Sources;
 using LuxDsp.Sources;
+using LuxDsp.Sources.Queue;
 using LuxHPA.Api;
 using LuxHPA.Api.Json;
 using LuxHPA.Common.BaseModels;
@@ -46,40 +47,13 @@ public static class ControlEndpoints
 
         session.MapPut("/settings", UpdateSettingsAsync);
 
-        // Opens a TCP connection to the stream of a source, saved or not, and closes it: a name takes the addresses it
-        // resolves to, tried in turn
-        session.MapPost("/settings/source-check", async (HttpContext http) =>
-        {
-            SourceCheckRequest check = await ApiJson.ReadAsync(http, ApiJsonContext.Relaxed.SourceCheckRequest);
-            if (Uri.CheckHostName(check.Host) == UriHostNameType.Unknown)
-                throw ApiError.BadField("host");
-            if (check.Port == 0)
-                throw ApiError.BadField("port");
-            Stopwatch started = Stopwatch.StartNew();
-            string? error = null;
-            using (Socket socket = new Socket(SocketType.Stream, ProtocolType.Tcp))
-            using (CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(http.RequestAborted))
-            {
-                timeout.CancelAfter(s_sourceCheckTimeout);
-                try
-                {
-                    await socket.ConnectAsync(check.Host, check.Port, timeout.Token);
-                }
-                catch (SocketException exception)
-                {
-                    error = ConnectionError(exception.SocketErrorCode);
-                }
-                catch (OperationCanceledException)
-                {
-                    if (http.RequestAborted.IsCancellationRequested)
-                        throw;
-                    error = "timeout";
-                }
-            }
-            return TypedResults.Json(
-                new SourceCheck(check.Host, check.Port, error is null, error, (ulong)started.ElapsedMilliseconds),
-                ApiJsonContext.Relaxed.SourceCheck);
-        });
+        session.MapPost("/settings/source-check", async (HttpContext http, SettingsStore settings) =>
+            TypedResults.Json(
+                await CheckSourceAsync(
+                    await ApiJson.ReadAsync(http, ApiJsonContext.Relaxed.SourceCheckRequest),
+                    settings.Current.Source,
+                    http.RequestAborted),
+                ApiJsonContext.Relaxed.SourceCheck));
 
         // What the installation fixed at start: version, address, timeouts, engine
         session.MapGetAndHead("/system", (HttpContext http, StartupConfig config, SoxEngine engine, VulkanEngine vulkan, IEnumerable<ISourceProvider> sources) =>
@@ -149,6 +123,40 @@ public static class ControlEndpoints
         return saved.ToModel(sources);
     }
 
+    /// <summary>
+    /// Checks that something listens at the address of a source, saved or not. The saved server at the address is
+    /// looked for at its other addresses too.
+    /// </summary>
+    /// <param name="check">The address</param>
+    /// <param name="stored">The stored source; <see langword="null"/> without one</param>
+    /// <param name="cancellationToken">Stops the check</param>
+    /// <returns>The outcome, with the failure at the address of the request</returns>
+    /// <exception cref="ApiError">The host or the port is not valid</exception>
+    public static async Task<SourceCheck> CheckSourceAsync(
+        SourceCheckRequest check, SourceSettings? stored, CancellationToken cancellationToken)
+    {
+        if (Uri.CheckHostName(check.Host) == UriHostNameType.Unknown)
+            throw ApiError.BadField("host");
+        if (check.Port == 0)
+            throw ApiError.BadField("port");
+
+        IReadOnlyList<Uri> others = stored is MusicServerSettings server
+            && server.Address.DnsSafeHost == check.Host && server.Address.Port == check.Port
+            ? server.OtherAddresses
+            : [];
+        Stopwatch started = Stopwatch.StartNew();
+        string? error = await ConnectAsync(check.Host, check.Port, cancellationToken);
+        foreach (Uri other in others)
+        {
+            if (error is null)
+                break;
+            started.Restart();
+            if (await ConnectAsync(other.DnsSafeHost, other.Port, cancellationToken) is null)
+                error = null;
+        }
+        return new SourceCheck(check.Host, check.Port, error is null, error, (ulong)started.ElapsedMilliseconds);
+    }
+
     #endregion
 
     #region Private methods
@@ -214,6 +222,35 @@ public static class ControlEndpoints
     {
         LogQuery<ServerLogLevel> query = LogQuery<ServerLogLevel>.Read(http.Request.Query, ServerLogLevel.Debug, true);
         return TypedResults.Json(log.Lines(query.After, query.Limit, query.Level, query.Player, query.Newest), ApiJsonContext.Relaxed.ServerLogPage);
+    }
+
+    /// <summary>
+    /// Opens a TCP connection to a host, where a name takes the addresses it resolves to, tried in turn, and closes it
+    /// </summary>
+    /// <param name="host">The host</param>
+    /// <param name="port">The port</param>
+    /// <param name="cancellationToken">Abandons the connection</param>
+    /// <returns>The code of the failure; <see langword="null"/> once connected</returns>
+    private static async Task<string?> ConnectAsync(string host, int port, CancellationToken cancellationToken)
+    {
+        using Socket socket = new Socket(SocketType.Stream, ProtocolType.Tcp);
+        using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(s_sourceCheckTimeout);
+        try
+        {
+            await socket.ConnectAsync(host, port, timeout.Token);
+            return null;
+        }
+        catch (SocketException exception)
+        {
+            return ConnectionError(exception.SocketErrorCode);
+        }
+        catch (OperationCanceledException)
+        {
+            if (cancellationToken.IsCancellationRequested)
+                throw;
+            return "timeout";
+        }
     }
 
     /// <summary>

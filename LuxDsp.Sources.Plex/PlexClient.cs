@@ -24,9 +24,23 @@ internal sealed class PlexClient : PlexHttp
     #region Static fields
 
     /// <summary>
+    /// The longest an address is waited for while there is another one to try
+    /// </summary>
+    private static readonly TimeSpan s_addressPatience = TimeSpan.FromSeconds(5);
+
+    /// <summary>
     /// The first version of the server with the documented interface
     /// </summary>
     private static readonly Version s_oldestVersion = new Version(1, 41, 9);
+
+    #endregion
+
+    #region Fields
+
+    /// <summary>
+    /// The server
+    /// </summary>
+    private readonly PlexServer _server;
 
     #endregion
 
@@ -47,6 +61,7 @@ internal sealed class PlexClient : PlexHttp
             ServerHttp.Create(
                 server.AcceptedCertificate, login is null ? null : new PlexToken(plexTv, server, login, renewed)))
     {
+        this._server = server;
     }
 
     #endregion
@@ -84,6 +99,33 @@ internal sealed class PlexClient : PlexHttp
         this.ReadAsync(Identity, cancellationToken);
 
     /// <summary>
+    /// Finds the server at the first of its addresses it answers at, where the requests go from then on. An address
+    /// with another server is skipped, unless the id of the server is not known yet.
+    /// </summary>
+    /// <param name="cancellationToken">Stops the requests</param>
+    /// <returns>The answer of <see cref="GetIdentityAsync"/></returns>
+    /// <exception cref="InvalidDataException">Another server answers at the last address</exception>
+    public async Task<PlexContainer> ReachAsync(CancellationToken cancellationToken)
+    {
+        foreach (Uri address in this._server.OtherAddresses.Prepend(this._server.Address).SkipLast(1))
+        {
+            using CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            limit.CancelAfter(s_addressPatience);
+            try
+            {
+                return await this.ReachAsync(address, limit.Token);
+            }
+            catch (Exception error)
+            {
+                if (cancellationToken.IsCancellationRequested || !ServerConnection.IsFailure(error))
+                    throw;
+            }
+        }
+        return await this.ReachAsync(
+            this._server.OtherAddresses.LastOrDefault(this._server.Address), cancellationToken);
+    }
+
+    /// <summary>
     /// Why a server is too old for LuxDSP
     /// </summary>
     /// <param name="identity">The answer of <see cref="GetIdentityAsync"/></param>
@@ -107,6 +149,24 @@ internal sealed class PlexClient : PlexHttp
     #endregion
 
     #region Private methods
+
+    /// <summary>
+    /// Finds the server at an address
+    /// </summary>
+    /// <param name="address">The address</param>
+    /// <param name="cancellationToken">Stops the request</param>
+    /// <returns>The answer of <see cref="GetIdentityAsync"/></returns>
+    /// <exception cref="InvalidDataException">Another server answers</exception>
+    private async Task<PlexContainer> ReachAsync(Uri address, CancellationToken cancellationToken)
+    {
+        Uri root = ServerAddress.Under(address, "");
+        PlexContainer identity = await this.ReadAsync(new Uri(root, Identity).AbsoluteUri, cancellationToken);
+        if (this._server.Id.Length > 0 && identity.MachineIdentifier != this._server.Id)
+            throw new InvalidDataException($"another server answers at {address}");
+
+        this.Root = root;
+        return identity;
+    }
 
     /// <summary>
     /// Sends a request that answers with a container

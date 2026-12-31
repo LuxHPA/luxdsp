@@ -28,6 +28,7 @@ public sealed class SchemaStepTests : IDisposable
         "DROP TABLE opensubsonic_sources",
         "DROP TABLE jellyfin_sources",
         "DROP TABLE plex_sources",
+        "DROP TABLE plex_addresses",
         "DELETE FROM source_kinds WHERE name IN ('opensubsonic', 'jellyfin', 'plex')",
     ];
 

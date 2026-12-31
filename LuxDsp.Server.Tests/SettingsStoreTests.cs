@@ -77,6 +77,13 @@ public sealed class SettingsStoreTests : IDisposable
             s_jellyfin,
             s_jellyfin with { MusicFolders = one },
             s_plex,
+            s_plex with
+            {
+                Server = s_plex.Server with
+                {
+                    OtherAddresses = [new Uri("https://b.example:32400"), new Uri("https://a.example:32400")],
+                },
+            },
             s_plex with { MusicFolders = one },
         ];
         foreach (SourceSettings source in sources)

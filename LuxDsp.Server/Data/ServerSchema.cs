@@ -239,6 +239,12 @@ public sealed class ServerSchema : DatabaseSchema
                 account_token TEXT NOT NULL,
                 server_token TEXT NOT NULL
             ) STRICT",
+            @"CREATE TABLE IF NOT EXISTS plex_addresses (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                settings_id INTEGER NOT NULL REFERENCES runtime_settings(id) ON DELETE CASCADE,
+                address TEXT NOT NULL,
+                UNIQUE (settings_id, address)
+            ) STRICT",
         ]),
     ];
 

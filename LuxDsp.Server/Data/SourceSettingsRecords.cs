@@ -65,19 +65,30 @@ public abstract class SourceSettingsRecords : SqliteStore
     /// <param name="connection">The open connection</param>
     /// <param name="transaction">The transaction of the write</param>
     /// <param name="settingsId">The id of the row of <c>runtime_settings</c></param>
-    public virtual async Task DeleteAsync(SqliteConnection connection, SqliteTransaction transaction, long settingsId)
-    {
-        await using SqliteCommand command = Command(
-            connection,
-            transaction,
-            $"DELETE FROM {this.Table} WHERE settings_id = $settings",
-            new CommandParameter("$settings", settingsId));
-        await command.ExecuteNonQueryAsync();
-    }
+    public virtual Task DeleteAsync(SqliteConnection connection, SqliteTransaction transaction, long settingsId) =>
+        DeleteAsync(connection, transaction, settingsId, this.Table);
 
     #endregion
 
     #region Protected methods
+
+    /// <summary>
+    /// Deletes what a table keeps of the row <paramref name="settingsId"/> of <c>runtime_settings</c>, if any
+    /// </summary>
+    /// <param name="connection">The open connection</param>
+    /// <param name="transaction">The transaction of the write</param>
+    /// <param name="settingsId">The id of the row of <c>runtime_settings</c></param>
+    /// <param name="table">The table</param>
+    protected static async Task DeleteAsync(
+        SqliteConnection connection, SqliteTransaction transaction, long settingsId, string table)
+    {
+        await using SqliteCommand command = Command(
+            connection,
+            transaction,
+            $"DELETE FROM {table} WHERE settings_id = $settings",
+            new CommandParameter("$settings", settingsId));
+        await command.ExecuteNonQueryAsync();
+    }
 
     /// <summary>
     /// Reads the row of the row <paramref name="settingsId"/> of <c>runtime_settings</c>

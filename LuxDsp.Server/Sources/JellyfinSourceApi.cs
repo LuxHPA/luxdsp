@@ -91,7 +91,7 @@ public sealed class JellyfinSourceApi : LoginSourceApi<JellyfinSourceSettings, M
 
     /// <inheritdoc/>
     protected override async Task<StartedLogin> StartLoginAsync(
-        M.SourceUpdate.Jellyfin source, CancellationToken cancellationToken)
+        M.SourceUpdate.Jellyfin source, SourceSettings? stored, CancellationToken cancellationToken)
     {
         CheckSource(source);
         JellyfinServer server = this.ServerOf(source);
