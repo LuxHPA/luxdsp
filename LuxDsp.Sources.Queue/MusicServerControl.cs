@@ -397,7 +397,7 @@ public abstract partial class MusicServerControl : QueueControl, IPlayerControl
     public abstract ControlCapabilities Capabilities { get; }
 
     /// <inheritdoc/>
-    public Watch<ControlState> State { get; } = new Watch<ControlState>(ControlState.Unreachable);
+    public Watch<ControlState> State { get; } = new Watch<ControlState>(ControlState.Connecting);
 
     /// <summary>
     /// The library

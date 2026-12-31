@@ -1225,7 +1225,7 @@ public sealed partial class RoonPlayerControl : IPlayerControl
     public ControlCapabilities Capabilities => s_capabilities;
 
     /// <inheritdoc/>
-    public Watch<ControlState> State { get; } = new Watch<ControlState>(ControlState.Unreachable);
+    public Watch<ControlState> State { get; } = new Watch<ControlState>(ControlState.Connecting);
 
     /// <inheritdoc/>
     public Watch<IReadOnlyList<PlayerEntry>> Players { get; } = new Watch<IReadOnlyList<PlayerEntry>>([]);

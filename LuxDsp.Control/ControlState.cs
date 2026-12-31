@@ -14,6 +14,11 @@ public enum ControlState
     None,
 
     /// <summary>
+    /// The music server has yet to answer for the first time
+    /// </summary>
+    Connecting,
+
+    /// <summary>
     /// Connected to the music server
     /// </summary>
     Connected,

@@ -718,11 +718,13 @@ public sealed class QueueControlTests
     }
 
     /// <summary>
-    /// A control whose session failed in a way nobody foresaw shows the server as away and connects again
+    /// A control connects from its start, and one whose session failed in a way nobody foresaw shows the server as away
+    /// and connects again
     /// </summary>
     [Fact]
     public async Task AFailedSessionIsFollowedByAnother()
     {
+        Assert.Equal(ControlState.Connecting, this._control.State.Current.Value);
         TaskCompletionSource again = new TaskCompletionSource();
         int sessions = 0;
         this._control.Open(stop =>

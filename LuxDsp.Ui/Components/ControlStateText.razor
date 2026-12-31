@@ -22,9 +22,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
     public ControlState State { get; set; }
 
     /// <summary>
-    /// The tone of the dot: good when connected, a fault otherwise
+    /// The tone of the dot: good when connected, neutral until the server answers, a fault otherwise
     /// </summary>
-    private LuxTone Tone => this.State == ControlState.Connected ? LuxTone.Good : LuxTone.Error;
+    private LuxTone Tone => this.State switch
+    {
+        ControlState.Connected => LuxTone.Good,
+        ControlState.Connecting => LuxTone.Neutral,
+        _ => LuxTone.Error,
+    };
 
     #endregion
 }
