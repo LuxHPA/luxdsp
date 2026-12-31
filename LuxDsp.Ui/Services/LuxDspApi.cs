@@ -147,7 +147,7 @@ public sealed class LuxDspApi : ApiClient
             HttpMethod.Post, $"api/settings/{kind}-code", Json(source), cancellationToken);
 
     /// <summary>
-    /// Logs in once the user approved the code
+    /// What became of a login with a code
     /// </summary>
     /// <param name="kind">The kind of the source</param>
     /// <param name="code">The code</param>
@@ -157,6 +157,16 @@ public sealed class LuxDspApi : ApiClient
         string kind, LoginCode code, CancellationToken cancellationToken = default) =>
         this.SendAsync<LoginOutcome>(
             HttpMethod.Post, $"api/settings/{kind}-code/login", this.Json(code), cancellationToken);
+
+    /// <summary>
+    /// Ends a login with a code the user has not approved
+    /// </summary>
+    /// <param name="kind">The kind of the source</param>
+    /// <param name="code">The code</param>
+    /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>A task that completes with the request</returns>
+    public Task CancelLoginAsync(string kind, LoginCode code, CancellationToken cancellationToken = default) =>
+        this.SendAsync(HttpMethod.Post, $"api/settings/{kind}-code/cancel", this.Json(code), cancellationToken);
 
     /// <summary>
     /// Records that the first-start procedure has been completed

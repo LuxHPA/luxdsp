@@ -341,8 +341,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
         this._saving = true;
         this._asked = () => this.LogInAsync(logIn);
         RuntimeSettings? saved = null;
-        await this.AskAsync(async () => saved = await logIn(), "source.saveFailed");
-        this._saving = false;
+        try
+        {
+            await this.AskAsync(async () => saved = await logIn(), "source.saveFailed");
+        }
+        finally
+        {
+            this._saving = false;
+        }
         if (saved is not null)
         {
             this.Draft.Forget();

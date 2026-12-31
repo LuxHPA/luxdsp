@@ -1,0 +1,133 @@
+// SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+using LuxDsp.Server.Settings;
+using LuxDsp.Server.Sources;
+using LuxDsp.Sources.Jellyfin;
+using LuxDsp.Sources.Jellyfin.Tests;
+using LuxHPA.Api.Json;
+using Microsoft.Extensions.Logging.Abstractions;
+using M = LuxHPA.Api;
+
+namespace LuxDsp.Server.Tests;
+
+/// <summary>
+/// The routes of the Jellyfin source, from the requests of a client to a server of the test
+/// </summary>
+public sealed class JellyfinSourceApiTests : IAsyncLifetime
+{
+    #region Constants
+
+    /// <summary>
+    /// The question whether the user approved a code
+    /// </summary>
+    private const string Asked = "GET QuickConnect/Connect";
+
+    #endregion
+
+    #region Fields
+
+    /// <summary>
+    /// The database of the settings
+    /// </summary>
+    private readonly TemporaryDatabase _database = new TemporaryDatabase();
+
+    /// <summary>
+    /// The server
+    /// </summary>
+    private FakeJellyfin _server = null!;
+
+    /// <summary>
+    /// The settings the routes save
+    /// </summary>
+    private SettingsStore _settings = null!;
+
+    /// <summary>
+    /// The routes
+    /// </summary>
+    private SourceRoutes _routes = null!;
+
+    #endregion
+
+    #region Public methods
+
+    /// <summary>
+    /// Starts the routes over new settings, and the server, whose user has not approved any code
+    /// </summary>
+    public async Task InitializeAsync()
+    {
+        this._server = await FakeJellyfin.StartAsync();
+        this._server.Answers["POST QuickConnect/Initiate"] = _ =>
+        {
+            int number = this._server.Of("POST QuickConnect/Initiate").Count;
+            return $$"""{"Secret":"secret{{number}}","Code":"{{number}}","Authenticated":false}""";
+        };
+        this._server.Answers[Asked] = _ => """{"Secret":"","Code":"","Authenticated":false}""";
+        this._server.Answers["POST Users/AuthenticateWithQuickConnect"] = _ =>
+            $$"""{"User":{"Id":"user","Name":"User"},"AccessToken":"{{FakeJellyfin.Token}}"}""";
+        this._settings = await this._database.LoadSettingsAsync();
+        this._routes = await SourceRoutes.StartAsync(
+            this._settings,
+            new JellyfinSourceApi([new JellyfinSourceProvider(NullLogger.Instance)], "lux"),
+            FakeJellyfin.Token,
+            "secret");
+    }
+
+    /// <summary>
+    /// Stops the routes and the server and deletes the database
+    /// </summary>
+    public async Task DisposeAsync()
+    {
+        await this._routes.DisposeAsync();
+        await this._server.DisposeAsync();
+        this._database.Dispose();
+    }
+
+    /// <summary>
+    /// The server revokes the token in use when the user approves a code: the login is saved also when no page asks
+    /// for it any more, and a page that asks later is told so
+    /// </summary>
+    [Fact]
+    public async Task ACodeApprovedWithNobodyAskingSavesTheSource()
+    {
+        M.LoginCode code = await this.StartAsync();
+        await FakeJellyfin.UntilAsync(() => this._server.Of(Asked).Count > 0);
+        this._server.Answers[Asked] = _ => """{"Secret":"","Code":"","Authenticated":true}""";
+        await FakeJellyfin.UntilAsync(() => this._settings.Current.Source is not null);
+        Assert.Equal(this._server.Settings, this._settings.Current.Source);
+        Assert.NotNull((await this._routes.EndLoginAsync("jellyfin", code)).Saved);
+    }
+
+    /// <summary>
+    /// A newer code and the user who cancels both end a wait: a code approved after them saves nothing
+    /// </summary>
+    [Fact]
+    public async Task ANewerCodeAndACancelEndTheWait()
+    {
+        await this.StartAsync();
+        M.LoginCode newer = await this.StartAsync();
+        await FakeJellyfin.UntilAsync(() => this._server.Of(Asked).Count == 2);
+        (await this._routes.SendAsync("jellyfin-code/cancel", newer)).EnsureSuccessStatusCode();
+        this._server.Answers[Asked] = _ => """{"Secret":"","Code":"","Authenticated":true}""";
+        Assert.Equal("jellyfin_code_expired", (await this._routes.EndLoginAsync("jellyfin", newer)).Failure!.Code);
+        // Longer than the time between two questions
+        await Task.Delay(TimeSpan.FromSeconds(2.5));
+        Assert.Equal(2, this._server.Of(Asked).Count);
+        Assert.Null(this._settings.Current.Source);
+    }
+
+    #endregion
+
+    #region Private methods
+
+    /// <summary>
+    /// Starts a login with a code
+    /// </summary>
+    /// <returns>The code</returns>
+    private Task<M.LoginCode> StartAsync() => this._routes.PostAsync(
+        "jellyfin-code",
+        new M.SourceUpdate.Jellyfin(this._server.Settings.Server.Address.OriginalString, null, []),
+        ApiJsonContext.Relaxed.LoginCode);
+
+    #endregion
+}

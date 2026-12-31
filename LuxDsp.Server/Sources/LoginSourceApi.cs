@@ -21,6 +21,15 @@ public abstract class LoginSourceApi<TSettings, TUpdate> : MusicServerSourceApi<
     where TSettings : SourceSettings
     where TUpdate : M.SourceUpdate.MusicServer
 {
+    #region Static fields
+
+    /// <summary>
+    /// The time between two questions whether the user approved a code
+    /// </summary>
+    private static readonly TimeSpan s_interval = TimeSpan.FromSeconds(2);
+
+    #endregion
+
     #region Fields
 
     /// <summary>
@@ -29,9 +38,9 @@ public abstract class LoginSourceApi<TSettings, TUpdate> : MusicServerSourceApi<
     private readonly ServerSearch _search;
 
     /// <summary>
-    /// The login the user approves, the one started last; <see langword="null"/> without one
+    /// The login that waits for the user, the one started last; <see langword="null"/> without one
     /// </summary>
-    private volatile StartedLogin? _started;
+    private WaitingLogin? _waiting;
 
     #endregion
 
@@ -77,35 +86,46 @@ public abstract class LoginSourceApi<TSettings, TUpdate> : MusicServerSourceApi<
                     .ToList(),
                 ApiJsonContext.Relaxed.ListFoundServer));
 
-        // The code of a login, which the user approves where they are logged in
-        session.MapPost($"/settings/{this.Kind}-code", async (HttpContext http) =>
+        // The code of a login, which the user approves where they are logged in. The source is saved once they do, also
+        // when no page asks any more: from then on the server may refuse the token in use.
+        session.MapPost($"/settings/{this.Kind}-code", async (
+            HttpContext http, SettingsStore settings, SourceApis sources, ILogger<SettingsStore> logger) =>
         {
             TUpdate source = await ApiJson.ReadAsync(http, this.UpdateJson);
             CheckSource(source);
             StartedLogin started = await AskAsync(
                 source.AcceptedCertificate, () => this.StartLoginAsync(source, http.RequestAborted));
-            this._started = started;
+            CancellationTokenSource stop = new CancellationTokenSource();
+            WaitingLogin waiting = new WaitingLogin(
+                started.Code, stop, CompleteAsync(started, settings, sources, logger, stop.Token));
+            Interlocked.Exchange(ref this._waiting, waiting)?.Stop.Cancel();
             return TypedResults.Json(started.Code, ApiJsonContext.Relaxed.LoginCode);
         });
 
-        // Asked every few seconds: logs in the user once they approved the code
-        session.MapPost($"/settings/{this.Kind}-code/login", async (
-            HttpContext http, SettingsStore settings, SourceApis sources, ILogger<SettingsStore> logger) =>
+        // Asked every few seconds: what became of the login
+        session.MapPost($"/settings/{this.Kind}-code/login", async (HttpContext http) =>
         {
-            M.LoginCode request = await ApiJson.ReadAsync(http, ApiJsonContext.Relaxed.LoginCode);
-            StartedLogin? started = this._started;
-            if (started?.Code.Code != request.Code)
-                throw ApiError.Unprocessable($"{this.Kind}_code_expired");
-
+            WaitingLogin waiting = await this.ReadWaitingAsync(http)
+                ?? throw ApiError.Unprocessable($"{this.Kind}_code_expired");
             M.RuntimeSettings? saved = null;
-            if (await AskAsync(started.AcceptedCertificate, () => started.FinishAsync(http.RequestAborted))
-                is TSettings source)
+            if (waiting.Saving.IsCompleted)
             {
-                saved = await SaveAsync(source, settings, sources, logger);
                 // Another login may have taken its place
-                Interlocked.CompareExchange(ref this._started, null, started);
+                Interlocked.CompareExchange(ref this._waiting, null, waiting);
+                saved = await waiting.Saving;
             }
             return TypedResults.Json(new M.LoginOutcome(saved), ApiJsonContext.Relaxed.LoginOutcome);
+        });
+
+        // The user no longer wants the login
+        session.MapPost($"/settings/{this.Kind}-code/cancel", async (HttpContext http) =>
+        {
+            if (await this.ReadWaitingAsync(http) is WaitingLogin waiting)
+            {
+                Interlocked.CompareExchange(ref this._waiting, null, waiting);
+                await waiting.Stop.CancelAsync();
+            }
+            return TypedResults.NoContent();
         });
     }
 
@@ -141,7 +161,58 @@ public abstract class LoginSourceApi<TSettings, TUpdate> : MusicServerSourceApi<
 
     #endregion
 
+    #region Private methods
+
+    /// <summary>
+    /// Waits for the user to approve a login, and saves its source
+    /// </summary>
+    /// <param name="started">The login</param>
+    /// <param name="settings">The stored settings</param>
+    /// <param name="sources">The sources, which map the settings of their kind</param>
+    /// <param name="logger">The log of the saves</param>
+    /// <param name="cancellationToken">Ends the wait</param>
+    /// <returns>The settings saved</returns>
+    private static async Task<M.RuntimeSettings> CompleteAsync(
+        StartedLogin started,
+        SettingsStore settings,
+        SourceApis sources,
+        ILogger<SettingsStore> logger,
+        CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            if (await AskAsync(started.AcceptedCertificate, () => started.FinishAsync(cancellationToken))
+                is TSettings source)
+                return await SaveAsync(source, settings, sources, logger);
+
+            await Task.Delay(s_interval, cancellationToken);
+        }
+    }
+
+    /// <summary>
+    /// The login that waits with the code of a request
+    /// </summary>
+    /// <param name="http">The request</param>
+    /// <returns>The login; <see langword="null"/> when none waits with the code</returns>
+    private async Task<WaitingLogin?> ReadWaitingAsync(HttpContext http)
+    {
+        M.LoginCode request = await ApiJson.ReadAsync(http, ApiJsonContext.Relaxed.LoginCode);
+        WaitingLogin? waiting = Volatile.Read(ref this._waiting);
+        return waiting?.Code.Code == request.Code ? waiting : null;
+    }
+
+    #endregion
+
     #region Nested classes
+
+    /// <summary>
+    /// A login that waits for the user
+    /// </summary>
+    /// <param name="Code">The code</param>
+    /// <param name="Stop">Ends the wait</param>
+    /// <param name="Saving">The wait, which gives the settings saved</param>
+    private sealed record WaitingLogin(
+        M.LoginCode Code, CancellationTokenSource Stop, Task<M.RuntimeSettings> Saving);
 
     /// <summary>
     /// A login the user has not approved yet

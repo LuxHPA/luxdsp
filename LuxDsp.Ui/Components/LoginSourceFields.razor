@@ -144,7 +144,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
     {
         LoginCode code = await this.Api.StartLoginAsync(this.Draft.Kind, this.Draft.Update(true));
         return await this._codeDialog!.WaitAsync(
-            code, async stop => (await this.Api.FinishLoginAsync(this.Draft.Kind, code, stop)).Settings);
+            code,
+            async stop => (await this.Api.FinishLoginAsync(this.Draft.Kind, code, stop)).Settings,
+            () => this.Api.CancelLoginAsync(this.Draft.Kind, code));
     }
 
     #endregion

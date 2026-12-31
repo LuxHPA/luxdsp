@@ -56,6 +56,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
     /// </summary>
     private CancellationTokenSource? _stop;
 
+    /// <summary>
+    /// The page was left, which is not a choice of the user on the code
+    /// </summary>
+    private bool _disposed;
+
     #endregion
 
     #region Public methods
@@ -69,8 +74,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
     /// Asks what the approval gives, <see langword="null"/> before it; a failure closes the dialog and goes to the
     /// caller
     /// </param>
+    /// <param name="cancel">Ends what waits for the approval, when the user cancels</param>
     /// <returns>What the approval gave; <see langword="null"/> when the user cancelled</returns>
-    public async Task<T?> WaitAsync<T>(LoginCode code, Func<CancellationToken, Task<T?>> ask)
+    public async Task<T?> WaitAsync<T>(LoginCode code, Func<CancellationToken, Task<T?>> ask, Func<Task> cancel)
         where T : class
     {
         using CancellationTokenSource stop = new CancellationTokenSource();
@@ -91,6 +97,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
         {
             if (!stop.IsCancellationRequested)
                 throw;
+            if (!this._disposed)
+                await cancel();
             return null;
         }
         finally
@@ -103,6 +111,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     /// <inheritdoc />
     public void Dispose()
     {
+        this._disposed = true;
         this.Cancel();
     }
 
