@@ -162,6 +162,11 @@ internal sealed record SubsonicScanStatus
     /// The end of the last scan
     /// </summary>
     public string? LastScan { get; init; }
+
+    /// <summary>
+    /// The items scanned
+    /// </summary>
+    public long? Count { get; init; }
 }
 
 /// <summary>
@@ -180,6 +185,11 @@ internal sealed record SubsonicArtists
 /// </summary>
 internal sealed record SubsonicIndex
 {
+    /// <summary>
+    /// The letter
+    /// </summary>
+    public string? Name { get; init; }
+
     /// <summary>
     /// The items
     /// </summary>

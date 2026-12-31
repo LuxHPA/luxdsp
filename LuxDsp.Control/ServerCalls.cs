@@ -179,7 +179,7 @@ public class ServerCalls
     /// <exception cref="ControlException">
     /// The server cannot be reached, with the code <c>{kind}_unreachable</c>, its certificate is not accepted,
     /// <c>{kind}_certificate_refused</c> with a <see cref="CertificateRefusedException"/> as its base, or it refuses
-    /// the credentials, <c>{kind}_credentials_refused</c>
+    /// the credentials, <c>{kind}_credentials_refused</c>, or a login of this kind, <c>{kind}_login_unsupported</c>
     /// </exception>
     public static async Task<T> AskAsync<T>(
         string kind, Func<CancellationToken, Task<T>> call, CancellationToken cancellationToken)
@@ -195,6 +195,10 @@ public class ServerCalls
 
             string reason = error switch
             {
+                HttpRequestException
+                {
+                    StatusCode: HttpStatusCode.Unauthorized, InnerException: NotSupportedException
+                } => "login_unsupported",
                 HttpRequestException { StatusCode: HttpStatusCode.Unauthorized } => "credentials_refused",
                 HttpRequestException when error.GetBaseException() is CertificateRefusedException =>
                     "certificate_refused",

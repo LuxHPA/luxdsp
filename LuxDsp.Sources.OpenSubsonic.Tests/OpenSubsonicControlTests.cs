@@ -86,6 +86,11 @@ public sealed class OpenSubsonicControlTests
             () => OpenSubsonicSourceProvider.ReadMusicFoldersAsync(server.Settings, CancellationToken.None));
         Assert.Equal("opensubsonic_credentials_refused", refused.Message);
 
+        server.Failure = "\"code\":41,\"message\":\"no\"";
+        ControlException unsupported = await Assert.ThrowsAsync<ControlException>(
+            () => OpenSubsonicSourceProvider.ReadMusicFoldersAsync(server.Settings, CancellationToken.None));
+        Assert.Equal("opensubsonic_login_unsupported", unsupported.Message);
+
         OpenSubsonicSourceSettings nobody = server.Settings with { Address = new Uri("http://127.0.0.1:1") };
         ControlException away = await Assert.ThrowsAsync<ControlException>(
             () => OpenSubsonicSourceProvider.ReadMusicFoldersAsync(nobody, CancellationToken.None));
@@ -133,6 +138,98 @@ public sealed class OpenSubsonicControlTests
     }
 
     /// <summary>
+    /// The pages of a list of albums have its total whether the server tells it or not
+    /// </summary>
+    /// <param name="told">Whether the server tells the total</param>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AListOfAlbumsTellsItsTotal(bool told)
+    {
+        await using FakeSubsonic server = await FakeSubsonic.StartAsync();
+        await server.WaitAsync();
+        server.Total = told ? 1234 : null;
+        server.Answers["getAlbumList2"] = request =>
+            $$"""
+            "albumList2":{"album":[{{FakeSubsonic.Page(
+                1234, request.Form["offset"], request.Form["size"], index => $$"""{"id":"{{index}}"}""")}}]}
+            """;
+        foreach (int offset in new int[] { 0, 10, 1230 })
+        {
+            Page<Album> page = await server.Control.GetAlbumsAsync(offset, 10, null, null, CancellationToken.None);
+            Assert.Equal(1234, page.Total);
+        }
+        Assert.InRange(server.Of("getAlbumList2").Count, 3, told ? 3 : 10);
+    }
+
+    /// <summary>
+    /// With chosen libraries the genres are those of their albums, also from a server that tells no total
+    /// </summary>
+    [Fact]
+    public async Task OnlyTheGenresOfTheChosenLibrariesShow()
+    {
+        await using FakeSubsonic server = await FakeSubsonic.StartAsync("2");
+        await server.WaitAsync();
+        server.Answers["getGenres"] = _ =>
+            """ "genres":{"genre":[{"value":"Jazz","songCount":3},{"value":"Rock","songCount":5}]} """;
+        server.Answers["getAlbumList2"] = request =>
+            $$"""
+            "albumList2":{"album":[{{FakeSubsonic.Page(
+                request.Form["genre"] == "Rock" ? 3 : 0, "0", request.Form["size"], _ => """{"id":"a"}""")}}]}
+            """;
+        Page<Genre> genres = await server.Control.GetGenresAsync(0, 10, null, null, CancellationToken.None);
+        Assert.Equal("Rock", Assert.Single(genres.Items).Name);
+    }
+
+    /// <summary>
+    /// The artists start their letters where the server puts them, whatever their names begin with
+    /// </summary>
+    [Fact]
+    public async Task TheArtistsHaveTheLettersOfTheServer()
+    {
+        await using FakeSubsonic server = await FakeSubsonic.StartAsync();
+        await server.WaitAsync();
+        server.Answers["getArtists"] = _ =>
+            """
+            "artists":{"index":[
+                {"name":"#","artist":[{"id":"1","name":"2Pac"}]},
+                {"name":"B","artist":[{"id":"2","name":"The Beatles"},{"id":"3","name":"Björk"}]},
+                {"name":"C","artist":[{"id":"4","name":"The Cure"}]}]}
+            """;
+        Assert.Equal(
+            [new IndexLetter('#', 0), new IndexLetter('B', 1), new IndexLetter('C', 3)],
+            await server.Control.GetArtistIndexAsync(null, CancellationToken.None));
+    }
+
+    /// <summary>
+    /// What was read holds until a scan changes the library, also on a server that tells only the items it scanned
+    /// </summary>
+    /// <param name="scanning">Whether the next poll finds a scan running, which the one after finds ended</param>
+    /// <param name="count">The items scanned at the next poll, 10 at the first</param>
+    /// <param name="lastScan">The end of the last scan at the next poll, not told at the first</param>
+    /// <param name="read">How many times the artists are read</param>
+    [Theory]
+    [InlineData(false, 10, null, 1)]
+    [InlineData(false, 11, null, 2)]
+    [InlineData(false, 10, "2026-01-01T00:00:00Z", 2)]
+    [InlineData(true, 10, null, 3)]
+    public async Task AScanForgetsWhatWasRead(bool scanning, long count, string? lastScan, int read)
+    {
+        await using FakeSubsonic server = await FakeSubsonic.StartAsync();
+        using OpenSubsonicClient client = new OpenSubsonicClient(server.Settings);
+        OpenSubsonicLibrary library = new OpenSubsonicLibrary(
+            client, new ServerCalls("Fake", new Watch<ControlState>(ControlState.Connected)), []);
+        SubsonicScanStatus next = new SubsonicScanStatus { Scanning = scanning, Count = count, LastScan = lastScan };
+        SubsonicScanStatus first = new SubsonicScanStatus { Count = 10 };
+        foreach (SubsonicScanStatus status in new SubsonicScanStatus[] { first, next, next with { Scanning = false } })
+        {
+            await library.TakeScanAsync(status, CancellationToken.None);
+            await library.GetArtistsAsync(0, 10, null, null, CancellationToken.None);
+        }
+        Assert.Equal(read, server.Of("getArtists").Count);
+    }
+
+    /// <summary>
     /// The letters of the albums are found without reading the whole list, and are read again once the server scanned
     /// its files
     /// </summary>
@@ -177,6 +274,9 @@ public sealed class OpenSubsonicControlTests
         server.Answers["search3"] = _ => """ "searchResult3":{"album":[{"id":"a2"},{"id":"other"}]} """;
         ArtistDetail artist = await server.Control.GetArtistAsync("artist:r", 0, 10, CancellationToken.None);
         Assert.Equal("Two", Assert.Single(artist.Albums.Items).Title);
+        server.Answers["search3"] = _ => "\"searchResult3\":{}";
+        artist = await server.Control.GetArtistAsync("artist:r", 0, 10, CancellationToken.None);
+        Assert.Equal(["One", "Two"], artist.Albums.Items.Select(album => album.Title));
         await server.Control.GetNewMusicAsync(0, 10, CancellationToken.None);
         Assert.Equal("2,5", $"{server.Of("search3")[0].Form["musicFolderId"]}");
         Assert.Equal("2,5", $"{server.Of("getAlbumList2")[0].Form["musicFolderId"]}");
@@ -230,14 +330,7 @@ public sealed class OpenSubsonicControlTests
             "internetRadioStations":{"internetRadioStation":[
                 {"id":"r","name":"Radio","streamUrl":"{{new Uri(radio.Address, path)}}"}]}
             """;
-        Session session = await server.ConnectAsync();
-        await server.Control.PlayAsync("p", new ItemPlay("station:r", ItemAction.PlayNow), CancellationToken.None);
-        SessionCommand? command;
-        do
-            command = await session.Commands.NextAsync(CancellationToken.None);
-        while (command is not SessionCommand.Start);
-
-        ITrackFile file = Assert.IsType<FileOrigin>(((SessionCommand.Start)command).Track.Origin).File;
+        ITrackFile file = (await server.PlayAsync(new ItemPlay("station:r", ItemAction.PlayNow))).File;
         if (!plays)
         {
             await Assert.ThrowsAsync<InvalidDataException>(() => file.OpenAsync(0, CancellationToken.None));
@@ -247,6 +340,20 @@ public sealed class OpenSubsonicControlTests
         await using Stream sound = (await file.OpenAsync(0, CancellationToken.None)).Audio;
         using StreamReader reader = new StreamReader(sound);
         Assert.Equal("sound", await reader.ReadToEndAsync());
+    }
+
+    /// <summary>
+    /// The file comes as it is on the server, which would convert it for a program that does not say so
+    /// </summary>
+    [Fact]
+    public async Task TheFileOfATrackIsNotConverted()
+    {
+        await using FakeSubsonic server = await FakeSubsonic.StartAsync();
+        await server.WaitAsync();
+        server.Answers["getSong"] = _ => """ "song":{"id":"7","title":"Song","duration":60} """;
+        await server.AskFileAsync("track:7");
+        IFormCollection asked = Assert.Single(server.Of("stream")).Form;
+        Assert.Equal(("7", "raw"), ($"{asked["id"]}", $"{asked["format"]}"));
     }
 
     /// <summary>
@@ -261,7 +368,26 @@ public sealed class OpenSubsonicControlTests
             """ "playlist":{"id":"1","name":"Mine","entry":[{"id":"x"},{"id":"y"},{"id":"x"},{"id":"z"}]} """;
         await server.Control.EditPlaylistAsync(
             new PlaylistEdit.MoveTrack(3, 1) { PlaylistRef = "playlist:1" }, CancellationToken.None);
-        Assert.Equal("x,z,y,x", $"{Assert.Single(server.Of("createPlaylist")).Form["songId"]}");
+        IFormCollection written = Assert.Single(server.Of("createPlaylist")).Form;
+        Assert.Equal(("1", "x,z,y,x"), ($"{written["playlistId"]}", $"{written["songId"]}"));
+        Assert.False(written.ContainsKey("name"));
+    }
+
+    /// <summary>
+    /// A playlist is read again after a change, also when the server tells the same time of it
+    /// </summary>
+    [Fact]
+    public async Task AChangedPlaylistIsReadAgain()
+    {
+        await using FakeSubsonic server = await FakeSubsonic.StartAsync();
+        await server.WaitAsync();
+        server.Answers["getPlaylists"] = _ => """ "playlists":{"playlist":[{"id":"1","changed":"now"}]} """;
+        server.Answers["getPlaylist"] = _ => """ "playlist":{"id":"1","changed":"now","entry":[{"id":"x"}]} """;
+        await server.Control.GetPlaylistAsync("playlist:1", 0, 10, CancellationToken.None);
+        await server.Control.EditPlaylistAsync(
+            new PlaylistEdit.RemoveTrack(0) { PlaylistRef = "playlist:1" }, CancellationToken.None);
+        await server.Control.GetPlaylistAsync("playlist:1", 0, 10, CancellationToken.None);
+        Assert.Equal(2, server.Of("getPlaylist").Count);
     }
 
     /// <summary>
@@ -277,12 +403,12 @@ public sealed class OpenSubsonicControlTests
         foreach (string? renamed in new string?[] { null, "playlist:2" })
         {
             ControlException error = await Assert.ThrowsAsync<ControlException>(
-                () => LibraryLists.CheckFreeAsync(server.Control, "Mine", renamed, CancellationToken.None));
+                () => server.Control.CheckPlaylistNameAsync("Mine", renamed, CancellationToken.None));
             Assert.Equal(ControlErrorKind.PlaylistExists, error.Kind);
         }
 
-        await LibraryLists.CheckFreeAsync(server.Control, "Mine", "playlist:1", CancellationToken.None);
-        await LibraryLists.CheckFreeAsync(server.Control, "New", null, CancellationToken.None);
+        await server.Control.CheckPlaylistNameAsync("Mine", "playlist:1", CancellationToken.None);
+        await server.Control.CheckPlaylistNameAsync("New", null, CancellationToken.None);
     }
 
     /// <summary>
@@ -335,7 +461,8 @@ public sealed class OpenSubsonicControlTests
     }
 
     /// <summary>
-    /// A track counts as played once half of it was heard: before, the server only knows that it is playing
+    /// A track counts as played once half of it was heard: before, the server only knows that it is playing. A server
+    /// that failed to take it is told again.
     /// </summary>
     [Fact]
     public async Task ATrackCountsAsPlayedOnceHalfOfItWasHeard()
@@ -344,10 +471,20 @@ public sealed class OpenSubsonicControlTests
         await server.WaitAsync();
         server.Answers["getSong"] = _ =>
             """ "song":{"id":"x","title":"X","duration":60,"starred":"2026-01-01T00:00:00Z"} """;
-        await server.HearAsync(new ItemPlay("track:x", ItemAction.PlayNow), 12, 24, 36, 48);
-        await FakeSubsonic.UntilAsync(() => server.Of("scrobble").Count == 2);
-        Assert.Equal(["false", "true"], server.Of("scrobble").Select(request => $"{request.Form["submission"]}"));
-        Assert.True(server.Control.Snapshot("p")!.NowPlaying!.Favorite);
+        int submitted = 0;
+        server.Answers["scrobble"] = request =>
+            request.Form["submission"] == "true" && ++submitted == 1 ? throw new IOException() : "\"done\":true";
+        Session session = await server.HearAsync(new ItemPlay("track:x", ItemAction.PlayNow), 12, 24);
+        // The progresses are told in order: once the favorite is read, those that follow leave the start behind
+        await FakeSubsonic.UntilAsync(() => server.Control.Snapshot("p")!.NowPlaying!.Favorite == true);
+        await Task.Delay(100);
+        Assert.Equal(["false"], Submissions());
+        FakeSubsonic.Heard(session, 36, 48, 59);
+        await FakeSubsonic.UntilAsync(() => server.Of("scrobble").Count == 3);
+        await Task.Delay(100);
+        Assert.Equal(["false", "true", "true"], Submissions());
+
+        IEnumerable<string> Submissions() => server.Of("scrobble").Select(request => $"{request.Form["submission"]}");
     }
 
     #endregion

@@ -69,6 +69,33 @@ internal abstract class FakeMusicServer : IAsyncDisposable
             .ConnectAsync(CancellationToken.None);
 
     /// <summary>
+    /// Plays an item on a player
+    /// </summary>
+    /// <param name="play">The item</param>
+    /// <returns>The session of the player, with the file its engine is told to start</returns>
+    public async Task<(Session Session, ITrackFile File)> PlayAsync(ItemPlay play)
+    {
+        Session session = await this.ConnectAsync();
+        await this.Control.PlayAsync("p", play, CancellationToken.None);
+        SessionCommand? command;
+        do
+            command = await session.Commands.NextAsync(CancellationToken.None);
+        while (command is not SessionCommand.Start);
+
+        return (session, Assert.IsType<FileOrigin>(((SessionCommand.Start)command).Track.Origin).File);
+    }
+
+    /// <summary>
+    /// Has an engine ask for the file of a track, which this server answers without audio
+    /// </summary>
+    /// <param name="trackRef">The reference of the track</param>
+    public async Task AskFileAsync(string trackRef)
+    {
+        ITrackFile file = (await this.PlayAsync(new ItemPlay(trackRef, ItemAction.PlayNow))).File;
+        await Assert.ThrowsAsync<InvalidDataException>(() => file.OpenAsync(0, CancellationToken.None));
+    }
+
+    /// <summary>
     /// Plays an item on a player whose engine then hears its first track
     /// </summary>
     /// <param name="play">The item</param>
@@ -76,21 +103,27 @@ internal abstract class FakeMusicServer : IAsyncDisposable
     /// <returns>The session of the player</returns>
     public async Task<Session> HearAsync(ItemPlay play, params uint[] seconds)
     {
-        Session session = await this.ConnectAsync();
-        await this.Control.PlayAsync("p", play, CancellationToken.None);
-        while (await session.Commands.NextAsync(CancellationToken.None) is not SessionCommand.Start)
-        {
-        }
+        Session session = (await this.PlayAsync(play)).Session;
         // The start is carried out once the engine asks for the command after it
         _ = session.Commands.NextAsync(CancellationToken.None).AsTask();
         session.Reports.Send(new SessionEvent(SessionEventKind.Started), new PlaybackReport());
+        Heard(session, seconds);
+        return session;
+    }
+
+    /// <summary>
+    /// The engine of a player goes on with its track
+    /// </summary>
+    /// <param name="session">The session of the player</param>
+    /// <param name="seconds">The seconds heard at each report of the engine</param>
+    public static void Heard(Session session, params uint[] seconds)
+    {
         foreach (uint heard in seconds)
         {
             session.Reports.Send(
                 new SessionEvent(SessionEventKind.Status),
                 new PlaybackReport { HeardMs = heard * 1000, ElapsedMs = heard * 1000 });
         }
-        return session;
     }
 
     /// <inheritdoc/>

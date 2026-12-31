@@ -2154,6 +2154,9 @@
   <data name="errors.codes.credentials_refused" xml:space="preserve">
     <value>Il server ha rifiutato l'utente o la password.</value>
   </data>
+  <data name="errors.codes.login_unsupported" xml:space="preserve">
+    <value>Il server non accetta questo tipo di accesso.</value>
+  </data>
   <data name="errors.codes.certificate_refused" xml:space="preserve">
     <value>Il certificato del server non è riconosciuto.</value>
   </data>

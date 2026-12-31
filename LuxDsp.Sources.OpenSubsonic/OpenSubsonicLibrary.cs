@@ -101,14 +101,15 @@ internal sealed class OpenSubsonicLibrary : IServerLibrary
     #region Public methods
 
     /// <summary>
-    /// Forgets what was read when the library changed. The server refuses every list restricted to a music library it
+    /// Forgets what was read when the library changed: a scan runs, ended, or left another count, which is all that a
+    /// server without the time of its last scan tells. The server refuses every list restricted to a music library it
     /// no longer has, and scans its files when it loses one: the lists go on with the others of the settings.
     /// </summary>
     /// <param name="status">The state of the scan</param>
     /// <param name="cancellationToken">Stops the request</param>
     public async Task TakeScanAsync(SubsonicScanStatus status, CancellationToken cancellationToken)
     {
-        if (this._scan is not null && !status.Scanning && status.LastScan == this._scan.LastScan)
+        if (!status.Scanning && status == this._scan)
             return;
 
         if (this._chosen.Count > 0)
@@ -255,8 +256,9 @@ internal sealed class OpenSubsonicLibrary : IServerLibrary
     public async Task<IReadOnlyList<IndexLetter>> GetArtistIndexAsync(
         LibrarySort? sort, CancellationToken cancellationToken)
     {
-        IReadOnlyList<SubsonicArtist> artists = await this.ReadArtistsAsync(cancellationToken);
-        return LibraryLists.LettersOf(artists.Select(artist => artist.SortName ?? artist.Name));
+        IReadOnlyList<SubsonicIndex> letters = await this.ReadArtistLettersAsync(cancellationToken);
+        return IndexLetter.FromCounts(
+            letters.Select(letter => new KeyValuePair<string, int>(letter.Name ?? "", letter.Items?.Count ?? 0)));
     }
 
     /// <summary>
@@ -538,36 +540,46 @@ internal sealed class OpenSubsonicLibrary : IServerLibrary
     {
         LibraryRef playlist = LibraryRef.Parse(edit.PlaylistRef, LibraryKeys.Playlist);
         Parameter id = new Parameter("playlistId", playlist.Id);
-        switch (edit)
+        try
         {
-            case PlaylistEdit.Rename rename:
-                await this.CallAsync("updatePlaylist", cancellationToken, id, new Parameter("name", rename.Name));
-                break;
-            case PlaylistEdit.Delete:
-                await this.CallAsync("deletePlaylist", cancellationToken, new Parameter("id", playlist.Id));
-                break;
-            case PlaylistEdit.MoveTrack move:
-                SubsonicPlaylist opened = await this.ReadPlaylistAsync(playlist, cancellationToken);
-                List<string> order = [.. (opened.Entry ?? []).Select(song => song.Id)];
-                if (move.From < 0 || move.From >= order.Count || move.To < 0 || move.To >= order.Count)
-                    throw new ControlException(ControlErrorKind.NotFound, $"{playlist.Term} has {order.Count} tracks");
-                string moved = order[move.From];
-                order.RemoveAt(move.From);
-                order.Insert(move.To, moved);
-                await this.CallAsync("createPlaylist", cancellationToken, [id, .. Songs("songId", order)]);
-                break;
-            case PlaylistEdit.RemoveTrack remove:
-                await this.CallAsync(
-                    "updatePlaylist", cancellationToken, id, new Parameter("songIndexToRemove", $"{remove.Index}"));
-                break;
-            case PlaylistEdit.AddTracks add:
-                IReadOnlyList<SubsonicSong> songs = await this.GetSongsAsync(
-                    LibraryKeys.ParseAdded(add), cancellationToken);
-                await this.CallAsync(
-                    "updatePlaylist", cancellationToken, [id, .. Songs("songIdToAdd", songs.Select(song => song.Id))]);
-                break;
-            default:
-                throw LibraryLists.NotEdited(edit);
+            switch (edit)
+            {
+                case PlaylistEdit.Rename rename:
+                    await this.CallAsync("updatePlaylist", cancellationToken, id, new Parameter("name", rename.Name));
+                    break;
+                case PlaylistEdit.Delete:
+                    await this.CallAsync("deletePlaylist", cancellationToken, new Parameter("id", playlist.Id));
+                    break;
+                case PlaylistEdit.MoveTrack move:
+                    SubsonicPlaylist opened = await this.ReadPlaylistAsync(playlist, cancellationToken);
+                    List<string> order = [.. (opened.Entry ?? []).Select(song => song.Id)];
+                    if (move.From < 0 || move.From >= order.Count || move.To < 0 || move.To >= order.Count)
+                        throw new ControlException(
+                            ControlErrorKind.NotFound, $"{playlist.Term} has {order.Count} tracks");
+                    string moved = order[move.From];
+                    order.RemoveAt(move.From);
+                    order.Insert(move.To, moved);
+                    await this.CallAsync("createPlaylist", cancellationToken, [id, .. Songs("songId", order)]);
+                    break;
+                case PlaylistEdit.RemoveTrack remove:
+                    await this.CallAsync(
+                        "updatePlaylist", cancellationToken, id, new Parameter("songIndexToRemove", $"{remove.Index}"));
+                    break;
+                case PlaylistEdit.AddTracks add:
+                    IReadOnlyList<SubsonicSong> songs = await this.GetSongsAsync(
+                        LibraryKeys.ParseAdded(add), cancellationToken);
+                    await this.CallAsync(
+                        "updatePlaylist",
+                        cancellationToken,
+                        [id, .. Songs("songIdToAdd", songs.Select(song => song.Id))]);
+                    break;
+                default:
+                    throw LibraryLists.NotEdited(edit);
+            }
+        }
+        finally
+        {
+            this._opened = null;
         }
     }
 
@@ -691,13 +703,18 @@ internal sealed class OpenSubsonicLibrary : IServerLibrary
     /// </summary>
     /// <param name="cancellationToken">Stops the request</param>
     /// <returns>The artists</returns>
-    private Task<IReadOnlyList<SubsonicArtist>> ReadArtistsAsync(CancellationToken cancellationToken)
+    private async Task<IReadOnlyList<SubsonicArtist>> ReadArtistsAsync(CancellationToken cancellationToken) =>
+        [.. (await this.ReadArtistLettersAsync(cancellationToken)).SelectMany(letter => letter.Items ?? [])];
+
+    /// <summary>
+    /// All the artists under the letters of the server, which leaves out the articles it knows
+    /// </summary>
+    /// <param name="cancellationToken">Stops the request</param>
+    /// <returns>The letters, in the order of the server</returns>
+    private Task<IReadOnlyList<SubsonicIndex>> ReadArtistLettersAsync(CancellationToken cancellationToken)
     {
-        return this._memory.GetAsync<IReadOnlyList<SubsonicArtist>>("artists", async () =>
-        {
-            SubsonicResult result = await this.CallAsync("getArtists", cancellationToken, this._folders);
-            return [.. (result.Response.Artists?.Index ?? []).SelectMany(index => index.Items ?? [])];
-        });
+        return this._memory.GetAsync<IReadOnlyList<SubsonicIndex>>("artists", async () =>
+            (await this.CallAsync("getArtists", cancellationToken, this._folders)).Response.Artists?.Index ?? []);
     }
 
     /// <summary>
@@ -723,11 +740,11 @@ internal sealed class OpenSubsonicLibrary : IServerLibrary
             if (this._folders.Length == 0)
                 return genres;
 
-            IReadOnlyList<Page<SubsonicAlbum>> albums = await LibraryLists.EachAsync(
+            IReadOnlyList<SubsonicResult> albums = await LibraryLists.EachAsync(
                 genres,
-                (genre, token) => this.ReadAlbumsAsync("byGenre", 0, 0, token, new Parameter("genre", genre)),
+                (genre, token) => this.ListAlbumsAsync("byGenre", 0, 1, token, new Parameter("genre", genre)),
                 cancellationToken);
-            return [.. genres.Where((_, index) => albums[index].Total > 0)];
+            return [.. genres.Where((_, index) => albums[index].Response.AlbumList2?.Items?.Count > 0)];
         });
     }
 
@@ -766,14 +783,39 @@ internal sealed class OpenSubsonicLibrary : IServerLibrary
     /// </summary>
     /// <param name="type">The type of the list</param>
     /// <param name="offset">The index of the first album</param>
-    /// <param name="count">Most albums returned; none for the total alone</param>
-    /// <param name="cancellationToken">Stops the request</param>
+    /// <param name="count">Most albums returned</param>
+    /// <param name="cancellationToken">Stops the requests</param>
     /// <param name="parameters">What the type takes</param>
     /// <returns>The page</returns>
     private async Task<Page<SubsonicAlbum>> ReadAlbumsAsync(
         string type, int offset, int count, CancellationToken cancellationToken, params Parameter[] parameters)
     {
-        SubsonicResult result = await this.CallAsync(
+        SubsonicResult result = await this.ListAlbumsAsync(type, offset, count, cancellationToken, parameters);
+        IReadOnlyList<SubsonicAlbum> albums = result.Response.AlbumList2?.Items ?? [];
+        // What the user plays and likes changes these lists at any time
+        string? list = type is "recent" or "starred"
+            ? null
+            : $"albums:{type}:{string.Join(':', parameters.Select(parameter => parameter.Value))}";
+        int total = result.Total ?? await this.TotalAsync(list, offset, count, albums.Count, async (index, most) =>
+        {
+            SubsonicResult part = await this.ListAlbumsAsync(type, index, most, cancellationToken, parameters);
+            return part.Response.AlbumList2?.Items?.Count ?? 0;
+        });
+        return new Page<SubsonicAlbum>(offset, total, albums);
+    }
+
+    /// <summary>
+    /// Asks a list of albums of the server
+    /// </summary>
+    /// <param name="type">The type of the list</param>
+    /// <param name="offset">The index of the first album</param>
+    /// <param name="count">Most albums returned</param>
+    /// <param name="cancellationToken">Stops the request</param>
+    /// <param name="parameters">What the type takes</param>
+    /// <returns>The answer, with the total when the server tells it</returns>
+    private Task<SubsonicResult> ListAlbumsAsync(
+        string type, int offset, int count, CancellationToken cancellationToken, params Parameter[] parameters) =>
+        this.CallAsync(
             "getAlbumList2",
             cancellationToken,
             [
@@ -783,9 +825,6 @@ internal sealed class OpenSubsonicLibrary : IServerLibrary
                 .. parameters,
                 .. this._folders,
             ]);
-        IReadOnlyList<SubsonicAlbum> albums = result.Response.AlbumList2?.Items ?? [];
-        return new Page<SubsonicAlbum>(offset, result.Total ?? offset + albums.Count, albums);
-    }
 
     /// <summary>
     /// An album with its songs
@@ -799,7 +838,7 @@ internal sealed class OpenSubsonicLibrary : IServerLibrary
 
     /// <summary>
     /// An artist with its albums. The server gives those of every music library: with chosen ones, the albums stay that
-    /// a search of the name of the artist finds in them.
+    /// a search of the name of the artist finds in them. A name the search cannot find leaves all of them.
     /// </summary>
     /// <param name="id">The id of the artist</param>
     /// <param name="cancellationToken">Stops the requests</param>
@@ -823,7 +862,9 @@ internal sealed class OpenSubsonicLibrary : IServerLibrary
             read += page.Count;
         }
         while (page.Count == MaxPage);
-        return artist with { Album = [.. artist.Album.Where(album => chosen.Contains(album.Id))] };
+        return chosen.Count == 0
+            ? artist
+            : artist with { Album = [.. artist.Album.Where(album => chosen.Contains(album.Id))] };
     }
 
     /// <summary>
@@ -903,8 +944,7 @@ internal sealed class OpenSubsonicLibrary : IServerLibrary
     }
 
     /// <summary>
-    /// A page of what a search finds, with the total the server does not tell: the last page has it, and the others
-    /// take it from the first item that is missing, found once by doubling and halving its index until a page holds it
+    /// A page of what a search finds, with the total the server does not tell
     /// </summary>
     /// <typeparam name="TFound">What the server finds</typeparam>
     /// <typeparam name="T">What the page holds</typeparam>
@@ -926,18 +966,39 @@ internal sealed class OpenSubsonicLibrary : IServerLibrary
         CancellationToken cancellationToken)
     {
         IReadOnlyList<TFound> found = items(await this.FindAsync(kind, text, offset, count, cancellationToken)) ?? [];
-        int known = found.Count > 0 ? offset + found.Count : 0;
-        int total = found.Count < count && (found.Count > 0 || offset == 0)
-            ? known
-            : await this._memory.GetAsync($"total:{kind}:{text}", CountAsync);
+        int total = await this.TotalAsync($"{kind}:{text}", offset, count, found.Count, async (index, most) =>
+            items(await this.FindAsync(kind, text, index, most, cancellationToken))?.Count ?? 0);
         return new Page<TFound>(offset, total, found).Map(map);
+    }
+
+    /// <summary>
+    /// The total of a list the server does not tell: the last page has it, and the others take it from the first item
+    /// that is missing, found by doubling and halving its index until a page holds it
+    /// </summary>
+    /// <param name="list">
+    /// What the list is, whose total is found once; <see langword="null"/> for one that changes while the library does
+    /// not
+    /// </param>
+    /// <param name="offset">The index of the first item of a page</param>
+    /// <param name="count">Most items of the page</param>
+    /// <param name="found">The items of the page</param>
+    /// <param name="countAt">Counts the items from an index, up to a number</param>
+    /// <returns>The total</returns>
+    private async Task<int> TotalAsync(
+        string? list, int offset, int count, int found, Func<int, int, Task<int>> countAt)
+    {
+        int known = found > 0 ? offset + found : 0;
+        if (found < count && (found > 0 || offset == 0))
+            return known;
+
+        return list is null ? await CountAsync() : await this._memory.GetAsync($"total:{list}", CountAsync);
 
         async Task<int> CountAsync()
         {
             // The items before low exist, the one before high does not
             int low = known;
             int high = low + MaxPage;
-            while (await CountAtAsync(high - 1, 1) > 0)
+            while (await countAt(high - 1, 1) > 0)
             {
                 low = high;
                 high *= 2;
@@ -945,16 +1006,13 @@ internal sealed class OpenSubsonicLibrary : IServerLibrary
             while (high - low > MaxPage)
             {
                 int middle = low + (high - low) / 2;
-                if (await CountAtAsync(middle - 1, 1) > 0)
+                if (await countAt(middle - 1, 1) > 0)
                     low = middle;
                 else
                     high = middle;
             }
-            return low + await CountAtAsync(low, high - low);
+            return low + await countAt(low, high - low);
         }
-
-        async Task<int> CountAtAsync(int index, int most) =>
-            items(await this.FindAsync(kind, text, index, most, cancellationToken))?.Count ?? 0;
     }
 
     /// <summary>

@@ -32,6 +32,11 @@ internal sealed class OpenSubsonicClient : IDisposable
     private const string Version = "1.16.1";
 
     /// <summary>
+    /// The error of a wrong user or password
+    /// </summary>
+    private const int WrongCredentials = 40;
+
+    /// <summary>
     /// The error of an item that does not exist
     /// </summary>
     private const int NotFound = 70;
@@ -103,7 +108,8 @@ internal sealed class OpenSubsonicClient : IDisposable
     /// <param name="parameters">Its parameters</param>
     /// <returns>The answer</returns>
     /// <exception cref="HttpRequestException">
-    /// The server cannot be reached or failed, or refused the credentials: status 401
+    /// The server cannot be reached or failed, or refused the credentials: status 401, with a
+    /// <see cref="NotSupportedException"/> inside when it does not take a login of this kind
     /// </exception>
     /// <exception cref="InvalidDataException">The server refused the method</exception>
     /// <exception cref="ControlException">No such item: <see cref="ControlErrorKind.NotFound"/></exception>
@@ -196,8 +202,10 @@ internal sealed class OpenSubsonicClient : IDisposable
         string message = $"{method}: {read.Error?.Message ?? "no reason"}";
         throw read.Error?.Code switch
         {
-            // Wrong credentials and the kinds of authentication the server does not take for the user
-            >= 40 and <= 44 => new HttpRequestException(message, null, HttpStatusCode.Unauthorized),
+            WrongCredentials => new HttpRequestException(message, null, HttpStatusCode.Unauthorized),
+            // The kinds of authentication the server does not take for the user
+            >= 41 and <= 44 => new HttpRequestException(
+                message, new NotSupportedException(message), HttpStatusCode.Unauthorized),
             NotFound => new ControlException(ControlErrorKind.NotFound, message),
             _ => new InvalidDataException(message),
         };

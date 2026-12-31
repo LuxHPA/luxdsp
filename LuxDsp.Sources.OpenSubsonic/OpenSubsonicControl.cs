@@ -194,6 +194,7 @@ internal sealed class OpenSubsonicControl : MusicServerControl
                 new Parameter(
                     "time", listening.StartedAt.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture)),
                 new Parameter("submission", "true"));
+            this._played[listening.PlayerId] = listening.StartedAt;
         }
     }
 
