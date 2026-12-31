@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-using System.Globalization;
+using LuxDsp.Control;
 using System.Text;
 
 namespace LuxDsp.Sources.Jellyfin;
@@ -220,12 +220,11 @@ internal sealed record JellyfinSortKey(string Name, Func<JellyfinItem, object?> 
             return null;
 
         StringBuilder clean = new StringBuilder(name.Length);
-        foreach (char letter in name.Normalize(NormalizationForm.FormD))
+        foreach (char letter in LibraryLists.WithoutAccents(name))
         {
             if (char.IsLetterOrDigit(letter))
                 clean.Append(char.ToLowerInvariant(letter));
-            else if (char.GetUnicodeCategory(letter) != UnicodeCategory.NonSpacingMark
-                && clean.Length > 0 && clean[^1] != ' ')
+            else if (clean.Length > 0 && clean[^1] != ' ')
                 clean.Append(' ');
         }
         return clean.ToString().TrimEnd();

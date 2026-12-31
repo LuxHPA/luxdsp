@@ -1,6 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using System.Globalization;
+using System.Text;
+
 namespace LuxDsp.Control;
 
 /// <summary>
@@ -89,17 +92,34 @@ public static class LibraryLists
     }
 
     /// <summary>
-    /// The items whose name holds a text
+    /// The items whose name holds a text, whatever the case and the accents of either
     /// </summary>
     /// <typeparam name="T">The items</typeparam>
     /// <param name="items">The items</param>
     /// <param name="name">The name of an item</param>
     /// <param name="filter">The text; <see langword="null"/> for all the items</param>
     /// <returns>The items</returns>
-    public static IReadOnlyList<T> Holding<T>(IReadOnlyList<T> items, Func<T, string?> name, string? filter) =>
-        filter is null
-            ? items
-            : [.. items.Where(item => name(item)?.Contains(filter, StringComparison.OrdinalIgnoreCase) == true)];
+    public static IReadOnlyList<T> Holding<T>(IReadOnlyList<T> items, Func<T, string?> name, string? filter)
+    {
+        if (filter is null)
+            return items;
+
+        string text = WithoutAccents(filter);
+        return
+        [
+            .. items.Where(item => name(item) is string known
+                && WithoutAccents(known).Contains(text, StringComparison.OrdinalIgnoreCase)),
+        ];
+    }
+
+    /// <summary>
+    /// A text with its letters without accents, by the culture data of the system
+    /// </summary>
+    /// <param name="text">The text</param>
+    /// <returns>The text, decomposed</returns>
+    public static string WithoutAccents(string text) => string.Concat(
+        text.Normalize(NormalizationForm.FormD)
+            .Where(letter => char.GetUnicodeCategory(letter) != UnicodeCategory.NonSpacingMark));
 
     /// <summary>
     /// Where each initial letter starts in a list of names

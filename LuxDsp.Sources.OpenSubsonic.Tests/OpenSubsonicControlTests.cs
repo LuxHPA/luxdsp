@@ -272,6 +272,27 @@ public sealed class OpenSubsonicControlTests
     }
 
     /// <summary>
+    /// A filter finds the names whatever the case and the accents of either
+    /// </summary>
+    /// <param name="filter">The filter</param>
+    [Theory]
+    [InlineData("bjork")]
+    [InlineData("BJÖRK")]
+    [InlineData("björk")]
+    public async Task AFilterIgnoresTheAccents(string filter)
+    {
+        await using FakeSubsonic server = await FakeSubsonic.StartAsync();
+        await server.WaitAsync();
+        server.Answers["getPlaylists"] = _ =>
+            """
+            "playlists":{"playlist":[
+                {"id":"1","name":"Best of Björk"},{"id":"2","name":"Bjork live"},{"id":"3","name":"Mine"}]}
+            """;
+        Page<Playlist> found = await server.Control.GetPlaylistsAsync(0, 10, null, filter, CancellationToken.None);
+        Assert.Equal(["Best of Björk", "Bjork live"], found.Items.Select(playlist => playlist.Name));
+    }
+
+    /// <summary>
     /// The queue is saved with its songs only, the stations left out; without songs no playlist is created
     /// </summary>
     [Fact]
