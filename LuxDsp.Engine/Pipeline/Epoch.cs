@@ -1273,7 +1273,8 @@ internal sealed class Epoch
     }
 
     /// <summary>
-    /// The output of the chain on its way to the player: what the player has not taken yet waits here, up to one chunk
+    /// The output of the chain on its way to the player: what the player has not taken yet waits here, less than two
+    /// chunks
     /// </summary>
     private sealed class Delivery
     {

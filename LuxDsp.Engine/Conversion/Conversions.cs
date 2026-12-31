@@ -30,9 +30,8 @@ internal abstract record ChainBackend
     private static readonly Quality[] s_referenceQualities = [.. s_doubleQualities, Quality.DoubleDouble];
 
     /// <summary>
-    /// The qualities of <see cref="s_fastQualities"/>, <see cref="s_doubleQualities"/> and
-    /// <see cref="s_referenceQualities"/> without <c>rate -q</c>, their first, which does not filter the 1-bit input of
-    /// DSD sources
+    /// The qualities of <see cref="s_fastQualities"/> that filter the 1-bit input of DSD sources: all but the first,
+    /// <c>rate -q</c>
     /// </summary>
     private static readonly Quality[] s_fastDsdQualities = s_fastQualities.Skip(1).ToArray();
 

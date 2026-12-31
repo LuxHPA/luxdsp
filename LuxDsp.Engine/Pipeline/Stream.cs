@@ -11,7 +11,7 @@ namespace LuxDsp.Engine.Pipeline;
 /// <summary>
 /// What a stream reports to the playback actor. An event that carries an acknowledgement waits for the actor:
 /// <see cref="TaskCompletionSource.TrySetResult()"/> acknowledges it, <see cref="TaskCompletionSource.TrySetCanceled()"/>
-/// drops it.
+/// ends the stream with a failure.
 /// </summary>
 internal abstract record StreamEvent
 {
@@ -56,7 +56,7 @@ internal abstract record StreamEvent
     public sealed record SwapRefused(WireU64 Epoch) : StreamEvent;
 
     /// <summary>
-    /// The first epoch's player holds enough audio to start
+    /// The player holds enough audio to start, in the first epoch that gets that far
     /// </summary>
     public sealed record Buffered : StreamEvent;
 
@@ -500,8 +500,6 @@ internal sealed class Stream
         ulong discard = 0;
         bool swapping = true;
         bool feeding = true;
-        TaskCompletionSource<bool> buffered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        TaskCompletionSource<bool>? bufferedSender = buffered;
         bool waitingBuffered = true;
         Task<bool>? feedWait = null;
         Task<bool>? swapWait = null;
@@ -515,6 +513,10 @@ internal sealed class Stream
             await this.SendAsync(new StreamEvent.Prepared(this._epoch, this._plan.Output, start, command, ready));
             await this.WaitAsync(ready);
             using CancellationTokenSource epochCancel = CancellationTokenSource.CreateLinkedTokenSource(this._cancel);
+            // An epoch left before its player held enough passes the wait on to the next
+            TaskCompletionSource<bool>? buffered = waitingBuffered
+                ? new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously)
+                : null;
             Task<EpochOutcome> run = new Epoch
             {
                 Command = command,
@@ -525,12 +527,11 @@ internal sealed class Stream
                 Number = this._epoch,
                 StartPosition = startPosition,
                 Discard = discard,
-                Buffered = bufferedSender,
+                Buffered = buffered,
                 Meters = this._meters,
                 Logger = this._logger,
                 Cancel = epochCancel.Token,
             }.RunAsync();
-            bufferedSender = null;
             try
             {
                 while (true)
@@ -544,7 +545,7 @@ internal sealed class Stream
                     if (feeding)
                         branches.Add(feedWait!);
                     if (waitingBuffered)
-                        branches.Add(buffered.Task);
+                        branches.Add(buffered!.Task);
                     if (swapping)
                         branches.Add(swapWait!);
                     await Task.WhenAny(branches);
@@ -562,7 +563,7 @@ internal sealed class Stream
                             await this.SendAsync(fedEvent);
                         continue;
                     }
-                    if (waitingBuffered && buffered.Task.IsCompleted)
+                    if (waitingBuffered && buffered!.Task.IsCompleted)
                     {
                         waitingBuffered = false;
                         if (buffered.Task.Result)
