@@ -993,7 +993,11 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
         await WaitForAsync(() => Task.FromResult(server.Told.Count == 1));
         Assert.Equal([20], server.Told);
         PlayerHandle handle = this.Active("player-level")!.Handle;
-        await WaitForAsync(() => Task.FromResult(handle.DeviceVolume() is null));
+        await WaitForAsync(() =>
+        {
+            handle.Feed(new Notify(), out PendingVolume? held);
+            return Task.FromResult(held is null);
+        });
 
         await this._shutdown.CancelAsync();
         await running;

@@ -343,19 +343,6 @@ internal sealed class PlayerHandle
     }
 
     /// <summary>
-    /// The level the player last took on its device, in this connection or an earlier one, until
-    /// <see cref="PlayerRegistry.ClearDeviceVolumeAsync"/> forgets it
-    /// </summary>
-    /// <returns>The device level; <see langword="null"/> when there is none</returns>
-    public PendingVolume? DeviceVolume()
-    {
-        lock (this._flow.Gate)
-        {
-            return this._flow.PendingVolume;
-        }
-    }
-
-    /// <summary>
     /// Tells the player whether the levels it takes on its device go back to the music server:
     /// <paramref name="returns"/> with an active control of the music server, whose <paramref name="curve"/> gives the
     /// gains of those levels
@@ -426,6 +413,23 @@ internal sealed class PlayerHandle
     {
         Notify notify = wake ?? new Notify();
         return new PlayerFeed(this, this.Subscribe(notify), notify, this._logger);
+    }
+
+    /// <summary>
+    /// A feed as <see cref="Feed(Notify?)"/>, with the level the player last took on its device before it, in this
+    /// connection or an earlier one, until <see cref="PlayerRegistry.ClearDeviceVolumeAsync"/> forgets it. A later
+    /// level is a message of the feed: each comes one way or the other
+    /// </summary>
+    /// <param name="wake">The <see cref="Notify"/> the feed wakes</param>
+    /// <param name="deviceVolume">The device level; <see langword="null"/> when there is none</param>
+    /// <returns>The feed</returns>
+    public PlayerFeed Feed(Notify wake, out PendingVolume? deviceVolume)
+    {
+        lock (this._flow.Gate)
+        {
+            deviceVolume = this._flow.PendingVolume;
+            return this.Feed(wake);
+        }
     }
 
     /// <summary>

@@ -1392,7 +1392,8 @@ public sealed partial class PlayerRegistry
         if (lines is not null)
             this._playerLog(lines);
         // The device gains outlive the connection: they are stored once applied, outside the lock, and published only
-        // once stored, so a source that confirms them cannot clear them before they are written. Without a music server
+        // once stored, so a source that confirms them cannot clear them before they are written. The flow holds them
+        // from the instant they are published, so a session that opens meanwhile gets them once. Without a music server
         // a level has no gain, and nothing is stored
         if (device is not null && message is ControlMessage.DeviceVolumeChanged changed)
         {
@@ -1402,19 +1403,23 @@ public sealed partial class PlayerRegistry
                 gain = device.Flow.VolumeCurve?.GainForVolume(changed.NeutralVolume);
             }
 
-            if (gain is int stored)
+            await device.Flow.VolumeWrites.WaitAsync();
+            try
             {
-                await device.Flow.VolumeWrites.WaitAsync();
-                try
-                {
+                if (gain is int stored)
                     await this.PersistPendingVolumeAsync(playerId, stored, stored);
-                }
-                finally
+                lock (device.Flow.Gate)
                 {
-                    device.Flow.VolumeWrites.Release();
+                    if (gain is int held)
+                        device.Flow.PendingVolume = new PendingVolume(held, held, changed.NeutralVolume);
+                    device.Flow.Recent.Record(message);
+                    device.Events.Send(message);
                 }
             }
-            device.Events.Send(message);
+            finally
+            {
+                device.Flow.VolumeWrites.Release();
+            }
         }
         return disposition;
     }
@@ -1538,7 +1543,8 @@ public sealed partial class PlayerRegistry
 
     /// <summary>
     /// The state change of <see cref="HandleInboundAsync"/>, under the lock that cannot span its awaits. A device
-    /// volume is not published here: <paramref name="device"/> is then the entry whose subscribers get it once stored.
+    /// volume is neither held nor published here: <paramref name="device"/> is then the entry whose flow holds it, and
+    /// whose subscribers get it, once stored.
     /// </summary>
     /// <param name="playerId">The player that sent the message</param>
     /// <param name="generation">The connection it came on</param>
@@ -1690,9 +1696,7 @@ public sealed partial class PlayerRegistry
                     {
                         int gain = curve.GainForVolume(changed.NeutralVolume);
                         entry.Volume = new AppliedVolume(gain, gain, changed.Device, entry.Volume?.PlayerSilence ?? false);
-                        flow.PendingVolume = new PendingVolume(gain, gain, changed.NeutralVolume);
                     }
-                    flow.Recent.Record(message);
                 }
                 return null;
             case ControlMessage.ControlResult result:

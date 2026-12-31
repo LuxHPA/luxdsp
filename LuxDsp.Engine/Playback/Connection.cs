@@ -258,7 +258,7 @@ internal sealed class Connection
         PlayerRegistry registry = this._actor.Registry;
         // Wakes the loop: a message of the player or the end of any other wait
         Notify wake = new Notify();
-        PlayerFeed playerEvents = active.Handle.Feed(wake);
+        PlayerFeed playerEvents = active.Handle.Feed(wake, out PendingVolume? pendingVolume);
         ulong lifecycleSeen = registry.Lifecycle.Current.Version;
         (string? failure, ulong failureSeen) = this._writer.Failure.Current;
         if (failure is not null)
@@ -266,8 +266,6 @@ internal sealed class Connection
 
         (string? volumeError, ulong volumeSeen) = this._musicServerVolume.Failure.Current;
         registry.SetVolumeError(active.Id, active.Generation, volumeError);
-        // Taken after the feed, so a later device volume arrives as a message
-        PendingVolume? pendingVolume = active.Handle.DeviceVolume();
         this._deviceLevel = pendingVolume?.NeutralVolume;
         this._deviceVolumeUnreported = this._deviceLevel is not null;
         if (pendingVolume is PendingVolume pending)
