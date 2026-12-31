@@ -18,11 +18,6 @@ public abstract class InProcessSession : ICommandSource, IReportSink
     /// </summary>
     private readonly Channel<SessionCommand> _commands = Channel.CreateUnbounded<SessionCommand>();
 
-    /// <summary>
-    /// The command the engine took last, until it asks for the next one
-    /// </summary>
-    private SessionCommand? _taken;
-
     #endregion
 
     #region Public methods
@@ -30,17 +25,10 @@ public abstract class InProcessSession : ICommandSource, IReportSink
     /// <inheritdoc/>
     public async ValueTask<SessionCommand?> NextAsync(CancellationToken cancellation)
     {
-        // The engine asks for a command once it has carried out the one before
-        if (this._taken is SessionCommand taken)
-        {
-            this._taken = null;
-            this.CarriedOut(taken);
-        }
-
         while (await this._commands.Reader.WaitToReadAsync(cancellation))
         {
-            if (this._commands.Reader.TryRead(out this._taken))
-                return this._taken;
+            if (this._commands.Reader.TryRead(out SessionCommand? command))
+                return command;
         }
 
         return null;
@@ -97,15 +85,6 @@ public abstract class InProcessSession : ICommandSource, IReportSink
     {
         uint gain = muted ? 0 : (uint)curve.GainForVolume(volume);
         this.Enqueue(new SessionCommand.Volume(gain, gain, volume, false));
-    }
-
-    /// <summary>
-    /// The engine carried out a command: the reports that follow count with it. Called from the loop that sends the
-    /// reports.
-    /// </summary>
-    /// <param name="command">The command</param>
-    protected virtual void CarriedOut(SessionCommand command)
-    {
     }
 
     #endregion

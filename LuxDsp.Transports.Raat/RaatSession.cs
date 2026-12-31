@@ -80,11 +80,6 @@ internal sealed partial class RaatSession : InProcessSession, IVolumeReturn, IRa
     /// </summary>
     private Playback? _playback;
 
-    /// <summary>
-    /// The last start or stop the engine carried out: a report belongs to the track of that command
-    /// </summary>
-    private SessionCommand? _carriedOut;
-
     #endregion
 
     #region Constructor
@@ -127,7 +122,7 @@ internal sealed partial class RaatSession : InProcessSession, IVolumeReturn, IRa
     {
         lock (this._gate)
         {
-            if (this._playback is not Playback playback || this._carriedOut != playback.Command)
+            if (this._playback is not Playback playback || sessionEvent.Track != playback.Request)
                 return;
 
             // The report carries the player clock of this moment, which turns the instant of the Core into one of the player
@@ -196,13 +191,14 @@ internal sealed partial class RaatSession : InProcessSession, IVolumeReturn, IRa
                 ? new SourceFormat.RawDsd((uint)format.SampleRate)
                 : new SourceFormat.Pcm(new PcmLayout((ushort)format.BitsPerSample, (uint)format.SampleRate, (ushort)format.Channels, Endianness.Little));
             Playback playback = new Playback(stream) { Sample = sample, Timestamp = timestamp, Revision = stream.Revision };
-            playback.Command = new SessionCommand.Start(new TrackRequest(
+            TrackRequest request = new TrackRequest(
                 new PushedOrigin(new RaatAudio(stream, sample, next => this.UntilHeard(playback, next), this._logger)),
                 source,
                 Autoplay: false,
-                AwaitsRelease: false));
+                AwaitsRelease: false);
+            playback.Request = request;
             this._playback = playback;
-            this.Enqueue(playback.Command);
+            this.Enqueue(new SessionCommand.Start(request));
         }
     }
 
@@ -253,20 +249,6 @@ internal sealed partial class RaatSession : InProcessSession, IVolumeReturn, IRa
     /// <param name="isPrivate">Whether to make it private</param>
     /// <returns><see langword="false"/> once the session is closed</returns>
     public bool SetPrivate(bool isPrivate) => this._endpoint.SetPrivate(this, isPrivate);
-
-    #endregion
-
-    #region Protected methods
-
-    /// <inheritdoc/>
-    protected override void CarriedOut(SessionCommand command)
-    {
-        lock (this._gate)
-        {
-            if (command is SessionCommand.Start || command == SessionCommand.Stop)
-                this._carriedOut = command;
-        }
-    }
 
     #endregion
 
@@ -406,9 +388,9 @@ internal sealed partial class RaatSession : InProcessSession, IVolumeReturn, IRa
         public RaatStream Stream { get; } = stream;
 
         /// <summary>
-        /// The command that started the track
+        /// The request of the track, which the reports about it carry
         /// </summary>
-        public SessionCommand? Command { get; set; }
+        public TrackRequest? Request { get; set; }
 
         /// <summary>
         /// The sample heard at <see cref="Timestamp"/>, or at the pause
