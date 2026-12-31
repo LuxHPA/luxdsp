@@ -33,6 +33,11 @@ internal sealed class JellyfinClient : ServerClient
     /// </summary>
     private readonly AuthenticationHeaderValue _authorization;
 
+    /// <summary>
+    /// Whether the requests carry the token of a user
+    /// </summary>
+    private readonly bool _loggedIn;
+
     #endregion
 
     #region Constructor
@@ -50,6 +55,7 @@ internal sealed class JellyfinClient : ServerClient
             + $", Version=\"{ClientVersion}\"";
         this._authorization = new AuthenticationHeaderValue(
             "MediaBrowser", token is null ? identity : $"{identity}, Token=\"{Uri.EscapeDataString(token)}\"");
+        this._loggedIn = token is not null;
         this.Http.DefaultRequestHeaders.Authorization = this._authorization;
     }
 
@@ -117,7 +123,8 @@ internal sealed class JellyfinClient : ServerClient
     {
         try
         {
-            await this.SendAsync(HttpMethod.Get, "Users/Me", cancellationToken);
+            using HttpRequestMessage request = this.Request(HttpMethod.Get, "Users/Me");
+            using HttpResponseMessage response = await base.SendAsync(request, cancellationToken);
         }
         catch (HttpRequestException error)
         {
@@ -166,6 +173,34 @@ internal sealed class JellyfinClient : ServerClient
         {
             socket.Dispose();
             throw;
+        }
+    }
+
+    #endregion
+
+    #region Protected methods
+
+    /// <inheritdoc/>
+    /// <exception cref="HttpRequestException">
+    /// The server refused the request; with status 401 the token, and with 403 what the user has no permission for
+    /// </exception>
+    /// <remarks>
+    /// The server answers 401 also for a library or a deletion the user has no permission for
+    /// </remarks>
+    protected override async Task<HttpResponseMessage> SendAsync(
+        HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await base.SendAsync(request, cancellationToken);
+        }
+        catch (HttpRequestException error)
+        {
+            if (error.StatusCode != HttpStatusCode.Unauthorized || !this._loggedIn)
+                throw;
+
+            await this.CheckAccessAsync(cancellationToken);
+            throw new HttpRequestException("the user has no permission", error, HttpStatusCode.Forbidden);
         }
     }
 

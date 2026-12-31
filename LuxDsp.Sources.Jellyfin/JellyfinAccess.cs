@@ -47,23 +47,13 @@ public static class JellyfinAccess
         JellyfinServer server, CancellationToken cancellationToken) =>
         AskAsync(server, null, async (client, token) =>
         {
-            try
-            {
-                JellyfinQuickConnect started = await client.PostAsync(
-                    "QuickConnect/Initiate",
-                    new JellyfinSecret(""),
-                    JellyfinJsonContext.Default.JellyfinSecret,
-                    JellyfinJsonContext.Default.JellyfinQuickConnect,
-                    token);
-                return new QuickConnect(started.Secret, started.Code);
-            }
-            catch (HttpRequestException error)
-            {
-                if (error.StatusCode != HttpStatusCode.Unauthorized)
-                    throw;
-
-                throw new ControlException(ControlErrorKind.Unavailable, "jellyfin_quick_connect_off", error);
-            }
+            JellyfinQuickConnect started = await WhileOnAsync(client.PostAsync(
+                "QuickConnect/Initiate",
+                new JellyfinSecret(""),
+                JellyfinJsonContext.Default.JellyfinSecret,
+                JellyfinJsonContext.Default.JellyfinQuickConnect,
+                token));
+            return new QuickConnect(started.Secret, started.Code);
         }, cancellationToken);
 
     /// <summary>
@@ -74,7 +64,8 @@ public static class JellyfinAccess
     /// <param name="cancellationToken">Stops the requests</param>
     /// <returns>Whether <see cref="FinishQuickConnectAsync"/> can follow</returns>
     /// <exception cref="ControlException">
-    /// The server no longer has it: <c>jellyfin_code_expired</c>
+    /// The server no longer has it: <c>jellyfin_code_expired</c>, or the administrator turned it off:
+    /// <c>jellyfin_quick_connect_off</c>
     /// </exception>
     public static Task<bool> IsQuickConnectApprovedAsync(
         JellyfinServer server, string secret, CancellationToken cancellationToken) =>
@@ -92,7 +83,8 @@ public static class JellyfinAccess
     /// <param name="cancellationToken">Stops the requests</param>
     /// <returns>The login to save</returns>
     /// <exception cref="ControlException">
-    /// The server no longer has it: <c>jellyfin_code_expired</c>
+    /// The server no longer has it: <c>jellyfin_code_expired</c>, or the administrator turned it off:
+    /// <c>jellyfin_quick_connect_off</c>
     /// </exception>
     public static Task<JellyfinLogin> FinishQuickConnectAsync(
         JellyfinServer server, string secret, CancellationToken cancellationToken) =>
@@ -164,8 +156,31 @@ public static class JellyfinAccess
         AskAsync(
             server,
             null,
-            (client, token) => ServerCalls.AskCodeAsync(JellyfinSourceProvider.SourceKind, ask(client, token)),
+            (client, token) => ServerCalls.AskCodeAsync(
+                JellyfinSourceProvider.SourceKind, WhileOnAsync(ask(client, token))),
             cancellationToken);
+
+    /// <summary>
+    /// Runs a request of a Quick Connect, which the server refuses while the administrator keeps it turned off
+    /// </summary>
+    /// <typeparam name="T">The type of the answer</typeparam>
+    /// <param name="request">The request</param>
+    /// <returns>The answer</returns>
+    /// <exception cref="ControlException">It is turned off: <c>jellyfin_quick_connect_off</c></exception>
+    private static async Task<T> WhileOnAsync<T>(Task<T> request)
+    {
+        try
+        {
+            return await request;
+        }
+        catch (HttpRequestException error)
+        {
+            if (error.StatusCode != HttpStatusCode.Unauthorized)
+                throw;
+
+            throw new ControlException(ControlErrorKind.Unavailable, "jellyfin_quick_connect_off", error);
+        }
+    }
 
     /// <summary>
     /// The login of an answer

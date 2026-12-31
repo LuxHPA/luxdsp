@@ -153,7 +153,7 @@ public abstract class ServerClient : IDisposable
     /// <param name="request">The request</param>
     /// <param name="cancellationToken">Stops the request</param>
     /// <returns>The answer of a request that succeeded</returns>
-    protected async Task<HttpResponseMessage> SendAsync(
+    protected virtual async Task<HttpResponseMessage> SendAsync(
         HttpRequestMessage request, CancellationToken cancellationToken)
     {
         HttpResponseMessage response = await ServerCalls.SendAsync(this.Http, request, cancellationToken);

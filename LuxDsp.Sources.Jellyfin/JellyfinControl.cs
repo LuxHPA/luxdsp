@@ -183,19 +183,20 @@ internal sealed class JellyfinControl : MusicServerControl
         using CancellationTokenSource session = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         try
         {
-            using ClientWebSocket socket = await this._client.OpenSocketAsync(session.Token);
+            using ClientWebSocket socket = await this._client.OpenSocketAsync(cancellationToken);
             // The library may have changed while nobody listened
             this._library.Forget();
             this.Connection.Connected();
-            await await Task.WhenAny(this.FollowAsync(socket, session.Token), this.CheckAsync(socket, session.Token));
+            Task[] loops = [this.FollowAsync(socket, session.Token), this.CheckAsync(socket, session.Token)];
+            Task ended = await Task.WhenAny(loops);
+            // The other one uses the socket until it stops
+            await session.CancelAsync();
+            await Task.WhenAll(loops).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            await ended;
         }
         catch (WebSocketException error)
         {
             throw new IOException($"web socket: {error.Message}", error);
-        }
-        finally
-        {
-            await session.CancelAsync();
         }
     }
 

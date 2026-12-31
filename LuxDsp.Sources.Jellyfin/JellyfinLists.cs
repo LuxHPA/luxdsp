@@ -50,6 +50,16 @@ internal sealed record JellyfinList(
     #region Properties
 
     /// <summary>
+    /// Whether the server gives the list only from a library at a time, also when all of them are shown
+    /// </summary>
+    public bool ByLibrary { get; init; }
+
+    /// <summary>
+    /// The fields of the items the server gives when it is asked for them
+    /// </summary>
+    public string Fields { get; init; } = "SortName,DateCreated,Path";
+
+    /// <summary>
     /// What the items have besides the common fields, which takes the server longer
     /// </summary>
     public string? Extra { get; init; }
@@ -58,7 +68,8 @@ internal sealed record JellyfinList(
     /// Whether what the user plays or adds to the favorites changes the list, which then changes without the library
     /// </summary>
     public bool IsPersonal =>
-        this.Order == JellyfinOrder.MostPlayed || this.Parameters.Any(parameter => parameter.Key == "isFavorite");
+        this.Order == JellyfinOrder.MostPlayed || this.Order == JellyfinOrder.Played
+        || this.Parameters.Any(parameter => parameter.Key == "isFavorite");
 
     /// <summary>
     /// What tells the list from the others in a <see cref="LibraryMemory"/>
@@ -180,7 +191,7 @@ internal sealed class JellyfinLists
         this._memory.GetAsync($"letters:{list.Key}", async () =>
         {
             IReadOnlyList<string?> libraries = await this.LibrariesOfAsync(list, cancellationToken);
-            if (libraries.Count > 1 && list.Path != "Items")
+            if (libraries.Count != 1 && list.Path != "Items")
                 return LibraryLists.LettersOf(
                     (await this.UniteAsync(list, libraries, cancellationToken)).Select(item => item.SortName));
 
@@ -325,11 +336,19 @@ internal sealed class JellyfinLists
         if (this._chosen.Count == 0)
             return null;
 
-        IReadOnlyList<MusicFolder> present = await this._memory.GetAsync(
-            "libraries", () => this._calls.CallAsync(this._client.GetMusicFoldersAsync, cancellationToken));
+        IReadOnlyList<MusicFolder> present = await this.ReadPresentAsync(cancellationToken);
         IReadOnlyList<string> left = MusicFolder.Left(this._chosen, present);
         return left.SequenceEqual(present.Select(folder => folder.Id)) ? null : left;
     }
+
+    /// <summary>
+    /// The music libraries of the server
+    /// </summary>
+    /// <param name="cancellationToken">Stops the request</param>
+    /// <returns>The libraries the user has access to</returns>
+    private Task<IReadOnlyList<MusicFolder>> ReadPresentAsync(CancellationToken cancellationToken) =>
+        this._memory.GetAsync(
+            "libraries", () => this._calls.CallAsync(this._client.GetMusicFoldersAsync, cancellationToken));
 
     /// <summary>
     /// The libraries a list is read from
@@ -341,6 +360,9 @@ internal sealed class JellyfinLists
         JellyfinList list, CancellationToken cancellationToken)
     {
         IReadOnlyList<string?>? libraries = list.Restricted ? await this.ReadChosenAsync(cancellationToken) : null;
+        if (libraries is null && list.ByLibrary)
+            return [.. (await this.ReadPresentAsync(cancellationToken)).Select(folder => folder.Id)];
+
         return libraries ?? [null];
     }
 
@@ -361,7 +383,7 @@ internal sealed class JellyfinLists
             .. list.Parameters,
             new Parameter("startIndex", $"{offset}"),
             new Parameter("limit", $"{count}"),
-            new Parameter("fields", "SortName,DateCreated,Path" + (list.Extra is null ? "" : $",{list.Extra}")),
+            new Parameter("fields", list.Fields + (list.Extra is null ? "" : $",{list.Extra}")),
             new Parameter("enableImageTypes", "Primary"),
         ];
         if (list.Order is JellyfinOrder order)

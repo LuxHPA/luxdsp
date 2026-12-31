@@ -57,9 +57,12 @@ internal sealed class JellyfinLibrary : IServerLibrary
         "Artists/AlbumArtists", JellyfinOrder.Name, true);
 
     /// <summary>
-    /// The genres of the music
+    /// The genres of the music, which the server tells from those of the films only in a music library
     /// </summary>
-    private static readonly JellyfinList s_genres = new JellyfinList("MusicGenres", JellyfinOrder.Name, true);
+    private static readonly JellyfinList s_genres = new JellyfinList("Genres", JellyfinOrder.Name, true)
+    {
+        ByLibrary = true,
+    };
 
     /// <summary>
     /// The playlists of music the user sees
@@ -235,7 +238,15 @@ internal sealed class JellyfinLibrary : IServerLibrary
     public async Task<Page<Album>> GetRecentlyPlayedAsync(int offset, int count, CancellationToken cancellationToken)
     {
         Page<JellyfinItem> played = await this._lists.ReadAsync(
-            JellyfinList.Items(Tracks, JellyfinOrder.Played, new Parameter("isPlayed", "true")),
+            JellyfinList.Items(
+                Tracks,
+                JellyfinOrder.Played,
+                new Parameter("isPlayed", "true"),
+                new Parameter("enableImages", "false")) with
+            {
+                // What the order needs
+                Fields = "DateCreated",
+            },
             0,
             RecentPlays,
             cancellationToken);
@@ -412,6 +423,11 @@ internal sealed class JellyfinLibrary : IServerLibrary
                     cancellationToken);
                 break;
             case PlaylistEdit.Delete:
+                // The server deletes any item by this path, with its files
+                if (!await this.IsEditableAsync(id, cancellationToken))
+                    throw new ControlException(
+                        ControlErrorKind.NotFound, $"{edit.PlaylistRef} is not a playlist the user can change");
+
                 await this._calls.SendAsync(this._client, HttpMethod.Delete, $"Items/{id}", cancellationToken);
                 break;
             case PlaylistEdit.MoveTrack move:

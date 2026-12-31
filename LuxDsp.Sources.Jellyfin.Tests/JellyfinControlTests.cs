@@ -269,6 +269,149 @@ public sealed class JellyfinControlTests
     }
 
     /// <summary>
+    /// A track is asked for as it is on the server, and the heart of a player is a favorite of the user
+    /// </summary>
+    [Fact]
+    public async Task ATrackComesAsItIsAndTakesTheHeart()
+    {
+        string id = FakeJellyfin.Id(7);
+        await using FakeJellyfin server = await FakeJellyfin.StartAsync();
+        await server.WaitAsync();
+        server.Answers[$"GET Items/{id}"] = _ => $$"""{"Id":"{{id}}","Name":"Song","RunTimeTicks":600000000}""";
+        await server.AskFileAsync($"track:{id}");
+        Assert.Equal("true", Assert.Single(server.Of($"GET Audio/{id}/stream")).Query["static"]);
+
+        await server.Control.ExecuteAsync("p", new PlayerCommand.AddFavorite(), CancellationToken.None);
+        Assert.Single(server.Of($"POST UserFavoriteItems/{id}"));
+        Assert.True(server.Control.Snapshot("p")!.NowPlaying!.Favorite);
+        await server.Control.ExecuteAsync("p", new PlayerCommand.RemoveFavorite(), CancellationToken.None);
+        Assert.Single(server.Of($"DELETE UserFavoriteItems/{id}"));
+        Assert.False(server.Control.Snapshot("p")!.NowPlaying!.Favorite);
+    }
+
+    /// <summary>
+    /// The server deletes any item with its files: only a playlist the user can change is asked for
+    /// </summary>
+    [Fact]
+    public async Task OnlyAPlaylistOfTheUserIsDeleted()
+    {
+        string album = FakeJellyfin.Id(1);
+        string own = FakeJellyfin.Id(2);
+        await using FakeJellyfin server = await FakeJellyfin.StartAsync();
+        await server.WaitAsync();
+        server.Refusal = request => request.Path == $"GET Playlists/{album}/Users/user" ? 404 : null;
+        server.Answers[$"GET Playlists/{own}/Users/user"] = _ => """{"CanEdit":true}""";
+        Task DeleteAsync(string id) => server.Control.EditPlaylistAsync(
+            new PlaylistEdit.Delete { PlaylistRef = $"playlist:{id}" }, CancellationToken.None);
+        ControlException error = await Assert.ThrowsAsync<ControlException>(() => DeleteAsync(album));
+        Assert.Equal(ControlErrorKind.NotFound, error.Kind);
+        await DeleteAsync(own);
+        Assert.Equal(
+            [$"DELETE Items/{own}"],
+            server.Requests.Select(request => request.Path).Where(path => path.StartsWith("DELETE")));
+    }
+
+    /// <summary>
+    /// The server refuses what the user has no permission for with the status of a refused token: the server stays
+    /// available as long as it takes the token
+    /// </summary>
+    /// <param name="token">Whether the server still takes the token</param>
+    /// <param name="kind">The failure</param>
+    [Theory]
+    [InlineData(true, ControlErrorKind.Failed)]
+    [InlineData(false, ControlErrorKind.Unavailable)]
+    public async Task AMissingPermissionIsNotARefusedToken(bool token, ControlErrorKind kind)
+    {
+        await using FakeJellyfin server = await FakeJellyfin.StartAsync();
+        await server.WaitAsync();
+        server.Refusal = request => request.Path == "GET Items" || (request.Path == "GET Users/Me" && !token)
+            ? 401
+            : null;
+        ControlException error = await Assert.ThrowsAsync<ControlException>(
+            () => server.Control.GetAlbumsAsync(0, 10, null, null, CancellationToken.None));
+        Assert.Equal(kind, error.Kind);
+    }
+
+    /// <summary>
+    /// The server tells the genres of music only from a library of music: those of all of them are asked for one by
+    /// one, and a genre of more libraries is there once
+    /// </summary>
+    [Fact]
+    public async Task TheGenresAreThoseOfTheMusicLibraries()
+    {
+        await using FakeJellyfin server = await FakeJellyfin.StartAsync();
+        await server.WaitAsync();
+        server.Answers["GET UserViews"] = _ => Views;
+        server.Answers["GET Genres"] = request =>
+        {
+            string[] names = request.Query["parentId"] == "one" ? ["Jazz", "Rock"] : ["Blues", "Rock"];
+            return FakeJellyfin.List(
+                request,
+                names.Length,
+                index => $$"""{"Id":"{{names[index]}}","Name":"{{names[index]}}","SortName":"{{names[index]}}"}""");
+        };
+        Page<Genre> genres = await server.Control.GetGenresAsync(0, 10, null, null, CancellationToken.None);
+        Assert.Equal(["Blues", "Jazz", "Rock"], genres.Items.Select(genre => genre.Name));
+        Assert.Equal(
+            ["one", "three", "two"], server.Of("GET Genres").Select(request => $"{request.Query["parentId"]}").Order());
+    }
+
+    /// <summary>
+    /// The albums played last are read again at each request, also when they come from some of the libraries, and the
+    /// tracks they are taken from without what is not shown
+    /// </summary>
+    [Fact]
+    public async Task TheAlbumsPlayedLastAreOfTheMoment()
+    {
+        await using FakeJellyfin server = await FakeJellyfin.StartAsync("one", "two");
+        await server.WaitAsync();
+        server.Answers["GET UserViews"] = _ => Views;
+        string last = "one";
+        server.Answers["GET Items"] = request =>
+        {
+            if (request.Query["ids"].Count > 0)
+            {
+                string[] ids = $"{request.Query["ids"]}".Split(',');
+                return FakeJellyfin.List(
+                    request, ids.Length, index => $$"""{"Id":"{{ids[index]}}","Name":"{{ids[index]}}"}""");
+            }
+            string library = $"{request.Query["parentId"]}";
+            int day = library == last ? 2 : 1;
+            return FakeJellyfin.List(request, 1, _ =>
+                $$$"""
+                {"Id":"{{{library}}}","AlbumId":"{{{library}}}","UserData":
+                {"ItemId":"{{{library}}}","LastPlayedDate":"2026-01-0{{{day}}}T00:00:00Z"} }
+                """);
+        };
+        foreach (string[] albums in new string[][] { ["one", "two"], ["two", "one"] })
+        {
+            last = albums[0];
+            Page<Album> played = await server.Control.GetRecentlyPlayedAsync(0, 10, CancellationToken.None);
+            Assert.Equal(albums, played.Items.Select(album => album.Title));
+        }
+        Assert.All(server.Of("GET Items").Where(request => request.Query["isPlayed"] == "true"), request =>
+            Assert.Equal(("false", "DateCreated"), ($"{request.Query["enableImages"]}", $"{request.Query["fields"]}")));
+    }
+
+    /// <summary>
+    /// An administrator can turn Quick Connect off while a code waits: it is told as at the start
+    /// </summary>
+    [Fact]
+    public async Task QuickConnectCanBeTurnedOffDuringTheWait()
+    {
+        await using FakeJellyfin server = await FakeJellyfin.StartAsync();
+        await server.WaitAsync();
+        server.Refusal = request => request.Path.Contains("QuickConnect") ? 401 : null;
+        Func<Task>[] asked =
+        [
+            () => JellyfinAccess.StartQuickConnectAsync(server.Settings.Server, CancellationToken.None),
+            () => JellyfinAccess.IsQuickConnectApprovedAsync(server.Settings.Server, "s", CancellationToken.None),
+        ];
+        foreach (Func<Task> ask in asked)
+            Assert.Equal("jellyfin_quick_connect_off", (await Assert.ThrowsAsync<ControlException>(ask)).Message);
+    }
+
+    /// <summary>
     /// A message larger than any the server sends ends the session, and the next one opens
     /// </summary>
     [Fact]
