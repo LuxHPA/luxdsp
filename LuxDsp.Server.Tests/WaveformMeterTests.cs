@@ -24,6 +24,11 @@ public sealed class WaveformMeterTests
     private const int PcmStep = 11_025;
 
     /// <summary>
+    /// Frames of a step of PCM at 176.4 kHz, which carries the DoP of DSD64
+    /// </summary>
+    private const int DopStep = 44_100;
+
+    /// <summary>
     /// The DSD64 bit rate
     /// </summary>
     private const uint Dsd64 = 2_822_400;
@@ -127,17 +132,62 @@ public sealed class WaveformMeterTests
     }
 
     /// <summary>
-    /// PCM carrying DoP, the markers 0x05 and 0xFA alternating in the high byte, gives no points
+    /// PCM carrying DoP, the markers 0x05 and 0xFA alternating in the high byte, gives no points, also when a block ends
+    /// one to three frames after the start of a step
     /// </summary>
-    [Fact]
-    public void DopGivesNoPoints()
+    /// <param name="blockFrames">The frames of each block</param>
+    [Theory]
+    [InlineData(DopStep * 4)]
+    [InlineData(DopStep + 1)]
+    [InlineData(DopStep + 2)]
+    [InlineData(DopStep + 3)]
+    [InlineData(1)]
+    public void DopGivesNoPoints(int blockFrames)
     {
-        WaveformMeter meter = new WaveformMeter(new Front.Pcm(176_400), () => true);
+        WaveformMeter meter = new WaveformMeter(new Front.Pcm(DopStep * 4), () => true);
         meter.Start(1);
         static double Dop(int frame) => (((frame % 2 == 0 ? 0x05 : 0xFA) << 16 | 0x6996) << 8 >> 8) / (double)(1 << 23);
-        meter.Measure(Pcm(44_100 * 2, Dop, Dop));
+        byte[] audio = Pcm(DopStep * 4, Dop, Dop);
+        foreach (byte[] block in audio.Chunk(blockFrames * Front.PcmFrameBytes))
+            meter.Measure(block);
 
         Assert.Empty(Read(meter));
+    }
+
+    /// <summary>
+    /// PCM whose first frames look like DoP but not its fourth is measured whole, also a frame at a time
+    /// </summary>
+    /// <param name="blockFrames">The frames of each block</param>
+    [Theory]
+    [InlineData(PcmStep)]
+    [InlineData(1)]
+    public void PcmThatStartsLikeDopIsMeasured(int blockFrames)
+    {
+        WaveformMeter meter = new WaveformMeter(new Front.Pcm(PcmRate), () => true);
+        meter.Start(1);
+        static double Sample(int frame) => frame < 3 ? (frame % 2 == 0 ? 0x05 : -0x06) / 128.0 : 0.5;
+        foreach (byte[] block in Pcm(PcmStep, Sample, Sample).Chunk(blockFrames * Front.PcmFrameBytes))
+            meter.Measure(block);
+
+        WaveformPoint point = Assert.Single(Read(meter));
+        Assert.Equal(WaveformMeter.Level(0.5), point.Left);
+        Assert.Equal(WaveformMeter.Level(0.5), point.Right);
+    }
+
+    /// <summary>
+    /// A reader that falls behind the ring gets the newest points but one slot, which the feeder may be writing
+    /// </summary>
+    [Fact]
+    public void AReaderBehindTheRingLeavesTheSlotBeingWritten()
+    {
+        WaveformMeter meter = new WaveformMeter(new Front.Pcm(8), () => true);
+        meter.Start(1);
+        meter.Measure(Pcm(3000 * 2, _ => 0.5, _ => 0.5));
+
+        List<WaveformPoint> points = Read(meter);
+        Assert.Equal(1023, points.Count);
+        Assert.Equal((3000ul - 1023) * 2, points[0].Unit);
+        Assert.Equal(2999ul * 2, points[^1].Unit);
     }
 
     /// <summary>

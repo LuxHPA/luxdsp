@@ -413,7 +413,7 @@ internal sealed class Epoch
         }
         byte[] input = ArrayPool<byte>.Shared.Rent(PipelineFormat.ReadBytes);
         SpawnedSox spawned;
-        ChainProbe? probe;
+        ChainProbe probe;
         int first;
         try
         {
@@ -431,7 +431,7 @@ internal sealed class Epoch
                     break;
                 }
             }
-            probe = this.Timeline.TrackAt(unit) is ulong trackId ? this.Meters.StartChain(trackId) : null;
+            probe = this.Meters.StartChain(this.Timeline.TrackAt(unit));
             spawned = SoxChild.Spawn(command, probe, this.Logger);
         }
         catch
@@ -477,7 +477,7 @@ internal sealed class Epoch
             List<Clip> clipped = PipelineProcess.Clips(exit.Stderr);
             exit.Check("SoX chain");
             written?.Throw();
-            probe?.Finish(clipped);
+            probe.Finish(clipped);
         }
     }
 
@@ -527,7 +527,7 @@ internal sealed class Epoch
         byte[] input,
         int first,
         ulong unit,
-        ChainProbe? probe,
+        ChainProbe probe,
         StrongBox<int> inputWaited,
         CancellationToken cancel)
     {
@@ -544,7 +544,7 @@ internal sealed class Epoch
                     ulong units = front.Units((ulong)bytes);
                     unit += units;
                     await stdin.WriteAsync(input.AsMemory(0, bytes), cancel);
-                    probe?.Read(units / (double)front.Rate);
+                    probe.Read(units / (double)front.Rate);
                     bytes = await this.NextDataAsync(input, unit, probe, inputWaited, cancel);
                 }
             }
@@ -572,7 +572,7 @@ internal sealed class Epoch
     /// <param name="cancel">Stops the reads</param>
     /// <returns>The bytes of data read; 0 at the end of the front</returns>
     [AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder<>))]
-    private async ValueTask<int> NextDataAsync(byte[] input, ulong unit, ChainProbe? probe, StrongBox<int> inputWaited, CancellationToken cancel)
+    private async ValueTask<int> NextDataAsync(byte[] input, ulong unit, ChainProbe probe, StrongBox<int> inputWaited, CancellationToken cancel)
     {
         while (true)
         {
@@ -585,7 +585,7 @@ internal sealed class Epoch
                     return read.Bytes;
                 // What SoX counts from here on belongs to the next track
                 case FrontReadKind.Start:
-                    if (probe is not null && this.Timeline.TrackAt(unit) is ulong trackId)
+                    if (this.Timeline.TrackAt(unit) is ulong trackId)
                         probe.NextTrack(trackId);
                     break;
                 case FrontReadKind.Finished:
@@ -601,7 +601,7 @@ internal sealed class Epoch
     /// <param name="block">The blocks the output goes into</param>
     /// <param name="probe">The measurements of the chain</param>
     /// <param name="inputWaited">Set when the chain may have waited for its input</param>
-    private async Task ForwardAsync(System.IO.Stream stdout, Chunker block, ChainProbe? probe, StrongBox<int> inputWaited)
+    private async Task ForwardAsync(System.IO.Stream stdout, Chunker block, ChainProbe probe, StrongBox<int> inputWaited)
     {
         SpeedMeter speed = new SpeedMeter(probe, inputWaited);
         // Every read of the pipe asks SoX for one whole segment of ReadBytes
@@ -1209,7 +1209,7 @@ internal sealed class Epoch
         /// <summary>
         /// Where the measurements go
         /// </summary>
-        private readonly ChainProbe? _probe;
+        private readonly ChainProbe _probe;
 
         /// <summary>
         /// Set when the chain may have waited for its input
@@ -1230,7 +1230,7 @@ internal sealed class Epoch
         /// </summary>
         /// <param name="probe">Where the measurements go</param>
         /// <param name="inputWaited">Set when the chain may have waited for its input</param>
-        public SpeedMeter(ChainProbe? probe, StrongBox<int> inputWaited)
+        public SpeedMeter(ChainProbe probe, StrongBox<int> inputWaited)
         {
             this._probe = probe;
             this._inputWaited = inputWaited;
@@ -1248,8 +1248,6 @@ internal sealed class Epoch
         /// <param name="waited">The time the read waited</param>
         public void Read(double seconds, bool full, TimeSpan waited)
         {
-            if (this._probe is null)
-                return;
             this._probe.Written(seconds);
             if (Interlocked.Exchange(ref this._inputWaited.Value, 0) != 0)
             {

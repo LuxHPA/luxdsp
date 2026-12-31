@@ -170,19 +170,21 @@ internal sealed class StreamMeters
     }
 
     /// <summary>
-    /// A new chain starts in <paramref name="trackId"/>
+    /// A new chain starts in <paramref name="trackId"/>, or in a track already played past, whose measurements go to
+    /// the playing one
     /// </summary>
-    /// <param name="trackId">The track the chain starts in</param>
+    /// <param name="trackId">The track the chain starts in; <see langword="null"/> when it has been played past</param>
     /// <returns>The probe the chain reports to</returns>
-    public ChainProbe StartChain(ulong trackId)
+    public ChainProbe StartChain(ulong? trackId)
     {
-        this.Reset(trackId);
+        ulong measured = trackId ?? Volatile.Read(ref this._playing);
+        this.Reset(measured);
         lock (this._chainAudio)
         {
             this._audioRead = 0;
             this._audioWritten = 0;
         }
-        return new ChainProbe(this, trackId);
+        return new ChainProbe(this, measured);
     }
 
     /// <summary>
@@ -204,9 +206,9 @@ internal sealed class StreamMeters
         {
             for (int index = this._chains.Count - 1; index >= 0; index--)
             {
-                if (this._chains[index].Meter.Waited > 0.0)
+                if (this._chains[index].Meter.Speed is double measured)
                 {
-                    speed = this._chains[index].Meter.Produced / this._chains[index].Meter.Waited;
+                    speed = measured;
                     break;
                 }
             }
@@ -228,7 +230,7 @@ internal sealed class StreamMeters
         lock (this._chainsGate)
         {
             if (this.Find(playing) is ChainMeter meter)
-                chain = new ChainView(meter.Running, meter.Waited > 0.0 ? meter.Produced / meter.Waited : null, meter.LiveClips, [.. meter.Clips]);
+                chain = new ChainView(meter.Running, meter.Speed, meter.LiveClips, [.. meter.Clips]);
         }
         return new StreamView(
             new BufferView(front.Units(ahead.Held) * 1000.0 / front.Rate, front.Units(ahead.Capacity) * 1000.0 / front.Rate),
@@ -396,6 +398,12 @@ internal sealed class StreamMeters
         /// Seconds the server waited for <see cref="Produced"/>
         /// </summary>
         public double Waited { get; set; }
+
+        /// <summary>
+        /// Seconds of output produced per second waited; <see langword="null"/> before the first output the server
+        /// waited for
+        /// </summary>
+        public double? Speed => this.Produced > 0.0 && this.Waited > 0.0 ? this.Produced / this.Waited : null;
 
         /// <summary>
         /// What the running total SoX shows grew by in the track, unless its progress line is too long to show it

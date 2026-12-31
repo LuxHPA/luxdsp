@@ -41,7 +41,8 @@ public sealed class WaveformMeter
     public const double StepSeconds = 0.25;
 
     /// <summary>
-    /// Points the ring holds: more than the audio the feeder and the player hold ahead of what is heard
+    /// Slots of the ring: more points than the feeder and the player hold ahead of what is heard, and the one the
+    /// feeder writes next
     /// </summary>
     private const int RingPoints = 1024;
 
@@ -71,7 +72,7 @@ public sealed class WaveformMeter
     private const ulong DsdRight = 0xFF00FF00FF00FF00;
 
     /// <summary>
-    /// PCM frames a step checks for the DoP markers
+    /// Frames at the start of a PCM step that are checked for the DoP markers
     /// </summary>
     private const int DopFrames = 4;
 
@@ -80,7 +81,7 @@ public sealed class WaveformMeter
     #region Fields
 
     /// <summary>
-    /// The points written, of which the last <see cref="RingPoints"/> are kept
+    /// The last points written; the slot of the oldest one is the next the feeder writes
     /// </summary>
     private readonly WaveformPoint[] _ring = new WaveformPoint[RingPoints];
 
@@ -135,9 +136,14 @@ public sealed class WaveformMeter
     private bool _measuring;
 
     /// <summary>
-    /// The current step carries DoP
+    /// The frames of the current step checked so far carry the DoP markers
     /// </summary>
     private bool _dop;
+
+    /// <summary>
+    /// The marker of the last frame checked in the current step; 0 before the first
+    /// </summary>
+    private int _marker;
 
     /// <summary>
     /// The sum of the squares of the left channel in the current step: of the samples for PCM, of the deviations in
@@ -209,12 +215,12 @@ public sealed class WaveformMeter
     public long Read(long from, List<WaveformPoint> into)
     {
         long written = Volatile.Read(ref this._written);
-        long start = Math.Max(from, written - RingPoints);
+        long start = Math.Max(from, written - RingPoints + 1);
         int first = into.Count;
         for (long index = start; index < written; index++)
             into.Add(this._ring[index & (RingPoints - 1)]);
-        // The points the feeder overwrote while they were copied are dropped
-        long kept = Volatile.Read(ref this._written) - RingPoints;
+        // The points the feeder overwrote while they were copied, or may be overwriting now, are dropped
+        long kept = Volatile.Read(ref this._written) - RingPoints + 1;
         if (kept > start)
             into.RemoveRange(first, (int)Math.Min(kept - start, written - start));
         return written;
@@ -351,21 +357,25 @@ public sealed class WaveformMeter
         this._left = 0;
         this._right = 0;
         this._squares = 0;
-        this._dop = false;
+        this._dop = !this._dsd;
+        this._marker = 0;
         this._measuring = this._enabled();
     }
 
     /// <summary>
     /// Sums the squares of each channel of interleaved stereo float 64: the lanes of a vector alternate left and
-    /// right. The first frames of a step tell whether it carries DoP, which is then not measured.
+    /// right. The first frames of a step, in one block or more, tell whether it carries DoP, which is then not
+    /// measured.
     /// </summary>
     /// <param name="part">Whole frames</param>
     private void MeasurePcm(ReadOnlySpan<byte> part)
     {
         ReadOnlySpan<double> samples = MemoryMarshal.Cast<byte, double>(part);
-        if (this._stepRead == 0 && samples.Length >= DopFrames * 2)
-            this._dop = IsDop(samples);
-        if (this._dop)
+        int frames = samples.Length / 2;
+        int checkedFrames = (int)Math.Min(this._stepRead, DopFrames);
+        for (int frame = 0; this._dop && frame < frames && checkedFrames < DopFrames; frame++, checkedFrames++)
+            this._dop = this.TakeMarker(samples[frame * 2], samples[frame * 2 + 1]);
+        if (this._dop && checkedFrames == DopFrames)
             return;
 
         int width = Vector<double>.Count;
@@ -390,7 +400,7 @@ public sealed class WaveformMeter
         }
         this._left = left;
         this._right = right;
-        this._squares += samples.Length / 2;
+        this._squares += frames;
     }
 
     /// <summary>
@@ -436,22 +446,18 @@ public sealed class WaveformMeter
     }
 
     /// <summary>
-    /// Whether the first frames carry the DoP markers: 0x05 and 0xFA alternating in the high byte of a 24-bit sample,
-    /// the same in both channels
+    /// Whether a frame carries the DoP marker that follows the one of the frame before: 0x05 and 0xFA alternate in the
+    /// high byte of a 24-bit sample, the same in both channels
     /// </summary>
-    /// <param name="samples">Interleaved stereo float 64, at least <see cref="DopFrames"/> frames</param>
-    /// <returns>Whether the frames are DoP</returns>
-    private static bool IsDop(ReadOnlySpan<double> samples)
+    /// <param name="left">The left sample</param>
+    /// <param name="right">The right sample</param>
+    /// <returns>Whether the frame carries it</returns>
+    private bool TakeMarker(double left, double right)
     {
-        int previous = 0;
-        for (int frame = 0; frame < DopFrames; frame++)
-        {
-            int marker = Marker(samples[frame * 2]);
-            if ((marker != 0x05 && marker != 0xFA) || marker == previous || Marker(samples[frame * 2 + 1]) != marker)
-                return false;
-            previous = marker;
-        }
-        return true;
+        int marker = Marker(left);
+        bool follows = marker is 0x05 or 0xFA && marker != this._marker && Marker(right) == marker;
+        this._marker = marker;
+        return follows;
     }
 
     /// <summary>
