@@ -342,15 +342,36 @@ internal sealed class LmsLibrary
     /// <param name="name">The name of the playlist</param>
     /// <param name="cancellationToken">Stops the request</param>
     /// <returns>The playlist created</returns>
-    /// <exception cref="ControlException">The name is taken: <see cref="ControlErrorKind.Failed"/></exception>
+    /// <exception cref="ControlException">The name is taken: <see cref="ControlErrorKind.PlaylistExists"/></exception>
     public async Task<Playlist> CreatePlaylistAsync(string name, CancellationToken cancellationToken)
     {
         LmsPlaylistNaming created = await this._calls.CallAsync(token => this._calls.Rpc.CreatePlaylistAsync(name, token), cancellationToken);
         if (created.OverwrittenPlaylistId is not null)
-            throw new ControlException(ControlErrorKind.Failed, $"a playlist named {name} exists");
+            throw LibraryLists.PlaylistExists(name);
 
         string id = created.PlaylistId ?? throw new ControlException(ControlErrorKind.Failed, "LMS did not create the playlist");
         return new Playlist(new LibraryRef(LmsLibraryRef.Playlist, id).Term, name, 0, null, true, false);
+    }
+
+    /// <summary>
+    /// Refuses the name of another playlist. LMS names the file of a playlist without the characters a file name cannot
+    /// have, so different names, as <c>Rock/Pop</c> and <c>Rock Pop</c>, are the same playlist: only LMS knows it.
+    /// </summary>
+    /// <param name="name">The name</param>
+    /// <param name="renamedId">The id of the playlist that takes the name; null for a new one</param>
+    /// <param name="cancellationToken">Stops the requests</param>
+    /// <exception cref="ControlException">The name is taken: <see cref="ControlErrorKind.PlaylistExists"/></exception>
+    public async Task CheckFreeAsync(string name, string? renamedId, CancellationToken cancellationToken)
+    {
+        // LMS tries a name only on a playlist: a new one takes the first there is
+        string? tried = renamedId
+            ?? (await this._calls.Rpc.GetPlaylistsAsync(0, 1, Array.Empty<string>(), "u", cancellationToken)).Playlists?.FirstOrDefault()?.Id;
+        if (tried is null)
+            return;
+
+        string? taken = (await this._calls.Rpc.TryPlaylistNameAsync(tried, name, cancellationToken)).OverwrittenPlaylistId;
+        if (taken is not null && taken != renamedId)
+            throw LibraryLists.PlaylistExists(name);
     }
 
     /// <summary>
@@ -368,6 +389,7 @@ internal sealed class LmsLibrary
                 switch (edit)
                 {
                     case PlaylistEdit.Rename rename:
+                        await this.CheckFreeAsync(rename.Name, playlist, token);
                         await this._calls.Rpc.RenamePlaylistAsync(playlist, rename.Name, token);
                         break;
                     case PlaylistEdit.Delete:

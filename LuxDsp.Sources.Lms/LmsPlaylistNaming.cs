@@ -17,8 +17,8 @@ public sealed record LmsPlaylistNaming
     public string? PlaylistId { get; init; }
 
     /// <summary>
-    /// The id of the playlist that already has the name, which <c>playlists new</c> leaves as it is in place of creating
-    /// one
+    /// The id of the playlist that already has the name: <c>playlists new</c> leaves it as it is in place of creating
+    /// one, <c>playlists rename</c> deletes it
     /// </summary>
     [JsonPropertyName("overwritten_playlist_id")]
     public string? OverwrittenPlaylistId { get; init; }

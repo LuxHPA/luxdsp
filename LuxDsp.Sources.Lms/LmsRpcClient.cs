@@ -499,6 +499,23 @@ public sealed class LmsRpcClient
     }
 
     /// <summary>
+    /// Tells what renaming a playlist would overwrite, and changes nothing:
+    /// <c>playlists rename playlist_id:&lt;id&gt; newname:&lt;name&gt; dry_run:1</c>
+    /// </summary>
+    /// <param name="playlistId">The playlist</param>
+    /// <param name="newName">The new name</param>
+    /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>The id of the playlist that already has <paramref name="newName"/> when there is one</returns>
+    public Task<LmsPlaylistNaming> TryPlaylistNameAsync(string playlistId, string newName, CancellationToken cancellationToken = default)
+    {
+        return this.QueryAsync(
+            ServerId,
+            new string[] { "playlists", "rename", $"playlist_id:{playlistId}", $"newname:{newName}", "dry_run:1" },
+            LmsJsonContext.Default.LmsPlaylistNaming,
+            cancellationToken);
+    }
+
+    /// <summary>
     /// Deletes a playlist: <c>playlists delete playlist_id:&lt;id&gt;</c>
     /// </summary>
     /// <param name="playlistId">The playlist</param>

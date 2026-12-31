@@ -390,7 +390,6 @@ internal sealed class PlexLibrary : IServerLibrary
     public async Task<Playlist> CreatePlaylistAsync(
         string name, IReadOnlyList<Track> tracks, CancellationToken cancellationToken)
     {
-        await this.CheckFreeAsync(name, cancellationToken);
         string[] ids = [.. tracks.Select(TrackIdOf)];
         PlexContainer created = await this._calls.CallAsync(
             token => this._client.CreateAsync(
@@ -414,7 +413,6 @@ internal sealed class PlexLibrary : IServerLibrary
         switch (edit)
         {
             case PlaylistEdit.Rename rename:
-                await this.CheckFreeAsync(rename.Name, cancellationToken);
                 await this._calls.SendAsync(
                     this._client,
                     HttpMethod.Put,
@@ -708,18 +706,6 @@ internal sealed class PlexLibrary : IServerLibrary
 
             return [];
         }
-    }
-
-    /// <summary>
-    /// Refuses the name of another playlist, which the server would take
-    /// </summary>
-    /// <param name="name">The name</param>
-    /// <param name="cancellationToken">Stops the requests</param>
-    private async Task CheckFreeAsync(string name, CancellationToken cancellationToken)
-    {
-        IReadOnlyList<PlexItem> playlists = await this._lists.ReadAllAsync(
-            "playlists", cancellationToken, new Parameter("playlistType", "audio"));
-        LibraryLists.CheckFree(playlists.Select(playlist => playlist.Title), name);
     }
 
     /// <summary>

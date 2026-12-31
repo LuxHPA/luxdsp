@@ -96,8 +96,10 @@ public static class PlayerControlEndpoints
         session.MapPost("/player/{id}/command", async (string id, SourceHost sources, HttpContext http) =>
         {
             IPlayerControl control = Active(sources);
-            M.PlayerCommand command = await ApiJson.ReadAsync(http, ApiJsonContext.Relaxed.PlayerCommand);
-            await control.ExecuteAsync(id, command.ToDomain(), http.RequestAborted);
+            PlayerCommand command = (await ApiJson.ReadAsync(http, ApiJsonContext.Relaxed.PlayerCommand)).ToDomain();
+            if (command is PlayerCommand.SaveQueue save)
+                await LibraryLists.CheckFreeAsync(control, save.Name, null, http.RequestAborted);
+            await control.ExecuteAsync(id, command, http.RequestAborted);
             return TypedResults.NoContent();
         });
 
@@ -355,14 +357,18 @@ public static class PlayerControlEndpoints
             M.NewPlaylist playlist = await ApiJson.ReadAsync(http, ApiJsonContext.Relaxed.NewPlaylist);
             if (string.IsNullOrWhiteSpace(playlist.Name))
                 throw ApiError.BadField("name");
-            return TypedResults.Json((await control.CreatePlaylistAsync(playlist.Name.Trim(), http.RequestAborted)).ToModel(), ApiJsonContext.Relaxed.Playlist);
+            string name = playlist.Name.Trim();
+            await LibraryLists.CheckFreeAsync(control, name, null, http.RequestAborted);
+            return TypedResults.Json((await control.CreatePlaylistAsync(name, http.RequestAborted)).ToModel(), ApiJsonContext.Relaxed.Playlist);
         });
 
         session.MapPost("/playlists/{id}/edit", async (string id, SourceHost sources, HttpContext http) =>
         {
             IPlayerControl control = Active(sources);
-            M.PlaylistEdit edit = await ApiJson.ReadAsync(http, ApiJsonContext.Relaxed.PlaylistEdit);
-            await control.EditPlaylistAsync(edit.ToDomain(id), http.RequestAborted);
+            PlaylistEdit edit = (await ApiJson.ReadAsync(http, ApiJsonContext.Relaxed.PlaylistEdit)).ToDomain(id);
+            if (edit is PlaylistEdit.Rename rename)
+                await LibraryLists.CheckFreeAsync(control, rename.Name, id, http.RequestAborted);
+            await control.EditPlaylistAsync(edit, http.RequestAborted);
             return TypedResults.NoContent();
         });
     }

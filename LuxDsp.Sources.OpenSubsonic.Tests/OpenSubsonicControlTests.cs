@@ -250,25 +250,39 @@ public sealed class OpenSubsonicControlTests
     }
 
     /// <summary>
-    /// A track of a playlist moves by writing the list again, repeated tracks included, and a name already taken is
-    /// refused, since the server would make a second playlist of it
+    /// A track of a playlist moves by writing the list again, repeated tracks included
     /// </summary>
     [Fact]
     public async Task APlaylistIsWrittenAgainInItsNewOrder()
     {
         await using FakeSubsonic server = await FakeSubsonic.StartAsync();
         await server.WaitAsync();
-        server.Answers["getPlaylists"] = _ => """ "playlists":{"playlist":[{"id":"1","name":"Mine"}]} """;
         server.Answers["getPlaylist"] = _ =>
             """ "playlist":{"id":"1","name":"Mine","entry":[{"id":"x"},{"id":"y"},{"id":"x"},{"id":"z"}]} """;
         await server.Control.EditPlaylistAsync(
             new PlaylistEdit.MoveTrack(3, 1) { PlaylistRef = "playlist:1" }, CancellationToken.None);
-        Assert.Equal("x,z,y,x", $"{server.Of("createPlaylist")[0].Form["songId"]}");
+        Assert.Equal("x,z,y,x", $"{Assert.Single(server.Of("createPlaylist")).Form["songId"]}");
+    }
 
-        ControlException error = await Assert.ThrowsAsync<ControlException>(
-            () => server.Control.CreatePlaylistAsync("Mine", CancellationToken.None));
-        Assert.Equal(ControlErrorKind.PlaylistExists, error.Kind);
-        Assert.Single(server.Of("createPlaylist"));
+    /// <summary>
+    /// The name of a playlist is refused to a new one and to another one, and stays free for the playlist that has it
+    /// </summary>
+    [Fact]
+    public async Task ANameBelongsToOnePlaylist()
+    {
+        await using FakeSubsonic server = await FakeSubsonic.StartAsync();
+        await server.WaitAsync();
+        server.Answers["getPlaylists"] = _ =>
+            """ "playlists":{"playlist":[{"id":"1","name":"Mine"},{"id":"2","name":"Other"}]} """;
+        foreach (string? renamed in new string?[] { null, "playlist:2" })
+        {
+            ControlException error = await Assert.ThrowsAsync<ControlException>(
+                () => LibraryLists.CheckFreeAsync(server.Control, "Mine", renamed, CancellationToken.None));
+            Assert.Equal(ControlErrorKind.PlaylistExists, error.Kind);
+        }
+
+        await LibraryLists.CheckFreeAsync(server.Control, "Mine", "playlist:1", CancellationToken.None);
+        await LibraryLists.CheckFreeAsync(server.Control, "New", null, CancellationToken.None);
     }
 
     /// <summary>

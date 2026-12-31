@@ -235,6 +235,37 @@ public sealed class LmsPlayerControlTests : IAsyncLifetime
     }
 
     /// <summary>
+    /// A queue saved and a playlist renamed leave alone the playlist whose file has the name, and a playlist takes a
+    /// name of its own file
+    /// </summary>
+    [Fact]
+    public async Task ThePlaylistWithTheFileOfANameStays()
+    {
+        PlayerCommand save = new PlayerCommand.SaveQueue("Rock/Pop");
+        PlaylistEdit rename = new PlaylistEdit.Rename("Rock/Pop") { PlaylistRef = "playlist_id:12" };
+        ControlException saving = await Assert.ThrowsAsync<ControlException>(
+            () => this._control.ExecuteAsync(Studio, save, CancellationToken.None));
+        ControlException renaming = await Assert.ThrowsAsync<ControlException>(
+            () => this._control.EditPlaylistAsync(rename, CancellationToken.None));
+        Assert.Equal(ControlErrorKind.PlaylistExists, saving.Kind);
+        Assert.Equal(ControlErrorKind.PlaylistExists, renaming.Kind);
+        Assert.DoesNotContain(this._requests, IsWrite);
+
+        await this._control.ExecuteAsync(Studio, new PlayerCommand.SaveQueue("New"), CancellationToken.None);
+        await this._control.EditPlaylistAsync(rename with { PlaylistRef = "playlist_id:11" }, CancellationToken.None);
+        Assert.Equal(
+            new string[][]
+            {
+                new string[] { "playlist", "save", "New" },
+                new string[] { "playlists", "rename", "playlist_id:11", "newname:Rock/Pop" },
+            },
+            this._requests.Where(IsWrite));
+
+        static bool IsWrite(string[] terms) =>
+            terms is ["playlist", "save", ..] || (terms is ["playlists", "rename", ..] && !terms.Contains("dry_run:1"));
+    }
+
+    /// <summary>
     /// Clearing the queue deletes the tracks after the current one and then the ones before it, from the last back, and
     /// keeps the current track
     /// </summary>
@@ -254,8 +285,8 @@ public sealed class LmsPlayerControlTests : IAsyncLifetime
 
     /// <summary>
     /// The answer of the fake server to a request: the captured status for a status, the first album with its artist,
-    /// two albums for the other albums and their first tracks, the artist, a favorite of the first album, an empty
-    /// result otherwise
+    /// two albums for the other albums and their first tracks, the artist, a favorite of the first album, two playlists
+    /// with the first in the file of <c>Rock/Pop</c>, an empty result otherwise
     /// </summary>
     /// <param name="terms">The terms of the request</param>
     /// <returns>The answer as JSON</returns>
@@ -270,6 +301,8 @@ public sealed class LmsPlayerControlTests : IAsyncLifetime
             "tracks" => @"{""result"":{""count"":7,""titles_loop"":[{""id"":8,""title"":""Molo"",""type"":""mp3"",""samplerate"":""44100""}]}}",
             "artists" => @"{""result"":{""count"":1,""artists_loop"":[{""id"":7,""artist"":""Mareggiata""}]}}",
             "favorites" => @"{""result"":{""count"":1,""loop_loop"":[{""id"":""0"",""name"":""Porto"",""isaudio"":1,""url"":""db:album.title=Porto""}]}}",
+            "playlists" when terms.Contains("dry_run:1") && terms.Contains("newname:Rock/Pop") => @"{""result"":{""overwritten_playlist_id"":11}}",
+            "playlists" when terms[1] == "0" => @"{""result"":{""count"":2,""playlists_loop"":[{""id"":11,""playlist"":""Rock Pop""},{""id"":12,""playlist"":""Jazz""}]}}",
             _ => @"{""result"":{}}",
         };
     }

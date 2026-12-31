@@ -653,6 +653,7 @@ public sealed partial class LmsPlayerControl : IPlayerControl
                     await rpc.DeleteFromQueueAsync(playerId, index, cancellationToken);
                 break;
             case PlayerCommand.SaveQueue save:
+                await this._library.CheckFreeAsync(save.Name, null, cancellationToken);
                 await rpc.SaveQueueAsync(playerId, save.Name, cancellationToken);
                 break;
             case PlayerCommand.AddFavorite:

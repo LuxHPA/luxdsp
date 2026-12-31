@@ -516,7 +516,6 @@ internal sealed class OpenSubsonicLibrary : IServerLibrary
     public async Task<Playlist> CreatePlaylistAsync(
         string name, IReadOnlyList<Track> tracks, CancellationToken cancellationToken)
     {
-        await this.CheckFreeAsync(name, cancellationToken);
         SubsonicResult created = await this.CallAsync(
             "createPlaylist",
             cancellationToken,
@@ -532,8 +531,7 @@ internal sealed class OpenSubsonicLibrary : IServerLibrary
     /// <param name="edit">The change</param>
     /// <param name="cancellationToken">Stops the requests</param>
     /// <exception cref="ControlException">
-    /// No such playlist or song: <see cref="ControlErrorKind.NotFound"/>; the name is taken:
-    /// <see cref="ControlErrorKind.PlaylistExists"/>; the user cannot change the playlist:
+    /// No such playlist or song: <see cref="ControlErrorKind.NotFound"/>; the user cannot change the playlist:
     /// <see cref="ControlErrorKind.Failed"/>
     /// </exception>
     public async Task EditPlaylistAsync(PlaylistEdit edit, CancellationToken cancellationToken)
@@ -543,7 +541,6 @@ internal sealed class OpenSubsonicLibrary : IServerLibrary
         switch (edit)
         {
             case PlaylistEdit.Rename rename:
-                await this.CheckFreeAsync(rename.Name, cancellationToken);
                 await this.CallAsync("updatePlaylist", cancellationToken, id, new Parameter("name", rename.Name));
                 break;
             case PlaylistEdit.Delete:
@@ -845,14 +842,6 @@ internal sealed class OpenSubsonicLibrary : IServerLibrary
     /// <returns>The playlists, by name</returns>
     private async Task<IReadOnlyList<SubsonicPlaylist>> ReadPlaylistsAsync(CancellationToken cancellationToken) =>
         (await this.CallAsync("getPlaylists", cancellationToken)).Response.Playlists?.Items ?? [];
-
-    /// <summary>
-    /// Refuses the name of another playlist, which the server would take
-    /// </summary>
-    /// <param name="name">The name</param>
-    /// <param name="cancellationToken">Stops the request</param>
-    private async Task CheckFreeAsync(string name, CancellationToken cancellationToken) => LibraryLists.CheckFree(
-        (await this.ReadPlaylistsAsync(cancellationToken)).Select(playlist => playlist.Name), name);
 
     /// <summary>
     /// A playlist with its songs, read again when the list of the playlists tells that it changed

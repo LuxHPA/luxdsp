@@ -150,16 +150,31 @@ public static class LibraryLists
             ControlErrorKind.NotFound, $"{item.Term} has no tracks");
 
     /// <summary>
-    /// Refuses the name of another playlist, which the music server would take
+    /// Refuses the name of another playlist: a music server makes a second one with the name, or loses the first
     /// </summary>
-    /// <param name="playlists">The names of the playlists</param>
+    /// <param name="library">The library with the playlists</param>
     /// <param name="name">The name</param>
+    /// <param name="renamedRef">
+    /// The reference of the playlist that takes the name; <see langword="null"/> for a new one
+    /// </param>
+    /// <param name="cancellationToken">Cancels the requests</param>
     /// <exception cref="ControlException">The name is taken: <see cref="ControlErrorKind.PlaylistExists"/></exception>
-    public static void CheckFree(IEnumerable<string?> playlists, string name)
+    public static async Task CheckFreeAsync(
+        IMusicLibrary library, string name, string? renamedRef, CancellationToken cancellationToken)
     {
-        if (playlists.Contains(name))
-            throw new ControlException(ControlErrorKind.PlaylistExists, $"a playlist named {name} exists");
+        IReadOnlyList<Playlist> playlists = await AllAsync(
+            (offset, count) => library.GetPlaylistsAsync(offset, count, null, null, cancellationToken));
+        if (playlists.Any(playlist => playlist.Name == name && playlist.Ref != renamedRef))
+            throw PlaylistExists(name);
     }
+
+    /// <summary>
+    /// The failure of a name another playlist has
+    /// </summary>
+    /// <param name="name">The name</param>
+    /// <returns>The failure</returns>
+    public static ControlException PlaylistExists(string name) =>
+        new ControlException(ControlErrorKind.PlaylistExists, $"a playlist named {name} exists");
 
     /// <summary>
     /// The failure of a track past the end of a playlist
