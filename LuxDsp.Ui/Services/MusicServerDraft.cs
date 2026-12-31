@@ -122,12 +122,14 @@ public abstract class MusicServerDraft : SourceDraft
     /// The address of a server
     /// </summary>
     /// <param name="text">The text of the address</param>
-    /// <returns>The address, or <see langword="null"/> when the text is not one</returns>
+    /// <returns>
+    /// The address, which ends with a slash however it is typed, or <see langword="null"/> when the text is not one
+    /// </returns>
     private static Uri? Parse(string? text) =>
         Uri.TryCreate(text, UriKind.Absolute, out Uri? address)
         && (address.Scheme == Uri.UriSchemeHttp || address.Scheme == Uri.UriSchemeHttps)
         && address.UserInfo.Length + address.Query.Length + address.Fragment.Length == 0
-            ? address
+            ? new Uri(address.AbsoluteUri.TrimEnd('/') + "/")
             : null;
 
     /// <summary>

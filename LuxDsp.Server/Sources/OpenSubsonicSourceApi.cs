@@ -38,7 +38,7 @@ public sealed class OpenSubsonicSourceApi(IEnumerable<ISourceProvider> providers
         M.SourceUpdate.OpenSubsonic server = (M.SourceUpdate.OpenSubsonic)update;
         Uri address = ParseAddress(server.Address);
         OpenSubsonicSourceSettings? same = stored as OpenSubsonicSourceSettings;
-        if (same?.Address != address)
+        if (same is not null && this.Address(same) != AddressOf(address))
             same = null;
         return new OpenSubsonicSourceSettings(
             address,
@@ -49,7 +49,7 @@ public sealed class OpenSubsonicSourceApi(IEnumerable<ISourceProvider> providers
 
     /// <inheritdoc/>
     public override string Address(SourceSettings settings) =>
-        ((OpenSubsonicSourceSettings)settings).Address.AbsoluteUri;
+        AddressOf(((OpenSubsonicSourceSettings)settings).Address);
 
     #endregion
 

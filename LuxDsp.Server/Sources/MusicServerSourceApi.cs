@@ -163,6 +163,14 @@ public abstract class MusicServerSourceApi<TSettings, TUpdate> : ISourceApi
             : throw new SettingsUpdateException("source.address must be an address", false);
 
     /// <summary>
+    /// What <see cref="Address"/> gives for an address, however its last slash is written: the paths of the server are
+    /// under the same one
+    /// </summary>
+    /// <param name="address">The address</param>
+    /// <returns>The address, which ends with a slash</returns>
+    protected static string AddressOf(Uri address) => ServerAddress.Under(address, "").AbsoluteUri;
+
+    /// <summary>
     /// The models of music libraries
     /// </summary>
     /// <param name="folders">The libraries</param>

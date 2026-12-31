@@ -55,7 +55,7 @@ public sealed class PlexSourceApi : LoginSourceApi<PlexSourceSettings, M.SourceU
 
     /// <inheritdoc/>
     public override string Address(SourceSettings settings) =>
-        ((PlexSourceSettings)settings).Server.Address.AbsoluteUri;
+        AddressOf(((PlexSourceSettings)settings).Server.Address);
 
     #endregion
 

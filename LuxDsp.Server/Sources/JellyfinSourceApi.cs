@@ -58,7 +58,7 @@ public sealed class JellyfinSourceApi : LoginSourceApi<JellyfinSourceSettings, M
 
     /// <inheritdoc/>
     public override string Address(SourceSettings settings) =>
-        ((JellyfinSourceSettings)settings).Server.Address.AbsoluteUri;
+        AddressOf(((JellyfinSourceSettings)settings).Server.Address);
 
     /// <inheritdoc/>
     public override void Map(RouteGroupBuilder session)

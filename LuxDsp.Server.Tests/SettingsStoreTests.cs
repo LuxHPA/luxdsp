@@ -94,6 +94,7 @@ public sealed class SettingsStoreTests : IDisposable
     /// <param name="keeps">Whether the save keeps the stored password</param>
     [Theory]
     [InlineData("https://music.example:8443/library", "lux", true)]
+    [InlineData("https://music.example:8443/library/", "lux", true)]
     [InlineData("https://music.example:8443/library", "other", false)]
     [InlineData("https://music.example/library", "lux", false)]
     [InlineData("http://music.example:8443/library", "lux", false)]
@@ -134,6 +135,7 @@ public sealed class SettingsStoreTests : IDisposable
         {
             M.SourceUpdate same = update(s_server.Address.OriginalString);
             Assert.Equal(stored with { MusicFolders = [chosen] }, api.ToDomain(same, stored));
+            api.ToDomain(update($"{s_server.Address}/"), stored);
             ApiError[] refused =
             [
                 Assert.Throws<ApiError>(() => api.ToDomain(update("https://other.example"), stored)),

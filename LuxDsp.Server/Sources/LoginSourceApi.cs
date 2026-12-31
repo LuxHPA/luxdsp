@@ -59,7 +59,7 @@ public abstract class LoginSourceApi<TSettings, TUpdate> : MusicServerSourceApi<
     public override SourceSettings ToDomain(M.SourceUpdate update, SourceSettings? stored)
     {
         TUpdate source = (TUpdate)update;
-        if (stored is not TSettings saved || this.Address(saved) != ParseAddress(source.Address).AbsoluteUri)
+        if (stored is not TSettings saved || this.Address(saved) != AddressOf(ParseAddress(source.Address)))
             throw ApiError.Unprocessable($"{this.Kind}_login_required");
         return this.KeepLogin(source, saved);
     }
