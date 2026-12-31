@@ -720,9 +720,6 @@
   <data name="playerInfo.bufferedUnits" xml:space="preserve">
     <value>Unità nel buffer</value>
   </data>
-  <data name="playerInfo.deviceDelay" xml:space="preserve">
-    <value>Ritardo del dispositivo</value>
-  </data>
   <data name="playerInfo.output" xml:space="preserve">
     <value>Uscita attuale</value>
   </data>

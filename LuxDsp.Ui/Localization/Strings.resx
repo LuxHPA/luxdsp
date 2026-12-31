@@ -720,9 +720,6 @@
   <data name="playerInfo.bufferedUnits" xml:space="preserve">
     <value>Buffered units</value>
   </data>
-  <data name="playerInfo.deviceDelay" xml:space="preserve">
-    <value>Device delay</value>
-  </data>
   <data name="playerInfo.output" xml:space="preserve">
     <value>Current output</value>
   </data>

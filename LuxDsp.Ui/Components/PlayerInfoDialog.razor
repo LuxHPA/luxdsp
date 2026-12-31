@@ -133,7 +133,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                     }
                     @Fact(L["playerInfo.maxBlock"], L["playerInfo.bytes", Formats.NumberLabel(capabilities.MaxAudioPayload)])
                     @Fact(L["playerInfo.bufferedUnits"], stale || player.Playback is null ? none : Formats.NumberLabel(player.Playback.BufferedUnits.Value))
-                    @Fact(L["playerInfo.deviceDelay"], stale ? none : DeviceDelayText(delay))
+                    @Fact(L["signalPath.deviceDelay"], stale ? none : DeviceDelayText(delay))
                 </dl>
             }
             else
