@@ -127,10 +127,11 @@ public sealed partial class ServerConnection
                 {
                     this.Publish(ControlState.CredentialsRejected, refused.Message);
                 }
-                catch (Exception error) when (!cancellationToken.IsCancellationRequested)
+                catch (Exception error)
                 {
                     if (!IsFailure(error))
                         LogSessionFaulted(this._logger, this._server, error);
+                    cancellationToken.ThrowIfCancellationRequested();
                     this.Publish(ControlState.Unreachable, error.Message);
                 }
 
