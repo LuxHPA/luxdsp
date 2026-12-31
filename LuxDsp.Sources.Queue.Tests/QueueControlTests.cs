@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using LuxDsp.Control;
+using LuxDsp.Sources.Tests;
 using static LuxDsp.Sources.SessionEventKind;
 
 namespace LuxDsp.Sources.Queue.Tests;
@@ -24,9 +25,26 @@ public sealed class QueueControlTests
     #region Fields
 
     /// <summary>
+    /// The log of the control
+    /// </summary>
+    private readonly MemoryLogger<LetterControl> _log = new MemoryLogger<LetterControl>();
+
+    /// <summary>
     /// The control under test
     /// </summary>
-    private readonly LetterControl _control = new LetterControl();
+    private readonly LetterControl _control;
+
+    #endregion
+
+    #region Constructor
+
+    /// <summary>
+    /// Creates the control
+    /// </summary>
+    public QueueControlTests()
+    {
+        this._control = new LetterControl(this._log);
+    }
 
     #endregion
 
@@ -595,19 +613,64 @@ public sealed class QueueControlTests
     }
 
     /// <summary>
-    /// A player that goes away ends what it was hearing, and hears it anew once it is back
+    /// A player that goes away ends what it was hearing, and goes on with the same listening once it is back at the
+    /// same track, by itself or from its pause; the track that follows is another one
     /// </summary>
-    [Fact]
-    public async Task APlayerThatLeavesEndsItsListening()
+    /// <param name="paused">Whether the player was paused when it went away</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task APlayerThatComesBackGoesOnWithItsListening(bool paused)
     {
         FakeEngine engine = await this.PlayAsync("AB");
-        engine.Heard('A', 4, 5);
+        engine.Heard('A', 4, 4);
+        if (paused)
+            await this.SendAsync(new PlayerCommand.Pause());
         await engine.CloseAsync();
-        Assert.Equal("AS0 AE4", await this._control.ToldAsync(2));
+        Assert.Equal(paused ? "AS0 A=4 AE4" : "AS0 AE4", await this._control.ToldAsync(paused ? 3 : 2));
         FakeEngine back = new FakeEngine(this._control.Connect(s_player));
+        if (paused)
+            await this.SendAsync(new PlayerCommand.Play());
         Assert.Equal("v0 A4", await back.TakeAsync());
         back.Report('A', Started);
-        Assert.Equal("AS0", await this._control.ToldAsync(1));
+        back.Heard('A', 9, 9);
+        await this.SendAsync(new PlayerCommand.Next());
+        await back.TakeAsync();
+        back.Report('B', Started);
+        Assert.Equal("AP4 AP13 AE13 BS0", await this._control.ToldAsync(4));
+        Assert.Equal(2, this._control.Listenings.Distinct().Count());
+    }
+
+    /// <summary>
+    /// A track asked for after a player came back, before it is heard, ends once
+    /// </summary>
+    [Fact]
+    public async Task AnEndedListeningIsNotEndedAgain()
+    {
+        FakeEngine engine = await this.PlayAsync("AB");
+        await engine.CloseAsync();
+        this._control.Connect(s_player);
+        await this.SendAsync(new PlayerCommand.Pause());
+        await this.SendAsync(new PlayerCommand.Stop());
+        Assert.Equal("AS0 AE0", await this._control.ToldAsync(2));
+    }
+
+    /// <summary>
+    /// The pause of what is heard is told, and that it goes on, also from another position
+    /// </summary>
+    [Fact]
+    public async Task APauseIsTold()
+    {
+        FakeEngine engine = await this.PlayAsync("AB");
+        engine.Heard('A', 4, 4);
+        await this.SendAsync(new PlayerCommand.Pause());
+        await this.SendAsync(new PlayerCommand.Play());
+        await this.SendAsync(new PlayerCommand.Pause());
+        await this.SendAsync(new PlayerCommand.Seek(50));
+        await this.SendAsync(new PlayerCommand.Play());
+        Assert.Equal("pause status resume pause status stop A50", await engine.TakeAsync());
+        engine.Report('A', Started);
+        Assert.Equal("AS0 A=4 AP4 A=4 AP4", await this._control.ToldAsync(5));
     }
 
     /// <summary>
@@ -622,6 +685,17 @@ public sealed class QueueControlTests
         engine.Report('B', Started);
         this._control.Answer = track => track == "A" ? throw new InvalidOperationException() : Task.CompletedTask;
         Assert.Equal("BS0", await this._control.ToldAsync(1));
+    }
+
+    /// <summary>
+    /// A favorite the music server fails to give goes in the log as such, and leaves what is told of the track
+    /// </summary>
+    [Fact]
+    public async Task AFavoriteThatIsNotReadIsNotAListening()
+    {
+        await this._control.ReadFavoriteAsync(
+            "A", () => throw new ControlException(ControlErrorKind.Failed, "no"));
+        Assert.Equal("Letters favorite not read track=A reason=no", Assert.Single(this._log.Lines));
     }
 
     /// <summary>

@@ -150,19 +150,21 @@ internal sealed class JellyfinControl : MusicServerControl
 
     /// <inheritdoc/>
     /// <remarks>
-    /// The server counts the play when the track starts, and keeps no position of a track of music
+    /// The server counts a play at each start it is told, and shows again a track that goes on after its end from its
+    /// progress; it keeps no position of a track of music
     /// </remarks>
     protected override Task TellAsync(Listening listening, CancellationToken cancellationToken)
     {
         string path = listening.Stage switch
         {
             ListeningStage.Started => "Sessions/Playing",
-            ListeningStage.Progress => "Sessions/Playing/Progress",
+            ListeningStage.Progress or ListeningStage.Paused => "Sessions/Playing/Progress",
             _ => "Sessions/Playing/Stopped",
         };
         JellyfinPlayback playback = new JellyfinPlayback(
             JellyfinLibrary.TrackIdOf(listening.Track),
             TimeSpan.FromSeconds(listening.Position).Ticks,
+            listening.Stage == ListeningStage.Paused,
             true,
             "DirectPlay");
         return this.Calls.CallAsync(

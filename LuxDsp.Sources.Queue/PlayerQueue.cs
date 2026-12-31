@@ -122,7 +122,8 @@ internal sealed class PlayerQueue : IPlayerLink
     private double _heard;
 
     /// <summary>
-    /// The listening of the current entry; <see langword="null"/> before it is heard
+    /// The listening of the current entry, which outlives the session of the player; <see langword="null"/> before it
+    /// is heard
     /// </summary>
     private QueueListening? _listening;
 
@@ -215,6 +216,8 @@ internal sealed class PlayerQueue : IPlayerLink
                         session.Resume();
                         this._paused = false;
                         this._position = new PlayingPosition(this._position.Told, true);
+                        if (this._listening?.Stage == ListeningStage.Paused)
+                            this.Tell(ListeningStage.Progress, this._position.Told);
                     }
                     else if (this._playing is null && this._order.Count > 0)
                     {
@@ -237,6 +240,8 @@ internal sealed class PlayerQueue : IPlayerLink
                         this.HoldAt(this._position.Told);
                         this._paused = true;
                     }
+                    if (this._listening?.IsHeard == true)
+                        this.Tell(ListeningStage.Paused, this._position.Told);
                     break;
                 case PlayerCommand.Stop:
                     this.Stop();
@@ -433,6 +438,8 @@ internal sealed class PlayerQueue : IPlayerLink
                         this.Tell(ListeningStage.Started, position);
                     }
                     this._listening.Take(playback, 0);
+                    if (!this._listening.IsHeard && !this._paused)
+                        this.Tell(ListeningStage.Progress, position);
                     this.SendNext();
                     break;
                 case SessionEventKind.SourceComplete:
@@ -598,8 +605,8 @@ internal sealed class PlayerQueue : IPlayerLink
         this._session ?? throw new ControlException(ControlErrorKind.NotFound, $"unknown player {this._player.Id}");
 
     /// <summary>
-    /// The player goes away, and what it was hearing ends: a paused or stopped one stays so, and one that plays goes on
-    /// at its next session
+    /// The player goes away, and what it was hearing ends until it comes back to it: a paused or stopped one stays so,
+    /// and one that plays goes on at its next session
     /// </summary>
     private void Leave()
     {
@@ -607,7 +614,7 @@ internal sealed class PlayerQueue : IPlayerLink
             return;
 
         this._interrupted = this.State is PlayState.Playing or PlayState.Loading;
-        this.EndListening(false);
+        this.TellEnd();
         if (this._playing?.Heard == true)
             this._position = new PlayingPosition(this._heard, false);
         this._session = null;
@@ -770,8 +777,17 @@ internal sealed class PlayerQueue : IPlayerLink
             this._listening.Take(last, duration - last.Start.TotalSeconds);
             this._heard = duration;
         }
-        this.Tell(ListeningStage.Ended, this._heard);
+        this.TellEnd();
         this._listening = null;
+    }
+
+    /// <summary>
+    /// Tells that the current entry is no longer heard, once
+    /// </summary>
+    private void TellEnd()
+    {
+        if (this._listening is not null && this._listening.Stage != ListeningStage.Ended)
+            this.Tell(ListeningStage.Ended, this._heard);
     }
 
     /// <summary>
@@ -782,6 +798,7 @@ internal sealed class PlayerQueue : IPlayerLink
     private void Tell(ListeningStage stage, double position)
     {
         QueueListening listening = this._listening!;
+        listening.Stage = stage;
         this._listened(new Listening(
             this._player.Id,
             this._order[this._current].Track.Track,

@@ -338,6 +338,20 @@ public abstract partial class MusicServerControl : QueueControl, IPlayerControl
     }
 
     /// <inheritdoc/>
+    /// <remarks>A favorite the server fails to give goes in the log, and the one shown stays</remarks>
+    protected sealed override async Task ReadFavoriteAsync(string trackRef, Func<Task<bool>> read)
+    {
+        try
+        {
+            await base.ReadFavoriteAsync(trackRef, read);
+        }
+        catch (ControlException error)
+        {
+            LogFavoriteNotRead(this._logger, this._server, trackRef, error.Message);
+        }
+    }
+
+    /// <inheritdoc/>
     protected override Task SaveQueueAsync(
         string name, IReadOnlyList<Track> tracks, CancellationToken cancellationToken) =>
         this.Library.CreatePlaylistAsync(name, tracks, cancellationToken);
@@ -356,6 +370,17 @@ public abstract partial class MusicServerControl : QueueControl, IPlayerControl
     [LoggerMessage(
         Level = LogLevel.Warning, Message = "{Server} listening not reported track={Track} reason={Reason}")]
     private static partial void LogNotReported(ILogger logger, string server, string track, string reason);
+
+    /// <summary>
+    /// Logs a favorite the server did not give
+    /// </summary>
+    /// <param name="logger">The log</param>
+    /// <param name="server">The name of the music server</param>
+    /// <param name="track">The reference of the track</param>
+    /// <param name="reason">Why</param>
+    [LoggerMessage(
+        Level = LogLevel.Warning, Message = "{Server} favorite not read track={Track} reason={Reason}")]
+    private static partial void LogFavoriteNotRead(ILogger logger, string server, string track, string reason);
 
     #endregion
 

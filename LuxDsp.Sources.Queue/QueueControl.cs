@@ -241,7 +241,7 @@ public abstract class QueueControl
     /// </summary>
     /// <param name="trackRef">The reference of the track</param>
     /// <param name="read">Reads whether the track is among the favorites</param>
-    protected async Task ReadFavoriteAsync(string trackRef, Func<Task<bool>> read)
+    protected virtual async Task ReadFavoriteAsync(string trackRef, Func<Task<bool>> read)
     {
         int before;
         lock (this._favoriteGate)

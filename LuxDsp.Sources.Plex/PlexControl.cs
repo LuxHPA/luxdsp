@@ -131,16 +131,24 @@ internal sealed class PlexControl : MusicServerControl
         this.QueueTracksOf(await this._library.GetStationAsync(itemRef, cancellationToken));
 
     /// <inheritdoc/>
-    protected override Task SetFavoriteAsync(string trackRef, bool favorite, CancellationToken cancellationToken) =>
-        this.Calls.SendAsync(
+    /// <remarks>A track with a rating below the top is no favorite, and keeps it</remarks>
+    protected override async Task SetFavoriteAsync(
+        string trackRef, bool favorite, CancellationToken cancellationToken)
+    {
+        string id = LibraryRef.Parse(trackRef, LibraryKeys.Track).Id;
+        if (!favorite && !(await this._library.GetItemAsync(id, cancellationToken)).IsFavorite)
+            return;
+
+        await this.Calls.SendAsync(
             this._client,
             HttpMethod.Put,
             ":/rate",
             cancellationToken,
             new Parameter("identifier", "com.plexapp.plugins.library"),
-            new Parameter("key", LibraryRef.Parse(trackRef, LibraryKeys.Track).Id),
+            new Parameter("key", id),
             // Below zero the server takes the rating away
             new Parameter("rating", favorite ? $"{PlexLibrary.FavoriteRating}" : "-1"));
+    }
 
     /// <inheritdoc/>
     /// <remarks>
@@ -149,7 +157,6 @@ internal sealed class PlexControl : MusicServerControl
     protected override async Task TellAsync(Listening listening, CancellationToken cancellationToken)
     {
         string id = PlexLibrary.TrackIdOf(listening.Track);
-        bool ended = listening.Stage == ListeningStage.Ended;
         await this.Calls.SendAsync(
             this._client,
             HttpMethod.Post,
@@ -157,13 +164,18 @@ internal sealed class PlexControl : MusicServerControl
             cancellationToken,
             new Parameter("ratingKey", id),
             new Parameter("key", $"/library/metadata/{id}"),
-            new Parameter("state", ended ? "stopped" : "playing"),
+            new Parameter("state", listening.Stage switch
+            {
+                ListeningStage.Paused => "paused",
+                ListeningStage.Ended => "stopped",
+                _ => "playing",
+            }),
             new Parameter("time", $"{(long)(listening.Position * 1000)}"),
             new Parameter("duration", $"{(long)((listening.Track.Duration ?? 0) * 1000)}"),
             // Two players may hear the same track
             new Parameter("X-Plex-Session-Identifier", listening.PlayerId));
         // The server does not tell a rating given with another program
-        if (!ended)
+        if (listening.Stage != ListeningStage.Ended)
             await this.ReadFavoriteAsync(
                 listening.Track.Ref,
                 async () => (await this._library.GetItemAsync(id, cancellationToken)).IsFavorite);

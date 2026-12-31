@@ -10,7 +10,7 @@ namespace LuxDsp.Sources.Queue;
 /// </summary>
 /// <param name="PlayerId">The id of the player</param>
 /// <param name="Track">The track</param>
-/// <param name="Stage">The start, the progress or the end</param>
+/// <param name="Stage">What happens to it</param>
 /// <param name="StartedAt">When the track began to be heard, the same for the whole listening</param>
 /// <param name="Position">The position in the track, in seconds</param>
 /// <param name="Listened">
@@ -30,12 +30,19 @@ public enum ListeningStage
     Started,
 
     /// <summary>
-    /// The track is being heard, told every 10 seconds of listening
+    /// The track is being heard, told every 10 seconds of listening and when it goes on after a
+    /// <see cref="Paused"/> or an <see cref="Ended"/>
     /// </summary>
     Progress,
 
     /// <summary>
-    /// The track ended, was stopped or left its place to another one
+    /// The track is paused
+    /// </summary>
+    Paused,
+
+    /// <summary>
+    /// The track ended, was stopped or left its place to another one, or its player went away: it goes on when the
+    /// player comes back to it
     /// </summary>
     Ended,
 }

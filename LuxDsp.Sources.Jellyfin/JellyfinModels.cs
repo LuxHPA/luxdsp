@@ -216,9 +216,11 @@ internal sealed record JellyfinPermission(bool CanEdit);
 /// <param name="PositionTicks">
 /// The position in ticks of 100 ns. A stop without it counts as another play.
 /// </param>
+/// <param name="IsPaused">Whether the player is paused</param>
 /// <param name="CanSeek">Whether the player seeks</param>
 /// <param name="PlayMethod">How the file reaches the player: <c>DirectPlay</c> is as it is on the server</param>
-internal sealed record JellyfinPlayback(string ItemId, long PositionTicks, bool CanSeek, string PlayMethod);
+internal sealed record JellyfinPlayback(
+    string ItemId, long PositionTicks, bool IsPaused, bool CanSeek, string PlayMethod);
 
 /// <summary>
 /// A message of the web socket

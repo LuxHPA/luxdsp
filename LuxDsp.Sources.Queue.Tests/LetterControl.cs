@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using LuxDsp.Control;
-using Microsoft.Extensions.Logging.Abstractions;
+using LuxDsp.Sources.Tests;
 using System.Threading.Channels;
 
 namespace LuxDsp.Sources.Queue.Tests;
@@ -10,7 +10,8 @@ namespace LuxDsp.Sources.Queue.Tests;
 /// <summary>
 /// The control of a music server whose items are the letters of their tracks: <c>ABC</c> has three tracks of 100 s
 /// </summary>
-internal sealed class LetterControl() : MusicServerControl("Letters", NullLogger.Instance)
+/// <param name="log">The log</param>
+internal sealed class LetterControl(MemoryLogger<LetterControl> log) : MusicServerControl("Letters", log)
 {
     #region Fields
 
@@ -47,8 +48,8 @@ internal sealed class LetterControl() : MusicServerControl("Letters", NullLogger
     /// </summary>
     /// <param name="count">How many they are</param>
     /// <returns>
-    /// The listenings in order, with a space between them: the letter of the track, the first letter of the stage and
-    /// the seconds heard
+    /// The listenings in order, with a space between them: the letter of the track, the first letter of the stage, or
+    /// <c>=</c> for a pause, and the seconds heard
     /// </returns>
     public async Task<string> ToldAsync(int count)
     {
@@ -58,7 +59,9 @@ internal sealed class LetterControl() : MusicServerControl("Letters", NullLogger
         while (told.Count < count)
         {
             Listening listening = await this._told.Reader.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
-            told.Add($"{listening.Track.Ref}{listening.Stage.ToString()[0]}{listening.Listened}");
+            char stage = listening.Stage == ListeningStage.Paused ? '=' : listening.Stage.ToString()[0];
+            told.Add($"{listening.Track.Ref}{stage}{listening.Listened}");
+            this.Listenings.Add(listening.StartedAt);
         }
         await stop.CancelAsync();
         await reports;
@@ -66,7 +69,7 @@ internal sealed class LetterControl() : MusicServerControl("Letters", NullLogger
         return string.Join(' ', told);
     }
 
-    /// <inheritdoc cref="QueueControl.ReadFavoriteAsync"/>
+    /// <inheritdoc cref="MusicServerControl.ReadFavoriteAsync"/>
     public new Task ReadFavoriteAsync(string trackRef, Func<Task<bool>> read) =>
         base.ReadFavoriteAsync(trackRef, read);
 
@@ -116,6 +119,11 @@ internal sealed class LetterControl() : MusicServerControl("Letters", NullLogger
     /// Completes when the music server answers for an item, a favorite, a queue to save or a listening
     /// </summary>
     public Func<string, Task> Answer { get; set; } = _ => Task.CompletedTask;
+
+    /// <summary>
+    /// When the listening of each stage taken by <see cref="ToldAsync"/> began
+    /// </summary>
+    public List<DateTimeOffset> Listenings { get; } = new List<DateTimeOffset>();
 
     /// <summary>
     /// Whether the clients of the music server are released

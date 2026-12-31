@@ -214,13 +214,51 @@ public sealed class PlexControlTests
         server.Heard(session, 30);
         await FakePlex.UntilAsync(() => server.Control.Snapshot("p")!.NowPlaying!.Favorite == false);
 
-        await server.Control.ExecuteAsync("p", new PlayerCommand.AddFavorite(), CancellationToken.None);
-        await server.Control.ExecuteAsync("p", new PlayerCommand.RemoveFavorite(), CancellationToken.None);
-        Assert.Equal(["10", "-1"], server.Of("PUT :/rate").Select(request => $"{request.Query["rating"]}"));
-        Assert.False(server.Control.Snapshot("p")!.NowPlaying!.Favorite);
-
+        await server.Control.ExecuteAsync("p", new PlayerCommand.Pause(), CancellationToken.None);
+        await FakePlex.UntilAsync(() => server.Of("POST :/timeline")[^1].Query["state"] == "paused");
         await server.Control.ExecuteAsync("p", new PlayerCommand.Stop(), CancellationToken.None);
         await FakePlex.UntilAsync(() => server.Of("POST :/timeline")[^1].Query["state"] == "stopped");
+    }
+
+    /// <summary>
+    /// The heart is the top rating: taking it off clears that one, and leaves a lower one given with other programs
+    /// </summary>
+    /// <param name="rating">The rating when the heart is taken off</param>
+    /// <param name="sent">The ratings sent for the heart put on and taken off</param>
+    [Theory]
+    [InlineData(10, "10 -1")]
+    [InlineData(8, "10")]
+    public async Task TheHeartTakenOffLeavesALowerRating(int rating, string sent)
+    {
+        await using FakePlex server = await FakePlex.StartAsync();
+        await server.WaitAsync();
+        server.Answers["GET library/metadata/7"] = request => FakePlex.List(
+            request, 1, _ => FakePlex.Track(7, $"\"userRating\":{rating},"));
+        await server.PlayAsync(new ItemPlay("track:7", ItemAction.PlayNow));
+        await server.Control.ExecuteAsync("p", new PlayerCommand.AddFavorite(), CancellationToken.None);
+        await server.Control.ExecuteAsync("p", new PlayerCommand.RemoveFavorite(), CancellationToken.None);
+        Assert.Equal(sent, string.Join(' ', server.Of("PUT :/rate").Select(request => request.Query["rating"])));
+        Assert.False(server.Control.Snapshot("p")!.NowPlaying!.Favorite);
+    }
+
+    /// <summary>
+    /// A track of a playlist is removed by its entry, which tells it from the others of the same track
+    /// </summary>
+    [Fact]
+    public async Task ATrackOfAPlaylistIsRemovedByItsEntry()
+    {
+        await using FakePlex server = await FakePlex.StartAsync();
+        await server.WaitAsync();
+        server.Answers["GET playlists/5/items"] = request => FakePlex.List(
+            request, 3, index => FakePlex.Track(7, $"\"playlistItemID\":{100 + index},"));
+        Task RemoveAsync(int index) => server.Control.EditPlaylistAsync(
+            new PlaylistEdit.RemoveTrack(index) { PlaylistRef = "playlist:5" }, CancellationToken.None);
+        await RemoveAsync(1);
+        Assert.Equal(
+            ControlErrorKind.NotFound, (await Assert.ThrowsAsync<ControlException>(() => RemoveAsync(3))).Kind);
+        Assert.Equal(
+            ["DELETE playlists/5/items/101"],
+            server.Requests.Select(request => request.Path).Where(path => path.StartsWith("DELETE")));
     }
 
     /// <summary>

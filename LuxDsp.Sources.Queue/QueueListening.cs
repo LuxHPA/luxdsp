@@ -4,7 +4,7 @@
 namespace LuxDsp.Sources.Queue;
 
 /// <summary>
-/// The listening of the current entry of a queue, across the starts a seek gives it
+/// The listening of the current entry of a queue, across the starts a seek or a player that comes back gives it
 /// </summary>
 internal sealed class QueueListening
 {
@@ -72,6 +72,16 @@ internal sealed class QueueListening
     /// When the entry began to be heard
     /// </summary>
     public DateTimeOffset StartedAt { get; } = DateTimeOffset.UtcNow;
+
+    /// <summary>
+    /// The stage told last
+    /// </summary>
+    public ListeningStage Stage { get; set; }
+
+    /// <summary>
+    /// Whether the music server was last told that the entry is heard
+    /// </summary>
+    public bool IsHeard => this.Stage is ListeningStage.Started or ListeningStage.Progress;
 
     /// <summary>
     /// The seconds heard
