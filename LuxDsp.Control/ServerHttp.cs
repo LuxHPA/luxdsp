@@ -24,7 +24,7 @@ public static class ServerHttp
     /// <summary>
     /// The longest wait for an answer, up to its head where the body is read as it arrives
     /// </summary>
-    private static readonly TimeSpan s_requestTimeout = TimeSpan.FromSeconds(15);
+    public static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(15);
 
     #endregion
 
@@ -65,7 +65,7 @@ public static class ServerHttp
                 : throw new CertificateRefusedException(fingerprint, errors);
         };
         step?.InnerHandler = handler;
-        return new HttpClient(step ?? (HttpMessageHandler)handler) { Timeout = s_requestTimeout };
+        return new HttpClient(step ?? (HttpMessageHandler)handler) { Timeout = RequestTimeout };
     }
 
     /// <summary>
@@ -76,7 +76,7 @@ public static class ServerHttp
     /// <see cref="HttpRequestError.ConfigurationLimitExceeded"/>
     /// </returns>
     public static HttpClient CreatePublic() =>
-        new HttpClient { Timeout = s_requestTimeout, MaxResponseContentBufferSize = MaxPublicAnswer };
+        new HttpClient { Timeout = RequestTimeout, MaxResponseContentBufferSize = MaxPublicAnswer };
 
     /// <summary>
     /// Whether an address is one HTTP requests go to

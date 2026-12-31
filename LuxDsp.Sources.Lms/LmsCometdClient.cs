@@ -202,7 +202,13 @@ public sealed partial class LmsCometdClient
             this._subscribed.Clear();
         }
 
-        string clientId = await this.HandshakeAsync(cancellationToken);
+        string clientId;
+        using (CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
+        {
+            // An LMS that does not answer is out of reach
+            limit.CancelAfter(ServerHttp.RequestTimeout);
+            clientId = await this.HandshakeAsync(limit.Token);
+        }
 
         using HttpResponseMessage connect = await this.SendAsync(
             json =>

@@ -26,11 +26,6 @@ public sealed partial class LmsPlayerControl : IPlayerControl
     #region Static fields
 
     /// <summary>
-    /// The longest wait for an answer of the web server to a request
-    /// </summary>
-    private static readonly TimeSpan s_requestTimeout = TimeSpan.FromSeconds(15);
-
-    /// <summary>
     /// What LMS offers
     /// </summary>
     private static readonly ControlCapabilities s_capabilities = new ControlCapabilities(
@@ -64,7 +59,7 @@ public sealed partial class LmsPlayerControl : IPlayerControl
     private readonly SocketsHttpHandler _handler = new SocketsHttpHandler();
 
     /// <summary>
-    /// The client of the requests, with <see cref="s_requestTimeout"/>
+    /// The client of the requests, with <see cref="ServerHttp.RequestTimeout"/>
     /// </summary>
     private readonly HttpClient _http;
 
@@ -165,7 +160,7 @@ public sealed partial class LmsPlayerControl : IPlayerControl
         this._server = server;
         this._radioSources = radioSources;
         this._logger = logger;
-        this._http = new HttpClient(this._handler, false) { Timeout = s_requestTimeout };
+        this._http = new HttpClient(this._handler, false) { Timeout = ServerHttp.RequestTimeout };
         this._streamHttp = new HttpClient(this._handler, false) { Timeout = Timeout.InfiniteTimeSpan };
         this._calls = new LmsCalls(new LmsRpcClient(server, this._http), this.State);
         this._library = new LmsLibrary(this._calls);
