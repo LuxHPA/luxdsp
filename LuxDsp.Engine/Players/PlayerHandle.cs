@@ -123,7 +123,8 @@ internal sealed class AudioQueue
     }
 
     /// <summary>
-    /// Queues a frame into a reserved slot. Once the queue is closed the frame is dropped and its buffer returned.
+    /// Queues a frame into a reserved slot. Once the queue is closed the frame is dropped and its buffer
+    /// returned; its slot stays taken
     /// </summary>
     /// <param name="frame">The frame</param>
     public void Write(in AudioOutbound frame)
@@ -619,9 +620,10 @@ internal sealed class PlayerHandle
                             audio.Unreserve();
                             continue;
                         }
-                        // The epoch or the credit may have changed during the wait. A block of a suspended player goes
-                        // into a closed queue and is dropped: the flow keeps it for the resume
-                        HandleError? error = this._flow.ValidateAudio(block, out AudioHeader header) ?? this._flow.CommitAudio(block);
+                        // The epoch or the credit may have changed during the wait. The flow keeps a block of a
+                        // suspended player for the resume: the closed queue drops it, and its slot stays taken, so the
+                        // blocks wait for the resume once every slot is taken
+                        HandleError? error = this._flow.AcceptAudio(block, out AudioHeader header);
                         if (error.HasValue)
                             throw PlayerHandleException.Of(error.Value);
                         owned = false;
@@ -769,6 +771,16 @@ internal sealed class PlayerHandle
     internal void CloseAudio() => this._audio.Close();
 
     /// <summary>
+    /// Suspends the session of a player that lost its connections: commands change its state and are not sent, and
+    /// the player may never answer those already sent; under the lock of the flow
+    /// </summary>
+    internal void Suspend()
+    {
+        this._flow.Suspended = true;
+        this.SettleOutstanding();
+    }
+
+    /// <summary>
     /// Moves the session to the queues of the connections of a resumed player; under the lock of the flow. A block
     /// waiting for room in the queue of the lost connection goes to the new one
     /// </summary>
@@ -833,8 +845,7 @@ internal sealed class PlayerHandle
         if (this._flow.Suspended)
         {
             this._flow.Apply(action);
-            if (action is FlowAction.Control control)
-                this.Settle(control);
+            this.SettleOutstanding();
             return;
         }
         // The queue is closed when the player disconnects, and refuses while full otherwise
@@ -844,24 +855,28 @@ internal sealed class PlayerHandle
     }
 
     /// <summary>
-    /// Ends a command with an id that a suspended session does not send: a <c>PauseFor</c> or a <c>Skip</c> leaves
-    /// no state and completes, a <c>ResumeAt</c> leaves the epoch playing and applies. The result goes to the
-    /// subscribers as if the player sent it
+    /// Ends the commands with an id of a suspended session: a <c>PauseFor</c> or a <c>Skip</c> leaves no state and
+    /// completes, a <c>ResumeAt</c> leaves the epoch playing and applies. The result of a command the player has not
+    /// reported applied goes to the subscribers as if the player sent it
     /// </summary>
-    /// <param name="control">The command</param>
-    private void Settle(FlowAction.Control control)
+    private void SettleOutstanding()
     {
-        WireU64 commandId = new WireU64(control.Outstanding.CommandId);
-        this._flow.Forget(commandId);
-        this._events.Send(new ControlMessage.ControlResult
+        foreach (OutstandingControl control in this._flow.TakeOutstanding())
         {
-            Session = this._session,
-            Epoch = new WireU64(control.Outstanding.Epoch),
-            CommandId = commandId,
-            Phase = control.Kind == FiniteKind.ResumeAt ? ControlPhase.Applied : ControlPhase.Completed,
-            Position = default,
-            PositionQuality = PositionQuality.Unavailable,
-        });
+            if (control.Applied)
+                continue;
+            ControlMessage.ControlResult result = new ControlMessage.ControlResult
+            {
+                Session = this._session,
+                Epoch = new WireU64(control.Epoch),
+                CommandId = new WireU64(control.CommandId),
+                Phase = control.Kind == FiniteKind.ResumeAt ? ControlPhase.Applied : ControlPhase.Completed,
+                Position = default,
+                PositionQuality = PositionQuality.Unavailable,
+            };
+            this._flow.Recent.Record(result);
+            this._events.Send(result);
+        }
     }
 
     #endregion

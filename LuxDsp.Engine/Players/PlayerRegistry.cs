@@ -1016,7 +1016,14 @@ public sealed partial class PlayerRegistry
                                 }
                                 if (hello.Info.Device is not null)
                                     existing.Info = hello.Info;
-                                existing.Flow.Suspended = true;
+                                // A player that rejected its configuration still declares the output it had
+                                if (existing.Reason?.Kind != StateReasonKind.Rejected)
+                                {
+                                    existing.CapabilitiesDeclared |= hello.Capabilities is not null;
+                                    existing.InfoDeclared |= hello.Info.Device is not null;
+                                    existing.Promote();
+                                }
+                                existing.Handle.Suspend();
                                 lost = existing.Link;
                                 resumed = this.Resume(existing, hello.Resume!);
                             }
@@ -1187,9 +1194,9 @@ public sealed partial class PlayerRegistry
             audio.Write(new AudioOutbound(new ControlMessage.AudioAttached { Session = session }, default, null, 0));
             if (!link.Control.Writer.TryWrite(new ControlMessage.SessionReady { Session = session }))
                 return false;
-            // A player LuxDSP configures takes its saved configuration first, at every new session; a resumed session
-            // keeps the one it plays with
-            if (entry.Handle is null && entry.State == PlayerState.Applying)
+            // A player LuxDSP configures takes its saved configuration first, at every new session and at a resume that
+            // finds it not yet applied; any other resumed session keeps the one it plays with
+            if (entry.State == PlayerState.Applying)
             {
                 ulong request = ++this._lastRequest;
                 entry.Requests.Add(request, new PendingRequest(new TaskCompletionSource<ControlMessage>(), null));
@@ -1248,11 +1255,11 @@ public sealed partial class PlayerRegistry
         {
             if (!this._byPlayer.TryGetValue(playerId, out entry) || entry.Generation != generation || entry.Link.Number != connection)
                 return;
-            if (!ends && entry.Handle is not null && !entry.Cancel.IsCancellationRequested)
+            if (!ends && entry.Handle is PlayerHandle handle && !entry.Cancel.IsCancellationRequested)
             {
                 lock (entry.Flow.Gate)
                 {
-                    entry.Flow.Suspended = true;
+                    handle.Suspend();
                 }
                 // The other connection of the pair, or the connections a resumed player lost before its audio
                 // attached, started the grace already

@@ -371,7 +371,13 @@ internal sealed partial class PlayerSession
         using CancellationTokenRegistration bound = end.Token.Register(() => abort.CancelAfter(this._timeout));
         FirstFailure<PlayerSessionException> failure = new FirstFailure<PlayerSessionException>();
         StrongBox<long> lastSeen = new StrongBox<long>(Stopwatch.GetTimestamp());
-        Task writer = this.WriteControlAsync(lease.Outbound, frames, output, socket, end, abort.Token, failure);
+        Task writer = this.RunWriterAsync(
+            deadline => WriteControlAsync(lease.Outbound, frames, output, deadline, end.Token),
+            output,
+            socket,
+            end,
+            abort.Token,
+            failure);
         Task heartbeat = this.HeartbeatAsync(lease, lastSeen, end, failure);
         // A broken protocol, a fatal error of the player or a player that leaves ends the session; a lost connection
         // suspends it
@@ -469,7 +475,13 @@ internal sealed partial class PlayerSession
         using CancellationTokenSource abort = new CancellationTokenSource();
         using CancellationTokenRegistration bound = end.Token.Register(() => abort.CancelAfter(this._timeout));
         FirstFailure<PlayerSessionException> failure = new FirstFailure<PlayerSessionException>();
-        Task writer = this.WriteAudioAsync(audio, lease.Flow, frames, output, socket, end, abort.Token, failure);
+        Task writer = this.RunWriterAsync(
+            deadline => WriteAudioAsync(audio, lease.Flow, frames, output, deadline, end.Token),
+            output,
+            socket,
+            end,
+            abort.Token,
+            failure);
         // A frame of the player on the audio connection or a player that leaves ends the session; a lost connection
         // suspends it
         bool ends = false;
@@ -652,75 +664,104 @@ internal sealed partial class PlayerSession
     }
 
     /// <summary>
-    /// Writes the queued control messages, each within the timeout, until the connection ends; any end of the writer
-    /// ends the connection
+    /// Writes the queued control messages, each within the timeout, until the queue closes
     /// </summary>
     /// <param name="queue">The control messages towards the player</param>
     /// <param name="frames">The encoder of the frames towards the player</param>
     /// <param name="output">The output towards the player</param>
-    /// <param name="socket">The connection, closed for sending when the writer ends</param>
-    /// <param name="end">Ends the connection</param>
-    /// <param name="closing">Cancels the close of the connection</param>
-    /// <param name="failure">Receives why the writer failed</param>
-    private async Task WriteControlAsync(
+    /// <param name="deadline">The timeout of each write</param>
+    /// <param name="end">Ends the wait for a message</param>
+    private static async Task WriteControlAsync(
         ChannelReader<ControlMessage> queue,
         FrameWriter frames,
         PipeWriter output,
-        WebSocket socket,
-        CancellationTokenSource end,
-        CancellationToken closing,
-        FirstFailure<PlayerSessionException> failure)
+        FlushDeadline deadline,
+        CancellationToken end)
     {
-        FlushDeadline deadline = new FlushDeadline(this._timeout, end.Token);
-        try
+        while (await queue.WaitToReadAsync(end))
         {
-            while (await queue.WaitToReadAsync(end.Token))
+            while (queue.TryRead(out ControlMessage? message))
             {
-                while (queue.TryRead(out ControlMessage? message))
-                {
-                    frames.WriteControl(message, output);
-                    await deadline.FlushAsync(output);
-                }
+                frames.WriteControl(message, output);
+                await deadline.FlushAsync(output);
             }
-            await output.CompleteAsync();
         }
-        catch (OperationCanceledException)
-        {
-            if (!end.IsCancellationRequested)
-                throw;
-        }
-        catch (Exception error)
-        {
-            PlayerSessionException? ended = WriteFailureOf(error);
-            if (ended is null)
-                throw;
-            LogWriterFailed(this._logger, ended.Message);
-            failure.Set(ended);
-        }
-        finally
-        {
-            deadline.Dispose();
-        }
-        await end.CancelAsync();
-        await PlayerClose.SendAsync(socket, WebSocketCloseStatus.NormalClosure, closing);
     }
 
     /// <summary>
-    /// Writes the queued audio frames, each within the timeout, until the connection ends. Audio of an epoch that the
-    /// flow does not accept any more is dropped. Any end of the writer ends the connection.
+    /// Writes the queued audio frames, each within the timeout, until the queue closes. Audio of an epoch that the
+    /// flow does not accept any more is dropped.
     /// </summary>
     /// <param name="queue">The frames towards the audio connection</param>
     /// <param name="flow">The flow that decides whether queued audio is still current</param>
     /// <param name="frames">The encoder of the frames towards the player</param>
     /// <param name="output">The output towards the player</param>
+    /// <param name="deadline">The timeout of each write</param>
+    /// <param name="end">Ends the wait for a frame</param>
+    private static async Task WriteAudioAsync(
+        AudioQueue queue,
+        SendFlow flow,
+        FrameWriter frames,
+        PipeWriter output,
+        FlushDeadline deadline,
+        CancellationToken end)
+    {
+        while (await queue.ReadAsync(end) is AudioOutbound frame)
+        {
+            if (frame.Control is not null)
+            {
+                frames.WriteControl(frame.Control, output);
+            }
+            else if (frame.Data is null)
+            {
+                // The blocks a resumed player misses, each from the flow while the epoch is current
+                ulong past = frame.Header.Sequence.Value + (ulong)frame.Length;
+                for (ulong sequence = frame.Header.Sequence.Value; sequence < past; sequence++)
+                {
+                    bool written;
+                    lock (flow.Gate)
+                    {
+                        written = flow.WriteRetained(frame.Header.Epoch, sequence, output);
+                    }
+                    if (!written)
+                        break;
+                    await deadline.FlushAsync(output);
+                }
+                continue;
+            }
+            else
+            {
+                try
+                {
+                    bool current;
+                    lock (flow.Gate)
+                    {
+                        current = flow.AcceptsQueuedEpoch(frame.Header.Epoch);
+                    }
+                    if (!current)
+                        continue;
+                    FrameWriter.WriteAudio(frame.Header, frame.Data.AsSpan(0, frame.Length), output);
+                }
+                finally
+                {
+                    ArrayPool<byte>.Shared.Return(frame.Data!);
+                }
+            }
+            await deadline.FlushAsync(output);
+        }
+    }
+
+    /// <summary>
+    /// Runs the writer of a connection until the connection ends; any end of the writer ends the connection
+    /// </summary>
+    /// <param name="write">Writes what is queued, until the queue closes</param>
+    /// <param name="output">The output towards the player</param>
     /// <param name="socket">The connection, closed for sending when the writer ends</param>
     /// <param name="end">Ends the connection</param>
     /// <param name="closing">Cancels the close of the connection</param>
     /// <param name="failure">Receives why the writer failed</param>
-    private async Task WriteAudioAsync(
-        AudioQueue queue,
-        SendFlow flow,
-        FrameWriter frames,
+    private async Task RunWriterAsync(
+        Func<FlushDeadline, Task> write,
         PipeWriter output,
         WebSocket socket,
         CancellationTokenSource end,
@@ -730,48 +771,7 @@ internal sealed partial class PlayerSession
         FlushDeadline deadline = new FlushDeadline(this._timeout, end.Token);
         try
         {
-            while (await queue.ReadAsync(end.Token) is AudioOutbound frame)
-            {
-                if (frame.Control is not null)
-                {
-                    frames.WriteControl(frame.Control, output);
-                }
-                else if (frame.Data is null)
-                {
-                    // The blocks a resumed player misses, each from the flow while the epoch is current
-                    for (ulong sequence = frame.Header.Sequence.Value; sequence < frame.Header.Sequence.Value + (ulong)frame.Length; sequence++)
-                    {
-                        bool written;
-                        lock (flow.Gate)
-                        {
-                            written = flow.WriteRetained(frame.Header.Epoch, sequence, output);
-                        }
-                        if (!written)
-                            break;
-                        await deadline.FlushAsync(output);
-                    }
-                    continue;
-                }
-                else
-                {
-                    try
-                    {
-                        bool current;
-                        lock (flow.Gate)
-                        {
-                            current = flow.AcceptsQueuedEpoch(frame.Header.Epoch);
-                        }
-                        if (!current)
-                            continue;
-                        FrameWriter.WriteAudio(frame.Header, frame.Data.AsSpan(0, frame.Length), output);
-                    }
-                    finally
-                    {
-                        ArrayPool<byte>.Shared.Return(frame.Data!);
-                    }
-                }
-                await deadline.FlushAsync(output);
-            }
+            await write(deadline);
             await output.CompleteAsync();
         }
         catch (OperationCanceledException)
@@ -901,14 +901,6 @@ internal sealed partial class PlayerSession
     /// <param name="reason">The reason the player receives</param>
     [LoggerMessage(Level = Microsoft.Extensions.Logging.LogLevel.Warning, Message = "player rejected for its protocol version player_id={PlayerId} reason={Reason}")]
     private static partial void LogProtocolVersionRejected(ILogger logger, string playerId, string reason);
-
-    /// <summary>
-    /// Logs that the control writer failed
-    /// </summary>
-    /// <param name="logger">The log of the connections</param>
-    /// <param name="error">The message of the failure of the writer</param>
-    [LoggerMessage(Level = Microsoft.Extensions.Logging.LogLevel.Warning, Message = "player control writer failed error={Error}")]
-    private static partial void LogWriterFailed(ILogger logger, string error);
 
     /// <summary>
     /// Logs that the control reader failed

@@ -281,14 +281,9 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
         OutputConfigChecks checks = new OutputConfigChecks(this._registry, NullLogger.Instance);
 
         Task<OutputView> check = checks.CheckAsync("player-access", "Desk", shared, CancellationToken.None);
-        ControlMessage.ListDevices list = Assert.IsType<ControlMessage.ListDevices>(await player.Control.ReadAsync());
-        await player.Control.SendAsync(new ControlMessage.Devices
-        {
-            Session = list.Session,
-            RequestId = list.RequestId,
-            Backends = [OutputBackend.CoreAudio],
-            Listed = [new ListedDevice { Backend = OutputBackend.CoreAudio, Id = "speakers", Name = "Speakers", Mixers = [] }],
-        });
+        await AnswerDevicesAsync(
+            player,
+            new ListedDevice { Backend = OutputBackend.CoreAudio, Id = "speakers", Name = "Speakers", Mixers = [] });
         ControlMessage.QueryDevice query = Assert.IsType<ControlMessage.QueryDevice>(await player.Control.ReadAsync());
         await player.Control.SendAsync(new ControlMessage.DeviceQueried
         {
@@ -333,14 +328,9 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
         OutputConfigChecks checks = new OutputConfigChecks(this._registry, NullLogger.Instance);
 
         Task<OutputView> check = checks.CheckAsync("player-unreadable", "Desk", draft, CancellationToken.None);
-        ControlMessage.ListDevices list = Assert.IsType<ControlMessage.ListDevices>(await player.Control.ReadAsync());
-        await player.Control.SendAsync(new ControlMessage.Devices
-        {
-            Session = list.Session,
-            RequestId = list.RequestId,
-            Backends = [OutputBackend.CoreAudio],
-            Listed = [new ListedDevice { Backend = OutputBackend.CoreAudio, Id = "speakers", Name = "Speakers", Mixers = [] }],
-        });
+        await AnswerDevicesAsync(
+            player,
+            new ListedDevice { Backend = OutputBackend.CoreAudio, Id = "speakers", Name = "Speakers", Mixers = [] });
         ControlMessage.QueryDevice query = Assert.IsType<ControlMessage.QueryDevice>(await player.Control.ReadAsync());
         await player.Control.SendAsync(new ControlMessage.DeviceQueried
         {
@@ -383,19 +373,10 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
 
         Task<OutputView> check = new OutputConfigChecks(this._registry, NullLogger.Instance)
             .CheckAsync("player-moved", "Desk", StdoutOutput with { Device = speakers }, CancellationToken.None);
-        ControlMessage.ListDevices list = Assert.IsType<ControlMessage.ListDevices>(await player.Control.ReadAsync());
-        await player.Control.SendAsync(new ControlMessage.Devices
-        {
-            Session = list.Session,
-            RequestId = list.RequestId,
-            Backends = [OutputBackend.CoreAudio],
-            Listed = [new ListedDevice { Backend = OutputBackend.CoreAudio, Id = "speakers", Name = "Speakers", Mixers = [] }],
-        });
-        ControlMessage.QueryDevice query = Assert.IsType<ControlMessage.QueryDevice>(await player.Control.ReadAsync());
-        await player.Control.SendAsync(new ControlMessage.DeviceQueried
-        {
-            Session = query.Session, RequestId = query.RequestId, Device = speakers, HardwareVolume = false, Error = "unread",
-        });
+        await AnswerDevicesAsync(
+            player,
+            new ListedDevice { Backend = OutputBackend.CoreAudio, Id = "speakers", Name = "Speakers", Mixers = [] });
+        await AnswerUnreadAsync(player, speakers);
 
         Assert.Equal("USB DAC", (await check).DeviceName);
     }
@@ -431,8 +412,7 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
         OutputContext absent = (await this._registry.OutputContextAsync("player-server", CancellationToken.None))!;
         Assert.Equal(PlayerState.ToConfigure, absent.State);
         Assert.Equal(StateReasonKind.DeviceNotFound, absent.Reason?.Kind);
-        await first.Control.SendAsync(new ControlMessage.CapabilitiesChanged { Session = sent.Session, Capabilities = Hello("formats").Capabilities! });
-        await first.Control.SendAsync(new ControlMessage.PlayerInfoChanged { Session = sent.Session, Info = Hello("info").Info });
+        await DeclareAsync(first);
         await WaitForAsync(() => Task.FromResult(this.Active("player-server") is not null));
 
         // A new session gets the saved configuration before its log level
@@ -441,7 +421,7 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
         Assert.Equal(StdoutOutput, saved.Config);
         Assert.IsType<ControlMessage.SetLogLevel>(await second.Control.ReadAsync());
         await second.Control.SendAsync(Applied(saved, ConfigResult.Rejected) with { Code = ConfigError.NoFormats, Message = "no formats" });
-        await WaitForAsync(async () => (await this._registry.OutputContextAsync("player-server", CancellationToken.None))!.State == PlayerState.ToConfigure);
+        await WaitForAsync(async () => await this.StateAsync("player-server") == PlayerState.ToConfigure);
         Assert.Equal(
             new StateReason(StateReasonKind.Rejected, ConfigError.NoFormats, "no formats"),
             (await this._registry.OutputContextAsync("player-server", CancellationToken.None))!.Reason);
@@ -464,17 +444,141 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
             ControlMessage.SetOutputConfig sent = Assert.IsType<ControlMessage.SetOutputConfig>(await first.Control.ReadAsync());
             await first.Control.SendAsync(Applied(sent, ConfigResult.Applied));
             await apply;
-            await first.Control.SendAsync(new ControlMessage.CapabilitiesChanged { Session = sent.Session, Capabilities = Hello("formats").Capabilities! });
-            await first.Control.SendAsync(new ControlMessage.PlayerInfoChanged { Session = sent.Session, Info = Hello("info").Info });
+            await DeclareAsync(first);
             await WaitForAsync(() => Task.FromResult(this.Active("player-kept") is not null));
-            SessionResume resume = new SessionResume { Token = first.Welcome.ResumeToken, Epoch = null, NextSequence = 0, TotalGrantedBytes = 0 };
 
-            await using Session resumed = await this.OpenAsync(ServerHello("player-kept") with { Resume = resume }, cookie);
+            await using Session resumed =
+                await this.OpenAsync(ServerHello("player-kept") with { Resume = NoEpoch(first) }, cookie);
             Assert.True(resumed.Welcome.Resumed);
             Assert.IsType<ControlMessage.SetLogLevel>(await resumed.Control.ReadAsync());
             ActivePlayer active = this.Active("player-kept")!;
             await PrepareAsync(resumed, active.Handle, new WireU64(1));
         }
+    }
+
+    /// <summary>
+    /// A player that loses its connections before it answers its saved configuration gets the configuration again when
+    /// it resumes, also when it already declares an output: the output may be the one of an earlier configuration
+    /// </summary>
+    [Fact]
+    public async Task AResumedPlayerGetsTheConfigurationItDidNotAnswer()
+    {
+        string cookie = await this.LoginAsync();
+        SessionResume resume = await this.LoseWhileApplyingAsync("player-unanswered", cookie, false);
+
+        await using Session resumed = await this.OpenAsync(DeclaringHello("player-unanswered", resume), cookie);
+        Assert.True(resumed.Welcome.Resumed);
+        ControlMessage.SetOutputConfig again =
+            Assert.IsType<ControlMessage.SetOutputConfig>(await resumed.Control.ReadAsync());
+        Assert.Equal(StdoutOutput, again.Config);
+        Assert.Null(this.Active("player-unanswered"));
+        await resumed.Control.SendAsync(Applied(again, ConfigResult.Applied));
+        await DeclareAsync(resumed);
+        await WaitForAsync(() => Task.FromResult(this.Active("player-unanswered") is not null));
+    }
+
+    /// <summary>
+    /// A player that applied its configuration and lost its connections before it declared its output becomes active
+    /// with what it declares when it resumes
+    /// </summary>
+    [Fact]
+    public async Task AResumedPlayerDeclaresTheOutputItApplied()
+    {
+        string cookie = await this.LoginAsync();
+        SessionResume resume = await this.LoseWhileApplyingAsync("player-undeclared", cookie, true);
+
+        await using Session resumed = await this.OpenAsync(DeclaringHello("player-undeclared", resume), cookie);
+        Assert.True(resumed.Welcome.Resumed);
+        Assert.IsType<ControlMessage.SetLogLevel>(await resumed.Control.ReadAsync());
+        await WaitForAsync(() => Task.FromResult(this.Active("player-undeclared") is not null));
+    }
+
+    /// <summary>
+    /// A player whose device came back while its connections were down becomes active when it resumes; one that
+    /// rejected its configuration stays to configure
+    /// </summary>
+    /// <param name="result">What the player did with its configuration</param>
+    /// <param name="active">Whether the player is active once it resumes</param>
+    [Theory]
+    [InlineData(ConfigResult.DeviceAbsent, true)]
+    [InlineData(ConfigResult.Rejected, false)]
+    public async Task AResumedPlayerToConfigureDeclaresItsDevice(ConfigResult result, bool active)
+    {
+        string cookie = await this.LoginAsync();
+        await this.SaveStdoutAsync("player-back", cookie);
+        Session player = await this.OpenAsync(ServerHello("player-back"), cookie);
+        ControlMessage.SetOutputConfig saved =
+            Assert.IsType<ControlMessage.SetOutputConfig>(await player.Control.ReadAsync());
+        await player.Control.SendAsync(result == ConfigResult.Rejected
+            ? Applied(saved, result) with { Code = ConfigError.NoFormats, Message = "no formats" }
+            : Applied(saved, result));
+        await WaitForAsync(async () => await this.StateAsync("player-back") == PlayerState.ToConfigure);
+        await player.DisposeAsync();
+
+        await using Session resumed = await this.OpenAsync(DeclaringHello("player-back", NoEpoch(player)), cookie);
+        Assert.True(resumed.Welcome.Resumed);
+        Assert.IsType<ControlMessage.SetLogLevel>(await resumed.Control.ReadAsync());
+        Assert.Equal(active ? PlayerState.Active : PlayerState.ToConfigure, await this.StateAsync("player-back"));
+    }
+
+    /// <summary>
+    /// A configuration that differs from the saved one only in how it is written is the saved one: the player gets
+    /// nothing, and rates written twice are saved once
+    /// </summary>
+    [Fact]
+    public async Task AConfigurationWrittenAnotherWayIsTheSavedOne()
+    {
+        string cookie = await this.LoginAsync();
+        await using Session player = await this.OpenAsync(ServerHello("player-written"), cookie);
+        Assert.IsType<ControlMessage.SetLogLevel>(await player.Control.ReadAsync());
+        OutputConfigChecks checks = new OutputConfigChecks(this._registry, NullLogger.Instance);
+        OutputConfig written = StdoutOutput with
+        {
+            RatesHz = ValueList.Create<uint>([96_000, 48_000, 96_000]), Io = OutputIo.Auto,
+        };
+        OutputConfig kept = StdoutOutput with { RatesHz = ValueList.Create<uint>([48_000, 96_000]) };
+
+        Task<OutputView> first = checks.SaveAsync("player-written", "Attic", written, CancellationToken.None);
+        await AnswerDevicesAsync(player);
+        ControlMessage.SetOutputConfig sent =
+            Assert.IsType<ControlMessage.SetOutputConfig>(await player.Control.ReadAsync());
+        Assert.Equal(kept, sent.Config);
+        await player.Control.SendAsync(Applied(sent, ConfigResult.Applied));
+        Assert.Equal(kept, (await first).Config);
+
+        Assert.Equal(kept, (await checks.SaveAsync("player-written", "Loft", written, CancellationToken.None)).Config);
+        OutputContext context = (await this._registry.OutputContextAsync("player-written", CancellationToken.None))!;
+        Assert.Equal((kept, "Loft"), (context.Output!.Config, context.Name));
+    }
+
+    /// <summary>
+    /// WASAPI writes 24 bits in 32 with exclusive access only
+    /// </summary>
+    /// <param name="access">The access</param>
+    /// <param name="sample">The PCM sample</param>
+    /// <param name="refused">Whether the configuration has the issue</param>
+    [Theory]
+    [InlineData(DeviceAccess.Shared, DeviceSample.S24In32Le, true)]
+    [InlineData(DeviceAccess.Exclusive, DeviceSample.S24In32Le, false)]
+    [InlineData(DeviceAccess.Shared, DeviceSample.S32Le, false)]
+    public async Task WasapiWrites24In32WithExclusiveAccessOnly(DeviceAccess access, DeviceSample sample, bool refused)
+    {
+        string cookie = await this.LoginAsync();
+        await using Session player = await this.OpenAsync(ServerHello("player-wasapi"), cookie);
+        Assert.IsType<ControlMessage.SetLogLevel>(await player.Control.ReadAsync());
+        DeviceRef device = new DeviceRef { Backend = OutputBackend.Wasapi, Id = "dac" };
+
+        OutputConfig config = StdoutOutput with { Device = device, Access = access, PcmSample = sample };
+        Task<OutputView> check = new OutputConfigChecks(this._registry, NullLogger.Instance)
+            .CheckAsync("player-wasapi", "Desk", config, CancellationToken.None);
+        await AnswerDevicesAsync(
+            player, new ListedDevice { Backend = OutputBackend.Wasapi, Id = "dac", Name = "DAC", Mixers = [] });
+        await AnswerUnreadAsync(player, device);
+
+        IEnumerable<OutputIssue> issues = (await check).Issues.Where(issue => issue.Field == OutputField.Access);
+        Assert.Equal(
+            refused ? [new OutputIssue(OutputIssueCode.SampleNeedsExclusive, OutputField.Access)] : [],
+            issues);
     }
 
     /// <summary>
@@ -588,8 +692,7 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
         Assert.NotEqual(first.Welcome.Session, second.Welcome.Session);
         Assert.Null(await first.Control.ReadAsync());
 
-        SessionResume resume = new SessionResume { Token = second.Welcome.ResumeToken, Epoch = null, NextSequence = 0, TotalGrantedBytes = 0 };
-        await using Session third = await this.ConnectAsync("player-takeover", cookie, resume);
+        await using Session third = await this.ConnectAsync("player-takeover", cookie, NoEpoch(second));
         Assert.True(third.Welcome.Resumed);
         Assert.Equal(second.Welcome.Session, third.Welcome.Session);
         Assert.Equal(second.Welcome.ResumeToken, third.Welcome.ResumeToken);
@@ -673,7 +776,7 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
         handle.Pause(epoch);
         handle.Volume(epoch, 1 << 15, 1 << 15, 50, false, false);
 
-        SessionResume resume = new SessionResume { Token = player.Welcome.ResumeToken, Epoch = epoch, NextSequence = 0, TotalGrantedBytes = Window };
+        SessionResume resume = AtTheStart(player, epoch);
         Session resumed = await this.ConnectAsync("player-commands", cookie, resume);
         foreach (ControlMessage message in declared)
             await resumed.Control.SendAsync(message);
@@ -692,6 +795,126 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
         await stopped.Control.SendAsync(new ControlMessage.Stopped { Session = prepared.Session, Epoch = epoch, Position = new WireU64(0) });
         await Task.Delay(TimeSpan.FromMilliseconds(200));
         Assert.NotNull(this.Active("player-commands"));
+    }
+
+    /// <summary>
+    /// A player that lost its connections after it prepared its epoch, and before the first credit or the first block,
+    /// misses no block: it resumes, and the epoch goes on
+    /// </summary>
+    /// <param name="credited">Whether the first credit reached the server</param>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task APlayerResumesBeforeTheFirstBlock(bool credited)
+    {
+        string cookie = await this.LoginAsync();
+        Session player = await this.ConnectAsync("player-first", cookie, null);
+        PlayerHandle handle = this.Active("player-first")!.Handle;
+        WireU64 epoch = handle.NextEpoch();
+        await PrepareAsync(player, handle, epoch, credited);
+        await player.DisposeAsync();
+
+        SessionResume resume = AtTheStart(player, epoch);
+        Session resumed = await this.ConnectAsync("player-first", cookie, resume);
+        Assert.True(resumed.Welcome.Resumed);
+        await SendBlockAsync(handle, epoch, 0);
+        Assert.Equal(0UL, (await resumed.Audio.ReadFrameAsync())!.Value.AudioHeader.Sequence.Value);
+        await resumed.DisposeAsync();
+
+        // The blocks sent on the credit of the resume are kept for the next one
+        resume = resume with { Token = resumed.Welcome.ResumeToken };
+        await using Session again = await this.ConnectAsync("player-first", cookie, resume);
+        Assert.True(again.Welcome.Resumed);
+        Assert.Equal(0UL, (await again.Audio.ReadFrameAsync())!.Value.AudioHeader.Sequence.Value);
+    }
+
+    /// <summary>
+    /// The resumed player learns whether its levels go back to the music server, also when that changed while it was
+    /// away and it has no epoch
+    /// </summary>
+    [Fact]
+    public async Task TheResumedPlayerLearnsWhetherItsVolumeReturns()
+    {
+        string cookie = await this.LoginAsync();
+        Session player = await this.ConnectAsync("player-returns", cookie, null);
+        PlayerHandle handle = this.Active("player-returns")!.Handle;
+        handle.MusicServerVolume(true, new MusicServer().VolumeCurve);
+        Assert.True(Assert.IsType<ControlMessage.MusicServerVolume>(await player.Control.ReadAsync()).Returns);
+        await player.DisposeAsync();
+        await Task.Delay(TimeSpan.FromMilliseconds(200));
+        handle.MusicServerVolume(false, new MusicServer().VolumeCurve);
+
+        await using Session resumed = await this.ConnectAsync("player-returns", cookie, NoEpoch(player));
+        Assert.False(Assert.IsType<ControlMessage.MusicServerVolume>(await resumed.Control.ReadAsync()).Returns);
+    }
+
+    /// <summary>
+    /// The timed commands a player has not answered when it loses its connections end at once, as those sent while it
+    /// is away; a command it reported applied has nothing more to tell
+    /// </summary>
+    [Fact]
+    public async Task TheCommandsALostPlayerDidNotAnswerEnd()
+    {
+        string cookie = await this.LoginAsync();
+        Session player = await this.ConnectAsync("player-timed", cookie, null);
+        PlayerHandle handle = this.Active("player-timed")!.Handle;
+        WireU64 epoch = handle.NextEpoch();
+        await PrepareAsync(player, handle, epoch);
+        PlayerEvents events = handle.Subscribe();
+        WireU64 applied = handle.Skip(epoch, 100);
+        await player.Control.SendAsync(ResultOf(player, epoch, applied, ControlPhase.Applied));
+        Assert.Equal((applied, ControlPhase.Applied), await NextResultAsync(events));
+        WireU64 paused = handle.PauseFor(epoch, 100);
+        WireU64 resumed = handle.ResumeAt(epoch, 1000);
+
+        await player.DisposeAsync();
+        (WireU64 Command, ControlPhase Phase)[] ended = [await NextResultAsync(events), await NextResultAsync(events)];
+        Assert.Equal(
+            [(paused, ControlPhase.Completed), (resumed, ControlPhase.Applied)],
+            ended.OrderBy(result => result.Command.Value));
+
+        SessionResume resume = AtTheStart(player, epoch);
+        await using Session back = await this.ConnectAsync("player-timed", cookie, resume);
+        Assert.True(back.Welcome.Resumed);
+        // The player may still answer a command it received: the session stays
+        await back.Control.SendAsync(ResultOf(back, epoch, paused, ControlPhase.Applied));
+        WireU64 next = handle.PauseFor(epoch, 100);
+        await back.Control.SendAsync(ResultOf(back, epoch, next, ControlPhase.Applied));
+        Assert.Equal((next, ControlPhase.Applied), await NextResultAsync(events));
+        Assert.False(handle.IsDisconnected);
+    }
+
+    /// <summary>
+    /// The results a player gives of its timed commands reach the subscribers: one replaced before its turn ends
+    /// superseded without having been applied. A completion of a command never applied ends the session
+    /// </summary>
+    [Fact]
+    public async Task ACommandReplacedBeforeItsTurnEndsSuperseded()
+    {
+        string cookie = await this.LoginAsync();
+        await using Session player = await this.ConnectAsync("player-results", cookie, null);
+        PlayerHandle handle = this.Active("player-results")!.Handle;
+        WireU64 epoch = handle.NextEpoch();
+        await PrepareAsync(player, handle, epoch);
+        PlayerEvents events = handle.Subscribe();
+        foreach (ControlPhase[] phases in new ControlPhase[][]
+                 {
+                     [ControlPhase.Superseded],
+                     [ControlPhase.Applied, ControlPhase.Superseded],
+                     [ControlPhase.Applied, ControlPhase.Completed],
+                 })
+        {
+            WireU64 command = handle.PauseFor(epoch, 100);
+            foreach (ControlPhase phase in phases)
+            {
+                await player.Control.SendAsync(ResultOf(player, epoch, command, phase));
+                Assert.Equal((command, phase), await NextResultAsync(events));
+            }
+        }
+        Assert.False(handle.IsDisconnected);
+
+        await player.Control.SendAsync(ResultOf(player, epoch, handle.PauseFor(epoch, 100), ControlPhase.Completed));
+        await WaitForAsync(() => Task.FromResult(handle.IsDisconnected));
     }
 
     /// <summary>
@@ -873,6 +1096,151 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
     }
 
     /// <summary>
+    /// Registers player <paramref name="id"/> and saves <see cref="StdoutOutput"/> as its configuration
+    /// </summary>
+    /// <param name="id">The player id</param>
+    /// <param name="cookie">The session cookie</param>
+    private async Task SaveStdoutAsync(string id, string cookie)
+    {
+        await using Session player = await this.OpenAsync(ServerHello(id), cookie);
+        Assert.True(await new PlayerStore(this._database).SaveOutputConfigAsync(
+            id, "Desk", new SavedOutput(StdoutOutput, null), CancellationToken.None));
+    }
+
+    /// <summary>
+    /// Connects player <paramref name="id"/>, which gets its saved configuration, and drops its connections before it
+    /// declares an output
+    /// </summary>
+    /// <param name="id">The player id</param>
+    /// <param name="cookie">The session cookie</param>
+    /// <param name="answered">Whether the player answers that it applied the configuration</param>
+    /// <returns>What the player resumes with</returns>
+    private async Task<SessionResume> LoseWhileApplyingAsync(string id, string cookie, bool answered)
+    {
+        await this.SaveStdoutAsync(id, cookie);
+        await using Session player = await this.OpenAsync(ServerHello(id), cookie);
+        ControlMessage.SetOutputConfig saved =
+            Assert.IsType<ControlMessage.SetOutputConfig>(await player.Control.ReadAsync());
+        if (answered)
+        {
+            await player.Control.SendAsync(Applied(saved, ConfigResult.Applied));
+            await Task.Delay(TimeSpan.FromMilliseconds(200));
+        }
+        return NoEpoch(player);
+    }
+
+    /// <summary>
+    /// What <paramref name="player"/> resumes with when it has no epoch open
+    /// </summary>
+    /// <param name="player">The player</param>
+    /// <returns>The resume</returns>
+    private static SessionResume NoEpoch(Session player) =>
+        new SessionResume { Token = player.Welcome.ResumeToken, Epoch = null, NextSequence = 0, TotalGrantedBytes = 0 };
+
+    /// <summary>
+    /// What <paramref name="player"/> resumes with when it has <paramref name="epoch"/> open with its window granted,
+    /// and no block of it
+    /// </summary>
+    /// <param name="player">The player</param>
+    /// <param name="epoch">The epoch</param>
+    /// <returns>The resume</returns>
+    private static SessionResume AtTheStart(Session player, WireU64 epoch) =>
+        NoEpoch(player) with { Epoch = epoch, TotalGrantedBytes = Window };
+
+    /// <summary>
+    /// The state of player <paramref name="id"/>
+    /// </summary>
+    /// <param name="id">The player id</param>
+    /// <returns>The state</returns>
+    private async Task<PlayerState> StateAsync(string id) =>
+        (await this._registry.OutputContextAsync(id, CancellationToken.None))!.State;
+
+    /// <summary>
+    /// Declares the formats and the information of a player that applied its configuration
+    /// </summary>
+    /// <param name="player">The player</param>
+    private static async Task DeclareAsync(Session player)
+    {
+        ControlMessage.Hello declared = Hello("declared");
+        await player.Control.SendAsync(new ControlMessage.CapabilitiesChanged
+        {
+            Session = player.Welcome.Session, Capabilities = declared.Capabilities!,
+        });
+        await player.Control.SendAsync(
+            new ControlMessage.PlayerInfoChanged { Session = player.Welcome.Session, Info = declared.Info });
+    }
+
+    /// <summary>
+    /// Answers the request of the devices of <paramref name="player"/>
+    /// </summary>
+    /// <param name="player">The player</param>
+    /// <param name="listed">Its devices</param>
+    private static async Task AnswerDevicesAsync(Session player, params ListedDevice[] listed)
+    {
+        ControlMessage.ListDevices list = Assert.IsType<ControlMessage.ListDevices>(await player.Control.ReadAsync());
+        await player.Control.SendAsync(new ControlMessage.Devices
+        {
+            Session = list.Session,
+            RequestId = list.RequestId,
+            Backends = [OutputBackend.CoreAudio, OutputBackend.Wasapi],
+            Listed = [.. listed],
+        });
+    }
+
+    /// <summary>
+    /// Answers the request to read <paramref name="device"/>, which the player cannot open
+    /// </summary>
+    /// <param name="player">The player</param>
+    /// <param name="device">The device</param>
+    private static async Task AnswerUnreadAsync(Session player, DeviceRef device)
+    {
+        ControlMessage.QueryDevice query = Assert.IsType<ControlMessage.QueryDevice>(await player.Control.ReadAsync());
+        await player.Control.SendAsync(new ControlMessage.DeviceQueried
+        {
+            Session = query.Session,
+            RequestId = query.RequestId,
+            Device = device,
+            HardwareVolume = false,
+            Error = "unread",
+        });
+    }
+
+    /// <summary>
+    /// The result a player gives of a timed command
+    /// </summary>
+    /// <param name="player">The player</param>
+    /// <param name="epoch">The epoch of the command</param>
+    /// <param name="command">The command</param>
+    /// <param name="phase">What the player did with it</param>
+    /// <returns>The result</returns>
+    private static ControlMessage.ControlResult ResultOf(
+        Session player, WireU64 epoch, WireU64 command, ControlPhase phase) =>
+        new ControlMessage.ControlResult
+        {
+            Session = player.Welcome.Session,
+            Epoch = epoch,
+            CommandId = command,
+            Phase = phase,
+            Position = default,
+            PositionQuality = PositionQuality.Unavailable,
+        };
+
+    /// <summary>
+    /// The next result of a timed command the subscribers get, within 5 s
+    /// </summary>
+    /// <param name="events">The subscription</param>
+    /// <returns>The command and what happened to it</returns>
+    private static async Task<(WireU64 Command, ControlPhase Phase)> NextResultAsync(PlayerEvents events)
+    {
+        using CancellationTokenSource timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        while (true)
+        {
+            if (await events.RecvAsync(timeout.Token) is ControlMessage.ControlResult result)
+                return (result.CommandId, result.Phase);
+        }
+    }
+
+    /// <summary>
     /// Waits for <paramref name="condition"/>, for at most 5 s
     /// </summary>
     /// <param name="condition">What the registry reaches once it handled the messages of the player</param>
@@ -906,8 +1274,10 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
     /// <param name="player">The player</param>
     /// <param name="handle">Its handle</param>
     /// <param name="epoch">The epoch</param>
+    /// <param name="credited">Whether the player grants its window</param>
     /// <returns>The <c>Prepared</c> of the player</returns>
-    private static async Task<ControlMessage.Prepared> PrepareAsync(Session player, PlayerHandle handle, WireU64 epoch)
+    private static async Task<ControlMessage.Prepared> PrepareAsync(
+        Session player, PlayerHandle handle, WireU64 epoch, bool credited = true)
     {
         AudioFormat format = Hello("format").Capabilities!.Formats[0];
         PlayerEvents events = handle.Prepare(epoch, format, new WireU64(0), new WireU64(0), new WireU64(0));
@@ -926,6 +1296,8 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
         };
         await player.Control.SendAsync(prepared);
         await handle.WaitPreparedAsync(events, epoch, format, CancellationToken.None);
+        if (!credited)
+            return prepared;
         await player.Control.SendAsync(new ControlMessage.Credit { Session = prepare.Session, Epoch = epoch, TotalGrantedBytes = new WireU64(Window) });
         while (!handle.HasCredit(epoch, new WireU64(Window)))
             await Task.Delay(10);
@@ -970,6 +1342,16 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
         Info = Hello(id).Info with { Options = null, Device = null },
         Capabilities = null,
     };
+
+    /// <summary>
+    /// The <c>Hello</c> of the player <paramref name="id"/> that LuxDSP configures and that plays with a configuration:
+    /// it declares its output when it resumes
+    /// </summary>
+    /// <param name="id">The player id</param>
+    /// <param name="resume">The session it resumes</param>
+    /// <returns>The <c>Hello</c></returns>
+    private static ControlMessage.Hello DeclaringHello(string id, SessionResume resume) =>
+        Hello(id) with { ConfigSource = ConfigSource.Server, Name = null, Resume = resume };
 
     /// <summary>
     /// The <c>Hello</c> of player <paramref name="id"/>, which writes stereo 32-bit PCM at 48 kHz to stdout

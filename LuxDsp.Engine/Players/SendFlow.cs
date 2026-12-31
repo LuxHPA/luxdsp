@@ -285,8 +285,9 @@ internal sealed class EpochState
 /// </summary>
 /// <param name="Epoch">The epoch it was sent in</param>
 /// <param name="CommandId">Its id</param>
+/// <param name="Kind">What the command is</param>
 /// <param name="Applied">The player reported it applied</param>
-internal sealed record OutstandingControl(ulong Epoch, ulong CommandId, bool Applied);
+internal sealed record OutstandingControl(ulong Epoch, ulong CommandId, FiniteKind Kind, bool Applied);
 
 /// <summary>
 /// A message kept by <see cref="RecentMessages"/>, with its arrival number
@@ -340,8 +341,7 @@ internal abstract record FlowAction
     /// Records an outstanding command
     /// </summary>
     /// <param name="Outstanding">The command</param>
-    /// <param name="Kind">What the command is</param>
-    public sealed record Control(OutstandingControl Outstanding, FiniteKind Kind) : FlowAction;
+    public sealed record Control(OutstandingControl Outstanding) : FlowAction;
 
     /// <summary>
     /// Records whether the epoch plays
@@ -354,6 +354,12 @@ internal abstract record FlowAction
     /// </summary>
     /// <param name="Message">The volume</param>
     public sealed record Volume(ControlMessage.Volume Message) : FlowAction;
+
+    /// <summary>
+    /// Records whether the levels of the player go back to the music server
+    /// </summary>
+    /// <param name="Message">What the player is told</param>
+    public sealed record VolumeReturn(ControlMessage.MusicServerVolume Message) : FlowAction;
 }
 
 /// <summary>
@@ -495,6 +501,11 @@ internal sealed class SendFlow
     private PendingTerminal? _pendingTerminal;
 
     /// <summary>
+    /// The last <c>MusicServerVolume</c> of the session
+    /// </summary>
+    private ControlMessage.MusicServerVolume? _volumeReturn;
+
+    /// <summary>
     /// The id of the last command sent with a command id
     /// </summary>
     private ulong _lastCommandId;
@@ -561,7 +572,8 @@ internal sealed class SendFlow
                 this._outstandingControls[commandId.Value] = control with { Applied = true };
                 return null;
             case ControlPhase.Completed when control.Applied:
-            case ControlPhase.Superseded when control.Applied:
+            // A command waiting for its turn, or for its output, ends superseded without having been applied
+            case ControlPhase.Superseded:
             case ControlPhase.Rejected when !control.Applied:
                 this._outstandingControls.Remove(commandId.Value);
                 return null;
@@ -669,10 +681,7 @@ internal sealed class SendFlow
             return HandleError.InvalidState;
         if (total.Value < state.TotalGranted || total.Value < state.TotalSent)
             return HandleError.NoCredit;
-        // The first credit is the window of the player
-        if (state.TotalGranted == 0 && total.Value > 0)
-            this._retained.Open(state.Epoch, total.Value, this.Capabilities.MaxAudioPayload);
-        state.TotalGranted = total.Value;
+        this.TakeCredit(state, total);
         return null;
     }
 
@@ -767,13 +776,18 @@ internal sealed class SendFlow
                     _ => new FlowAction.Transport(true),
                 };
                 return null;
+            // NextCommandId checked the epoch and gave the id
             case ControlMessage.PauseFor pauseFor:
-                return this.ValidateFiniteControl(pauseFor.Epoch, pauseFor.CommandId, FiniteKind.PauseFor, out action);
+                action = Finite(pauseFor.Epoch, pauseFor.CommandId, FiniteKind.PauseFor);
+                return null;
             case ControlMessage.Skip skip:
-                return this.ValidateFiniteControl(skip.Epoch, skip.CommandId, FiniteKind.Skip, out action);
+                action = Finite(skip.Epoch, skip.CommandId, FiniteKind.Skip);
+                return null;
             case ControlMessage.ResumeAt resumeAt:
-                return this.ValidateFiniteControl(resumeAt.Epoch, resumeAt.CommandId, FiniteKind.ResumeAt, out action);
-            case ControlMessage.MusicServerVolume:
+                action = Finite(resumeAt.Epoch, resumeAt.CommandId, FiniteKind.ResumeAt);
+                return null;
+            case ControlMessage.MusicServerVolume volumeReturn:
+                action = new FlowAction.VolumeReturn(volumeReturn);
                 return null;
             default:
                 return HandleError.InvalidState;
@@ -803,7 +817,7 @@ internal sealed class SendFlow
             case FlowAction.Control control:
                 this._lastCommandId = control.Outstanding.CommandId;
                 this._outstandingControls[control.Outstanding.CommandId] = control.Outstanding;
-                if (control.Kind == FiniteKind.ResumeAt)
+                if (control.Outstanding.Kind == FiniteKind.ResumeAt)
                     this.Epoch?.Running = true;
                 break;
             case FlowAction.Transport transport:
@@ -812,16 +826,19 @@ internal sealed class SendFlow
             case FlowAction.Volume volume:
                 this.Epoch?.Volume = volume.Message;
                 break;
+            case FlowAction.VolumeReturn volumeReturn:
+                this._volumeReturn = volumeReturn.Message;
+                break;
         }
     }
 
     /// <summary>
-    /// Checks an audio block against the epoch and its credit, and returns its header
+    /// Checks an audio block against the epoch and its credit, advances the epoch past it and returns its header
     /// </summary>
     /// <param name="block">The block</param>
     /// <param name="header">The header of the block</param>
     /// <returns>Why the block cannot be sent</returns>
-    public HandleError? ValidateAudio(in AudioBlock block, out AudioHeader header)
+    public HandleError? AcceptAudio(in AudioBlock block, out AudioHeader header)
     {
         header = default;
         EpochState? state = this.CurrentEpoch(block.Epoch);
@@ -848,27 +865,6 @@ internal sealed class SendFlow
         if (state.TotalSent + (ulong)block.Length > state.TotalGranted)
             return HandleError.NoCredit;
         header = new AudioHeader(this._session, block.Epoch, block.Sequence, block.Position, block.Units);
-        return null;
-    }
-
-    /// <summary>
-    /// Advances the epoch past a validated block
-    /// </summary>
-    /// <param name="block">The block</param>
-    /// <returns>Why the block cannot be counted</returns>
-    public HandleError? CommitAudio(in AudioBlock block)
-    {
-        EpochState? state = this.CurrentEpoch(block.Epoch);
-        if (state is null)
-            return HandleError.StaleEpoch;
-        if (DecodedUnits(state.Format, block) is not uint decoded)
-            return HandleError.InvalidPayload;
-        if (state.NextSequence == ulong.MaxValue
-            || state.NextPosition > ulong.MaxValue - block.Units
-            || state.TotalSent > ulong.MaxValue - (ulong)block.Length)
-        {
-            return HandleError.Overflow;
-        }
         this._retained.Keep(block);
         state.NextSequence++;
         state.NextPosition += block.Units;
@@ -898,13 +894,15 @@ internal sealed class SendFlow
             return resume.NextSequence.Value == 0;
         return resume.NextSequence.Value <= state.NextSequence
                && resume.TotalGrantedBytes.Value >= state.TotalGranted
-               && this._retained.Holds(state.Epoch, resume.NextSequence.Value);
+               && (resume.NextSequence.Value == state.NextSequence
+                   || this._retained.Holds(state.Epoch, resume.NextSequence.Value));
     }
 
     /// <summary>
-    /// Sends a resumed player the state it may have missed, as <see cref="AcceptsResume"/> accepted it: the
-    /// <c>Stop</c> or <c>Flush</c> the flow waits on, the <c>Prepare</c> of an epoch the player does not have, or, in
-    /// the epoch it has, the blocks it misses, then whether the epoch plays, its volume and its end
+    /// Sends a resumed player the state it may have missed, as <see cref="AcceptsResume"/> accepted it: whether its
+    /// levels go back to the music server, then the <c>Stop</c> or <c>Flush</c> the flow waits on, the <c>Prepare</c>
+    /// of an epoch the player does not have, or, in the epoch it has, the blocks it misses, then whether the epoch
+    /// plays, its volume and its end
     /// </summary>
     /// <param name="resume">What the player holds</param>
     /// <param name="control">The control queue of the new connection</param>
@@ -912,6 +910,8 @@ internal sealed class SendFlow
     /// <returns>Whether the queues took it all</returns>
     public bool Restate(SessionResume resume, ChannelWriter<ControlMessage> control, AudioQueue audio)
     {
+        if (this._volumeReturn is ControlMessage.MusicServerVolume volumeReturn && !control.TryWrite(volumeReturn))
+            return false;
         if (this._pendingTerminal is PendingTerminal terminal)
         {
             return control.TryWrite(terminal.Kind == TerminalKind.Stop
@@ -924,7 +924,7 @@ internal sealed class SendFlow
             return resume.Epoch is not null || control.TryWrite(state.Prepare);
 
         WireU64 epoch = new WireU64(state.Epoch);
-        state.TotalGranted = resume.TotalGrantedBytes.Value;
+        this.TakeCredit(state, resume.TotalGrantedBytes);
         state.PreparedRestated = true;
         if (resume.NextSequence.Value < state.NextSequence)
         {
@@ -963,10 +963,15 @@ internal sealed class SendFlow
     }
 
     /// <summary>
-    /// Forgets a command that a suspended session does not send: it waits for no result
+    /// Takes the commands awaiting their final <c>ControlResult</c>: a suspended session waits for none
     /// </summary>
-    /// <param name="commandId">The command</param>
-    public void Forget(WireU64 commandId) => this._outstandingControls.Remove(commandId.Value);
+    /// <returns>The commands</returns>
+    public List<OutstandingControl> TakeOutstanding()
+    {
+        List<OutstandingControl> outstanding = [.. this._outstandingControls.Values];
+        this._outstandingControls.Clear();
+        return outstanding;
+    }
 
     /// <summary>
     /// The current epoch if it is <paramref name="epoch"/>, otherwise <see langword="null"/>
@@ -999,30 +1004,26 @@ internal sealed class SendFlow
     }
 
     /// <summary>
-    /// Checks a command the player acknowledges with <c>ControlResult</c>: in a prepared epoch, with the next command
-    /// id, while the outstanding commands leave room
+    /// Records a command the player acknowledges with <c>ControlResult</c> as outstanding
     /// </summary>
     /// <param name="epoch">The epoch of the command</param>
     /// <param name="commandId">The id of the command</param>
     /// <param name="kind">What the command is</param>
-    /// <param name="action">Records the command as outstanding once sent</param>
-    /// <returns>Why the command cannot be sent</returns>
-    private HandleError? ValidateFiniteControl(WireU64 epoch, WireU64 commandId, FiniteKind kind, out FlowAction action)
+    /// <returns>The change the command makes once sent</returns>
+    private static FlowAction.Control Finite(WireU64 epoch, WireU64 commandId, FiniteKind kind) =>
+        new FlowAction.Control(new OutstandingControl(epoch.Value, commandId.Value, kind, false));
+
+    /// <summary>
+    /// Takes the bytes the player granted since the start of the epoch; the first credit is its window, which the
+    /// blocks kept for a resume follow
+    /// </summary>
+    /// <param name="state">The epoch of the credit</param>
+    /// <param name="total">The bytes granted</param>
+    private void TakeCredit(EpochState state, WireU64 total)
     {
-        action = FlowAction.None.Instance;
-        EpochState? state = this.CurrentEpoch(epoch);
-        if (state is null)
-            return HandleError.StaleEpoch;
-        ulong nextCommandId = this._lastCommandId == ulong.MaxValue ? ulong.MaxValue : this._lastCommandId + 1;
-        if (!state.Prepared
-            || commandId.Value != nextCommandId
-            || this._outstandingControls.ContainsKey(commandId.Value)
-            || this._outstandingControls.Count >= ControlQueue)
-        {
-            return HandleError.InvalidState;
-        }
-        action = new FlowAction.Control(new OutstandingControl(epoch.Value, commandId.Value, false), kind);
-        return null;
+        if (state.TotalGranted == 0 && total.Value > 0)
+            this._retained.Open(state.Epoch, total.Value, this.Capabilities.MaxAudioPayload);
+        state.TotalGranted = total.Value;
     }
 
     /// <summary>
