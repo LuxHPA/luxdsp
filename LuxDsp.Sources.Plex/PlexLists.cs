@@ -126,6 +126,7 @@ internal sealed class PlexLists
             await this.GetLibrariesAsync(cancellationToken),
             (library, first, most, token) => this.ReadAsync(
                 $"library/sections/{library}/all", first, most, token, ParametersOf(list)),
+            PlexLibrary.MaxIds,
             (items, token) => this.OrderAsync(list, items, token))
             .ReadAsync(this._memory, offset, count, cancellationToken);
 

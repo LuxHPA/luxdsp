@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-using System.Collections.Concurrent;
-
 namespace LuxDsp.Control;
 
 /// <summary>
@@ -30,8 +28,7 @@ public sealed class AlbumFormatCache
     /// <summary>
     /// The formats read, by the id of the album
     /// </summary>
-    private readonly ConcurrentDictionary<string, TrackFormat> _formats =
-        new ConcurrentDictionary<string, TrackFormat>(StringComparer.Ordinal);
+    private readonly LibraryMemory _formats = new LibraryMemory(int.MaxValue);
 
     /// <summary>
     /// Limits the formats read at the same time to <see cref="MaxReads"/>
@@ -61,23 +58,19 @@ public sealed class AlbumFormatCache
     /// <param name="albumId">The id of the album</param>
     /// <param name="cancellationToken">Stops the reading</param>
     /// <returns>The format</returns>
-    public async Task<TrackFormat> GetAsync(string albumId, CancellationToken cancellationToken)
-    {
-        if (this._formats.TryGetValue(albumId, out TrackFormat? known))
-            return known;
-
-        await this._reads.WaitAsync(cancellationToken);
-        try
+    public Task<TrackFormat> GetAsync(string albumId, CancellationToken cancellationToken) =>
+        this._formats.GetAsync(albumId, async () =>
         {
-            TrackFormat format = await this._read(albumId, cancellationToken);
-            this._formats[albumId] = format;
-            return format;
-        }
-        finally
-        {
-            this._reads.Release();
-        }
-    }
+            await this._reads.WaitAsync(cancellationToken);
+            try
+            {
+                return await this._read(albumId, cancellationToken);
+            }
+            finally
+            {
+                this._reads.Release();
+            }
+        });
 
     /// <summary>
     /// The formats of albums, as <see cref="IMusicLibrary.GetAlbumFormatsAsync"/> gives them
@@ -105,7 +98,7 @@ public sealed class AlbumFormatCache
     /// <returns>The album</returns>
     public Album WithFormat(Album album, string? albumId, TrackFormat? format = null)
     {
-        format ??= albumId is null ? null : this._formats.GetValueOrDefault(albumId);
+        format ??= albumId is null ? null : this._formats.Find<TrackFormat>(albumId);
         return format is null
             ? album
             : album with { Codec = format.Codec, SampleRate = format.SampleRate, BitDepth = format.BitDepth };
@@ -114,7 +107,7 @@ public sealed class AlbumFormatCache
     /// <summary>
     /// Forgets the formats read, as the library changed
     /// </summary>
-    public void Clear() => this._formats.Clear();
+    public void Clear() => this._formats.Forget();
 
     #endregion
 }

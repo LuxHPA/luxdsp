@@ -14,12 +14,14 @@ namespace LuxDsp.Control;
 /// <param name="Read">
 /// Reads a page of the list of a library from an index, with at most a number of items; none for the total alone
 /// </param>
+/// <param name="MaxOrdered">The items <paramref name="Order"/> takes at most</param>
 /// <param name="Order">The order of the list, for some of its items</param>
 public sealed record MergedList<T>(
     string Key,
     bool Lasting,
     IReadOnlyList<string> Libraries,
     Func<string, int, int, CancellationToken, Task<Page<T>>> Read,
+    int MaxOrdered,
     Func<IReadOnlyList<T>, CancellationToken, Task<IComparer<T>>> Order) where T : class
 {
     #region Constants
@@ -62,7 +64,6 @@ public sealed record MergedList<T>(
             [.. Enumerable.Range(0, this.Libraries.Count)],
             (index, token) => this.Read(this.Libraries[index], before[index], skipped + count, token),
             cancellationToken);
-        IComparer<T> order = await this.Order([.. pages.SelectMany(page => page.Items)], cancellationToken);
         int merged = Math.Min(skipped + count, total - before.Sum());
         if (pages.Sum(page => page.Items.Count) < merged)
             throw Changed();
@@ -70,12 +71,22 @@ public sealed record MergedList<T>(
         // Each library keeps its own order, so that the next page starts where this one ends
         List<T> items = new List<T>(merged);
         int[] taken = new int[this.Libraries.Count];
+        int share = this.MaxOrdered / this.Libraries.Count;
         while (items.Count < merged)
         {
-            int next = Enumerable.Range(0, this.Libraries.Count)
-                .Where(index => taken[index] < pages[index].Items.Count)
-                .MinBy(index => pages[index].Items[taken[index]], order);
-            items.Add(pages[next].Items[taken[next]++]);
+            // The next items of each library, put together until those of a library that has more of them end
+            int[] ends = [.. pages.Zip(taken, (page, start) => start + Math.Min(share, page.Items.Count - start))];
+            IComparer<T> order = await this.Order(
+                [.. pages.SelectMany((page, index) => page.Items.Take(taken[index]..ends[index]))], cancellationToken);
+            int next;
+            do
+            {
+                next = Enumerable.Range(0, this.Libraries.Count)
+                    .Where(index => taken[index] < ends[index])
+                    .MinBy(index => pages[index].Items[taken[index]], order);
+                items.Add(pages[next].Items[taken[next]++]);
+            }
+            while (items.Count < merged && (taken[next] < ends[next] || ends[next] == pages[next].Items.Count));
         }
         int[] after = [.. before.Zip(taken, (read, more) => read + more)];
         await KeptAsync($"{offset + count}", () => Task.FromResult(after));

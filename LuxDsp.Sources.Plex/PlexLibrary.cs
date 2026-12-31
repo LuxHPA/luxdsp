@@ -3,6 +3,7 @@
 
 using LuxDsp.Control;
 using LuxDsp.Sources.Queue;
+using System.Net;
 using Parameter = System.Collections.Generic.KeyValuePair<string, string>;
 
 namespace LuxDsp.Sources.Plex;
@@ -54,7 +55,7 @@ internal sealed class PlexLibrary : IServerLibrary
     /// <summary>
     /// The items named in a request, whose ids go in its address
     /// </summary>
-    private const int MaxIds = 500;
+    public const int MaxIds = 500;
 
     #endregion
 
@@ -379,9 +380,9 @@ internal sealed class PlexLibrary : IServerLibrary
         string playlistRef, int offset, int count, CancellationToken cancellationToken)
     {
         string id = IdOf(LibraryRef.Parse(playlistRef, LibraryKeys.Playlist));
-        Page<PlexItem> playlist = await this._lists.ReadAsync($"playlists/{id}", 0, 1, cancellationToken);
+        PlexItem playlist = await this.ReadOneAsync($"playlists/{id}", cancellationToken);
         Page<PlexItem> tracks = await this._lists.ReadAsync(EntriesOf(id), offset, count, cancellationToken);
-        return new PlaylistDetail(PlaylistOf(playlist.Items[0]), tracks.Map(track => TrackOf(track)));
+        return new PlaylistDetail(PlaylistOf(playlist), tracks.Map(track => TrackOf(track)));
     }
 
     /// <inheritdoc/>
@@ -503,8 +504,8 @@ internal sealed class PlexLibrary : IServerLibrary
     /// <param name="cancellationToken">Stops the request</param>
     /// <returns>The item</returns>
     /// <exception cref="ControlException">No such item: <see cref="ControlErrorKind.NotFound"/></exception>
-    public async Task<PlexItem> GetItemAsync(string id, CancellationToken cancellationToken) =>
-        (await this._lists.ReadAsync($"library/metadata/{id}", 0, 1, cancellationToken)).Items[0];
+    public Task<PlexItem> GetItemAsync(string id, CancellationToken cancellationToken) =>
+        this.ReadOneAsync($"library/metadata/{id}", cancellationToken);
 
     /// <summary>
     /// A track as the clients show it
@@ -545,6 +546,17 @@ internal sealed class PlexLibrary : IServerLibrary
     #endregion
 
     #region Private methods
+
+    /// <summary>
+    /// The item the server has at a path
+    /// </summary>
+    /// <param name="path">The path</param>
+    /// <param name="cancellationToken">Stops the request</param>
+    /// <returns>The item</returns>
+    /// <exception cref="ControlException">No such item: <see cref="ControlErrorKind.NotFound"/></exception>
+    private async Task<PlexItem> ReadOneAsync(string path, CancellationToken cancellationToken) =>
+        (await this._lists.ReadAsync(path, 0, 1, cancellationToken)).Items.FirstOrDefault()
+        ?? throw new ControlException(ControlErrorKind.NotFound, $"unknown item {path}");
 
     /// <summary>
     /// A page of the items of a kind; with a filter, of those with a word of the title that begins with it
@@ -680,7 +692,7 @@ internal sealed class PlexLibrary : IServerLibrary
     /// </summary>
     /// <param name="ask">The request</param>
     /// <param name="cancellationToken">Stops the request</param>
-    /// <returns>The items; none when the server refuses</returns>
+    /// <returns>The items; none from a server without it, which refuses the request or does not know it</returns>
     private async Task<IReadOnlyList<PlexItem>> ReadOfferedAsync(
         Func<PlexClient, Task<PlexContainer>> ask, CancellationToken cancellationToken)
     {
@@ -690,7 +702,8 @@ internal sealed class PlexLibrary : IServerLibrary
         }
         catch (ControlException error)
         {
-            if (error.Kind == ControlErrorKind.Unavailable)
+            if (error.Kind != ControlErrorKind.NotFound
+                && error.InnerException is not HttpRequestException { StatusCode: HttpStatusCode.Forbidden })
                 throw;
 
             return [];

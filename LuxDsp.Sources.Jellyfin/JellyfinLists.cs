@@ -154,6 +154,7 @@ internal sealed class JellyfinLists
                 !list.IsPersonal,
                 [.. libraries.OfType<string>()],
                 (library, first, most, token) => this.ReadAsync(list, library, first, most, token),
+                int.MaxValue,
                 (_, _) => Task.FromResult<IComparer<JellyfinItem>>(list.Order!))
                 .ReadAsync(this._memory, offset, count, cancellationToken),
             _ => Page<JellyfinItem>.Of(await this.UniteAsync(list, libraries, cancellationToken), offset, count),
