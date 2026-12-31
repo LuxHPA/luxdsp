@@ -23,8 +23,7 @@ namespace LuxDsp.Sources.Roon;
 /// of the list and the id of the genre, and its subgenres. An album of a catalog stands for the album, a track plays,
 /// a playlist opens as a folder of its tracks, <c>playlist:</c>, an artist of the library as a folder of its albums,
 /// <c>artist:</c>, and an artist of a service as a folder of its albums on the service, <c>qobuz:artist:</c> or
-/// <c>tidal:artist:</c> and its id. A service searches with the search of the Core: its albums and tracks, and the
-/// artists of the streaming services.
+/// <c>tidal:artist:</c> and its id.
 /// </remarks>
 public sealed partial class RoonPlayerControl
 {
@@ -127,7 +126,11 @@ public sealed partial class RoonPlayerControl
         switch (kind)
         {
             case "favorites":
-                return new CatalogFolder(false, false, await this.FavoritesFolderAsync(folderRef, ValueOf(folderRef, kind), offset, count, cancellationToken));
+                return new CatalogFolder(
+                    false,
+                    false,
+                    await this.FavoritesFolderAsync(
+                        playerId, folderRef, ValueOf(folderRef, kind), offset, count, cancellationToken));
             case "artist":
                 return new CatalogFolder(true, true, (await this.GetArtistAsync(folderRef, offset, count, cancellationToken)).Albums.Map(CatalogItem.Of));
             case "playlist":
@@ -246,6 +249,7 @@ public sealed partial class RoonPlayerControl
     /// A page of a folder of the favorites: the favorite albums by title, artists by name or tracks by title of the
     /// library
     /// </summary>
+    /// <param name="playerId">The id of the player</param>
     /// <param name="folderRef">The reference of the folder</param>
     /// <param name="folder">The reference after <c>favorites:</c>: <c>albums</c>, <c>artists</c> or <c>tracks</c></param>
     /// <param name="offset">The index of the first item</param>
@@ -253,13 +257,13 @@ public sealed partial class RoonPlayerControl
     /// <param name="cancellationToken">Cancels the request</param>
     /// <returns>The page</returns>
     /// <exception cref="ControlException">No such folder: <see cref="ControlErrorKind.NotFound"/></exception>
-    private async Task<Page<CatalogItem>> FavoritesFolderAsync(string folderRef, string folder, int offset, int count, CancellationToken cancellationToken)
+    private async Task<Page<CatalogItem>> FavoritesFolderAsync(
+        string playerId, string folderRef, string folder, int offset, int count, CancellationToken cancellationToken)
     {
         switch (folder)
         {
             case "albums":
-                Page<Album> albums = await this.AlbumsAsync(
-                    new AlbumQueryCriteria { Ordering = AlbumsBy(LibrarySort.Name), RequireIsFavorite = true }, offset, count, cancellationToken);
+                Page<Album> albums = await this.GetFavoriteAlbumsAsync(playerId, offset, count, cancellationToken);
                 return albums.Map(CatalogItem.Of);
             case "artists":
                 Page<Artist> artists = await this.ArtistsAsync(

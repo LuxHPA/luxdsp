@@ -214,7 +214,7 @@ public sealed partial class RoonPlayerControl
         return this.CallAsync(async (session, token) =>
         {
             await using RoonResult<PerformerLite> performer = await session.Service<Library>().GetPerformerLiteAsync(id, token);
-            PerformerLite value = performer.Value ?? throw new ControlException(ControlErrorKind.NotFound, $"unknown artist {artistRef}");
+            PerformerLite value = Found(performer, artistRef);
             return new ArtistDetail(
                 ArtistOf(value),
                 await this.AlbumPageAsync(
@@ -230,7 +230,7 @@ public sealed partial class RoonPlayerControl
         {
             Library library = session.Service<Library>();
             await using RoonResult<AlbumLite> album = await library.GetAlbumLiteAsync(id, token);
-            AlbumLite value = album.Value ?? throw new ControlException(ControlErrorKind.NotFound, $"unknown album {albumRef}");
+            AlbumLite value = Found(album, albumRef);
             await using RoonResult<LuxHPA.RoonBroker.Api.Album> tracks = await library.GetAlbumAsync(value, GetAlbumMode.Basic, token);
             IReadOnlyList<LuxHPA.RoonBroker.Api.Track> all = tracks.Value?.Tracks ?? [];
             return new AlbumDetail(AlbumOf(value), new Page<Track>(offset, all.Count, [.. Slice(all, offset, count).Select(TrackOf)]));
@@ -245,10 +245,13 @@ public sealed partial class RoonPlayerControl
         string artistRef = await this.CallAsync(async (session, token) =>
         {
             await using RoonResult<AlbumLite> album = await session.Service<Library>().GetAlbumLiteAsync(id, token);
-            AlbumLite value = album.Value ?? throw new ControlException(ControlErrorKind.NotFound, $"unknown album {albumRef}");
+            AlbumLite value = Found(album, albumRef);
             return ArtistRef(value) ?? throw LibraryLists.NoArtist(albumRef);
         }, cancellationToken);
-        return (await this.GetArtistAsync(artistRef, 0, offset + count + 1, cancellationToken)).Without(albumRef, offset, count);
+        ArtistDetail artist = await this.GetArtistAsync(artistRef, 0, 0, cancellationToken);
+        IReadOnlyList<Album> albums = await LibraryLists.AllAsync(
+            async (index, size) => (await this.GetArtistAsync(artistRef, index, size, cancellationToken)).Albums);
+        return (artist with { Albums = new Page<Album>(0, albums.Count, albums) }).Without(albumRef, offset, count);
     }
 
     /// <inheritdoc/>
@@ -263,7 +266,7 @@ public sealed partial class RoonPlayerControl
         {
             Library library = session.Service<Library>();
             await using RoonResult<AlbumLite> album = await library.GetAlbumLiteAsync(id, token);
-            AlbumLite value = album.Value ?? throw new ControlException(ControlErrorKind.NotFound, $"unknown album {albumRef}");
+            AlbumLite value = Found(album, albumRef);
             HashSet<long?> performers = [.. (value.MainPerformers ?? []).Select(performer => performer.PerformerId)];
             await using RoonResult<OneBoxSimilarAlbums> similar = await library.GetOneBoxSimilarAlbumsAsync(value, this._profileId, token);
 
@@ -289,7 +292,7 @@ public sealed partial class RoonPlayerControl
         {
             Library library = session.Service<Library>();
             await using RoonResult<AlbumLite> album = await library.GetAlbumLiteAsync(id, token);
-            AlbumLite value = album.Value ?? throw new ControlException(ControlErrorKind.NotFound, $"unknown album {albumRef}");
+            AlbumLite value = Found(album, albumRef);
             await using RoonResult<LuxHPA.RoonBroker.Api.Album> full = await library.GetAlbumAsync(value, GetAlbumMode.Basic, token);
             IReadOnlyList<LuxHPA.RoonBroker.Api.Track> tracks = full.Value?.Tracks ?? [];
             string? path = null;
@@ -340,7 +343,7 @@ public sealed partial class RoonPlayerControl
         return this.CallAsync(async (session, token) =>
         {
             await using RoonResult<LuxHPA.RoonBroker.Api.Playlist> playlist = await session.Service<Playlists>().GetPlaylistAsync(id, token);
-            LuxHPA.RoonBroker.Api.Playlist value = playlist.Value ?? throw new ControlException(ControlErrorKind.NotFound, $"unknown playlist {playlistRef}");
+            LuxHPA.RoonBroker.Api.Playlist value = Found(playlist, playlistRef);
             await using RoonQuery<PlaylistItem> items = await value.OpenItemsQueryAsync(this._profileId, new PlaylistItemQueryCriteria(), token);
             IReadOnlyList<PlaylistItem> all = items.Items;
             return new PlaylistDetail(
@@ -400,7 +403,7 @@ public sealed partial class RoonPlayerControl
         {
             Playlists playlists = session.Service<Playlists>();
             await using RoonResult<LuxHPA.RoonBroker.Api.Playlist> playlist = await playlists.GetPlaylistAsync(id, token);
-            LuxHPA.RoonBroker.Api.Playlist value = playlist.Value ?? throw new ControlException(ControlErrorKind.NotFound, $"unknown playlist {edit.PlaylistRef}");
+            LuxHPA.RoonBroker.Api.Playlist value = Found(playlist, edit.PlaylistRef);
             switch (edit)
             {
                 case PlaylistEdit.Rename rename:
@@ -616,6 +619,18 @@ public sealed partial class RoonPlayerControl
     }
 
     /// <summary>
+    /// The item the Core found
+    /// </summary>
+    /// <param name="item">The answer of the Core</param>
+    /// <param name="reference">The reference of the item</param>
+    /// <typeparam name="T">The item</typeparam>
+    /// <returns>The item</returns>
+    /// <exception cref="ControlException">The Core found none: <see cref="ControlErrorKind.NotFound"/></exception>
+    private static T Found<T>(RoonResult<T> item, string reference) where T : RoonObject =>
+        item.Value ?? throw new ControlException(
+            ControlErrorKind.NotFound, $"unknown {reference.Split(':')[0]} {reference}");
+
+    /// <summary>
     /// The items of <paramref name="items"/> from <paramref name="offset"/>, at most <paramref name="count"/> and
     /// <see cref="MaxPage"/>
     /// </summary>
@@ -817,30 +832,26 @@ public sealed partial class RoonPlayerControl
             case "track":
             {
                 await using RoonResult<TrackLite> track = await library.GetTrackLiteAsync(IdOf(reference, kind), cancellationToken);
-                await playlists.InsertTracksAsync(
-                    playlist, [track.Value ?? throw new ControlException(ControlErrorKind.NotFound, $"unknown track {reference}")], cancellationToken);
+                await playlists.InsertTracksAsync(playlist, [Found(track, reference)], cancellationToken);
                 break;
             }
             case "album":
             {
                 await using RoonResult<AlbumLite> album = await library.GetAlbumLiteAsync(IdOf(reference, kind), cancellationToken);
-                await playlists.InsertAlbumsAsync(
-                    playlist, [album.Value ?? throw new ControlException(ControlErrorKind.NotFound, $"unknown album {reference}")], cancellationToken);
+                await playlists.InsertAlbumsAsync(playlist, [Found(album, reference)], cancellationToken);
                 break;
             }
             case "artist":
             {
                 await using RoonResult<PerformerLite> artist = await library.GetPerformerLiteAsync(IdOf(reference, kind), cancellationToken);
-                await playlists.InsertPerformersAsync(
-                    playlist, [artist.Value ?? throw new ControlException(ControlErrorKind.NotFound, $"unknown artist {reference}")], cancellationToken);
+                await playlists.InsertPerformersAsync(playlist, [Found(artist, reference)], cancellationToken);
                 break;
             }
             case "playlist":
             {
                 await using RoonResult<LuxHPA.RoonBroker.Api.Playlist> source = await playlists.GetPlaylistAsync(HexOf(reference, kind), cancellationToken);
-                await using RoonQuery<PlaylistItem> items = await (source.Value
-                    ?? throw new ControlException(ControlErrorKind.NotFound, $"unknown playlist {reference}"))
-                    .OpenItemsQueryAsync(this._profileId, new PlaylistItemQueryCriteria(), cancellationToken);
+                await using RoonQuery<PlaylistItem> items = await Found(source, reference).OpenItemsQueryAsync(
+                    this._profileId, new PlaylistItemQueryCriteria(), cancellationToken);
                 List<TrackLite> tracks = [.. items.Items.Select(item => item.Track).OfType<TrackLite>()];
                 if (tracks.Count == 0)
                     throw new ControlException(ControlErrorKind.NotFound, $"{reference} has no tracks");
@@ -870,14 +881,13 @@ public sealed partial class RoonPlayerControl
         if (play.Action == ItemAction.PlayShuffled && kind is not ("album" or "artist" or "genre" or "playlist"))
             throw new ControlException(ControlErrorKind.NotSupported, $"Roon does not shuffle {play.Ref}");
 
-        // Playing now replaces the queue, as LMS loads its playlist
-        if (play.Action is ItemAction.PlayNow or ItemAction.PlayShuffled && kind is "track" or "album" or "artist" or "genre" or "playlist" or "station")
-            await zone.RemoveAllFromQueueAsync(cancellationToken);
-
+        // Playing now replaces the queue, as LMS loads its playlist, once the item is found
+        bool replaces = play.Action is ItemAction.PlayNow or ItemAction.PlayShuffled;
         switch (kind)
         {
             case "track":
-                await (await zone.PlayTrackAsync(IdOf(play.Ref, kind), this._profileId, parameters, cancellationToken)).DisposeAsync();
+                await (await zone.PlayTrackAsync(
+                    IdOf(play.Ref, kind), this._profileId, parameters, replaces, cancellationToken)).DisposeAsync();
                 break;
             case "album":
                 if (play.From is int from)
@@ -886,15 +896,23 @@ public sealed partial class RoonPlayerControl
                 }
                 else
                 {
-                    await (await zone.PlayAlbumAsync(IdOf(play.Ref, kind), this._profileId, parameters, false, false, cancellationToken)).DisposeAsync();
+                    await (await zone.PlayAlbumAsync(
+                        IdOf(play.Ref, kind), this._profileId, parameters, false, false, replaces,
+                        cancellationToken)).DisposeAsync();
                 }
 
                 break;
             case "artist":
-                await (await zone.PlayPerformerAsync(IdOf(play.Ref, kind), this._profileId, parameters, false, cancellationToken)).DisposeAsync();
+                await (await zone.PlayPerformerAsync(
+                    IdOf(play.Ref, kind), this._profileId, parameters, false, replaces,
+                    cancellationToken)).DisposeAsync();
                 break;
             case "genre":
-                await (await zone.PlayAlbumQueryAsync(this._profileId, parameters, GenreAlbums(ValueOf(play.Ref, kind)), cancellationToken)).DisposeAsync();
+                AlbumQueryCriteria genre = GenreAlbums(ValueOf(play.Ref, kind));
+                if ((await this.AlbumPageAsync(session, genre, 0, 0, cancellationToken)).Total == 0)
+                    throw new ControlException(ControlErrorKind.NotFound, $"{play.Ref} has no albums");
+                await (await zone.PlayAlbumQueryAsync(
+                    this._profileId, parameters, genre, replaces, cancellationToken)).DisposeAsync();
                 break;
             case "playlist":
                 byte[] playlistId = HexOf(play.Ref, kind);
@@ -902,13 +920,15 @@ public sealed partial class RoonPlayerControl
                 if (play.From is int index)
                     fromItem = await this.PlaylistItemIdAsync(session, playlistId, play.Ref, index, cancellationToken);
 
-                await (await zone.PlayPlaylistAsync(playlistId, this._profileId, parameters, fromItem, cancellationToken)).DisposeAsync();
+                await (await zone.PlayPlaylistAsync(
+                    playlistId, this._profileId, parameters, fromItem, replaces, cancellationToken)).DisposeAsync();
                 break;
             case "station":
                 if (play.Action != ItemAction.PlayNow)
                     throw new ControlException(ControlErrorKind.NotSupported, "a station of Roon only plays now");
 
-                await (await zone.PlayChannelAsync(HexOf(play.Ref, kind), this._profileId, cancellationToken)).DisposeAsync();
+                await (await zone.PlayChannelAsync(
+                    HexOf(play.Ref, kind), this._profileId, replaces, cancellationToken)).DisposeAsync();
                 break;
             default:
                 throw new ControlException(ControlErrorKind.NotSupported, $"Roon does not play {play.Ref}");
@@ -932,7 +952,7 @@ public sealed partial class RoonPlayerControl
     };
 
     /// <summary>
-    /// Plays an album now from one of its tracks, queueing the tracks after it
+    /// Plays an album now from one of its tracks in place of the queue, queueing the tracks after it
     /// </summary>
     /// <param name="session">The session of the connected Core</param>
     /// <param name="zone">The zone of the player</param>
@@ -950,19 +970,24 @@ public sealed partial class RoonPlayerControl
 
         await using (RoonResult<AlbumLite> album = await library.GetAlbumLiteAsync(IdOf(albumRef, "album"), cancellationToken))
         await using (RoonResult<LuxHPA.RoonBroker.Api.Album> tracks = await library.GetAlbumAsync(
-                         album.Value ?? throw new ControlException(ControlErrorKind.NotFound, $"unknown album {albumRef}"),
+                         Found(album, albumRef),
                          GetAlbumMode.Basic,
                          cancellationToken))
         {
-            trackIds = [.. (tracks.Value?.Tracks ?? []).Skip(from).Select(track => track.TrackId ?? 0)];
+            trackIds = [.. (tracks.Value?.Tracks ?? []).Skip(from).Select(
+                track => track.TrackId ?? throw new ControlException(
+                    ControlErrorKind.NotFound, $"{albumRef} has a track without an id"))];
         }
 
         if (trackIds.Count == 0)
             throw new ControlException(ControlErrorKind.NotFound, $"the album has no track {from}");
 
-        await (await zone.PlayTrackAsync(trackIds[0], this._profileId, parameters, cancellationToken)).DisposeAsync();
+        await (await zone.PlayTrackAsync(
+            trackIds[0], this._profileId, parameters, true, cancellationToken)).DisposeAsync();
         foreach (long trackId in trackIds.Skip(1))
-            await (await zone.PlayTrackAsync(trackId, this._profileId, new PlayParameters { Priority = PlayPriority.Queue }, cancellationToken)).DisposeAsync();
+            await (await zone.PlayTrackAsync(
+                trackId, this._profileId, new PlayParameters { Priority = PlayPriority.Queue }, false,
+                cancellationToken)).DisposeAsync();
     }
 
     /// <summary>
@@ -979,9 +1004,8 @@ public sealed partial class RoonPlayerControl
         RoonSession session, byte[] playlistId, string playlistRef, int index, CancellationToken cancellationToken)
     {
         await using RoonResult<LuxHPA.RoonBroker.Api.Playlist> playlist = await session.Service<Playlists>().GetPlaylistAsync(playlistId, cancellationToken);
-        await using RoonQuery<PlaylistItem> items = await (playlist.Value
-            ?? throw new ControlException(ControlErrorKind.NotFound, $"unknown playlist {playlistRef}"))
-            .OpenItemsQueryAsync(this._profileId, new PlaylistItemQueryCriteria(), cancellationToken);
+        await using RoonQuery<PlaylistItem> items = await Found(playlist, playlistRef).OpenItemsQueryAsync(
+            this._profileId, new PlaylistItemQueryCriteria(), cancellationToken);
         return items.Items.ElementAtOrDefault(index)?.PlaylistItemId
                ?? throw LibraryLists.NoTrack(index);
     }
@@ -1007,7 +1031,7 @@ public sealed partial class RoonPlayerControl
                 {
                     BrokerId = session.BrokerId,
                     Priority = SwimPriority.Now,
-                    Tracks = [track.Value ?? throw new ControlException(ControlErrorKind.NotFound, $"unknown track {reference}")],
+                    Tracks = [Found(track, reference)],
                 }, cancellationToken);
                 break;
             }
@@ -1018,7 +1042,7 @@ public sealed partial class RoonPlayerControl
                 {
                     BrokerId = session.BrokerId,
                     Priority = SwimPriority.Now,
-                    Albums = [album.Value ?? throw new ControlException(ControlErrorKind.NotFound, $"unknown album {reference}")],
+                    Albums = [Found(album, reference)],
                 }, cancellationToken);
                 break;
             }
@@ -1029,7 +1053,7 @@ public sealed partial class RoonPlayerControl
                 {
                     BrokerId = session.BrokerId,
                     Priority = SwimPriority.Now,
-                    Performers = [artist.Value ?? throw new ControlException(ControlErrorKind.NotFound, $"unknown artist {reference}")],
+                    Performers = [Found(artist, reference)],
                 }, cancellationToken);
                 break;
             }
@@ -1045,7 +1069,7 @@ public sealed partial class RoonPlayerControl
                 {
                     BrokerId = session.BrokerId,
                     Priority = SwimPriority.Now,
-                    Playlists = [playlist.Value ?? throw new ControlException(ControlErrorKind.NotFound, $"unknown playlist {reference}")],
+                    Playlists = [Found(playlist, reference)],
                 }, cancellationToken);
                 break;
             }

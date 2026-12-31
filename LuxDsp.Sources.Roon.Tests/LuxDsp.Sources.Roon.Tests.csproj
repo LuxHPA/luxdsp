@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\LuxDsp.Sources.Lms.Tests\LoopbackServer.cs" Link="LoopbackServer.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\LuxDsp.Sources.Roon\LuxDsp.Sources.Roon.csproj" />
+  </ItemGroup>
+
+  <!-- The Core on a loopback socket of the tests of the protocol -->
+  <ItemGroup>
+    <Compile Include="..\..\luxroonbroker\LuxHPA.RoonBroker.Tests\TestCore.cs" Link="Broker\TestCore.cs" />
+    <Compile Include="..\..\luxroonbroker\LuxHPA.RoonBroker.Tests\DeviceConfigurationFixture.cs" Link="Broker\DeviceConfigurationFixture.cs" />
+    <Compile Include="..\..\luxroonbroker\LuxHPA.RoonBroker.Tests\PlaylistFixture.cs" Link="Broker\PlaylistFixture.cs" />
+    <Compile Include="..\..\luxroonbroker\LuxHPA.RoonBroker.Tests\QueueFixture.cs" Link="Broker\QueueFixture.cs" />
+    <None Include="..\..\luxroonbroker\LuxHPA.RoonBroker.Tests\Fixtures\connect-request.hex" Link="Fixtures\connect-request.hex" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

@@ -19,19 +19,19 @@ namespace LuxDsp.Sources.Roon;
 /// </summary>
 /// <remarks>
 /// The control connects to the Core at the host of the settings and connects again when the connection ends or a ping
-/// goes unanswered, waiting from 1 to 10 seconds. A Core counts as connected once it has pushed its services and has
-/// the profile of the settings. A LuxDSP player is known by what it tells the Core about itself on the transport of the
-/// source, from the time it is attached: the audio device of the Core with exactly that key is the player's. The
-/// control sets the device up once in the life of the player on each transport: it enables a disabled device with the
-/// defaults of LuxDSP and, when the Core enables it without a name, names its zone after the player, as the Roon app
-/// asks for a name; it tries again on the next connection when that fails, and records the device as set up once it
-/// finds it enabled; from then on enabling or disabling it is the user's choice in Roon. The players are the LuxDSP
-/// players whose device is enabled and alone in its zone, named after its endpoint; every command, play and volume goes
-/// only to that zone, and a player that is not one fails with <see cref="ControlErrorKind.NotFound"/> before anything
-/// reaches the Core. After each change the Core pushes, the players and the snapshots of the followed players are read
-/// again from the objects of the session and published when they differ. The queue version is the count, the length and
-/// the current item of the queue, and the moves the control made in it. A queue edit names items by their positions in
-/// the queue as the Core lists it when the command arrives; a position past its end fails with
+/// goes unanswered, as <see cref="ServerConnection"/> does. A Core counts as connected once it has pushed its services
+/// and has the profile of the settings. A LuxDSP player is known by what it tells the Core about itself on the
+/// transport of the source, from the time it is attached: the audio device of the Core with exactly that key is the
+/// player's. The control sets the device up once in the life of the player on each transport: it enables a disabled
+/// device with the defaults of LuxDSP and, when the Core enables it without a name, names its zone after the player, as
+/// the Roon app asks for a name; it tries again on the next connection when that fails, and records the device as set
+/// up once it finds it enabled; from then on enabling or disabling it is the user's choice in Roon. The players are the
+/// LuxDSP players whose device is enabled and alone in its zone, named after its endpoint; every command, play and
+/// volume goes only to that zone, and a player that is not one fails with <see cref="ControlErrorKind.NotFound"/>
+/// before anything reaches the Core. After each change the Core pushes, the players and the snapshots of the followed
+/// players are read again from the objects of the session and published when they differ. The queue version is the
+/// count, the length and the current item of the queue, and the moves the control made in it. A queue edit names items
+/// by their positions in the queue as the Core lists it when the command arrives; a position past its end fails with
 /// <see cref="ControlErrorKind.NotFound"/>.
 /// </remarks>
 public sealed partial class RoonPlayerControl : IPlayerControl
@@ -63,16 +63,6 @@ public sealed partial class RoonPlayerControl : IPlayerControl
     private static readonly TimeSpan s_pingInterval = TimeSpan.FromSeconds(10);
 
     /// <summary>
-    /// The first wait before connecting again; it doubles at each failure up to <see cref="s_maxRetryWait"/>
-    /// </summary>
-    private static readonly TimeSpan s_minRetryWait = TimeSpan.FromSeconds(1);
-
-    /// <summary>
-    /// The longest wait before connecting again
-    /// </summary>
-    private static readonly TimeSpan s_maxRetryWait = TimeSpan.FromSeconds(10);
-
-    /// <summary>
     /// What Roon offers
     /// </summary>
     private static readonly ControlCapabilities s_capabilities = new ControlCapabilities(
@@ -100,9 +90,14 @@ public sealed partial class RoonPlayerControl : IPlayerControl
     #region Fields
 
     /// <summary>
-    /// The host of the Core
+    /// The host of the Core, for the log
     /// </summary>
     private readonly string _host;
+
+    /// <summary>
+    /// Connects to the Core
+    /// </summary>
+    private readonly Func<CancellationToken, Task<RoonConnection>> _connect;
 
     /// <summary>
     /// The id of the profile the library, the search and the playback belong to
@@ -120,6 +115,11 @@ public sealed partial class RoonPlayerControl : IPlayerControl
     private readonly CancellationTokenSource _stop = new CancellationTokenSource();
 
     /// <summary>
+    /// The state of the connection to the Core
+    /// </summary>
+    private readonly ServerConnection _connection;
+
+    /// <summary>
     /// The connections to the Core, one after the other
     /// </summary>
     private readonly Task _running;
@@ -128,6 +128,11 @@ public sealed partial class RoonPlayerControl : IPlayerControl
     /// Reads the images of the Core
     /// </summary>
     private readonly HttpClient _http = new HttpClient { Timeout = s_requestTimeout };
+
+    /// <summary>
+    /// The requests of the images
+    /// </summary>
+    private readonly ServerCalls _images;
 
     /// <summary>
     /// Serializes the access to the session, the registered and followed players and the snapshots
@@ -217,15 +222,44 @@ public sealed partial class RoonPlayerControl : IPlayerControl
         Action<string> setDefaults,
         IRoonDeviceRecords devices,
         ILogger logger)
+        : this(
+            host, token => RoonCore.ConnectAsync(host, token), profileId, transport, keyOf, setDefaults, devices,
+            logger)
+    {
+    }
+
+    /// <summary>
+    /// Starts connecting to the Core through <paramref name="connect"/>
+    /// </summary>
+    /// <param name="host">The host of the Core, for the log</param>
+    /// <param name="connect">Connects to the Core and gives its session, which the control disposes</param>
+    /// <param name="profileId">The id of the profile the library, the search and the playback belong to</param>
+    /// <param name="transport">The transport of the devices</param>
+    /// <param name="keyOf">The key of the device of a player on the transport</param>
+    /// <param name="setDefaults">Gives a player the defaults of its transport, by id, before its device is enabled</param>
+    /// <param name="devices">Where the players whose device is set up are kept</param>
+    /// <param name="logger">The log of the control</param>
+    internal RoonPlayerControl(
+        string host,
+        Func<CancellationToken, Task<RoonConnection>> connect,
+        byte[] profileId,
+        TransportKind transport,
+        Func<PlayerIdentity, RoonDeviceKey> keyOf,
+        Action<string> setDefaults,
+        IRoonDeviceRecords devices,
+        ILogger logger)
     {
         this._host = host;
+        this._connect = connect;
         this._profileId = profileId;
         this._transport = transport;
         this._keyOf = keyOf;
         this._setDefaults = setDefaults;
         this._devices = devices;
         this._logger = logger;
-        this._running = Task.Run(this.ConnectLoopAsync);
+        this._images = new ServerCalls("Roon", this.State);
+        this._connection = new ServerConnection("Roon", logger, this.State.Publish);
+        this._running = Task.Run(() => this._connection.RunAsync(this.RunSessionAsync, this._stop.Token));
     }
 
     #endregion
@@ -379,7 +413,7 @@ public sealed partial class RoonPlayerControl : IPlayerControl
     }
 
     /// <inheritdoc/>
-    public async Task<ControlImage> GetImageAsync(string key, int pixels, CancellationToken cancellationToken)
+    public Task<ControlImage> GetImageAsync(string key, int pixels, CancellationToken cancellationToken)
     {
         if (string.IsNullOrEmpty(key) || !key.All(char.IsAsciiLetterOrDigit))
             throw new ControlException(ControlErrorKind.NotFound, $"unknown image {key}");
@@ -390,28 +424,11 @@ public sealed partial class RoonPlayerControl : IPlayerControl
             core = this._core ?? throw new ControlException(ControlErrorKind.Unavailable, "roon_unreachable");
         }
 
-        try
-        {
-            using HttpResponseMessage response = await this._http.GetAsync(
-                $"http://{core.Address}:{core.HttpPort}/image/{key}.{Math.Clamp(pixels, 16, 2048)}.jpg", cancellationToken);
-            if (!response.IsSuccessStatusCode)
-                throw new ControlException(ControlErrorKind.NotFound, $"Roon has no image {key}");
-
-            return new ControlImage(
-                await response.Content.ReadAsByteArrayAsync(cancellationToken),
-                response.Content.Headers.ContentType?.MediaType ?? "image/jpeg");
-        }
-        catch (HttpRequestException error)
-        {
-            throw new ControlException(ControlErrorKind.Unavailable, "roon_unreachable", error);
-        }
-        catch (TaskCanceledException error)
-        {
-            if (cancellationToken.IsCancellationRequested)
-                throw;
-
-            throw new ControlException(ControlErrorKind.Failed, "Roon did not give the image in time", error);
-        }
+        return this._images.GetImageAsync(
+            key,
+            token => this._http.GetAsync(
+                $"http://{core.Address}:{core.HttpPort}/image/{key}.{Math.Clamp(pixels, 16, 2048)}.jpg", token),
+            cancellationToken);
     }
 
     /// <inheritdoc/>
@@ -467,9 +484,9 @@ public sealed partial class RoonPlayerControl : IPlayerControl
         }
         catch (Exception error)
         {
-            if (error is not InvalidOperationException && error is not InvalidDataException && error is not IOException)
+            if (!RoonCore.IsSessionGone(error)
+                && error is not InvalidOperationException && error is not InvalidDataException)
                 throw;
-
             return new EndpointState(null, false);
         }
     }
@@ -492,13 +509,15 @@ public sealed partial class RoonPlayerControl : IPlayerControl
         {
             return session?.ResolveDevice(key) is not null;
         }
-        catch (ObjectDisposedException)
-        {
-            return false;
-        }
         catch (InvalidDataException)
         {
             return true;
+        }
+        catch (Exception error)
+        {
+            if (!RoonCore.IsSessionGone(error))
+                throw;
+            return false;
         }
     }
 
@@ -699,7 +718,7 @@ public sealed partial class RoonPlayerControl : IPlayerControl
     /// <see cref="ControlException"/>: a device that is not in a zone of its own is not found
     /// </summary>
     /// <param name="request">The request</param>
-    /// <param name="cancellationToken">Abandons the request: the caller stops waiting, the request still completes</param>
+    /// <param name="cancellationToken">Stops the wait of the caller; the request still completes</param>
     /// <typeparam name="T">What the request gives</typeparam>
     /// <returns>What the request gives</returns>
     private async Task<T> CallAsync<T>(Func<RoonSession, CancellationToken, Task<T>> request, CancellationToken cancellationToken)
@@ -710,29 +729,22 @@ public sealed partial class RoonPlayerControl : IPlayerControl
             session = this._session ?? throw new ControlException(ControlErrorKind.Unavailable, "roon_unreachable");
         }
 
-        // The session takes the token of a request as its deadline and closes when a request it already sent is
-        // cancelled, so that what the Core created for it cannot stay bound. The cancellation of the caller, such as a
-        // client that aborts its HTTP request, must not drop the session: the request runs under its own deadline and
-        // completes, releasing what it opened, while the caller only stops waiting for it.
+        // A call once sent runs until the Core answers it, so that the session releases what the Core creates for it. A
+        // caller that gives up, such as a client that aborts its HTTP request, only stops waiting, and so does one the
+        // Core does not answer in time.
         Task<T> running = this.RunWithDeadlineAsync(request, session);
         try
         {
-            return await running.WaitAsync(cancellationToken);
+            return await running.WaitAsync(s_requestTimeout, cancellationToken);
         }
-        catch (OperationCanceledException error)
+        catch (Exception error) when (error is OperationCanceledException || error is TimeoutException)
         {
-            if (!cancellationToken.IsCancellationRequested)
-                throw new ControlException(ControlErrorKind.Failed, "Roon did not answer in time", error);
-
             // Nobody awaits the abandoned request any more: observe its failure, which concerns no caller
             _ = running.ContinueWith(abandoned => abandoned.Exception, TaskContinuationOptions.OnlyOnFaulted);
-            throw;
+            cancellationToken.ThrowIfCancellationRequested();
+            throw new ControlException(ControlErrorKind.Failed, "Roon did not answer in time", error);
         }
-        catch (ObjectDisposedException error)
-        {
-            throw new ControlException(ControlErrorKind.Unavailable, "roon_unreachable", error);
-        }
-        catch (IOException error)
+        catch (Exception error) when (RoonCore.IsSessionGone(error))
         {
             throw new ControlException(ControlErrorKind.Unavailable, "roon_unreachable", error);
         }
@@ -760,8 +772,8 @@ public sealed partial class RoonPlayerControl : IPlayerControl
     }
 
     /// <summary>
-    /// Runs a request on <paramref name="session"/> under its own deadline of <see cref="s_requestTimeout"/>, which
-    /// belongs to the running request and can outlive the wait of the caller
+    /// Runs a request on <paramref name="session"/> under its own deadline of <see cref="s_requestTimeout"/>, after
+    /// which it sends no further call; the one already sent can outlive the wait of the caller
     /// </summary>
     /// <param name="request">The request</param>
     /// <param name="session">The session of the connected Core</param>
@@ -784,58 +796,37 @@ public sealed partial class RoonPlayerControl : IPlayerControl
     }
 
     /// <summary>
-    /// Connects to the Core and, when the connection ends, connects again until the control stops
+    /// Connects to the Core and follows its session until the connection ends
     /// </summary>
-    /// <returns>A task that completes once the control stops</returns>
-    private async Task ConnectLoopAsync()
+    /// <param name="cancellationToken">Stops the control</param>
+    /// <returns>A task that ends with the connection</returns>
+    /// <exception cref="IOException">
+    /// The Core is out of reach or without the profile, or the connection ended
+    /// </exception>
+    private async Task RunSessionAsync(CancellationToken cancellationToken)
     {
-        ExponentialBackoff backoff = new ExponentialBackoff(s_minRetryWait, s_maxRetryWait);
-        while (!this._stop.IsCancellationRequested)
+        try
         {
-            RoonSession? session = null;
+            RoonConnection connection = await this._connect(cancellationToken);
+            RoonSession session = connection.Session;
             try
             {
-                RoonConnection connection = await RoonCore.ConnectAsync(this._host, this._stop.Token);
-                session = connection.Session;
                 if (!session.FindAll<Profile>().Any(profile => profile.ProfileId.AsSpan().SequenceEqual(this._profileId)))
-                {
-                    LogProfileMissing(this._logger, connection.Core.Name);
-                }
-                else
-                {
-                    await this.StartSessionAsync(connection);
-                    backoff.Reset();
-                    await this.ReadPlayersAsync(session);
-                }
-            }
-            catch (Exception error)
-            {
-                bool stopped = error is OperationCanceledException && this._stop.IsCancellationRequested;
-                if (!stopped)
-                {
-                    if (!RoonCore.IsConnectionFailure(error, this._stop.Token) && error is not InvalidOperationException)
-                        throw;
-
-                    LogUnreachable(this._logger, this._host, error.Message);
-                }
+                    throw new IOException($"the Core {connection.Core.Name} has not the profile of the settings");
+                await this.StartSessionAsync(connection);
+                await this.ReadPlayersAsync(session);
             }
             finally
             {
                 await this.EndSessionAsync(session);
             }
-
-            if (this._stop.IsCancellationRequested)
-                break;
-
-            this.State.Publish(ControlState.Unreachable);
-            try
-            {
-                await backoff.WaitAsync(this._stop.Token);
-            }
-            catch (OperationCanceledException)
-            {
-                break;
-            }
+        }
+        catch (Exception error)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!RoonCore.IsConnectionFailure(error, cancellationToken) && error is not InvalidOperationException)
+                throw;
+            throw new IOException($"{this._host}: {error.Message}", error);
         }
     }
 
@@ -868,7 +859,7 @@ public sealed partial class RoonPlayerControl : IPlayerControl
             this._setUp = setUp;
         }
 
-        this.State.Publish(ControlState.Connected);
+        this._connection.Connected();
         LogConnected(this._logger, connection.Core.Name, connection.Core.Version ?? "");
     }
 
@@ -876,15 +867,15 @@ public sealed partial class RoonPlayerControl : IPlayerControl
     /// Ends a session of the Core: forgets it when it is the current one with the snapshots of the followed players,
     /// publishes no players, tells the followed players of the change and disposes the session
     /// </summary>
-    /// <param name="session">The session; <see langword="null"/> when the connection failed before it opened</param>
+    /// <param name="session">The session</param>
     /// <returns>A task that completes once the session is disposed</returns>
-    private async Task EndSessionAsync(RoonSession? session)
+    private async Task EndSessionAsync(RoonSession session)
     {
         string[] followed = [];
 
         lock (this._gate)
         {
-            if (this._session is not null && this._session == session)
+            if (this._session == session)
             {
                 this._session = null;
                 this._core = null;
@@ -898,8 +889,7 @@ public sealed partial class RoonPlayerControl : IPlayerControl
         foreach (string playerId in followed)
             this.PlayerChanged?.Invoke(playerId);
 
-        if (session is not null)
-            await session.DisposeAsync();
+        await session.DisposeAsync();
     }
 
     /// <summary>
@@ -1184,23 +1174,6 @@ public sealed partial class RoonPlayerControl : IPlayerControl
     /// <param name="version">The version of the Core</param>
     [LoggerMessage(Level = LogLevel.Information, Message = "Roon Core connected core={Core} version={Version}")]
     private static partial void LogConnected(ILogger logger, string core, string version);
-
-    /// <summary>
-    /// Logs a Core without the profile of the settings
-    /// </summary>
-    /// <param name="logger">The log of the control</param>
-    /// <param name="core">The name of the Core</param>
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Roon Core has not the profile of the settings core={Core}")]
-    private static partial void LogProfileMissing(ILogger logger, string core);
-
-    /// <summary>
-    /// Logs the failure to reach the Core
-    /// </summary>
-    /// <param name="logger">The log of the control</param>
-    /// <param name="host">The host of the Core</param>
-    /// <param name="error">Why it failed</param>
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Roon Core not reached host={Host} error={Error}")]
-    private static partial void LogUnreachable(ILogger logger, string host, string error);
 
     /// <summary>
     /// Logs a ping the Core did not answer

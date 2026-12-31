@@ -15,6 +15,7 @@
   <Project Path="LuxDsp.Sources.Queue/LuxDsp.Sources.Queue.csproj" />
   <Project Path="LuxDsp.Sources.Queue.Tests/LuxDsp.Sources.Queue.Tests.csproj" />
   <Project Path="LuxDsp.Sources.Roon/LuxDsp.Sources.Roon.csproj" />
+  <Project Path="LuxDsp.Sources.Roon.Tests/LuxDsp.Sources.Roon.Tests.csproj" />
   <Project Path="LuxDsp.Tests/LuxDsp.Tests.csproj" />
   <Project Path="LuxDsp.Transports.Raat/LuxDsp.Transports.Raat.csproj" />
   <Project Path="LuxDsp.Transports.SlimProto/LuxDsp.Transports.SlimProto.csproj" />

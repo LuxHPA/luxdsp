@@ -111,6 +111,13 @@ public static class RoonCore
     }
 
     /// <summary>
+    /// Whether <paramref name="error"/> is the failure of a session that ended, by the Core or by the control
+    /// </summary>
+    /// <param name="error">The failure</param>
+    /// <returns>Whether the session ended</returns>
+    internal static bool IsSessionGone(Exception error) => error is IOException || error is ObjectDisposedException;
+
+    /// <summary>
     /// Whether <paramref name="error"/> is a failure to reach the Core or a broken connection, rather than a cancellation
     /// of <paramref name="cancellationToken"/>
     /// </summary>
@@ -118,10 +125,9 @@ public static class RoonCore
     /// <param name="cancellationToken">The cancellation of the caller</param>
     /// <returns>Whether the Core cannot be reached</returns>
     internal static bool IsConnectionFailure(Exception error, CancellationToken cancellationToken) =>
-        error is SocketException
-        || error is IOException
+        IsSessionGone(error)
+        || error is SocketException
         || error is InvalidDataException
-        || error is ObjectDisposedException
         || error is ArgumentException
         || error is RoonCallException
         || (error is OperationCanceledException && !cancellationToken.IsCancellationRequested);
