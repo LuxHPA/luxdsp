@@ -321,6 +321,44 @@ public sealed class SoxEngine
     }
 
     /// <summary>
+    /// Runs the executable to its end and keeps its output up to one byte past the limits, so that the caller can tell
+    /// an output that exceeds them. A run past <paramref name="budget"/>, or cancelled, is killed.
+    /// </summary>
+    /// <param name="path">The executable</param>
+    /// <param name="arguments">The arguments of the run</param>
+    /// <param name="limit">
+    /// The most bytes of stdout the caller accepts; those of stderr are <see cref="DiagnosticsLimit"/>
+    /// </param>
+    /// <param name="budget">Time the run has to finish</param>
+    /// <param name="logger">The log of the run</param>
+    /// <param name="cancellation">Kills the run</param>
+    /// <returns>The run; <see langword="null"/> when it was killed</returns>
+    /// <exception cref="Win32Exception">The executable cannot start</exception>
+    /// <exception cref="TimeoutException">The output did not end with the process</exception>
+    /// <exception cref="IOException">The output cannot be read</exception>
+    internal static async Task<BoundedRun?> RunAsync(
+        string path,
+        IEnumerable<string> arguments,
+        int limit,
+        TimeSpan budget,
+        ILogger logger,
+        CancellationToken cancellation)
+    {
+        using Process process = new Process { StartInfo = StartInfo(path, arguments) };
+        process.Start();
+        SoxLog.Started(logger, process);
+        process.StandardInput.Close();
+        Task<byte[]> output = ReadAtMostAsync(process.StandardOutput.BaseStream, limit + 1);
+        Task<byte[]> diagnostics = ReadAtMostAsync(process.StandardError.BaseStream, DiagnosticsLimit + 1);
+        if (!await WaitOrKillAsync(process, budget, cancellation))
+            return null;
+
+        byte[] stdout = await output.WaitAsync(ProbeReap);
+        byte[] stderr = await diagnostics.WaitAsync(ProbeReap);
+        return new BoundedRun(process.Id, process.ExitCode, stdout, stderr);
+    }
+
+    /// <summary>
     /// A run of the executable without a shell, with every stream redirected and no <c>SOX_OPTS</c>
     /// </summary>
     /// <param name="path">The executable</param>
@@ -741,6 +779,15 @@ public sealed class SoxEngine
     /// <param name="Output">The combined stdout and stderr</param>
     /// <param name="ExitCode">The exit status</param>
     internal sealed record UsageRun(string Output, int ExitCode);
+
+    /// <summary>
+    /// A finished run whose output has a limit
+    /// </summary>
+    /// <param name="ProcessId">The id the process had</param>
+    /// <param name="ExitCode">The exit status</param>
+    /// <param name="Output">The stdout, up to one byte past its limit</param>
+    /// <param name="Diagnostics">The stderr, up to one byte past <see cref="DiagnosticsLimit"/></param>
+    internal sealed record BoundedRun(int ProcessId, int ExitCode, byte[] Output, byte[] Diagnostics);
 
     #endregion
 }

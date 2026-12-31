@@ -3,7 +3,6 @@
 
 using Microsoft.Extensions.Logging;
 using System.ComponentModel;
-using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 
@@ -270,31 +269,15 @@ internal sealed class ImpulseStorage
         TimeSpan budget,
         CancellationToken cancellation)
     {
-        using Process process = new Process { StartInfo = SoxEngine.StartInfo(sox, arguments) };
+        SoxEngine.BoundedRun? run;
         try
         {
-            process.Start();
+            run = await SoxEngine.RunAsync(sox, arguments, limit, budget, this._logger, cancellation);
         }
         catch (Win32Exception error)
         {
             this._logger.LogWarning("could not start the SoX engine for an impulse error={Error}", error.Message);
             throw EngineError.Unprocessable("engine_unavailable");
-        }
-        SoxLog.Started(this._logger, process);
-        process.StandardInput.Close();
-        Task<byte[]> output = SoxEngine.ReadAtMostAsync(process.StandardOutput.BaseStream, limit + 1);
-        Task<byte[]> diagnostics = SoxEngine.ReadAtMostAsync(process.StandardError.BaseStream, SoxEngine.DiagnosticsLimit + 1);
-        if (!await SoxEngine.WaitOrKillAsync(process, budget, cancellation))
-        {
-            cancellation.ThrowIfCancellationRequested();
-            return new SoxRun.TimedOut();
-        }
-        byte[] stdout;
-        byte[] stderr;
-        try
-        {
-            stdout = await output.WaitAsync(SoxEngine.ProbeReap);
-            stderr = await diagnostics.WaitAsync(SoxEngine.ProbeReap);
         }
         catch (Exception error)
         {
@@ -303,15 +286,22 @@ internal sealed class ImpulseStorage
             this._logger.LogWarning("SoX impulse run output failed error={Error}", error.Message);
             throw EngineError.Internal();
         }
-        if (stdout.Length > limit)
-            return new SoxRun.TooLarge();
-        if (process.ExitCode != 0)
+        if (run is null)
         {
-            this._logger.LogWarning("SoX rejected an impulse error={Error}", Lines(Encoding.UTF8.GetString(stderr)).LastOrDefault()?.Trim() ?? "no diagnostic");
+            cancellation.ThrowIfCancellationRequested();
+            return new SoxRun.TimedOut();
+        }
+        if (run.Output.Length > limit)
+            return new SoxRun.TooLarge();
+        string diagnostics = Encoding.UTF8.GetString(run.Diagnostics);
+        if (run.ExitCode != 0)
+        {
+            string reason = Lines(diagnostics).LastOrDefault()?.Trim() ?? "no diagnostic";
+            this._logger.LogWarning("SoX rejected an impulse error={Error}", reason);
             return new SoxRun.Rejected();
         }
-        SoxLog.Exited(this._logger, process.Id, process.ExitCode, Encoding.UTF8.GetString(stderr).Trim());
-        return new SoxRun.Output(stdout);
+        SoxLog.Exited(this._logger, run.ProcessId, run.ExitCode, diagnostics.Trim());
+        return new SoxRun.Output(run.Output);
     }
 
     /// <summary>

@@ -83,7 +83,7 @@ internal static class VariantGeneration
     /// <remarks>
     /// The filter is a Kaiser-windowed sinc at linear phase. The variant extends on both sides of the source by
     /// the one-sided reach of the filter, so its ringing at the edges is kept; the leading side is then grown
-    /// until the <c>fir</c> origin of the source, <c>len-1-(len&gt;&gt;1)</c>, falls on a sample of the target
+    /// until the <see cref="FirOrigin"/> of the source falls on a sample of the target
     /// grid, and the variant is made symmetric around it: it has odd length with its own origin at that very
     /// instant, so the impulse keeps its position in time without any fractional delay. Every coefficient is the
     /// source convolved with the filter evaluated at its exact offset: the outputs that share the fractional
@@ -110,7 +110,7 @@ internal static class VariantGeneration
         }
         long sourceStep = source / divisor;
         long targetStep = target / divisor;
-        long sourceOrigin = taps - 1 - (taps >> 1);
+        long sourceOrigin = FirOrigin.Index(channels[0].Length);
         long originInput = (reach + 1 + sourceOrigin + sourceStep - 1) / sourceStep * sourceStep;
         // Source samples between the first instant of the variant and the first tap of the source
         long leading = originInput - sourceOrigin;

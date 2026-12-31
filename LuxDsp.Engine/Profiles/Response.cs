@@ -7,7 +7,6 @@ using LuxDsp.Engine.Impulses;
 using LuxDsp.Engine.Pipeline;
 using LuxHPA.Common;
 using System.ComponentModel;
-using System.Diagnostics;
 using System.Globalization;
 using System.Numerics;
 using System.Text;
@@ -122,13 +121,6 @@ public sealed record DocumentAnalysis(double HeadroomDb, Analysis Analysis);
 internal sealed record GridSampling(List<int> Bins, List<double> Frequencies);
 
 /// <summary>
-/// A block of contiguous FFT bins, whose largest value stands for it
-/// </summary>
-/// <param name="First">The first bin</param>
-/// <param name="Last">The last bin, included</param>
-internal sealed record BinBlock(int First, int Last);
-
-/// <summary>
 /// Amplitude and phase of a compiled profile chain, or of one of its elements, from the coefficients the chain runs
 /// with: FIR files are read, IIR filters are exported by SoX and the other effects are described directly. The
 /// analyses and the peak gains are cached.
@@ -151,12 +143,6 @@ public sealed class ResponseAnalyzer
     /// Density of the grid the peak gain is searched on: a peak with Q 100 is sampled within 0.1% of its centre
     /// </summary>
     private const double PeakPointsPerOctave = 1024.0;
-
-    /// <summary>
-    /// Most points the peak gain samples the FIR spectra on: beyond it each point takes the largest value of a block
-    /// of contiguous bins
-    /// </summary>
-    private const int PeakFirPoints = 1 << 17;
 
     /// <summary>
     /// Peak gains kept; the cache starts over when it is full
@@ -184,6 +170,11 @@ public sealed class ResponseAnalyzer
     private const string RowsHeader = "# rows: ";
 
     /// <summary>
+    /// The failure of a chain whose response overflows
+    /// </summary>
+    private const string NonfiniteResponse = "response contains a nonfinite value";
+
+    /// <summary>
     /// Prefix of the channel selector argument of the SoX filter effects
     /// </summary>
     private const string ChannelsPrefix = "--channels=";
@@ -196,11 +187,6 @@ public sealed class ResponseAnalyzer
     /// Longest time the coefficient export may take before it is killed
     /// </summary>
     private static readonly TimeSpan s_exportTimeout = TimeSpan.FromSeconds(10);
-
-    /// <summary>
-    /// Time a killed export has to be reaped, with its output
-    /// </summary>
-    private static readonly TimeSpan s_cleanupBudget = TimeSpan.FromSeconds(12);
 
     #endregion
 
@@ -315,9 +301,7 @@ public sealed class ResponseAnalyzer
                         throw EngineError.NotFound("element");
                 }
 
-                List<string> effects = chain.Stages.SelectMany(stage => stage.Effects.Select(effect => string.Join(' ', effect))).ToList();
-                string analysisHash = Support.Sha256Hex(
-                    $"{{\"algorithm\":\"profile-response-v1\",\"channels\":{chain.Channels},\"effects\":{JsonStrings(effects)},\"impulses\":{JsonStrings(digests)},\"rate_hz\":{chain.RateHz},\"sox_fingerprint\":{JsonString(fingerprint)}}}");
+                string analysisHash = ChainKey("profile-response-v1", chain, digests, fingerprint);
                 grid ??= Grid.ForPcmRate(chain.RateHz);
                 string key = Support.Sha256Hex(
                     $"profile-response\n{analysisHash}\n{JsonSerializer.Serialize(scope, EngineJsonContext.Relaxed.Scope)}\n{JsonSerializer.Serialize(grid, EngineJsonContext.Relaxed.Grid)}");
@@ -394,16 +378,15 @@ public sealed class ResponseAnalyzer
     }
 
     /// <summary>
-    /// Response of FIR coefficients at each block of bins, the bin of largest magnitude standing for the block,
-    /// referred to the nominal centre <c>len-1-(len&gt;&gt;1)</c> that the SoX <c>fir</c> effect compensates
+    /// Response of FIR coefficients at each bin, referred to the origin that the SoX <c>fir</c> effect compensates
     /// </summary>
     /// <param name="coefficients">The FIR coefficients</param>
-    /// <param name="blocks">The blocks of bins</param>
+    /// <param name="bins">The bins</param>
     /// <param name="fftLength">The FFT length</param>
-    /// <returns>The response at each block</returns>
-    internal static List<Complex> FirSpectrum(double[] coefficients, IReadOnlyList<BinBlock> blocks, int fftLength)
+    /// <returns>The response at each bin</returns>
+    internal static Complex[] FirSpectrum(double[] coefficients, IReadOnlyList<int> bins, int fftLength)
     {
-        int prePeak = coefficients.Length - 1 - (coefficients.Length >> 1);
+        int origin = FirOrigin.Index(coefficients.Length);
         Complex[] spectrum = new Complex[fftLength];
         for (int index = 0; index < coefficients.Length; index++)
         {
@@ -411,85 +394,31 @@ public sealed class ResponseAnalyzer
         }
 
         Fourier.Forward(spectrum, FourierOptions.NoScaling);
-        List<Complex> result = new List<Complex>(blocks.Count);
-        foreach (BinBlock block in blocks)
-        {
-            // On equal magnitudes the last bin of the block stands for it
-            int bin = block.First;
-            for (int candidate = block.First + 1; candidate <= block.Last; candidate++)
-            {
-                Complex candidateValue = spectrum[candidate];
-                Complex binValue = spectrum[bin];
-                if (candidateValue.Real * candidateValue.Real + candidateValue.Imaginary * candidateValue.Imaginary
-                    >= binValue.Real * binValue.Real + binValue.Imaginary * binValue.Imaginary)
-                {
-                    bin = candidate;
-                }
-            }
-
-            result.Add(spectrum[bin] * Complex.FromPolarCoordinates(1.0, Math.Tau * bin * prePeak / fftLength));
-        }
-
-        return result;
+        return bins
+            .Select(bin => spectrum[bin] * Complex.FromPolarCoordinates(1.0, Math.Tau * bin * origin / fftLength))
+            .ToArray();
     }
 
     /// <summary>
-    /// The JSON array of <paramref name="values"/>, escaped as <see cref="JsonString"/> escapes, so that a key does
-    /// not depend on the JSON encoder
+    /// The identity of what an analysis computes from a chain: the SHA-256 of the JSON of these fields, sorted
     /// </summary>
-    /// <param name="values">The strings</param>
-    /// <returns>The JSON array</returns>
-    internal static string JsonStrings(IEnumerable<string> values) => $"[{string.Join(',', values.Select(JsonString))}]";
-
-    /// <summary>
-    /// The JSON string of <paramref name="value"/>, escaping only quotes, backslashes and control characters: the
-    /// analysis hash a client receives does not change with the JSON encoder
-    /// </summary>
-    /// <param name="value">The string</param>
-    /// <returns>The JSON string, quoted</returns>
-    internal static string JsonString(string value)
+    /// <param name="algorithm">The analysis and its version</param>
+    /// <param name="chain">The compiled chain, with its impulses bound</param>
+    /// <param name="digests">The digests of the bound impulse files, in chain order</param>
+    /// <param name="fingerprint">The engine that exports the filter coefficients</param>
+    /// <returns>The identity, in hexadecimal</returns>
+    internal static string ChainKey(
+        string algorithm,
+        CompiledChain chain,
+        IReadOnlyList<string> digests,
+        string fingerprint)
     {
-        StringBuilder output = new StringBuilder(value.Length + 2).Append('"');
-        foreach (char character in value)
-        {
-            switch (character)
-            {
-                case '"':
-                    output.Append("\\\"");
-                    break;
-                case '\\':
-                    output.Append("\\\\");
-                    break;
-                case '\b':
-                    output.Append("\\b");
-                    break;
-                case '\f':
-                    output.Append("\\f");
-                    break;
-                case '\n':
-                    output.Append("\\n");
-                    break;
-                case '\r':
-                    output.Append("\\r");
-                    break;
-                case '\t':
-                    output.Append("\\t");
-                    break;
-                default:
-                    if (character < ' ')
-                    {
-                        output.Append($"\\u{(int)character:x4}");
-                    }
-                    else
-                    {
-                        output.Append(character);
-                    }
-
-                    break;
-            }
-        }
-
-        return output.Append('"').ToString();
+        IEnumerable<string> effects = chain.Stages.SelectMany(stage => stage.Effects)
+            .Select(effect => string.Join(' ', effect));
+        return Support.Sha256Hex(
+            $"{{\"algorithm\":{JsonString(algorithm)},\"channels\":{chain.Channels},"
+            + $"\"effects\":{JsonStrings(effects)},\"impulses\":{JsonStrings(digests)},"
+            + $"\"rate_hz\":{chain.RateHz},\"sox_fingerprint\":{JsonString(fingerprint)}}}");
     }
 
     /// <summary>
@@ -515,16 +444,6 @@ public sealed class ResponseAnalyzer
             chain,
             cancellation);
         List<Description> descriptions = described.Descriptions;
-        int analysisLength = described.FftLength;
-        int longest = descriptions.OfType<Description.Fir>()
-            .Select(fir => fir.Routes.Max(route => route.Coefficients.Length))
-            .DefaultIfEmpty(0)
-            .Max();
-
-        // A FIR longer than half the transform is zero padded to twice its length, so that the bins sample its
-        // response between the bins of the shorter one, which stay among them
-        int padding = longest > analysisLength / 2 ? 2 : 1;
-        int fftLength = analysisLength * padding;
         double rate = chain.RateHz;
         double nyquist = rate / 2.0;
 
@@ -541,46 +460,37 @@ public sealed class ResponseAnalyzer
             .Select(role => role.Element)
             .OfType<EqElement>()
             .Select(eq => eq.FrequencyHz));
-
-        // On these points the FIR spectra take the nearest bin
-        List<BinBlock> bins = new List<BinBlock>(frequency.Count);
-        foreach (double hz in frequency)
+        double peak;
+        try
         {
-            int bin = (int)Math.Clamp(Math.Round(hz * analysisLength / rate, MidpointRounding.AwayFromZero), 0.0, analysisLength / 2) * padding;
-            bins.Add(new BinBlock(bin, bin));
-        }
-
-        // Every bin of the FIR spectra counts, alone or in a block that takes its largest value; the other effects
-        // are evaluated at the centre
-        if (longest > 0)
-        {
-            int count = fftLength / 2 + 1;
-            int width = (count + PeakFirPoints - 1) / PeakFirPoints;
-            for (int first = 0; first < count; first += width)
-            {
-                int last = Math.Min(first + width - 1, count - 1);
-                frequency.Add((first + last) / 2.0 * rate / fftLength);
-                bins.Add(new BinBlock(first, last));
-            }
-        }
-
-        List<Transfer> transfers = await Task.Run(
-            () => Evaluate(descriptions, chain.Channels, bins, frequency, chain.RateHz, fftLength, cancellation),
-            CancellationToken.None);
-        double peak = 0.0;
-        for (int output = 1; output <= chain.Channels; output++)
-        {
-            List<Transfer> feeding = transfers.Where(transfer => transfer.OutputChannel == output).ToList();
-            for (int point = 0; point < (feeding.FirstOrDefault()?.Real.Count ?? 0); point++)
-            {
-                double sum = 0.0;
-                foreach (Transfer transfer in feeding)
+            peak = await Task.Run(
+                () =>
                 {
-                    sum += double.Hypot(transfer.Real[point], transfer.Imaginary[point]);
-                }
+                    Dictionary<double[], FirResponse> responses = new Dictionary<double[], FirResponse>();
+                    foreach (FirRoute route in descriptions.OfType<Description.Fir>().SelectMany(fir => fir.Routes))
+                    {
+                        cancellation.ThrowIfCancellationRequested();
+                        if (!responses.ContainsKey(route.Coefficients))
+                            responses[route.Coefficients] = new FirResponse(route.Coefficients);
+                    }
 
-                peak = Math.Max(peak, sum);
-            }
+                    GainPeak search = new GainPeak(
+                        frequencies => Gains(Evaluate(
+                            descriptions,
+                            chain.Channels,
+                            frequencies,
+                            chain.RateHz,
+                            coefficients => Array.ConvertAll(frequencies, hz => responses[coefficients].At(hz / rate)),
+                            cancellation)),
+                        cancellation);
+                    IEnumerable<double> added = PolePoints(descriptions, rate).Concat(LinearGrid(descriptions, rate));
+                    return search.Find(frequency.ToArray(), added);
+                },
+                CancellationToken.None);
+        }
+        catch (OperationCanceledException)
+        {
+            throw new InvalidOperationException("response analysis cancelled");
         }
 
         if (peak == 0.0)
@@ -716,9 +626,14 @@ public sealed class ResponseAnalyzer
 
         DescribedEffects described = await this.DescribeAsync(chain.Stages.SelectMany(stage => stage.Effects), chain, cancellation);
         GridSampling sampling = GridBins(grid, chain.RateHz, described.FftLength);
-        List<BinBlock> blocks = sampling.Bins.Select(bin => new BinBlock(bin, bin)).ToList();
         List<Transfer> transfers = await Task.Run(
-            () => Evaluate(described.Descriptions, chain.Channels, blocks, sampling.Frequencies, chain.RateHz, described.FftLength, cancellation),
+            () => Transfers(Evaluate(
+                described.Descriptions,
+                chain.Channels,
+                sampling.Frequencies,
+                chain.RateHz,
+                coefficients => FirSpectrum(coefficients, sampling.Bins, described.FftLength),
+                cancellation)),
             CancellationToken.None);
         if (cancellation.IsCancellationRequested)
             throw new InvalidOperationException("response analysis cancelled");
@@ -955,99 +870,53 @@ public sealed class ResponseAnalyzer
     /// <exception cref="InvalidOperationException">The export failed</exception>
     private static async Task<string?> PlotCoefficientsAsync(string sox, uint rate, ushort channels, List<string> effect, ILogger logger, CancellationToken cancellation)
     {
-        using Process process = new Process
+        SoxEngine.BoundedRun? run;
+        try
         {
-            StartInfo = SoxEngine.StartInfo(
+            run = await SoxEngine.RunAsync(
                 sox,
                 [
                     "--plot", "data", "-r", rate.ToString(), "-c", channels.ToString(), "-n", "-n", .. effect,
                     // A skipped effect leaves the null input unbounded unless we stop it
                     "trim", "0", "1s",
-                ]),
-        };
-        try
-        {
-            process.Start();
+                ],
+                ExportLimit,
+                s_exportTimeout,
+                logger,
+                cancellation);
         }
         catch (Exception error)
         {
-            if (!(error is Win32Exception || error is IOException))
+            if (error is not Win32Exception && error is not IOException && error is not TimeoutException)
                 throw;
 
-            throw new InvalidOperationException($"start SoX coefficient export: {error.Message}");
-        }
-        SoxLog.Started(logger, process);
-
-        process.StandardInput.Close();
-        Task<byte[]> output = SoxEngine.ReadAtMostAsync(process.StandardOutput.BaseStream, ExportLimit + 1);
-        Task<byte[]> diagnostics = SoxEngine.ReadAtMostAsync(process.StandardError.BaseStream, SoxEngine.DiagnosticsLimit + 1);
-        bool exited = true;
-        try
-        {
-            await process.WaitForExitAsync(cancellation).WaitAsync(s_exportTimeout, cancellation);
-        }
-        catch (Exception exception)
-        {
-            if (!(exception is TimeoutException || exception is OperationCanceledException))
-                throw;
-
-            exited = false;
-            try
-            {
-                process.Kill();
-            }
-            catch (InvalidOperationException)
-            {
-                // The process exited in the meantime
-            }
-            catch (Win32Exception)
-            {
-                // The process exited in the meantime
-            }
+            throw new InvalidOperationException($"SoX coefficient export failed: {error.Message}");
         }
 
-        // The reaping of the process and the end of its output share one budget
-        byte[] stdout;
-        byte[] stderr;
-        try
-        {
-            await Task.WhenAll(process.WaitForExitAsync(), output, diagnostics).WaitAsync(s_cleanupBudget);
-            stdout = await output;
-            stderr = await diagnostics;
-        }
-        catch (TimeoutException)
-        {
-            throw new InvalidOperationException("SoX coefficient cleanup exceeded the process cleanup budget");
-        }
-        catch (IOException error)
-        {
-            throw new InvalidOperationException($"read SoX coefficients: {error.Message}");
-        }
-
-        if (!exited)
+        if (run is null)
             throw new InvalidOperationException("SoX coefficient analysis cancelled or timed out");
 
-        if (stdout.Length > ExportLimit || stderr.Length > SoxEngine.DiagnosticsLimit)
+        if (run.Output.Length > ExportLimit || run.Diagnostics.Length > SoxEngine.DiagnosticsLimit)
             throw new InvalidOperationException("SoX coefficient output exceeded its bound");
 
-        string report = Encoding.UTF8.GetString(stderr);
-        if (process.ExitCode != 0 && process.ExitCode != 2)
+        string report = Encoding.UTF8.GetString(run.Diagnostics);
+        if (run.ExitCode != 0 && run.ExitCode != 2)
         {
-            SoxLog.Failed(logger, process.Id, process.ExitCode, report.Trim());
+            SoxLog.Failed(logger, run.ProcessId, run.ExitCode, report.Trim());
             throw new InvalidOperationException($"SoX coefficient export failed: {report}");
         }
         // Plot mode exits 2 after writing the coefficients
-        SoxLog.Exited(logger, process.Id, process.ExitCode, report.Trim());
+        SoxLog.Exited(logger, run.ProcessId, run.ExitCode, report.Trim());
 
         if (ImpulseStorage.Lines(report).Any(line => line.Contains("FAIL", StringComparison.Ordinal)))
             throw new InvalidOperationException($"SoX rejected coefficient analysis: {report}");
 
-        if (process.ExitCode == 0 && stdout.Length == 0)
+        if (run.ExitCode == 0 && run.Output.Length == 0)
             return null;
 
         try
         {
-            return new UTF8Encoding(false, true).GetString(stdout);
+            return new UTF8Encoding(false, true).GetString(run.Output);
         }
         catch (DecoderFallbackException)
         {
@@ -1056,33 +925,122 @@ public sealed class ResponseAnalyzer
     }
 
     /// <summary>
-    /// The transfer matrix holds, for each output channel and analysed frequency, the response to a unit excitation
-    /// of every input channel
+    /// The points around each pole of the filters: from a fraction of its distance from the unit circle, which is the
+    /// width of the peak it may give, to the whole band
+    /// </summary>
+    /// <param name="descriptions">The linear description of each effect, in chain order</param>
+    /// <param name="rate">The rate of the chain</param>
+    /// <returns>The frequencies, from DC to Nyquist</returns>
+    private static IEnumerable<double> PolePoints(List<Description> descriptions, double rate)
+    {
+        foreach (Description.Iir iir in descriptions.OfType<Description.Iir>())
+        {
+            Complex root = Complex.Sqrt(iir.A[1] * iir.A[1] - 4.0 * iir.A[2]);
+            foreach (Complex pole in new[] { (root - iir.A[1]) / 2.0, (-root - iir.A[1]) / 2.0 })
+            {
+                double centre = Math.Abs(pole.Phase) / Math.Tau * rate;
+                yield return centre;
+                double width = (1.0 - pole.Magnitude) / Math.Tau * rate;
+                for (double offset = width / 4.0; offset > 0.0 && offset < rate / 2.0; offset *= 2.0)
+                {
+                    if (centre - offset >= 0.0)
+                        yield return centre - offset;
+                    if (centre + offset <= rate / 2.0)
+                        yield return centre + offset;
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// The evenly spaced points that follow the ripple of the FIRs, and of the delays between paths that split and mix
+    /// again: <see cref="FirResponse.Oversampling"/> or more for each sample the chain spreads an impulse over
+    /// </summary>
+    /// <param name="descriptions">The linear description of each effect, in chain order</param>
+    /// <param name="rate">The rate of the chain</param>
+    /// <returns>The frequencies from DC to Nyquist; none for a chain that only filters</returns>
+    private static IEnumerable<double> LinearGrid(List<Description> descriptions, double rate)
+    {
+        double spread = 0.0;
+        double delay = 0.0;
+        bool mixed = false;
+        foreach (Description description in descriptions)
+        {
+            switch (description)
+            {
+                case Description.Fir fir:
+                    spread += fir.Routes.Max(route => route.Coefficients.Length);
+                    break;
+                case Description.Delay delays when mixed:
+                    delay += delays.Samples.Max() - delays.Samples.Min();
+                    break;
+                case Description.Crossfeed:
+                case Description.Remix { Mixes: true }:
+                    spread += delay;
+                    delay = 0.0;
+                    mixed = true;
+                    break;
+            }
+        }
+
+        if (spread == 0.0)
+            return [];
+
+        int length = (int)BitOperations.RoundUpToPowerOf2((uint)Math.Max(spread * FirResponse.Oversampling, MinFft));
+        return Enumerable.Range(0, length / 2 + 1).Select(index => index * rate / length);
+    }
+
+    /// <summary>
+    /// The gain of the chain at each analysed frequency: that of the loudest output, the sum of the magnitudes of the
+    /// inputs that feed it
+    /// </summary>
+    /// <param name="matrix">The responses by output channel, point and input channel</param>
+    /// <returns>The linear gain at each point</returns>
+    /// <exception cref="InvalidOperationException">A response is not finite</exception>
+    private static double[] Gains(List<Complex[][]> matrix)
+    {
+        double[] gains = new double[matrix[0].Length];
+        for (int point = 0; point < gains.Length; point++)
+        {
+            foreach (Complex[][] output in matrix)
+            {
+                double sum = 0.0;
+                foreach (Complex value in output[point])
+                    sum += double.Hypot(value.Real, value.Imaginary);
+                if (!double.IsFinite(sum))
+                    throw new InvalidOperationException(NonfiniteResponse);
+                gains[point] = Math.Max(gains[point], sum);
+            }
+        }
+
+        return gains;
+    }
+
+    /// <summary>
+    /// The response to a unit excitation of every input channel, for each output channel and analysed frequency
     /// </summary>
     /// <param name="descriptions">The linear description of each effect, in chain order</param>
     /// <param name="channels">The channels of the chain</param>
-    /// <param name="bins">The blocks of FFT bins analysed</param>
-    /// <param name="frequency">The frequency of each block</param>
+    /// <param name="frequency">The analysed frequencies</param>
     /// <param name="rate">The rate of the chain</param>
-    /// <param name="fftLength">The FFT length</param>
+    /// <param name="firResponse">The response of FIR coefficients at each analysed frequency</param>
     /// <param name="cancellation">Cancels the evaluation</param>
-    /// <returns>The response of every input to every output</returns>
+    /// <returns>The responses by output channel, point and input channel</returns>
     /// <exception cref="InvalidOperationException">The chain cannot be evaluated</exception>
-    private static List<Transfer> Evaluate(
+    private static List<Complex[][]> Evaluate(
         List<Description> descriptions,
         int channels,
-        IReadOnlyList<BinBlock> bins,
         IReadOnlyList<double> frequency,
         uint rate,
-        int fftLength,
+        Func<double[], Complex[]> firResponse,
         CancellationToken cancellation)
     {
         // Each channel starts as the unit excitation of itself
         List<Complex[][]> matrix = new List<Complex[][]>(channels);
         for (int output = 0; output < channels; output++)
         {
-            Complex[][] row = new Complex[bins.Count][];
-            for (int index = 0; index < bins.Count; index++)
+            Complex[][] row = new Complex[frequency.Count][];
+            for (int index = 0; index < row.Length; index++)
             {
                 row[index] = new Complex[channels];
                 row[index][output] = new Complex(1.0, 0.0);
@@ -1102,7 +1060,7 @@ public sealed class ResponseAnalyzer
                     ApplyGain(matrix, gain);
                     break;
                 case Description.Remix remix:
-                    matrix = ApplyRemix(matrix, remix, bins.Count, channels);
+                    matrix = ApplyRemix(matrix, remix, frequency.Count, channels);
                     break;
                 case Description.Delay delay:
                     ApplyDelay(matrix, delay, frequency, rate);
@@ -1114,7 +1072,7 @@ public sealed class ResponseAnalyzer
                     ApplyCrossfeed(matrix, crossfeed, frequency, rate);
                     break;
                 case Description.Fir fir:
-                    ApplyFir(matrix, fir, bins, fftLength, cancellation);
+                    ApplyFir(matrix, fir, firResponse, cancellation);
                     break;
             }
         }
@@ -1122,6 +1080,18 @@ public sealed class ResponseAnalyzer
         if (matrix.Count != channels)
             throw new InvalidOperationException("the chain must end with the channels it started with");
 
+        return matrix;
+    }
+
+    /// <summary>
+    /// The response of every input to every output
+    /// </summary>
+    /// <param name="matrix">The responses by output channel, point and input channel</param>
+    /// <returns>The responses, with their magnitude and phase</returns>
+    /// <exception cref="InvalidOperationException">A response is not finite</exception>
+    private static List<Transfer> Transfers(List<Complex[][]> matrix)
+    {
+        int channels = matrix.Count;
         List<Transfer> result = new List<Transfer>(channels * channels);
         for (int output = 0; output < channels; output++)
         {
@@ -1132,7 +1102,7 @@ public sealed class ResponseAnalyzer
                 {
                     Complex value = point[input];
                     if (!double.IsFinite(value.Real) || !double.IsFinite(value.Imaginary))
-                        throw new InvalidOperationException("response contains a nonfinite value");
+                        throw new InvalidOperationException(NonfiniteResponse);
 
                     transfer.Real.Add(value.Real);
                     transfer.Imaginary.Add(value.Imaginary);
@@ -1305,11 +1275,10 @@ public sealed class ResponseAnalyzer
     /// </summary>
     /// <param name="matrix">The responses by channel, point and excitation</param>
     /// <param name="fir">The FIR bank</param>
-    /// <param name="bins">The FFT bins of each point</param>
-    /// <param name="fftLength">The length of the transform</param>
+    /// <param name="response">The response of FIR coefficients at each point</param>
     /// <param name="cancellation">Stops the evaluation</param>
     /// <exception cref="InvalidOperationException">A branch refers to a missing channel, or the evaluation is cancelled</exception>
-    private static void ApplyFir(List<Complex[][]> matrix, Description.Fir fir, IReadOnlyList<BinBlock> bins, int fftLength, CancellationToken cancellation)
+    private static void ApplyFir(List<Complex[][]> matrix, Description.Fir fir, Func<double[], Complex[]> response, CancellationToken cancellation)
     {
         foreach (FirRoute route in fir.Routes)
         {
@@ -1319,7 +1288,7 @@ public sealed class ResponseAnalyzer
             if (route.Branch < 1 || route.Branch > matrix.Count)
                 throw new InvalidOperationException("FIR branch references a missing channel");
 
-            List<Complex> spectrum = FirSpectrum(route.Coefficients, bins, fftLength);
+            Complex[] spectrum = response(route.Coefficients);
             Complex[][] row = matrix[route.Branch - 1];
             for (int index = 0; index < row.Length; index++)
             {
@@ -1327,6 +1296,65 @@ public sealed class ResponseAnalyzer
                     row[index][excitation] *= spectrum[index];
             }
         }
+    }
+
+    /// <summary>
+    /// The JSON array of <paramref name="values"/>, escaped as <see cref="JsonString"/> escapes, so that a key does
+    /// not depend on the JSON encoder
+    /// </summary>
+    /// <param name="values">The strings</param>
+    /// <returns>The JSON array</returns>
+    private static string JsonStrings(IEnumerable<string> values) => $"[{string.Join(',', values.Select(JsonString))}]";
+
+    /// <summary>
+    /// The JSON string of <paramref name="value"/>, escaping only quotes, backslashes and control characters: the
+    /// analysis hash a client receives does not change with the JSON encoder
+    /// </summary>
+    /// <param name="value">The string</param>
+    /// <returns>The JSON string, quoted</returns>
+    private static string JsonString(string value)
+    {
+        StringBuilder output = new StringBuilder(value.Length + 2).Append('"');
+        foreach (char character in value)
+        {
+            switch (character)
+            {
+                case '"':
+                    output.Append("\\\"");
+                    break;
+                case '\\':
+                    output.Append("\\\\");
+                    break;
+                case '\b':
+                    output.Append("\\b");
+                    break;
+                case '\f':
+                    output.Append("\\f");
+                    break;
+                case '\n':
+                    output.Append("\\n");
+                    break;
+                case '\r':
+                    output.Append("\\r");
+                    break;
+                case '\t':
+                    output.Append("\\t");
+                    break;
+                default:
+                    if (character < ' ')
+                    {
+                        output.Append($"\\u{(int)character:x4}");
+                    }
+                    else
+                    {
+                        output.Append(character);
+                    }
+
+                    break;
+            }
+        }
+
+        return output.Append('"').ToString();
     }
 
     /// <summary>
@@ -1532,7 +1560,21 @@ public sealed class ResponseAnalyzer
         /// For each output channel, its input channels from 0 with their weights
         /// </summary>
         /// <param name="Outputs">The input channels of each output channel</param>
-        public sealed record Remix(List<List<RemixInput>> Outputs) : Description;
+        public sealed record Remix(List<List<RemixInput>> Outputs) : Description
+        {
+            #region Properties
+
+            /// <summary>
+            /// Whether an output has more than one input, or an input feeds more than one output
+            /// </summary>
+            public bool Mixes =>
+                this.Outputs.Any(inputs => inputs.Count > 1)
+                || this.Outputs.SelectMany(inputs => inputs)
+                    .GroupBy(input => input.Input)
+                    .Any(outputs => outputs.Count() > 1);
+
+            #endregion
+        }
 
         /// <summary>
         /// A delay of each channel, in samples

@@ -143,10 +143,6 @@ internal abstract record StageRole
 /// </summary>
 internal static class Compiler
 {
-    #region Constants
-
-    #endregion
-
     #region Public methods
 
     /// <summary>
@@ -214,14 +210,14 @@ internal static class Compiler
         // Delay of each channel accumulated by the FIR stages, in samples
         ulong[] lags = new ulong[channels];
 
-        // Taps of the FIR stages past their centre, in samples
+        // Taps of the FIR stages past their origin, in samples
         ulong drain = 0;
         foreach (Element element in document.Elements)
         {
             Stage stage = new Stage(element.Id, new StageRole.Of(element), []);
             if (!element.Bypass)
                 stage = CompileElement(element, stage, rate, channels, resolver, stages, lags);
-            drain += stage.Taps >> 1;
+            drain += (ulong)FirOrigin.TapsAfter((int)stage.Taps);
             stages.Add(stage);
         }
 

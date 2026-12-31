@@ -612,7 +612,7 @@ public sealed class ImpulseLibrary : SqliteStore
     }
 
     /// <summary>
-    /// The response of each file channel on <paramref name="grid"/>, with its phase referred to the nominal centre
+    /// The response of each file channel on <paramref name="grid"/>, with its phase referred to the origin
     /// that SoX <c>fir</c> compensates
     /// </summary>
     /// <param name="channels">The coefficients of each file channel</param>
@@ -624,13 +624,12 @@ public sealed class ImpulseLibrary : SqliteStore
     {
         int fftLength = (int)BitOperations.RoundUpToPowerOf2((uint)Math.Max(channels[0].Length, ResponseAnalyzer.MinFft));
         GridSampling sampling = ResponseAnalyzer.GridBins(grid, sampleRateHz, fftLength);
-        List<BinBlock> blocks = sampling.Bins.Select(bin => new BinBlock(bin, bin)).ToList();
         List<ChannelTransfer> transfers = new List<ChannelTransfer>(channels.Length);
         for (int index = 0; index < channels.Length; index++)
         {
-            List<Complex> spectrum = ResponseAnalyzer.FirSpectrum(channels[index], blocks, fftLength);
-            List<double?> magnitudes = new List<double?>(spectrum.Count);
-            List<double> phases = new List<double>(spectrum.Count);
+            Complex[] spectrum = ResponseAnalyzer.FirSpectrum(channels[index], sampling.Bins, fftLength);
+            List<double?> magnitudes = new List<double?>(spectrum.Length);
+            List<double> phases = new List<double>(spectrum.Length);
             foreach (Complex value in spectrum)
             {
                 double magnitude = double.Hypot(value.Real, value.Imaginary);
@@ -739,10 +738,9 @@ public sealed class ImpulseLibrary : SqliteStore
             }
             identity.Append(Support.Sha256Hex(text));
         }
-        // The main peak, across all channels, is measured from the nominal centre len-1-(len>>1) that the SoX `fir`
-        // effect compensates. On equal magnitudes the earliest tap is the peak.
+        // The main peak, across all channels, is measured from the origin that the SoX `fir` effect compensates.
+        // On equal magnitudes the earliest tap is the peak.
         int length = channels[0].Length;
-        int center = length - 1 - (length >> 1);
         int peak = 0;
         double magnitude = -1.0;
         for (int index = 0; index < length; index++)
@@ -762,7 +760,7 @@ public sealed class ImpulseLibrary : SqliteStore
             channels.Length,
             channels[0].Length,
             Support.Sha256Hex(Encoding.ASCII.GetBytes(identity.ToString())),
-            (long)peak - center);
+            (long)peak - FirOrigin.Index(length));
     }
 
     /// <summary>
