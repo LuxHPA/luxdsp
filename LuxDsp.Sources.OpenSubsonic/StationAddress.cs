@@ -29,7 +29,7 @@ internal static class StationAddress
         if (type is not (".m3u" or ".pls"))
             return new HttpRequestMessage(HttpMethod.Get, station);
 
-        using HttpResponseMessage response = await http.GetAsync(station, cancellationToken);
+        using HttpResponseMessage response = await GetPlaylistAsync(http, station, cancellationToken);
         response.EnsureSuccessStatusCode();
         string[] lines = (await response.Content.ReadAsStringAsync(cancellationToken)).Split(
             '\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
@@ -46,6 +46,34 @@ internal static class StationAddress
         return Uri.TryCreate(response.RequestMessage!.RequestUri, entry, out Uri? audio) && ServerHttp.IsHttp(audio)
             ? new HttpRequestMessage(HttpMethod.Get, audio)
             : throw new InvalidDataException($"{station} has no HTTP address to play");
+    }
+
+    #endregion
+
+    #region Private methods
+
+    /// <summary>
+    /// Reads the playlist of a station
+    /// </summary>
+    /// <param name="http">The client</param>
+    /// <param name="station">The address of the station</param>
+    /// <param name="cancellationToken">Stops the reading</param>
+    /// <returns>The answer, read whole</returns>
+    /// <exception cref="InvalidDataException">The answer is larger than the client takes</exception>
+    private static async Task<HttpResponseMessage> GetPlaylistAsync(
+        HttpClient http, Uri station, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await http.GetAsync(station, cancellationToken);
+        }
+        catch (HttpRequestException error)
+        {
+            if (error.HttpRequestError != HttpRequestError.ConfigurationLimitExceeded)
+                throw;
+
+            throw new InvalidDataException($"{station} is too large for a playlist", error);
+        }
     }
 
     #endregion

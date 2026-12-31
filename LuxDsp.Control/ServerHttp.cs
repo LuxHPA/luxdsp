@@ -10,6 +10,15 @@ namespace LuxDsp.Control;
 /// </summary>
 public static class ServerHttp
 {
+    #region Constants
+
+    /// <summary>
+    /// The largest answer read whole from a server of others, in bytes: far more than the playlist of a station
+    /// </summary>
+    private const int MaxPublicAnswer = 1024 * 1024;
+
+    #endregion
+
     #region Static fields
 
     /// <summary>
@@ -62,8 +71,12 @@ public static class ServerHttp
     /// <summary>
     /// Creates the client of files on servers of others, as the internet stations
     /// </summary>
-    /// <returns>The client</returns>
-    public static HttpClient CreatePublic() => new HttpClient { Timeout = s_requestTimeout };
+    /// <returns>
+    /// The client; an answer read whole that is larger than <see cref="MaxPublicAnswer"/> fails the request with
+    /// <see cref="HttpRequestError.ConfigurationLimitExceeded"/>
+    /// </returns>
+    public static HttpClient CreatePublic() =>
+        new HttpClient { Timeout = s_requestTimeout, MaxResponseContentBufferSize = MaxPublicAnswer };
 
     /// <summary>
     /// Whether an address is one HTTP requests go to
