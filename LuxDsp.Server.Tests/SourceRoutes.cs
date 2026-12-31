@@ -1,14 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-using LuxDsp.Server.Api;
 using LuxDsp.Server.Settings;
 using LuxDsp.Server.Sources;
 using LuxHPA.Api.Json;
 using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -69,17 +66,9 @@ internal sealed class SourceRoutes : IAsyncDisposable
     public static async Task<SourceRoutes> StartAsync(
         SettingsStore settings, ISourceApi source, params IReadOnlyList<string> secrets)
     {
-        WebApplicationBuilder builder = WebApplication.CreateSlimBuilder();
-        builder.WebHost.UseUrls("http://127.0.0.1:0");
-        builder.Logging.ClearProviders();
-        builder.Services.AddSingleton(settings);
-        builder.Services.AddSingleton<SourceApis>();
-        builder.Services.AddSingleton(source);
-        WebApplication app = builder.Build();
-        app.UseRouting();
-        app.UseMiddleware<ApiErrorMiddleware>();
-        app.Services.GetRequiredService<SourceApis>().Map(app.MapGroup("/api"));
-        await app.StartAsync();
+        WebApplication app = await LoopbackApi.StartAsync(
+            services => services.AddSingleton(settings).AddSingleton<SourceApis>().AddSingleton(source),
+            (api, services) => services.GetRequiredService<SourceApis>().Map(api));
         return new SourceRoutes(app, secrets);
     }
 
