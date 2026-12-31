@@ -30,7 +30,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                 <KeyValue Key="@L["setup.players"]">
                     @if (Players.Count > 0)
                     {
-                        @string.Join(" · ", Players.Select(player => player.Name))
+                        @string.Join(" · ", Players.Select(player => player.DisplayName()))
                     }
                     else
                     {
