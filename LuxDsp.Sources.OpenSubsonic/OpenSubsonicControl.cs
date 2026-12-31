@@ -11,7 +11,8 @@ namespace LuxDsp.Sources.OpenSubsonic;
 
 /// <summary>
 /// The control of an OpenSubsonic server: its library, and the queues LuxDSP keeps for the players. The server sends
-/// nothing by itself: its state is asked again and again, which also tells when the library changed.
+/// nothing by itself: its state is asked again and again, which also tells when the library changed. The password is
+/// the one of the settings: once the server refuses it, the control connects again only with other settings.
 /// </summary>
 internal sealed class OpenSubsonicControl : MusicServerControl
 {
@@ -85,7 +86,8 @@ internal sealed class OpenSubsonicControl : MusicServerControl
     /// </summary>
     /// <param name="settings">The settings of the server</param>
     /// <param name="logger">The log of the control</param>
-    public OpenSubsonicControl(OpenSubsonicSourceSettings settings, ILogger logger) : base("OpenSubsonic", logger)
+    public OpenSubsonicControl(OpenSubsonicSourceSettings settings, ILogger logger)
+        : base("OpenSubsonic", logger, endsWhenRefused: true)
     {
         this._client = new OpenSubsonicClient(settings);
         this._library = new OpenSubsonicLibrary(

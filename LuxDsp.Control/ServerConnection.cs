@@ -10,7 +10,8 @@ namespace LuxDsp.Control;
 /// <summary>
 /// Keeps a control connected to its music server: after each session that ends it opens the next one, after 1 second
 /// the first time and 1 second more at each failure that follows, up to 10 seconds. The state of the connection is told
-/// and logged when it changes, and a fault of the program is an error of the log.
+/// and logged when it changes, and a fault of the program is an error of the log. Where the credentials change only
+/// with the settings, a session the server refuses them in is the last.
 /// </summary>
 public sealed partial class ServerConnection
 {
@@ -46,6 +47,11 @@ public sealed partial class ServerConnection
     private readonly Action<ControlState> _changed;
 
     /// <summary>
+    /// Whether refused credentials end the connection
+    /// </summary>
+    private readonly bool _endsWhenRefused;
+
+    /// <summary>
     /// Serializes the access to <see cref="_state"/> and <see cref="_connected"/>
     /// </summary>
     private readonly Lock _gate = new Lock();
@@ -70,11 +76,14 @@ public sealed partial class ServerConnection
     /// <param name="server">The name of the music server in the log</param>
     /// <param name="logger">The log of the connection</param>
     /// <param name="changed">Takes the state of the connection at each change</param>
-    public ServerConnection(string server, ILogger logger, Action<ControlState> changed)
+    /// <param name="endsWhenRefused">Whether refused credentials end the connection</param>
+    public ServerConnection(
+        string server, ILogger logger, Action<ControlState> changed, bool endsWhenRefused = false)
     {
         this._server = server;
         this._logger = logger;
         this._changed = changed;
+        this._endsWhenRefused = endsWhenRefused;
     }
 
     #endregion
@@ -106,7 +115,8 @@ public sealed partial class ServerConnection
     }
 
     /// <summary>
-    /// Opens a session after the other until <paramref name="cancellationToken"/> is cancelled. Call it once.
+    /// Opens a session after the other until <paramref name="cancellationToken"/> is cancelled, or the server refuses
+    /// credentials that end the connection. Call it once.
     /// </summary>
     /// <param name="session">
     /// Runs a session, which calls <see cref="Connected"/> once the server accepted it, until the connection ends
@@ -126,6 +136,8 @@ public sealed partial class ServerConnection
                 catch (HttpRequestException refused) when (refused.StatusCode == HttpStatusCode.Unauthorized)
                 {
                     this.Publish(ControlState.CredentialsRejected, refused.Message);
+                    if (this._endsWhenRefused)
+                        return;
                 }
                 catch (Exception error)
                 {

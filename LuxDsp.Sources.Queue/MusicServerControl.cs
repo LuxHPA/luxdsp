@@ -53,12 +53,13 @@ public abstract partial class MusicServerControl : QueueControl, IPlayerControl
     /// </summary>
     /// <param name="server">The name of the music server in the log and in the messages</param>
     /// <param name="logger">The log of the control</param>
-    protected MusicServerControl(string server, ILogger logger)
+    /// <param name="endsWhenRefused">Whether refused credentials end the connection of the control</param>
+    protected MusicServerControl(string server, ILogger logger, bool endsWhenRefused = false)
     {
         this._server = server;
         this._logger = logger;
         this.Calls = new ServerCalls(server, this.State);
-        this.Connection = new ServerConnection(server, logger, this.State.Publish);
+        this.Connection = new ServerConnection(server, logger, this.State.Publish, endsWhenRefused);
     }
 
     #endregion

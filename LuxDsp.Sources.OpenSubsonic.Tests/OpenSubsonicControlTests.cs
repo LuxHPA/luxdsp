@@ -3,6 +3,7 @@
 
 using LuxDsp.Control;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging.Abstractions;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -65,6 +66,30 @@ public sealed class OpenSubsonicControlTests
         ControlException error = await Assert.ThrowsAsync<ControlException>(
             () => server.Control.GetAlbumAsync("album:1", 0, 1, CancellationToken.None));
         Assert.Equal(kind, error.Kind);
+    }
+
+    /// <summary>
+    /// A server that refuses the password is not asked again, while any other failure is tried again
+    /// </summary>
+    /// <param name="code">The error of the server</param>
+    /// <param name="state">The state of the control</param>
+    /// <param name="again">Whether the server is asked again</param>
+    [Theory]
+    [InlineData(40, ControlState.CredentialsRejected, false)]
+    [InlineData(0, ControlState.Unreachable, true)]
+    public async Task ARefusedPasswordEndsTheConnection(int code, ControlState state, bool again)
+    {
+        await using FakeSubsonic server = await FakeSubsonic.StartAsync();
+        await server.WaitAsync();
+        server.Requests.Clear();
+        server.Failure = $"\"code\":{code},\"message\":\"no\"";
+        await using ISource refused = new OpenSubsonicSourceProvider(NullLogger.Instance).Start(server.Settings);
+        IPlayerControl control = ((IControlSource)refused).Control!;
+        await FakeSubsonic.UntilAsync(() => !server.Requests.IsEmpty && control.State.Current.Value == state);
+        // The next session would begin after a second
+        await Task.Delay(TimeSpan.FromSeconds(2));
+        Assert.Equal(again, server.Requests.Count > 1);
+        Assert.Equal(state, control.State.Current.Value);
     }
 
     /// <summary>
