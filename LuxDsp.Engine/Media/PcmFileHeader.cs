@@ -157,7 +157,8 @@ internal sealed class PcmFileHeader
     }
 
     /// <summary>
-    /// The header of the same file without its first <paramref name="bytes"/> bytes of samples
+    /// The header of the same file without its first <paramref name="bytes"/> bytes of samples, which are not
+    /// compressed
     /// </summary>
     /// <param name="bytes">The bytes of samples left out</param>
     /// <returns>The header, up to the first sample</returns>
@@ -170,7 +171,10 @@ internal sealed class PcmFileHeader
             "SSND"u8.CopyTo(sound);
             uint size = this.DataBytes is null ? Unknown : (uint)left + 8;
             BinaryPrimitives.WriteUInt32BigEndian(sound.AsSpan(4), size);
-            return [.. "FORM"u8, 0xff, 0xff, 0xff, 0xff, .. this._form, .. this._format, .. sound];
+            byte[] common = [.. this._format];
+            uint frames = this.DataBytes is null ? Unknown : (uint)(left / (ulong)this.FrameBytes);
+            BinaryPrimitives.WriteUInt32BigEndian(common.AsSpan(10), frames);
+            return [.. "FORM"u8, 0xff, 0xff, 0xff, 0xff, .. this._form, .. common, .. sound];
         }
 
         byte[] sizes = new byte[36];

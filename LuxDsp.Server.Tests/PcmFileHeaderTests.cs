@@ -4,6 +4,8 @@
 using LuxDsp.Engine.Media;
 using LuxDsp.Engine.Sources;
 using LuxDsp.Sources;
+using System.Buffers.Binary;
+using System.Text;
 
 namespace LuxDsp.Server.Tests;
 
@@ -72,17 +74,30 @@ public sealed class PcmFileHeaderTests
             0x2_0017_7000);
 
     /// <summary>
-    /// An AIFF file whose samples start past an offset declares the samples left without it
+    /// An AIFF or AIFF-C file whose samples start past an offset declares the samples left without it, and as many
+    /// frames; one that does not tell its length still does not
     /// </summary>
-    [Fact]
-    public Task AnAiffFileDeclaresTheSamplesLeftWithoutItsOffset() =>
-        AssertAfterAsync(
+    /// <param name="form">The form of the file</param>
+    /// <param name="dataBytes">The bytes of its samples; <see langword="null"/> when it does not tell</param>
+    [Theory]
+    [InlineData("AIFF", 6000)]
+    [InlineData("AIFC", 6000)]
+    [InlineData("AIFF", null)]
+    public async Task AnAiffFileDeclaresTheSamplesLeftWithoutItsOffset(string form, int? dataBytes)
+    {
+        byte[] compression = form == "AIFC" ? [.. "NONE"u8, 0, 0] : [];
+        byte[] size = dataBytes is null ? [0xff, 0xff, 0xff, 0xff] : [0, 0, 0x17, 0x7c];
+        byte[] after = await AssertAfterAsync(
             [
-                .. "FORM"u8, 0, 1, 0, 0, .. "AIFF"u8,
-                .. "COMM"u8, 0, 0, 0, 18, 0, 2, 0, 0, 0x03, 0xe8, 0, 24, 0x40, 0x0f, 0xbb, 0x80, 0, 0, 0, 0, 0, 0,
-                .. "SSND"u8, 0, 0, 0x17, 0x7c, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0,
+                .. "FORM"u8, 0, 1, 0, 0, .. Encoding.ASCII.GetBytes(form),
+                .. "COMM"u8, 0, 0, 0, (byte)(18 + compression.Length), 0, 2, 0, 0, 0x03, 0xe8, 0, 24,
+                0x40, 0x0f, 0xbb, 0x80, 0, 0, 0, 0, 0, 0, .. compression,
+                .. "SSND"u8, .. size, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0,
             ],
-            6000);
+            (ulong?)dataBytes);
+        Assert.Equal(
+            dataBytes is null ? uint.MaxValue : 900, BinaryPrimitives.ReadUInt32BigEndian(after.AsSpan(22)));
+    }
 
     #endregion
 
@@ -94,13 +109,15 @@ public sealed class PcmFileHeaderTests
     /// </summary>
     /// <param name="original">A file up to its first sample</param>
     /// <param name="dataBytes">The bytes of its samples; <see langword="null"/> when it does not tell</param>
-    private static async Task AssertAfterAsync(byte[] original, ulong? dataBytes)
+    /// <returns>The header that results</returns>
+    private static async Task<byte[]> AssertAfterAsync(byte[] original, ulong? dataBytes)
     {
         PcmFileHeader header = await ReadAsync(original);
         Assert.Equal(dataBytes, header.DataBytes);
 
-        PcmFileHeader after = await ReadAsync(header.After(Passed));
-        Assert.Equal(dataBytes - Passed, after.DataBytes);
+        byte[] after = header.After(Passed);
+        Assert.Equal(dataBytes - Passed, (await ReadAsync(after)).DataBytes);
+        return after;
     }
 
     /// <summary>
