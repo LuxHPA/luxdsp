@@ -14,7 +14,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
                   Mono
                   Immediate
                   @bind-Value="Draft.Url"
-                  @bind-Value:after="OnEdited.InvokeAsync" />
+                  @bind-Value:after="OnEdited.InvokeAsync"
+                  @onkeydown="OnKey" />
     @ChildContent
 </div>
 
@@ -32,6 +33,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
     /// </summary>
     [Parameter]
     public EventCallback OnEdited { get; set; }
+
+    /// <summary>
+    /// Raised at a key pressed in the address
+    /// </summary>
+    [Parameter]
+    public EventCallback<KeyboardEventArgs> OnKey { get; set; }
 
     /// <summary>
     /// The action

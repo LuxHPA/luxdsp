@@ -13,7 +13,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     with a code unless the kind gives another one, which saves the source, the state of the saved one and the music
     libraries to show
 *@
-<ServerAddressField Draft="Draft" OnEdited="OnEdited">
+<ServerAddressField Draft="Draft" OnEdited="OnEdited" OnKey="KeyAsync">
     <LuxButton Id="@_searchId"
                Loading="@_searching"
                LoadingLabel="@L["source.searching"]"
@@ -71,9 +71,20 @@ SPDX-License-Identifier: GPL-3.0-or-later
     #region Public methods
 
     /// <summary>
+    /// Logs in at the Enter key
+    /// </summary>
+    /// <param name="args">The key</param>
+    public Task KeyAsync(KeyboardEventArgs args) =>
+        args.Key == "Enter" ? this.LogInAsync() : Task.CompletedTask;
+
+    #endregion
+
+    #region Private methods
+
+    /// <summary>
     /// Logs in, unless a login is in flight
     /// </summary>
-    public async Task LogInAsync()
+    private async Task LogInAsync()
     {
         if (this._loggingIn)
             return;
@@ -87,10 +98,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
             this._loggingIn = false;
         }
     }
-
-    #endregion
-
-    #region Private methods
 
     /// <summary>
     /// Searches the servers on the network of LuxDSP and lists them
