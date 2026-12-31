@@ -76,7 +76,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                                 device => ChangeOutputAsync(WithDevice(device!)), "wide")
                             @if (config is not null)
                             {
-                                @Select("volume", L["output.device.volume"], Listed(choices?.Volumes ?? [], config.Volume, volume => Named("signalPath.volume.", volume)), config.Volume,
+                                @Select("volume", L["output.device.volume"], Listed(choices?.Volumes ?? [], config.Volume, volume => L.Named("signalPath.volume.", volume)), config.Volume,
                                     OutputProblem(OutputConfigField.Volume), disabled,
                                     volume => ChangeOutputAsync(config with
                                     {
@@ -184,7 +184,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                                                     config.PcmSample, null, disabled, sample => ChangeOutputAsync(config with { PcmSample = sample }), "wide"))
                                                 break;
                                             case OutputConfigField.Io:
-                                                @(Select<OutputIo?>("io", L["output.device.io"], Listed<OutputIo?>([null, OutputIo.ReadWrite, OutputIo.MemoryMapped], config.Io, io => Named("playerInfo.ioMode.", io ?? OutputIo.Auto)),
+                                                @(Select<OutputIo?>("io", L["output.device.io"], Listed<OutputIo?>([null, OutputIo.ReadWrite, OutputIo.MemoryMapped], config.Io, io => L.Named("playerInfo.ioMode.", io ?? OutputIo.Auto)),
                                                     config.Io, null, disabled, io => ChangeOutputAsync(config with { Io = io }), "wide"))
                                                 break;
                                             case OutputConfigField.AlsaDoubleOpen:
@@ -1195,7 +1195,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                     DsdRate.Fixed fixedRate => this.Formats.RateLabel(fixedRate.Hz),
                     _ => string.Empty,
                 });
-                choice.Modulators = this.Choices(offered.Modulators, dsd.Modulator.Kind, modulator => this.P["output.modulators." + SnakeCaseEnumConverter<ModulatorKind>.Name(modulator)]);
+                choice.Modulators = this.Choices(offered.Modulators, dsd.Modulator.Kind, modulator => this.P.Named("output.modulators.", modulator));
                 choice.Filters = this.Choices(this._options.SdmFilters, dsd.Modulator.Filter, filter => filter == SdmFilter.Default
                     ? this.L["output.defaultModulator"]
                     : this.L["output.modulatorOrder", [.. SnakeCaseEnumConverter<SdmFilter>.Name(filter).ToUpperInvariant().Split('-')]]);
@@ -1338,7 +1338,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     /// </summary>
     /// <param name="sample">The sample; <see langword="null"/> for the first one the device supports</param>
     /// <returns>The text</returns>
-    private string SampleLabel(DeviceSample? sample) => sample is DeviceSample value ? this.Named("playerInfo.samples.", value) : this.L["playerInfo.firstSample"];
+    private string SampleLabel(DeviceSample? sample) => sample is DeviceSample value ? this.L.Named("playerInfo.samples.", value) : this.L["playerInfo.firstSample"];
 
     /// <summary>
     /// The advanced fields a configuration sets, for a player that is not connected and gives no choices
@@ -1452,7 +1452,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     /// </summary>
     /// <param name="dsd">The DSD output; <see langword="null"/> for none</param>
     /// <returns>The text</returns>
-    private string DsdLabel(DsdChoice? dsd) => dsd is DsdChoice choice ? Named("output.device.dsdChoices.", choice) : this.L["output.device.dsdOff"];
+    private string DsdLabel(DsdChoice? dsd) => dsd is DsdChoice choice ? this.L.Named("output.device.dsdChoices.", choice) : this.L["output.device.dsdOff"];
 
     /// <summary>
     /// The text of a highest rate
@@ -1462,22 +1462,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
     private string MaxRateLabel(uint? rate) => rate is uint hz ? this.Formats.RateLabel(hz) : this.L["output.device.allRates"];
 
     /// <summary>
-    /// The text of an enum value, from its key under <paramref name="prefix"/>
-    /// </summary>
-    /// <typeparam name="T">The enum</typeparam>
-    /// <param name="prefix">The prefix of the keys</param>
-    /// <param name="value">The value</param>
-    /// <returns>The text</returns>
-    private string Named<T>(string prefix, T value) where T : struct, Enum => this.L[prefix + SnakeCaseEnumConverter<T>.Name(value)];
-
-    /// <summary>
     /// Why the player refused a configuration: the text of its code, else the message of the player
     /// </summary>
     /// <param name="code">The code; <see langword="null"/> when the player gave none</param>
     /// <param name="message">The message of the player</param>
     /// <returns>The text</returns>
     private string RejectionText(ConfigError? code, string? message) =>
-        code is ConfigError error ? this.Named("output.configErrors.", error) : message ?? this.L["output.configErrors.invalid_value"];
+        code is ConfigError error ? this.L.Named("output.configErrors.", error) : message ?? this.L["output.configErrors.invalid_value"];
 
     /// <summary>
     /// Why a field of the device section cannot be saved
@@ -1492,7 +1483,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                      && this.ShownState == PlayerState.ToConfigure
                      && this.Reason?.Kind == StateReasonKind.DeviceNotFound
                      && this._outputConfig?.Device == this._outputSaved?.Device;
-        return issue is null || named ? null : this.Named("output.deviceIssues.", issue.Code);
+        return issue is null || named ? null : this.L.Named("output.deviceIssues.", issue.Code);
     }
 
     /// <summary>

@@ -4,7 +4,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
 *@
 
 @page "/players"
-@using LuxHPA.Api.Json
 @using System.Globalization
 @implements IDisposable
 @inject LuxDspApi Api
@@ -51,7 +50,7 @@ else
                         <State>
                             @if (active)
                             {
-                            @(stale ? "—" : player.Suspended ? L["players.suspended"] : L["players.states." + SnakeCaseEnumConverter<PlaybackState>.Name(card.State)])
+                            @(stale ? "—" : player.Suspended ? L["players.suspended"] : L.Named("players.states.", card.State))
                             @if (!stale && !player.Suspended && player.CapacityWait)
                             {
                                 <span class="muted"> · @L["players.capacityWait"]</span>
@@ -141,7 +140,7 @@ else
                             <span class="list-headline" data-marquee><span class="marquee-text">@NameOf(player.Name, player.Id)</span></span>
                             <span class="list-supporting" data-marquee><span class="marquee-text">@L["players.rejectedVersions", player.Version ?? "—", player.PlayerProtocolVersion?.ToString(CultureInfo.InvariantCulture) ?? L["players.rejectedNoVersion"].Value, player.ServerProtocolVersion]</span></span>
                         </div>
-                        <Tag Dot Tone="LuxTone.Error">@L["players.update." + SnakeCaseEnumConverter<ProtocolUpdate>.Name(player.Update)]</Tag>
+                        <Tag Dot Tone="LuxTone.Error">@L.Named("players.update.", player.Update)</Tag>
                     </li>
                 }
             </ul>
@@ -161,7 +160,7 @@ else
                         <Tile Side="LuxTiles.Row" State="TileState.Dead" Class="offline-mark" />
                         <div class="list-text">
                             <span class="list-headline" data-marquee><span class="marquee-text">@name</span></span>
-                            <span class="list-supporting" data-marquee><span class="marquee-text">@(player.State is PlayerState.ToActivate or PlayerState.ToConfigure ? L["players.playerStates." + SnakeCaseEnumConverter<PlayerState>.Name(player.State)] : player.Profile is string profile ? _profiles.FirstOrDefault(listing => listing.Id == profile)?.Document.Name ?? profile : L["players.noProfile"])</span></span>
+                            <span class="list-supporting" data-marquee><span class="marquee-text">@(player.State is PlayerState.ToActivate or PlayerState.ToConfigure ? L.Named("players.playerStates.", player.State) : player.Profile is string profile ? _profiles.FirstOrDefault(listing => listing.Id == profile)?.Document.Name ?? profile : L["players.noProfile"])</span></span>
                         </div>
                         @if (!player.SelfConfigured)
                         {
@@ -348,11 +347,11 @@ else
     private string StateText(PlayerState state, StateReason? reason)
     {
         if (state != PlayerState.ToConfigure || reason is null)
-            return this.L["players.playerStates." + SnakeCaseEnumConverter<PlayerState>.Name(state)];
+            return this.L.Named("players.playerStates.", state);
         if (reason.Kind == StateReasonKind.DeviceNotFound)
             return this.L["players.playerStates.deviceNotFound"];
         if (reason.Code is ConfigError code)
-            return this.L["players.playerStates.rejectedCodes." + SnakeCaseEnumConverter<ConfigError>.Name(code)];
+            return this.L.Named("players.playerStates.rejectedCodes.", code);
         return string.IsNullOrEmpty(reason.Message)
             ? this.L["players.playerStates.to_configure"]
             : this.L["players.playerStates.rejected", reason.Message];
@@ -406,7 +405,7 @@ else
             }
             else if (playback?.ErrorCode is PlaybackErrorCode playbackError)
             {
-                errors.Add(this.L["players.playbackErrors." + SnakeCaseEnumConverter<PlaybackErrorCode>.Name(playbackError)]);
+                errors.Add(this.L.Named("players.playbackErrors.", playbackError));
             }
             if (player.Source.Error is string sourceError)
                 errors.Add(this.L["players.sourceErrors." + sourceError]);

@@ -783,7 +783,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         switch (module)
         {
             case EqElement eq:
-                parts.Add(this.P["elements.shapes." + SnakeCaseEnumConverter<EqShape>.Name(eq.Shape)]);
+                parts.Add(this.P.Named("elements.shapes.", eq.Shape));
                 parts.Add($"{this.Formats.NumberLabel(eq.FrequencyHz)} Hz");
                 if (eq.GainDb is double gain)
                     parts.Add(this.Formats.DbLabel(gain));
@@ -802,7 +802,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                 channels = delay.Channels;
                 break;
             case CrossfeedElement crossfeed:
-                parts.Add(this.P["elements.presets." + SnakeCaseEnumConverter<CrossfeedPreset>.Name(crossfeed.Preset)]);
+                parts.Add(this.P.Named("elements.presets.", crossfeed.Preset));
                 parts.Add($"{this.Formats.NumberLabel(crossfeed.CutoffHz)} Hz");
                 parts.Add(this.Formats.DbLabel(crossfeed.FeedDb));
                 break;

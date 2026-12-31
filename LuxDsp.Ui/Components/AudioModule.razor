@@ -3,8 +3,6 @@ SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
 SPDX-License-Identifier: GPL-3.0-or-later
 *@
 
-@using LuxHPA.Api.Json
-
 @* The fields of one profile element; every edit raises the changed element. A number field is keyed by the element and the
    value it edits, so it keeps the focus while the user types and starts afresh for another element *@
 <div class="module-fields @(Element.Bypass ? "disabled-fields" : null)">
@@ -37,7 +35,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
             ElementCatalog eqLimits = Limits(Catalog, "eq");
             <div class="eq-fields">
                 <LuxSelect TOption="EqShape" TValue="EqShape" Label="@L["signalPath.shape"]" Items="@eqLimits.Shapes"
-                           OptionText="@(shape => P["elements.shapes." + SnakeCaseEnumConverter<EqShape>.Name(shape)])"
+                           OptionText="@(shape => P.Named("elements.shapes.", shape))"
                            Value="@eq.Shape" ValueChanged="@(shape => EqShapeAsync(eq, shape))" />
                 <LuxNumberInput @key="@(new FieldKey(Element.Id, "FrequencyHz", 0))" TValue="double" Immediate Label="@L["module.frequency"]" Unit="Hz" Min="@eqLimits.FrequencyHz!.Minimum" Max="@eqLimits.FrequencyHz.Maximum"
                                 Invalid="@(OutOfRange(eq.FrequencyHz, eqLimits.FrequencyHz))"
@@ -140,7 +138,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
             <div class="crossfeed-fields">
                 <LuxSelect TOption="CrossfeedPreset" TValue="CrossfeedPreset" Label="@L["signalPath.preset"]"
                            Items="@crossfeedLimits.Presets!.Select(preset => preset.Preset)"
-                           OptionText="@(preset => P["elements.presets." + SnakeCaseEnumConverter<CrossfeedPreset>.Name(preset)])"
+                           OptionText="@(preset => P.Named("elements.presets.", preset))"
                            Value="@crossfeed.Preset" ValueChanged="@(preset => SelectCrossfeedPresetAsync(crossfeed, preset))" />
                 <LuxNumberInput @key="@(new FieldKey(Element.Id, "CutoffHz", 0))" TValue="double" Immediate Label="@L["module.cutoff"]" Unit="Hz" Step="10" Min="@crossfeedLimits.CutoffHz!.Minimum" Max="@crossfeedLimits.CutoffHz.Maximum"
                                 Disabled="@levelsLocked"

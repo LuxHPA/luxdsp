@@ -27,7 +27,7 @@ internal static class OutputIssueText
     {
         string where = issue.Section is null
             ? string.Empty
-            : $"{localizer["output.sections." + SnakeCaseEnumConverter<SourceKind>.Name(issue.Section.Value)]}: ";
+            : $"{localizer.Named("output.sections.", issue.Section.Value)}: ";
         string sources = string.Join(", ", issue.SourceRatesHz.Select(formats.RateLabel));
         string rate = issue.RateHz is null ? string.Empty : formats.RateLabel(issue.RateHz.Value);
         bool hasBits = issue.Bits > 0;

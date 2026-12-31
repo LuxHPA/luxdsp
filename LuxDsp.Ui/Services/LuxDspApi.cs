@@ -24,6 +24,11 @@ public sealed class LuxDspApi : ApiClient
     private readonly AuthState _auth;
 
     /// <summary>
+    /// The settings and the system information, over this client
+    /// </summary>
+    private readonly SettingsClient _settings;
+
+    /// <summary>
     /// The read of the profile catalog, kept once it succeeds
     /// </summary>
     private Task<ProfileCatalog>? _catalog;
@@ -51,6 +56,7 @@ public sealed class LuxDspApi : ApiClient
         : base(http, ApiJsonContext.Default.Options)
     {
         this._auth = auth;
+        this._settings = new SettingsClient(this);
     }
 
     #endregion
@@ -71,7 +77,7 @@ public sealed class LuxDspApi : ApiClient
     /// <returns>Version, address, timeouts and engines</returns>
     public Task<SystemInfo> GetSystemAsync()
     {
-        return this.ReadOnceAsync(ref this._system, "api/system");
+        return ReadOnceAsync(ref this._system, this._settings.GetSystemAsync);
     }
 
     /// <summary>
@@ -290,7 +296,7 @@ public sealed class LuxDspApi : ApiClient
     public Task<RuntimeSettings> GetSettingsAsync()
     {
         if (this._settingsReading is null || this._settingsReading.IsCompleted)
-            this._settingsReading = this.SendAsync<RuntimeSettings>(HttpMethod.Get, "api/settings", null, CancellationToken.None);
+            this._settingsReading = this._settings.GetSettingsAsync(CancellationToken.None);
         return this._settingsReading;
     }
 
@@ -301,7 +307,7 @@ public sealed class LuxDspApi : ApiClient
     /// <param name="cancellationToken">Cancels the request</param>
     /// <returns>The saved settings</returns>
     public Task<RuntimeSettings> UpdateSettingsAsync(SettingsUpdate settings, CancellationToken cancellationToken = default) =>
-        this.SendAsync<RuntimeSettings>(HttpMethod.Put, "api/settings", this.Json(settings), cancellationToken);
+        this._settings.UpdateSettingsAsync(settings, cancellationToken);
 
     /// <summary>
     /// The players the server keeps, connected or not
@@ -553,7 +559,9 @@ public sealed class LuxDspApi : ApiClient
     /// <returns>The catalog</returns>
     public Task<ProfileCatalog> GetProfileCatalogAsync()
     {
-        return this.ReadOnceAsync(ref this._catalog, "api/profiles/catalog");
+        return ReadOnceAsync(
+            ref this._catalog,
+            token => this.SendAsync<ProfileCatalog>(HttpMethod.Get, "api/profiles/catalog", null, token));
     }
 
     /// <summary>
@@ -647,12 +655,12 @@ public sealed class LuxDspApi : ApiClient
     /// </summary>
     /// <typeparam name="T">The model of the answer</typeparam>
     /// <param name="cache">The field that keeps the read</param>
-    /// <param name="uri">The address of the value</param>
+    /// <param name="read">Reads the value</param>
     /// <returns>The read</returns>
-    private Task<T> ReadOnceAsync<T>(ref Task<T>? cache, string uri)
+    private static Task<T> ReadOnceAsync<T>(ref Task<T>? cache, Func<CancellationToken, Task<T>> read)
     {
         if (cache is null || cache.IsFaulted || cache.IsCanceled)
-            cache = this.SendAsync<T>(HttpMethod.Get, uri, null, CancellationToken.None);
+            cache = read(CancellationToken.None);
         return cache;
     }
 

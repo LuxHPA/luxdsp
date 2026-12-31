@@ -3,8 +3,6 @@ SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
 SPDX-License-Identifier: GPL-3.0-or-later
 *@
 
-@using LuxHPA.Api.Json
-@using System.Diagnostics.CodeAnalysis
 @using System.Globalization
 @implements IDisposable
 @inject LiveState Live
@@ -101,14 +99,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
                 <dl class="data-rows" aria-labelledby="info-options">
                     @Fact(L["playerInfo.dsdOutput"], DsdOutputText(options.Dsd))
                     @Fact(L["playerInfo.rates"], options.RatesHz is IReadOnlyList<uint> rates ? Formats.RateListLabel(rates) : L["playerInfo.allRates"])
-                    @Fact(L["playerInfo.pcmSample"], options.PcmSample is DeviceSample pcmSample ? Named("playerInfo.samples.", pcmSample) : L["playerInfo.firstSample"])
-                    @Fact(L["signalPath.access"], Named("signalPath.", options.Access))
-                    @Fact(L["playerInfo.volume"], options.Mixer is string mixer ? L["playerInfo.volumeOn", Named("signalPath.volume.", options.Volume), mixer] : Named("signalPath.volume.", options.Volume))
+                    @Fact(L["playerInfo.pcmSample"], options.PcmSample is DeviceSample pcmSample ? L.Named("playerInfo.samples.", pcmSample) : L["playerInfo.firstSample"])
+                    @Fact(L["signalPath.access"], L.Named("signalPath.", options.Access))
+                    @Fact(L["playerInfo.volume"], options.Mixer is string mixer ? L["playerInfo.volumeOn", L.Named("signalPath.volume.", options.Volume), mixer] : L.Named("signalPath.volume.", options.Volume))
                     @* Without a control of the music server no volume of the player goes back to it *@
                     @Fact(L["playerInfo.followsServer"], FollowsServerText(options))
                     @if (options.Io is OutputIo io)
                     {
-                        @Fact(L["playerInfo.io"], Named("playerInfo.ioMode.", io))
+                        @Fact(L["playerInfo.io"], L.Named("playerInfo.ioMode.", io))
                     }
                     @if (options.RealtimePriority is uint priority)
                     {
@@ -154,16 +152,16 @@ SPDX-License-Identifier: GPL-3.0-or-later
                 <dl class="data-rows" aria-labelledby="info-output">
                     @Fact(L["playerInfo.format"], output.Format switch
                     {
-                        DeviceFormat.Pcm format => L["playerInfo.pcmOutput", Formats.RateLabel(format.SampleRateHz), Named("playerInfo.samples.", format.Sample)],
-                        DeviceFormat.Dsd format => L["playerInfo.dsdOutputFormat", Formats.RateLabel(format.BitRateHz), Named("playerInfo.dsdTransport.", format.Transport)],
+                        DeviceFormat.Pcm format => L["playerInfo.pcmOutput", Formats.RateLabel(format.SampleRateHz), L.Named("playerInfo.samples.", format.Sample)],
+                        DeviceFormat.Dsd format => L["playerInfo.dsdOutputFormat", Formats.RateLabel(format.BitRateHz), L.Named("playerInfo.dsdTransport.", format.Transport)],
                         _ => none,
                     })
                     @if (output.Format is DeviceFormat.Pcm pcmOutput && pcmOutput.DeviceRateHz is uint deviceRate)
                     {
                         @Fact(L["playerInfo.osResampling"], deviceRate == pcmOutput.SampleRateHz ? L["playerInfo.no"] : L["playerInfo.osResamplingValue", Formats.RateLabel(deviceRate)])
                     }
-                    @Fact(L["signalPath.access"], output.Access is DeviceAccess access ? Named("signalPath.", access) : none)
-                    @Fact(L["playerInfo.volume"], Named("signalPath.volume.", output.Volume))
+                    @Fact(L["signalPath.access"], output.Access is DeviceAccess access ? L.Named("signalPath.", access) : none)
+                    @Fact(L["playerInfo.volume"], L.Named("signalPath.volume.", output.Volume))
                 </dl>
             }
         }
@@ -271,12 +269,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
                 string? range = null;
                 if (declared is not null && (rates.Count == 0 || declared.MinHz < rates.Min() || declared.MaxHz > rates.Max()))
                     range = this.L["playerInfo.range", this.Formats.NumberLabel(declared.MinHz / 1000.0, 1), this.Formats.NumberLabel(declared.MaxHz / 1000.0, 1)].Value;
-                this._deviceFormats.Add(new FormatRow($"PCM {this.Named("playerInfo.samples.", support.Sample)}", this.Formats.RateListLabel(rates), range));
+                this._deviceFormats.Add(new FormatRow($"PCM {this.L.Named("playerInfo.samples.", support.Sample)}", this.Formats.RateListLabel(rates), range));
             }
             foreach (NativeDsdSupport support in read.NativeDsd)
-                this._deviceFormats.Add(new FormatRow(this.L["playerInfo.dsdNative", this.Named("playerInfo.words.", support.Word)].Value, this.DsdRates(support.BitRatesHz), null));
+                this._deviceFormats.Add(new FormatRow(this.L["playerInfo.dsdNative", this.L.Named("playerInfo.words.", support.Word)].Value, this.DsdRates(support.BitRatesHz), null));
             foreach (DopSupport support in read.Dop)
-                this._deviceFormats.Add(new FormatRow(this.L["playerInfo.dsdDop.carrier", this.Named("playerInfo.samples.", support.Carrier)].Value, this.DsdRates(support.BitRatesHz), null));
+                this._deviceFormats.Add(new FormatRow(this.L["playerInfo.dsdDop.carrier", this.L.Named("playerInfo.samples.", support.Carrier)].Value, this.DsdRates(support.BitRatesHz), null));
         }
 
         Dictionary<string, SortedSet<uint>> pcm = new Dictionary<string, SortedSet<uint>>();
@@ -376,18 +374,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
     private static RenderFragment Fact(string label, string value) => @<KeyValue Key="@label">@value</KeyValue>;
 
     /// <summary>
-    /// The label of an enumerated value, under <paramref name="prefix"/> by its name on the wire
-    /// </summary>
-    /// <param name="prefix">The prefix of the key of the label</param>
-    /// <param name="value">The value</param>
-    /// <returns>The label</returns>
-    private string Named<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicFields)] T>(string prefix, T value)
-        where T : struct, Enum
-    {
-        return this.L[prefix + SnakeCaseEnumConverter<T>.Name(value)];
-    }
-
-    /// <summary>
     /// DSD bit rates: the rates by name, multiples of 44.1 kHz, then the rates in MHz, multiples of 48 kHz
     /// </summary>
     /// <param name="rates">The bit rates in Hz</param>
@@ -410,11 +396,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
     private string DsdOutputText(DsdOutput? dsd)
     {
         if (dsd is DsdOutput.Native native)
-            return this.L["playerInfo.dsdNative", this.Named("playerInfo.words.", native.Word)];
+            return this.L["playerInfo.dsdNative", this.L.Named("playerInfo.words.", native.Word)];
         if (dsd is DsdOutput.Dop dop)
         {
             if (dop.Carrier is DeviceSample carrier)
-                return this.L["playerInfo.dsdDop.carrier", this.Named("playerInfo.samples.", carrier)];
+                return this.L["playerInfo.dsdDop.carrier", this.L.Named("playerInfo.samples.", carrier)];
             return this.L["playerInfo.dsdDop.plain"];
         }
         return this.L["playerInfo.off"];
