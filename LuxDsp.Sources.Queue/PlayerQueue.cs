@@ -588,7 +588,8 @@ internal sealed class PlayerQueue : IPlayerLink
         this._session ?? throw new ControlException(ControlErrorKind.NotFound, $"unknown player {this._player.Id}");
 
     /// <summary>
-    /// The player goes away: a paused or stopped one stays so, and one that plays goes on at its next session
+    /// The player goes away, and what it was hearing ends: a paused or stopped one stays so, and one that plays goes on
+    /// at its next session
     /// </summary>
     private void Leave()
     {
@@ -596,6 +597,7 @@ internal sealed class PlayerQueue : IPlayerLink
             return;
 
         this._interrupted = this.State is PlayState.Playing or PlayState.Loading;
+        this.EndListening(false);
         if (this._playing?.Heard == true)
             this._position = new PlayingPosition(this._heard, false);
         this._session = null;

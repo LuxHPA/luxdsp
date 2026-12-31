@@ -66,6 +66,10 @@ internal sealed class LetterControl() : MusicServerControl("Letters", NullLogger
         return string.Join(' ', told);
     }
 
+    /// <inheritdoc cref="QueueControl.ReadFavoriteAsync"/>
+    public new Task ReadFavoriteAsync(string trackRef, Func<Task<bool>> read) =>
+        base.ReadFavoriteAsync(trackRef, read);
+
     #endregion
 
     #region Protected methods

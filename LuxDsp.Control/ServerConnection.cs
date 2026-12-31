@@ -10,7 +10,7 @@ namespace LuxDsp.Control;
 /// <summary>
 /// Keeps a control connected to its music server: after each session that ends it opens the next one, after 1 second
 /// the first time and 1 second more at each failure that follows, up to 10 seconds. The state of the connection is told
-/// and logged when it changes.
+/// and logged when it changes, and a fault of the program is an error of the log.
 /// </summary>
 public sealed partial class ServerConnection
 {
@@ -123,20 +123,15 @@ public sealed partial class ServerConnection
                 {
                     await session(cancellationToken);
                 }
-                catch (Exception error)
+                catch (HttpRequestException refused) when (refused.StatusCode == HttpStatusCode.Unauthorized)
                 {
-                    if (error is HttpRequestException refused && refused.StatusCode == HttpStatusCode.Unauthorized)
-                    {
-                        this.Publish(ControlState.CredentialsRejected, error.Message);
-                    }
-                    else if (!cancellationToken.IsCancellationRequested && IsFailure(error))
-                    {
-                        this.Publish(ControlState.Unreachable, error.Message);
-                    }
-                    else
-                    {
-                        throw;
-                    }
+                    this.Publish(ControlState.CredentialsRejected, refused.Message);
+                }
+                catch (Exception error) when (!cancellationToken.IsCancellationRequested)
+                {
+                    if (!IsFailure(error))
+                        LogSessionFaulted(this._logger, this._server, error);
+                    this.Publish(ControlState.Unreachable, error.Message);
                 }
 
                 lock (this._gate)
@@ -172,6 +167,15 @@ public sealed partial class ServerConnection
     /// <param name="reason">Why the connection is not up; empty when it is</param>
     [LoggerMessage(Level = LogLevel.Information, Message = "{Server} connection state={State} reason={Reason}")]
     private static partial void LogConnectionChanged(ILogger logger, string server, ControlState state, string reason);
+
+    /// <summary>
+    /// Logs a session that ended for a fault of the program
+    /// </summary>
+    /// <param name="logger">The log</param>
+    /// <param name="server">The name of the music server</param>
+    /// <param name="error">The fault</param>
+    [LoggerMessage(Level = LogLevel.Error, Message = "{Server} session faulted")]
+    private static partial void LogSessionFaulted(ILogger logger, string server, Exception error);
 
     /// <summary>
     /// Tells and logs <paramref name="state"/> when it differs from the last state told

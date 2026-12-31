@@ -454,6 +454,22 @@ public sealed class QueueControlTests
     }
 
     /// <summary>
+    /// A player that goes away ends what it was hearing, and hears it anew once it is back
+    /// </summary>
+    [Fact]
+    public async Task APlayerThatLeavesEndsItsListening()
+    {
+        FakeEngine engine = await this.PlayAsync("AB");
+        engine.Heard(4, 5);
+        await engine.CloseAsync();
+        Assert.Equal("AS0 AE4", await this._control.ToldAsync(2));
+        FakeEngine back = new FakeEngine(this._control.Connect(s_player));
+        Assert.Equal("v0 A4", await back.TakeAsync());
+        back.Report(Started);
+        Assert.Equal("AS0", await this._control.ToldAsync(1));
+    }
+
+    /// <summary>
     /// A listening that fails in a way nobody foresaw leaves those that follow it
     /// </summary>
     [Fact]
@@ -468,13 +484,24 @@ public sealed class QueueControlTests
     }
 
     /// <summary>
-    /// A control whose connection failed in a way nobody foresaw releases its clients all the same
+    /// A control whose session failed in a way nobody foresaw shows the server as away and connects again
     /// </summary>
     [Fact]
-    public async Task AFailedControlIsReleased()
+    public async Task AFailedSessionIsFollowedByAnother()
     {
-        this._control.Open(_ => throw new InvalidOperationException());
-        await Assert.ThrowsAsync<InvalidOperationException>(async () => await this._control.DisposeAsync());
+        TaskCompletionSource again = new TaskCompletionSource();
+        int sessions = 0;
+        this._control.Open(stop =>
+        {
+            if (++sessions == 1)
+                throw new InvalidOperationException();
+
+            again.TrySetResult();
+            return Task.Delay(Timeout.Infinite, stop);
+        });
+        await again.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(ControlState.Unreachable, this._control.State.Current.Value);
+        await this._control.DisposeAsync();
         Assert.True(this._control.Released);
     }
 
@@ -491,6 +518,24 @@ public sealed class QueueControlTests
         this._control.Answer = _ => throw new ControlException(ControlErrorKind.Failed, "no");
         await Assert.ThrowsAsync<ControlException>(() => this.SendAsync(new PlayerCommand.RemoveFavorite()));
         Assert.True(this.Snapshot().NowPlaying!.Favorite);
+    }
+
+    /// <summary>
+    /// What the server had before the user changed a favorite does not undo the change; what it has after it shows
+    /// </summary>
+    [Fact]
+    public async Task AFavoriteReadBeforeAChangeIsOld()
+    {
+        await this.PlayAsync("AB");
+        TaskCompletionSource<bool> read = new TaskCompletionSource<bool>();
+        Task reading = this._control.ReadFavoriteAsync("A", () => read.Task);
+        await this.SendAsync(new PlayerCommand.AddFavorite());
+        read.SetResult(false);
+        await reading;
+        Assert.True(this.Snapshot().NowPlaying!.Favorite);
+
+        await this._control.ReadFavoriteAsync("A", () => Task.FromResult(false));
+        Assert.False(this.Snapshot().NowPlaying!.Favorite);
     }
 
     /// <summary>

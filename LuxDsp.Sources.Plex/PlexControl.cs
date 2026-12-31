@@ -163,8 +163,9 @@ internal sealed class PlexControl : MusicServerControl
             new Parameter("X-Plex-Session-Identifier", listening.PlayerId));
         // The server does not tell a rating given with another program
         if (!ended)
-            this.TakeFavorite(
-                listening.Track.Ref, (await this._library.GetItemAsync(id, cancellationToken)).IsFavorite);
+            await this.ReadFavoriteAsync(
+                listening.Track.Ref,
+                async () => (await this._library.GetItemAsync(id, cancellationToken)).IsFavorite);
     }
 
     /// <inheritdoc/>

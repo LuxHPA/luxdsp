@@ -27,6 +27,16 @@ public abstract class QueueControl
         new Dictionary<string, PlayerQueue>(StringComparer.Ordinal);
 
     /// <summary>
+    /// Guards <see cref="_favoriteChanges"/>, and shows the favorites in the order of the changes
+    /// </summary>
+    private readonly Lock _favoriteGate = new Lock();
+
+    /// <summary>
+    /// How many times the users of LuxDSP changed the favorite of each track, by the reference of the track
+    /// </summary>
+    private readonly Dictionary<string, int> _favoriteChanges = new Dictionary<string, int>(StringComparer.Ordinal);
+
+    /// <summary>
     /// What the players heard and <see cref="ReportListeningAsync"/> has not told the music server yet
     /// </summary>
     private readonly Channel<Listening> _listenings = Channel.CreateUnbounded<Listening>();
@@ -87,7 +97,11 @@ public abstract class QueueControl
                     throw new ControlException(ControlErrorKind.NotSupported, "the current track cannot be a favorite");
                 bool favorite = command is PlayerCommand.AddFavorite;
                 await this.SetFavoriteAsync(track.Track.Ref, favorite, cancellationToken);
-                this.TakeFavorite(track.Track.Ref, favorite);
+                lock (this._favoriteGate)
+                {
+                    this._favoriteChanges[track.Track.Ref] = this.FavoriteChanges(track.Track.Ref) + 1;
+                    this.TakeFavorite(track.Track.Ref, favorite);
+                }
                 break;
             case PlayerCommand.SaveQueue save:
                 await this.SaveQueueAsync(save.Name, queue.Tracks, cancellationToken);
@@ -221,9 +235,35 @@ public abstract class QueueControl
             queue.TakeFavorite(trackRef, favorite);
     }
 
+    /// <summary>
+    /// Reads from the music server whether a track is a favorite, which another program may have changed, and shows it
+    /// unless the user changed it here during the read
+    /// </summary>
+    /// <param name="trackRef">The reference of the track</param>
+    /// <param name="read">Reads whether the track is among the favorites</param>
+    protected async Task ReadFavoriteAsync(string trackRef, Func<Task<bool>> read)
+    {
+        int before;
+        lock (this._favoriteGate)
+            before = this.FavoriteChanges(trackRef);
+        bool favorite = await read();
+        lock (this._favoriteGate)
+        {
+            if (this.FavoriteChanges(trackRef) == before)
+                this.TakeFavorite(trackRef, favorite);
+        }
+    }
+
     #endregion
 
     #region Private methods
+
+    /// <summary>
+    /// How many times the favorite of a track changed. The caller holds <see cref="_favoriteGate"/>.
+    /// </summary>
+    /// <param name="trackRef">The reference of the track</param>
+    /// <returns>The changes</returns>
+    private int FavoriteChanges(string trackRef) => this._favoriteChanges.GetValueOrDefault(trackRef);
 
     /// <summary>
     /// The queue of a player, empty the first time

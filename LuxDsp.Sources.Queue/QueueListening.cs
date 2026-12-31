@@ -4,7 +4,7 @@
 namespace LuxDsp.Sources.Queue;
 
 /// <summary>
-/// The listening of the current entry of a queue, across the starts a seek or the return of the player gives it
+/// The listening of the current entry of a queue, across the starts a seek gives it
 /// </summary>
 internal sealed class QueueListening
 {

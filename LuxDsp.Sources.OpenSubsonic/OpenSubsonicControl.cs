@@ -143,7 +143,10 @@ internal sealed class OpenSubsonicControl : MusicServerControl
             OpenSubsonicLibrary.ImageKeyOf(station.CoverArt),
             false);
         HttpTrackFile stream = new HttpTrackFile(
-            this._stations, cancellation => StationAddress.RequestAsync(this._stations, address, cancellation));
+            this._stations,
+            cancellation => StationAddress.RequestAsync(this._stations, address, cancellation),
+            null,
+            true);
         return [new QueueTrack(track, stream, SourceFormat.Encoded)];
     }
 
@@ -176,14 +179,14 @@ internal sealed class OpenSubsonicControl : MusicServerControl
             await this._library.CallAsync(
                 "scrobble", cancellationToken, new Parameter("id", id), new Parameter("submission", "false"));
             // Another client may have changed the favorite since the track entered the queue
-            this.TakeFavorite(
-                listening.Track.Ref, (await this._library.GetSongAsync(id, cancellationToken)).Starred is not null);
+            await this.ReadFavoriteAsync(
+                listening.Track.Ref,
+                async () => (await this._library.GetSongAsync(id, cancellationToken)).Starred is not null);
         }
 
         double enough = Math.Min(listening.Track.Duration / 2 ?? PlayedSeconds, PlayedSeconds);
         if (listening.Listened >= enough && this._played.GetValueOrDefault(listening.PlayerId) != listening.StartedAt)
         {
-            this._played[listening.PlayerId] = listening.StartedAt;
             await this._library.CallAsync(
                 "scrobble",
                 cancellationToken,

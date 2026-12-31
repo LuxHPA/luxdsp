@@ -16,24 +16,48 @@ public sealed class HttpTrackFileTests
 
     /// <summary>
     /// A file whose connection drops goes on from the byte it had reached, whether the server closes the connection
-    /// early or breaks it, and while it is away
+    /// early or breaks it, and while it is away; also from a server that sends the whole file again or tells no length
     /// </summary>
     /// <param name="offset">The byte the file is opened at</param>
+    /// <param name="ranges">Whether the server sends a file from any byte</param>
+    /// <param name="length">The length the server tells, if any</param>
     [Theory]
-    [InlineData(0)]
-    [InlineData(37)]
-    public async Task ADroppedFileGoesOnWhereItWas(int offset)
+    [InlineData(0, true, 200)]
+    [InlineData(37, true, 200)]
+    [InlineData(0, false, 200)]
+    [InlineData(0, true, null)]
+    [InlineData(0, false, null)]
+    public async Task ADroppedFileGoesOnWhereItWas(int offset, bool ranges, int? length)
     {
         byte[] file = [.. Enumerable.Range(0, 200).Select(value => (byte)value)];
-        DroppingServer server = new DroppingServer(file);
+        DroppingServer server = new DroppingServer(file) { Ranges = ranges, TellsLength = length is not null };
         using HttpClient http = new HttpClient(server);
         HttpTrackFile track = FileOf(http);
         TrackFileStream opened = await track.OpenAsync(offset, CancellationToken.None);
-        Assert.Equal((offset, 200), (opened.Offset, opened.Length));
+        Assert.Equal((offset, length), (opened.Offset, opened.Length));
         using MemoryStream read = new MemoryStream();
         await opened.Audio.CopyToAsync(read);
         Assert.Equal(file[offset..], read.ToArray());
         Assert.True(server.Refused);
+    }
+
+    /// <summary>
+    /// A station whose connection breaks goes on from what it sends now, without asking for a byte
+    /// </summary>
+    [Fact]
+    public async Task ADroppedStationGoesOnFromNow()
+    {
+        DroppingServer server = new DroppingServer([.. Enumerable.Range(0, 200).Select(value => (byte)value)])
+        {
+            TellsLength = false,
+        };
+        using HttpClient http = new HttpClient(server);
+        HttpTrackFile station = new HttpTrackFile(
+            http, _ => Task.FromResult(new HttpRequestMessage(HttpMethod.Get, "http://server/live")), null, true);
+        TrackFileStream opened = await station.OpenAsync(0, CancellationToken.None);
+        byte[] heard = new byte[100];
+        await opened.Audio.ReadExactlyAsync(heard);
+        Assert.Equal(heard[..50], heard[50..]);
     }
 
     /// <summary>
@@ -107,7 +131,9 @@ public sealed class HttpTrackFileTests
 }
 
 /// <summary>
-/// A server that sends 50 bytes on each connection, then closes it or breaks it by turns, and refuses the second one
+/// A server that breaks its connections, or closes them by turns when it tells the length of the file, and refuses the
+/// second one. Each connection sends 50 bytes, and one more part of the file than the last where it cannot begin
+/// further on.
 /// </summary>
 /// <param name="file">The file it serves</param>
 internal sealed class DroppingServer(byte[] file) : HttpMessageHandler
@@ -134,17 +160,21 @@ internal sealed class DroppingServer(byte[] file) : HttpMessageHandler
             throw new HttpRequestException("connection refused");
         }
 
-        int from = (int)(request.Headers.Range?.Ranges.Single().From ?? 0);
-        byte[] part = file[from..Math.Min(file.Length, from + 50)];
+        int from = this.Ranges ? (int)(request.Headers.Range?.Ranges.Single().From ?? 0) : 0;
+        int sent = this.Ranges ? 50 : 50 * this._connections;
+        byte[] part = file[from..Math.Min(file.Length, from + sent)];
+        bool closes = from + part.Length == file.Length || (this.TellsLength && this._connections % 2 == 0);
         HttpResponseMessage response = new HttpResponseMessage(
             from > 0 ? HttpStatusCode.PartialContent : HttpStatusCode.OK)
         {
-            Content = new StreamContent(this._connections % 2 == 0 ? new MemoryStream(part) : new BreakingStream(part)),
+            Content = new StreamContent(closes ? new MemoryStream(part) : new BreakingStream(part)),
         };
         response.Content.Headers.ContentType = new MediaTypeHeaderValue(this.Type);
-        response.Content.Headers.ContentLength = file.Length - from;
+        response.Content.Headers.ContentLength = this.TellsLength ? file.Length - from : null;
         if (from > 0)
-            response.Content.Headers.ContentRange = new ContentRangeHeaderValue(from, file.Length - 1, file.Length);
+            response.Content.Headers.ContentRange = this.TellsLength
+                ? new ContentRangeHeaderValue(from, file.Length - 1, file.Length)
+                : new ContentRangeHeaderValue(from, file.Length - 1);
         return Task.FromResult(response);
     }
 
@@ -156,6 +186,16 @@ internal sealed class DroppingServer(byte[] file) : HttpMessageHandler
     /// The type of the content
     /// </summary>
     public string Type { get; init; } = "audio/flac";
+
+    /// <summary>
+    /// Whether it sends the file from any byte
+    /// </summary>
+    public bool Ranges { get; init; } = true;
+
+    /// <summary>
+    /// Whether it tells the length of the file
+    /// </summary>
+    public bool TellsLength { get; init; } = true;
 
     /// <summary>
     /// Whether a connection was refused

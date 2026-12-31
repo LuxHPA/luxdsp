@@ -17,10 +17,14 @@ namespace LuxDsp.Sources.Queue;
 /// Asks the music server of the file something it always answers, which tells a file it no longer has from a proxy that
 /// answers for it while it is away; <see langword="null"/> for a file of another server
 /// </param>
+/// <param name="station">
+/// Whether it is an internet station, which goes on from what it sends now unless it tells a length
+/// </param>
 public sealed class HttpTrackFile(
     HttpClient http,
     Func<CancellationToken, Task<HttpRequestMessage>> request,
-    Func<CancellationToken, Task>? check = null) : ITrackFile
+    Func<CancellationToken, Task>? check,
+    bool station) : ITrackFile
 {
     #region Constructor
 
@@ -31,7 +35,7 @@ public sealed class HttpTrackFile(
     /// <param name="request">Creates the request of the whole file</param>
     /// <param name="check">Asks the music server something it always answers</param>
     public HttpTrackFile(HttpClient http, Func<HttpRequestMessage> request, Func<CancellationToken, Task> check)
-        : this(http, _ => Task.FromResult(request()), check)
+        : this(http, _ => Task.FromResult(request()), check, false)
     {
     }
 
@@ -46,7 +50,8 @@ public sealed class HttpTrackFile(
     {
         TrackFileStream opened = await new ServerWait().OpenAsync(
             abandoned => this.RequestAsync(offset, abandoned), cancellation);
-        return opened with { Audio = new ResumingStream(this.RequestAsync, opened) };
+        bool live = station && opened.Length is null;
+        return opened with { Audio = new ResumingStream(this.RequestAsync, opened, live) };
     }
 
     #endregion
