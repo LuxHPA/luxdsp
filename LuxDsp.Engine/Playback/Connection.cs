@@ -110,6 +110,11 @@ internal sealed class Connection
     private NextTrack? _next;
 
     /// <summary>
+    /// The last epoch whose <c>Prepared</c> was taken from the messages of the player: those it sent before are applied
+    /// </summary>
+    private WireU64? _playerPrepared;
+
+    /// <summary>
     /// The epoch whose <c>Stop</c> or <c>Flush</c> receipt the player still owes
     /// </summary>
     private WireU64? _pendingTerminal;
@@ -561,6 +566,14 @@ internal sealed class Connection
                 return;
             }
 
+            // The volume of an epoch follows the levels the player sent before it prepared the epoch
+            if (gates.Track
+                && this._tracks.Reader.TryPeek(out TrackEvent? first)
+                && first is TrackEvent.Prepared prepared
+                && prepared.Epoch != this._playerPrepared
+                && await this.TakePlayerMessageAsync(playerEvents, streamId))
+                return;
+
             if (gates.Track && waits.Track is not null && waits.Track.IsCompleted)
             {
                 Task<bool> ready = waits.Track;
@@ -573,24 +586,8 @@ internal sealed class Connection
                 return;
             }
 
-            if (gates.Player)
-            {
-                ControlMessage? message;
-                try
-                {
-                    message = playerEvents.TryRecv();
-                }
-                catch (PlayerHandleException error)
-                {
-                    throw PlayerActor.HandleFailure(error);
-                }
-
-                if (message is not null)
-                {
-                    await this.OnPlayerEventAsync(message, streamId);
-                    return;
-                }
-            }
+            if (gates.Player && await this.TakePlayerMessageAsync(playerEvents, streamId))
+                return;
 
             if (gates.Tick && waits.TakeFiredTick())
             {
@@ -1396,6 +1393,34 @@ internal sealed class Connection
     }
 
     /// <summary>
+    /// Takes the next message of the player, if one is there
+    /// </summary>
+    /// <param name="playerEvents">The messages of the player</param>
+    /// <param name="streamId">The stream of the current track, if any</param>
+    /// <returns>Whether a message was there, once it is applied</returns>
+    /// <exception cref="InvalidOperationException">
+    /// The player is gone, rejected a control or failed fatally
+    /// </exception>
+    private async Task<bool> TakePlayerMessageAsync(PlayerFeed playerEvents, WireU64? streamId)
+    {
+        ControlMessage? message;
+        try
+        {
+            message = playerEvents.TryRecv();
+        }
+        catch (PlayerHandleException error)
+        {
+            throw PlayerActor.HandleFailure(error);
+        }
+
+        if (message is null)
+            return false;
+
+        await this.OnPlayerEventAsync(message, streamId);
+        return true;
+    }
+
+    /// <summary>
     /// Applies a message of the player
     /// </summary>
     /// <param name="message">The message</param>
@@ -1411,6 +1436,9 @@ internal sealed class Connection
             case ControlMessage.Ir ir:
                 PlaybackLog.RemoteButton(logger, ir.Code);
                 this._writer.Ir(ir.Code, ir.PlayerJiffies);
+                break;
+            case ControlMessage.Prepared prepared:
+                this._playerPrepared = prepared.Epoch;
                 break;
             case ControlMessage.DeviceVolumeChanged changed:
                 await this.OnDeviceVolumeChangedAsync(changed.NeutralVolume);

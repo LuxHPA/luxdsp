@@ -27,6 +27,7 @@ using OtpNet;
 using LogLevel = LuxHPA.Protocol.Messages.LogLevel;
 using ServerLogLevel = LuxHPA.Api.ServerLogLevel;
 using ServerLogLine = LuxHPA.Api.ServerLogLine;
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Threading.Channels;
 using LuxHPA.Protocol.Framing;
@@ -983,12 +984,7 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
         DeviceInfo application = hello.Info.Device! with { Backend = OutputBackend.External("USB") };
         hello = hello with { Info = hello.Info with { Device = application } };
         await using Session player = await this.OpenAsync(hello, await this.LoginAsync());
-        await player.Control.SendAsync(new ControlMessage.DeviceVolumeChanged
-        {
-            Session = player.Welcome.Session,
-            NeutralVolume = 20,
-            Device = new DeviceVolume.Steps { Left = 20, Right = 20, Minimum = 0, Maximum = 100, Muted = false },
-        });
+        await player.Control.SendAsync(Level(player, 20));
 
         await WaitForAsync(() => Task.FromResult(server.Told.Count == 1));
         Assert.Equal([20], server.Told);
@@ -1001,6 +997,85 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
 
         await this._shutdown.CancelAsync();
         await running;
+    }
+
+    /// <summary>
+    /// A session that opens while a level of the player is being stored gets the level once: as a message once it is
+    /// stored, while one that opens later finds it already there
+    /// </summary>
+    [Fact]
+    public async Task ALevelBeingStoredReachesASessionOnce()
+    {
+        await using Session player = await this.ConnectAsync("player-once", await this.LoginAsync(), null);
+        ActivePlayer active = this.Active("player-once")!;
+        active.Handle.MusicServerVolume(true, new MusicServer().VolumeCurve);
+
+        await active.Handle.VolumeWrites.WaitAsync();
+        Task<InboundDisposition> stored =
+            this._registry.HandleInboundAsync(active.Id, active.Generation, Level(player, 20)).AsTask();
+        PlayerFeed opened = active.Handle.Feed(new Notify(), out PendingVolume? found);
+        active.Handle.VolumeWrites.Release();
+        await stored;
+
+        Assert.Null(found);
+        Assert.Equal(20, Assert.IsType<ControlMessage.DeviceVolumeChanged>(opened.TryRecv()).NeutralVolume);
+        PlayerFeed later = active.Handle.Feed(new Notify(), out found);
+        Assert.Equal(20, found?.NeutralVolume);
+        Assert.Null(later.TryRecv());
+    }
+
+    /// <summary>
+    /// A level the player sent before it prepared an epoch is the volume of that epoch, and one it sent after follows,
+    /// also when the session finds all of them at once
+    /// </summary>
+    [Fact]
+    public async Task ALevelSentBeforePreparedIsTheVolumeOfTheEpoch()
+    {
+        await using Session player = await this.ConnectAsync("player-order", await this.LoginAsync(), null);
+        ActivePlayer active = this.Active("player-order")!;
+        WireU64 epoch = active.Handle.NextEpoch();
+        (_, ControlMessage.Prepared prepared) = await OpenEpochAsync(player, active.Handle, epoch);
+        // The output holds a level already
+        OutputLevel output = new OutputLevel();
+        output.Follow(this._registry.OutputOf(active.Id, active.Generation)!);
+        output.Held = true;
+        output.Applied = true;
+        MusicServer server = new MusicServer();
+        active.Handle.MusicServerVolume(true, server.VolumeCurve);
+        Assert.IsType<ControlMessage.MusicServerVolume>(await player.Control.ReadAsync());
+        PlayerActor actor = new PlayerActor(
+            active, this._registry, null!, null!, null!, null!, null!, server, server.VolumeCurve, output,
+            NullLogger.Instance);
+        Connection connection = new Connection(
+            actor, await server.ConnectAsync(CancellationToken.None),
+            new MusicServerVolume(server.VolumeCurve, server, null), this._shutdown.Token);
+        CurrentOf(connection) = new CurrentTrack
+        {
+            Epoch = epoch, StreamId = epoch, Setup = this._registry.TrackSetup(active.Id, active.Generation)!,
+            Release = Channel.CreateUnbounded<uint>().Writer, Cancel = new CancellationTokenSource(),
+            Task = Task.CompletedTask, Autoplay = false, StartsPrepared = false, Running = false,
+            Requests = new Dictionary<ulong, TrackRequest>(),
+        };
+        // The session takes the volume of the music server first, and finds all the rest when it looks for more
+        server.Asked = () =>
+        {
+            foreach (ControlMessage message in new ControlMessage[] { Level(player, 10), prepared, Level(player, 20) })
+                this._registry.HandleInboundAsync(active.Id, active.Generation, message)
+                    .AsTask().GetAwaiter().GetResult();
+            Assert.True(TracksOf(connection).Writer.TryWrite(new TrackEvent.Prepared(
+                epoch, epoch, prepared.Format, null,
+                new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously))));
+        };
+        Task running = Task.Run(connection.RunAsync);
+
+        foreach (int level in new int[] { 10, 20 })
+        {
+            ControlMessage.Volume volume = Assert.IsType<ControlMessage.Volume>(await player.Control.ReadAsync());
+            Assert.Equal((epoch, level, true), (volume.Epoch, volume.NeutralVolume, volume.Reported));
+        }
+
+        await this._shutdown.CancelAsync();
+        await Assert.ThrowsAsync<InvalidOperationException>(() => running);
     }
 
     /// <summary>
@@ -1265,6 +1340,36 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
         new Watch<PlaybackSettings>(new PlaybackSettings(1, 1, null!)), NullLogger.Instance);
 
     /// <summary>
+    /// The message of a level set on the device of a player, whose control has the steps of the neutral volume
+    /// </summary>
+    /// <param name="player">The player</param>
+    /// <param name="volume">The neutral volume of the level</param>
+    /// <returns>The message</returns>
+    private static ControlMessage.DeviceVolumeChanged Level(Session player, int volume) =>
+        new ControlMessage.DeviceVolumeChanged
+        {
+            Session = player.Welcome.Session,
+            NeutralVolume = volume,
+            Device = new DeviceVolume.Steps { Left = volume, Right = volume, Minimum = 0, Maximum = 100, Muted = false },
+        };
+
+    /// <summary>
+    /// The events of the track tasks of <paramref name="connection"/>
+    /// </summary>
+    /// <param name="connection">The session</param>
+    /// <returns>The field</returns>
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_tracks")]
+    private static extern ref Channel<TrackEvent> TracksOf(Connection connection);
+
+    /// <summary>
+    /// The track that owns the player in <paramref name="connection"/>
+    /// </summary>
+    /// <param name="connection">The session</param>
+    /// <returns>The field</returns>
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_current")]
+    private static extern ref CurrentTrack? CurrentOf(Connection connection);
+
+    /// <summary>
     /// The player <paramref name="id"/> as the playback sees it
     /// </summary>
     /// <param name="id">The player id</param>
@@ -1283,10 +1388,31 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
     private static async Task<ControlMessage.Prepared> PrepareAsync(
         Session player, PlayerHandle handle, WireU64 epoch, bool credited = true)
     {
+        (PlayerEvents events, ControlMessage.Prepared prepared) = await OpenEpochAsync(player, handle, epoch);
+        await player.Control.SendAsync(prepared);
+        await handle.WaitPreparedAsync(events, epoch, prepared.Format, CancellationToken.None);
+        if (!credited)
+            return prepared;
+        await player.Control.SendAsync(new ControlMessage.Credit { Session = prepared.Session, Epoch = epoch, TotalGrantedBytes = new WireU64(Window) });
+        while (!handle.HasCredit(epoch, new WireU64(Window)))
+            await Task.Delay(10);
+        return prepared;
+    }
+
+    /// <summary>
+    /// Opens <paramref name="epoch"/> in stereo 32-bit PCM at 48 kHz, up to the <c>Prepare</c> the player receives
+    /// </summary>
+    /// <param name="player">The player</param>
+    /// <param name="handle">Its handle</param>
+    /// <param name="epoch">The epoch</param>
+    /// <returns>The messages of the player from then on, and the <c>Prepared</c> it is to answer with</returns>
+    private static async Task<(PlayerEvents Events, ControlMessage.Prepared Answer)> OpenEpochAsync(
+        Session player, PlayerHandle handle, WireU64 epoch)
+    {
         AudioFormat format = Hello("format").Capabilities!.Formats[0];
         PlayerEvents events = handle.Prepare(epoch, format, new WireU64(0), new WireU64(0), new WireU64(0));
         ControlMessage.Prepare prepare = Assert.IsType<ControlMessage.Prepare>(await player.Control.ReadAsync());
-        ControlMessage.Prepared prepared = new ControlMessage.Prepared
+        return (events, new ControlMessage.Prepared
         {
             Session = prepare.Session,
             Epoch = epoch,
@@ -1297,15 +1423,7 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
                 Format = new DeviceFormat.Pcm { SampleRateHz = 48_000, Sample = DeviceSample.S32Le },
                 Volume = VolumeControl.Software,
             },
-        };
-        await player.Control.SendAsync(prepared);
-        await handle.WaitPreparedAsync(events, epoch, format, CancellationToken.None);
-        if (!credited)
-            return prepared;
-        await player.Control.SendAsync(new ControlMessage.Credit { Session = prepare.Session, Epoch = epoch, TotalGrantedBytes = new WireU64(Window) });
-        while (!handle.HasCredit(epoch, new WireU64(Window)))
-            await Task.Delay(10);
-        return prepared;
+        });
     }
 
     /// <summary>
@@ -1602,8 +1720,15 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
         }
 
         /// <inheritdoc/>
-        public async ValueTask<SessionCommand?> NextAsync(CancellationToken cancellation) =>
-            await this._commands.Reader.ReadAsync(cancellation);
+        public async ValueTask<SessionCommand?> NextAsync(CancellationToken cancellation)
+        {
+            if (this.Asked is Action asked)
+            {
+                this.Asked = null;
+                asked();
+            }
+            return await this._commands.Reader.ReadAsync(cancellation);
+        }
 
         /// <inheritdoc/>
         public ValueTask ReserveAsync(CancellationToken cancellation) => ValueTask.CompletedTask;
@@ -1652,6 +1777,11 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
         /// The volumes the music server was told, in order
         /// </summary>
         public List<int> Told { get; } = new List<int>();
+
+        /// <summary>
+        /// Runs once, when the session asks for its first command; <see langword="null"/> for nothing
+        /// </summary>
+        public Action? Asked { get; set; }
 
         /// <summary>
         /// The sessions opened
