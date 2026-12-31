@@ -108,7 +108,9 @@ internal sealed class VolumeEchoes
         int index = 0;
 
         this._repeat = null;
-        if (last == gainQ16_16)
+        // The only volume waiting, sent again after it came back: the music server holds it, whichever its answer is to
+        bool sentAgain = this._sent.Count == 1 && this._curve.GainForVolume(this._sent[0]) == gainQ16_16;
+        if (last == gainQ16_16 && !sentAgain)
             return VolumeEcho.Echo;
 
         while (index < this._sent.Count && this._curve.GainForVolume(this._sent[index]) != gainQ16_16)

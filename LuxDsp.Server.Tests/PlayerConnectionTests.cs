@@ -708,10 +708,7 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
     {
         string cookie = await this.LoginAsync();
         MusicServer server = new MusicServer();
-        PlaybackService playback = new PlaybackService(
-            this._registry, null!, null!, null!, null!, null!, () => server,
-            new Watch<PlaybackSettings>(new PlaybackSettings(1, 1, null!)), NullLogger.Instance);
-        Task running = playback.RunAsync(this._shutdown.Token);
+        Task running = this.PlayFrom(server).RunAsync(this._shutdown.Token);
 
         await (await this.ConnectAsync("player-output", cookie, null)).DisposeAsync();
         await WaitForAsync(() => Task.FromResult(server.Told.Count == 1));
@@ -729,6 +726,35 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
         });
         await WaitForAsync(() => Task.FromResult(server.Told.Count == 2));
         Assert.Equal([0, 0], server.Told);
+
+        await this._shutdown.CancelAsync();
+        await running;
+    }
+
+    /// <summary>
+    /// A level of the player goes to the session that holds its volume, also while the music server has no zone of the
+    /// player to take it: the music server then holds the level
+    /// </summary>
+    [Fact]
+    public async Task ALevelOfThePlayerGoesToTheSessionThatHoldsItsVolume()
+    {
+        MusicServer server = new MusicServer { Zone = new AbsentZone() };
+        Task running = this.PlayFrom(server).RunAsync(this._shutdown.Token);
+        ControlMessage.Hello hello = Hello("player-level");
+        DeviceInfo application = hello.Info.Device! with { Backend = OutputBackend.External("USB") };
+        hello = hello with { Info = hello.Info with { Device = application } };
+        await using Session player = await this.OpenAsync(hello, await this.LoginAsync());
+        await player.Control.SendAsync(new ControlMessage.DeviceVolumeChanged
+        {
+            Session = player.Welcome.Session,
+            NeutralVolume = 20,
+            Device = new DeviceVolume.Steps { Left = 20, Right = 20, Minimum = 0, Maximum = 100, Muted = false },
+        });
+
+        await WaitForAsync(() => Task.FromResult(server.Told.Count == 1));
+        Assert.Equal([20], server.Told);
+        PlayerHandle handle = this.Active("player-level")!.Handle;
+        await WaitForAsync(() => Task.FromResult(handle.DeviceVolume() is null));
 
         await this._shutdown.CancelAsync();
         await running;
@@ -840,6 +866,15 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
         while (!await condition())
             await Task.Delay(10, timeout.Token);
     }
+
+    /// <summary>
+    /// The playback of the players from <paramref name="server"/>, without the engine that plays a track
+    /// </summary>
+    /// <param name="server">The music server</param>
+    /// <returns>The playback</returns>
+    private PlaybackService PlayFrom(MusicServer server) => new PlaybackService(
+        this._registry, null!, null!, null!, null!, null!, () => server,
+        new Watch<PlaybackSettings>(new PlaybackSettings(1, 1, null!)), NullLogger.Instance);
 
     /// <summary>
     /// The player <paramref name="id"/> as the playback sees it
@@ -1161,7 +1196,7 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
             this._commands = Channel.CreateUnbounded<SessionCommand>();
             this.Set(this._volume);
             this.Sessions++;
-            return Task.FromResult(new LuxDsp.Sources.Session(this, this));
+            return Task.FromResult(new LuxDsp.Sources.Session(this, this, this.Zone is null ? null : this));
         }
 
         /// <inheritdoc/>
@@ -1227,13 +1262,31 @@ public sealed class PlayerConnectionTests : IAsyncLifetime
         /// <inheritdoc/>
         public VolumeCurve VolumeCurve => s_curve;
 
+        /// <summary>
+        /// The zone of the player in a music server whose sessions hold the volume; <see langword="null"/> when the
+        /// music server holds it
+        /// </summary>
+        public IVolumeReturn? Zone { get; init; }
+
         /// <inheritdoc/>
-        public IVolumeReturn? VolumeReturn => this;
+        public IVolumeReturn? VolumeReturn => this.Zone ?? this;
 
         /// <inheritdoc/>
         public Watch<string?> Failure { get; } = new Watch<string?>(null);
 
         #endregion
+    }
+
+    /// <summary>
+    /// The zone of a player before the music server has one: it takes no volume
+    /// </summary>
+    private sealed class AbsentZone : IVolumeReturn
+    {
+        /// <inheritdoc/>
+        public int? Send(int volume) => null;
+
+        /// <inheritdoc/>
+        public Watch<string?> Failure { get; } = new Watch<string?>("roon_volume_not_sent");
     }
 
     #endregion

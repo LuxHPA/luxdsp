@@ -362,7 +362,7 @@ internal sealed class Connection
         this._deviceVolumeUnreported = true;
         this._blockedVolume = null;
         this._levels.Restart();
-        this.TakeVolume(silent, lowest.NeutralVolume, false);
+        this.TakeVolume(silent, lowest.NeutralVolume, false, false);
         if (earlier is Gains device)
             await this._actor.Registry.ClearDeviceVolumeAsync(active, device.Left, device.Right);
     }
@@ -380,7 +380,7 @@ internal sealed class Connection
         this._actor.Output.Held = true;
         this._deviceVolume = null;
         this._deviceVolumeUnreported = false;
-        this.TakeVolume(new Gains((int)chosen.Left, (int)chosen.Right), chosen.NeutralVolume, false);
+        this.TakeVolume(new Gains((int)chosen.Left, (int)chosen.Right), chosen.NeutralVolume, false, false);
     }
 
     /// <summary>
@@ -404,9 +404,8 @@ internal sealed class Connection
         if (this._deviceVolume is not null && this._deviceLevel is int level && this._musicServerVolume.Send(level) is SourceVolume adopted)
         {
             PlaybackLog.DeviceVolumeSent(this._actor.Logger, adopted.NeutralVolume, adopted.GainQ16_16);
-            this._volume = new Gains(adopted.GainQ16_16, adopted.GainQ16_16);
-            this._sourceVolume = adopted.NeutralVolume;
-            this._volumeReported = true;
+            // Also in the playing track: a resumed player gets its last volume again, which must be the level it holds
+            this.TakeVolume(new Gains(adopted.GainQ16_16, adopted.GainQ16_16), adopted.NeutralVolume, false, true);
         }
     }
 
@@ -947,9 +946,12 @@ internal sealed class Connection
             case VolumeEcho.Confirmation when !this._newOutput || !this._deviceVolumeUnreported:
                 // The music server holds the device volume: LuxDSP stops capping its volumes
                 PlaybackLog.LatestVolumeEchoed(logger, Math.Max(gains.Left, gains.Right));
-                if (this._deviceVolume is Gains held)
+                if (this._deviceVolume is Gains held && this._deviceLevel is int level)
                 {
                     this._deviceVolume = null;
+                    // A lower volume that passed since the device volume was sent, as of a mute, ends with it
+                    if (!this._volumeReported && this._volume != held)
+                        this.TakeVolume(held, level, false, false);
                     PlaybackLog.DeviceVolumeHeld(logger, held.Left, held.Right);
                     this._actor.Output.Held |= this._newOutput;
                     this._newOutput = false;
@@ -989,7 +991,7 @@ internal sealed class Connection
         // A repeat of the stored gains has nothing to apply, since every stored value is forwarded here or when the
         // next track is prepared
         if (this._volume != gains || this._sourceFixed != fixedLevel)
-            this.TakeVolume(gains, volume.NeutralVolume, fixedLevel);
+            this.TakeVolume(gains, volume.NeutralVolume, fixedLevel, false);
     }
 
     /// <summary>
@@ -998,18 +1000,19 @@ internal sealed class Connection
     /// <param name="gains">The gains of the two channels</param>
     /// <param name="neutralVolume">The neutral volume that goes with the gains</param>
     /// <param name="fixedLevel">The output level is fixed</param>
+    /// <param name="reported">The volume is the one the player reported</param>
     /// <exception cref="InvalidOperationException">The player refused the volume</exception>
-    private void TakeVolume(Gains gains, int neutralVolume, bool fixedLevel)
+    private void TakeVolume(Gains gains, int neutralVolume, bool fixedLevel, bool reported)
     {
         this._volume = gains;
         this._sourceVolume = neutralVolume;
         this._sourceFixed = fixedLevel;
-        this._volumeReported = false;
+        this._volumeReported = reported;
         if (this._current is CurrentTrack track && track.Prepared)
         {
             PlaybackLog.VolumeForwarded(
-                this._actor.Logger, track.Epoch.Value, gains.Left, gains.Right, neutralVolume, fixedLevel, false);
-            this.ApplyVolume(track.Epoch, gains, neutralVolume, fixedLevel, false, "apply volume");
+                this._actor.Logger, track.Epoch.Value, gains.Left, gains.Right, neutralVolume, fixedLevel, reported);
+            this.ApplyVolume(track.Epoch, gains, neutralVolume, fixedLevel, reported, "apply volume");
         }
     }
 

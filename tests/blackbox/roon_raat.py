@@ -218,15 +218,64 @@ def consecutive(frames: list[tuple[int, float, int, int]], first: int, bits: int
     return first + len(frames) - 1
 
 
-def attach(manager: CoreLink, server: Server, name: str, formats: list[dict[str, object]]) -> tuple[FakePlayer, CoreLink]:
-    """A fake player with `formats`, and the session of its device with the volume up."""
-    player = FakePlayer(server, name, b"", formats=formats)
+def attach(
+    manager: CoreLink, server: Server, name: str, formats: list[dict[str, object]], backend: object = "stdout"
+) -> tuple[FakePlayer, CoreLink]:
+    """A fake player with `formats` on `backend`, and the session of its device with the volume up."""
+    player = FakePlayer(server, name, b"", formats=formats, backend=backend)
     while (added := manager.response())["status"] != "DeviceAdded":
         pass
     device = open_session(open_device(manager, added["device"]))
     device.command("volume 100")
     check(device.answer("volume") == ["100"], "volume")
     return player, device
+
+
+def run_volume(manager: CoreLink, server: Server, delay: int) -> None:
+    """The levels of an application that owns its volume, whose player has no zone to take them: the device takes them."""
+    player, device = attach(manager, server, "raat-volume", [PCM], {"external": {"provider": "application"}})
+
+    def wait_volume(volume: int, reported: bool, silent: bool = False) -> None:
+        def held() -> bool:
+            sent = [message for message in list(player.wire_messages) if message["type"] == "volume"]
+            return bool(sent) and (sent[-1]["neutral_volume"], sent[-1]["reported"], sent[-1]["left_gain_q16_16"] == 0) == (
+                volume, reported, silent
+            )
+
+        wait_until(held, 10, f"the player did not get volume {volume}, reported {reported}, silent {silent}")
+
+    try:
+        # The level of the player, which it may repeat, takes the place of the one the device held, before a track and
+        # in it
+        for _ in range(2):
+            player.report_volume(20)
+            check(device.answer("volume") == ["20"], "the device did not take the level of the player")
+        feed = set_up(device, 48_000, 24, 2, 1)
+        feed.send(48_000 * 6)
+        device.command(f"start 0 {delay}")
+        device.answer("started")
+        wait_volume(20, True)
+
+        # A muted device takes the level in silence, and the player plays at it once the Core unmutes
+        device.command("mute true")
+        wait_volume(20, False, silent=True)
+        player.report_volume(10)
+        wait_volume(10, False, silent=True)
+        device.command("mute false")
+        wait_volume(10, False)
+
+        # A volume of the Core goes over a level the device holds, also one the player repeats. The level the player takes
+        # next is the last volume of the track, which a resumed player gets again.
+        player.report_volume(10)
+        wait_volume(10, True)
+        device.command("volume 60")
+        wait_volume(60, False)
+        player.report_volume(30)
+        wait_volume(30, True)
+        check(player.error is None, player.error)
+    finally:
+        device.close()
+        player.close()
 
 
 def run_dsd(manager: CoreLink, server: Server, sox: Path, delay: int) -> None:
@@ -359,7 +408,10 @@ def run_case(root: Path, server_binary: Path, player_binary: Path, sox: Path) ->
             status, body, _ = server.request("GET", "/api/settings")
             check(status == 200, (status, body))
             settings = json.loads(body)
-            settings["source"] = {"kind": "roon", "host": "127.0.0.1", "transport": {"kind": "raat"}, "control": None}
+            # No Core answers the control: the players have no zone
+            settings["source"] = {
+                "kind": "roon", "host": "127.0.0.1", "transport": {"kind": "raat"}, "control": {"profile_id": "00"}
+            }
             status, body, _ = server.request("PUT", "/api/settings", settings)
             check(status == 200, (status, body))
             status, body, _ = server.request("GET", "/api/settings")
@@ -511,6 +563,7 @@ def run_case(root: Path, server_binary: Path, player_binary: Path, sox: Path) ->
                 again = [manager.response()["device"]]
             check([item["device_id"] for item in again] == [devices[0]["device_id"]], again)
 
+            run_volume(manager, server, delay)
             run_dsd(manager, server, sox, delay)
 
             # A player that leaves takes its device away
@@ -518,7 +571,7 @@ def run_case(root: Path, server_binary: Path, player_binary: Path, sox: Path) ->
             while (left := manager.response())["status"] != "DeviceRemoved" or left["device"]["device_id"] != devices[0]["device_id"]:
                 pass
 
-            print("PASS fake Core -> RAAT -> LuxPlayer exact PCM and DSD/start/pause/seek/mute/format/session/source/leave")
+            print("PASS fake Core -> RAAT -> LuxPlayer exact PCM and DSD/start/pause/seek/mute/volume/format/session/source/leave")
         except Exception as error:
             log = server.log_path.read_text(errors="replace") if server is not None else ""
             raise AssertionError(f"roon raat failed: {error!r}; server_log_tail={log[-6000:]}") from error

@@ -169,7 +169,7 @@ def volume_control(formats: list[dict[str, Any]]) -> str:
     return "hardware" if any(format["format"] == "dsd" for format in formats) else "software"
 
 
-def hello(player_id: str, formats: list[dict[str, Any]]) -> bytes:
+def hello(player_id: str, formats: list[dict[str, Any]], backend: Any = "stdout") -> bytes:
     return control(
         {
             "type": "hello",
@@ -196,7 +196,7 @@ def hello(player_id: str, formats: list[dict[str, Any]]) -> bytes:
                     "dsd_switch_delay_ms": 0,
                 },
                 "device": {
-                    "backend": "stdout",
+                    "backend": backend,
                     "id": "test-device",
                     "name": None,
                     "capabilities": None,
@@ -597,6 +597,7 @@ class FakePlayer:
         report_audio_status: bool = False,
         audio_read_delay: float = 0.0,
         buffer_seconds: float | None = None,
+        backend: Any = "stdout",
     ) -> None:
         self.server = server
         self.player_id = player_id
@@ -610,7 +611,7 @@ class FakePlayer:
         self.heard: dict[str, int] = {}
         self.control = PlayerSocket(server.http_port, CONTROL_PATH)
         self.formats = formats or [PCM]
-        self.control.sendall(hello(player_id, self.formats))
+        self.control.sendall(hello(player_id, self.formats, backend))
         welcome = read_control(self.control, "welcome")
         self.session = str(welcome["session"])
         self.token = str(welcome["audio_token"])
@@ -673,6 +674,11 @@ class FakePlayer:
         self.sent_messages.append(str(message.get("type", "")))
         with self.send_lock:
             self.control.sendall(control(message))
+
+    def report_volume(self, volume: int) -> None:
+        """The application that owns the volume took `volume`, 0 to 100."""
+        device = {"unit": "steps", "left": volume, "right": volume, "minimum": 0, "maximum": 100, "muted": False}
+        self._send({"type": "device_volume_changed", "session": self.session, "neutral_volume": volume, "device": device})
 
     def _status(self, epoch: str, state: str, position: int, consumed: int, buffered: int = 0) -> None:
         with self.output_lock:
