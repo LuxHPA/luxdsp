@@ -673,6 +673,16 @@ internal sealed class CurrentTrack
     public Queue<Transport> DeferredControlQueue { get; } = new Queue<Transport>();
 
     /// <summary>
+    /// The requests of the tracks of the stream, by track id
+    /// </summary>
+    public required Dictionary<ulong, TrackRequest> Requests { get; init; }
+
+    /// <summary>
+    /// The request of the last track the player has reached, or of the first one
+    /// </summary>
+    public TrackRequest ReachedRequest => this.Requests[this.ReachedTrackId ?? 1];
+
+    /// <summary>
     /// The byte counter of the source being read
     /// </summary>
     public TransportCounter? SourceBytes { get; set; }
@@ -738,10 +748,10 @@ internal sealed class CurrentTrack
     public long? FinishAt { get; set; }
 
     /// <summary>
-    /// <c>STMd</c> whose source finished before the stream started: the music server ignores <c>STMd</c> before the
-    /// first <c>STMs</c>, so they wait for that start, or for the end of a track without audio, which never starts
+    /// The tracks whose source finished before the stream started: the music server ignores <c>STMd</c> before the
+    /// first <c>STMs</c>, so theirs wait for that start, or for the end of a track without audio, which never starts
     /// </summary>
-    public int HeldSourceCompletes { get; set; }
+    public List<ulong> HeldSourceCompletes { get; } = [];
 
     /// <summary>
     /// The stream ends after the tracks it has: no track joins it any more
@@ -1226,15 +1236,16 @@ internal sealed class PendingStats
     /// Turns a held place into the track end report
     /// </summary>
     /// <param name="stream">The stream the report belongs to</param>
+    /// <param name="track">The request of the track that ended</param>
     /// <param name="report">The playback state</param>
     /// <exception cref="InvalidOperationException">No place is held, or the backlog is full</exception>
-    public void ReleaseTerminal(WireU64 stream, PlaybackReport report)
+    public void ReleaseTerminal(WireU64 stream, TrackRequest track, PlaybackReport report)
     {
         if (this.DeferredTerminals == 0)
             throw new InvalidOperationException("group terminal reservation missing");
 
         this.DeferredTerminals--;
-        this.Push(stream, new SessionEvent(SessionEventKind.TrackEnded), report);
+        this.Push(stream, new SessionEvent(SessionEventKind.TrackEnded, track), report);
     }
 
     /// <summary>

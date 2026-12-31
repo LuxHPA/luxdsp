@@ -57,13 +57,14 @@ public sealed record PushedOrigin(Stream Audio) : TrackOrigin;
 public sealed record FileOrigin(ITrackFile File, TimeSpan Start) : TrackOrigin;
 
 /// <summary>
-/// A track the source asks to play
+/// A track the source asks to play. The events of the track carry its request, so a source that adds to it what it
+/// knows of the track finds that again in each event.
 /// </summary>
 /// <param name="Origin">Where its bytes come from</param>
 /// <param name="Format">What the source declares about it</param>
 /// <param name="Autoplay">Start playback as soon as the player is prepared</param>
 /// <param name="AwaitsRelease">Hold the source until the session sends <see cref="SessionCommand.Release"/></param>
-public sealed record TrackRequest(TrackOrigin Origin, SourceFormat Format, bool Autoplay, bool AwaitsRelease);
+public record TrackRequest(TrackOrigin Origin, SourceFormat Format, bool Autoplay, bool AwaitsRelease);
 
 /// <summary>
 /// A command from the source

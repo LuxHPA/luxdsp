@@ -25,6 +25,11 @@ internal abstract class FakeMusicServer : IAsyncDisposable
     /// </summary>
     private IControlSource _source = null!;
 
+    /// <summary>
+    /// The request of the last track an engine was told to start
+    /// </summary>
+    private TrackRequest _started = null!;
+
     #endregion
 
     #region Public methods
@@ -82,7 +87,8 @@ internal abstract class FakeMusicServer : IAsyncDisposable
             command = await session.Commands.NextAsync(CancellationToken.None);
         while (command is not SessionCommand.Start);
 
-        return (session, Assert.IsType<FileOrigin>(((SessionCommand.Start)command).Track.Origin).File);
+        this._started = ((SessionCommand.Start)command).Track;
+        return (session, Assert.IsType<FileOrigin>(this._started.Origin).File);
     }
 
     /// <summary>
@@ -104,10 +110,8 @@ internal abstract class FakeMusicServer : IAsyncDisposable
     public async Task<Session> HearAsync(ItemPlay play, params uint[] seconds)
     {
         Session session = (await this.PlayAsync(play)).Session;
-        // The start is carried out once the engine asks for the command after it
-        _ = session.Commands.NextAsync(CancellationToken.None).AsTask();
-        session.Reports.Send(new SessionEvent(SessionEventKind.Started), new PlaybackReport());
-        Heard(session, seconds);
+        session.Reports.Send(new SessionEvent(SessionEventKind.Started, this._started), new PlaybackReport());
+        this.Heard(session, seconds);
         return session;
     }
 
@@ -116,12 +120,12 @@ internal abstract class FakeMusicServer : IAsyncDisposable
     /// </summary>
     /// <param name="session">The session of the player</param>
     /// <param name="seconds">The seconds heard at each report of the engine</param>
-    public static void Heard(Session session, params uint[] seconds)
+    public void Heard(Session session, params uint[] seconds)
     {
         foreach (uint heard in seconds)
         {
             session.Reports.Send(
-                new SessionEvent(SessionEventKind.Status),
+                new SessionEvent(SessionEventKind.Status, this._started),
                 new PlaybackReport { HeardMs = heard * 1000, ElapsedMs = heard * 1000 });
         }
     }

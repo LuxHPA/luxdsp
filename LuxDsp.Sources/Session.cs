@@ -55,8 +55,13 @@ public enum SessionEventKind
 /// An event reported to the source
 /// </summary>
 /// <param name="Kind">What happened</param>
+/// <param name="Track">
+/// The request of the track it happened to: for <see cref="SessionEventKind.Resumed"/> and
+/// <see cref="SessionEventKind.Status"/> the last one the output has reached, or the first of its stream;
+/// <see langword="null"/> while the engine has no track
+/// </param>
 /// <param name="Echo">For <see cref="SessionEventKind.Status"/>, the four bytes to echo as a big-endian word</param>
-public readonly record struct SessionEvent(SessionEventKind Kind, uint Echo = 0);
+public readonly record struct SessionEvent(SessionEventKind Kind, TrackRequest? Track, uint Echo = 0);
 
 /// <summary>
 /// The playback state sent with every event

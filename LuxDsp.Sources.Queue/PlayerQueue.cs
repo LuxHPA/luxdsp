@@ -219,6 +219,7 @@ internal sealed class PlayerQueue : IPlayerLink
                     else if (this._playing is null && this._order.Count > 0)
                     {
                         this._errors = 0;
+                        this._paused = false;
                         this.Seek(this._position.Told);
                     }
                     break;
@@ -399,6 +400,12 @@ internal sealed class PlayerQueue : IPlayerLink
         double position = playback.Start.TotalSeconds + report.ElapsedMs / 1000.0;
         lock (this._gate)
         {
+            // A track without audio ends without a start, and the end of a track another one follows is not reported:
+            // what the engine reports of the next one tells that its turn has come
+            if (playback == this._next
+                && kind is SessionEventKind.Started or SessionEventKind.TrackEnded or SessionEventKind.Failed)
+                this.Advance();
+
             switch (kind)
             {
                 case SessionEventKind.Started or SessionEventKind.Failed when this._withdrawn.Contains(playback):
@@ -412,8 +419,6 @@ internal sealed class PlayerQueue : IPlayerLink
                         this.PlayFrom(0);
                     break;
                 case SessionEventKind.Started:
-                    if (playback == this._next)
-                        this.Advance();
                     if (playback != this._playing)
                         return;
 
@@ -438,6 +443,8 @@ internal sealed class PlayerQueue : IPlayerLink
                     if (playback != this._playing)
                         return;
 
+                    // One read before its turn came is not followed yet
+                    this.SendNext();
                     if (this._next is null)
                     {
                         // The engine has nothing left, unless it went on to a track withdrawn too late
@@ -449,6 +456,9 @@ internal sealed class PlayerQueue : IPlayerLink
                     else
                     {
                         this.Advance();
+                        // The pause found nothing to hold: the engine would play the next track
+                        if (this._paused)
+                            this.HoldAt(0);
                     }
                     break;
                 case SessionEventKind.Failed:
@@ -645,15 +655,20 @@ internal sealed class PlayerQueue : IPlayerLink
     }
 
     /// <summary>
-    /// Plays the current entry from a position; past its end, the next one
+    /// Plays the current entry from a position; from its end on, the queue goes on as when the entry ends by itself
     /// </summary>
     /// <param name="seconds">The position in seconds</param>
     private void Seek(double seconds)
     {
-        if (seconds > this.Current?.Track.Track.Duration)
-            this.Skip();
+        if (this.Current?.Track.Track.Duration is double duration and > 0 && seconds >= duration)
+        {
+            this._errors = 0;
+            this.GoOn();
+        }
         else
+        {
             this.PlayFrom(seconds);
+        }
     }
 
     /// <summary>
@@ -695,7 +710,7 @@ internal sealed class PlayerQueue : IPlayerLink
     }
 
     /// <summary>
-    /// Plays the entry that follows the current one at once, or stops when the queue ends
+    /// Plays the entry that follows the current one at once, or holds it in pause; stops when the queue ends
     /// </summary>
     private void GoOn()
     {
@@ -703,7 +718,10 @@ internal sealed class PlayerQueue : IPlayerLink
         if (this.Following() is int index)
         {
             this._current = index;
-            this.PlayFrom(0);
+            if (this._paused)
+                this.HoldAt(0);
+            else
+                this.PlayFrom(0);
         }
         else
         {
@@ -820,8 +838,8 @@ internal sealed class PlayerQueue : IPlayerLink
     }
 
     /// <summary>
-    /// Removes an entry. The one after it takes the place of the current one, and plays when that was playing; as in
-    /// LMS, an index outside the queue removes nothing.
+    /// Removes an entry. The one after it takes the place of the current one, and plays when that was playing, or waits
+    /// at its start when that was paused; as in LMS, an index outside the queue removes nothing.
     /// </summary>
     /// <param name="index">Its index in the order</param>
     private void Remove(int index)
@@ -831,7 +849,7 @@ internal sealed class PlayerQueue : IPlayerLink
 
         QueueEntry removed = this._order[index];
         QueueEntry? current = this.Current;
-        bool plays = this.State is PlayState.Playing or PlayState.Loading;
+        PlayState state = this.State;
         if (removed == current)
             this.Stop();
         this._order.RemoveAt(index);
@@ -843,8 +861,13 @@ internal sealed class PlayerQueue : IPlayerLink
         }
 
         this.ItemsChanged(this._order.ElementAtOrDefault(index) ?? this._order.LastOrDefault());
-        if (plays && this._order.Count > 0)
+        if (this._order.Count == 0)
+            return;
+
+        if (state is PlayState.Playing or PlayState.Loading)
             this.Jump(this._current);
+        else
+            this._paused = state == PlayState.Paused;
     }
 
     /// <summary>

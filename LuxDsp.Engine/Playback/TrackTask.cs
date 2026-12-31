@@ -122,6 +122,7 @@ internal static class TrackTask
             Cancel = cancel,
             Task = task,
             Autoplay = start.Autoplay,
+            Requests = new Dictionary<ulong, TrackRequest> { [1] = start },
         };
     }
 

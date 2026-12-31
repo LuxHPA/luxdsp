@@ -45,6 +45,7 @@ Options of single scripts:
 | `api_smoke.py` | `--password` | The password of the remote access, set from the home network; a generated one by default |
 | `lms_pipeline.py` | `--case` | The case to run, `happy` by default; the cases are listed below |
 | `profile_channels.py` | `--sox-old` | A sox_ng2 without the `--channels` option, `work/sox-channel-before/sox` under `--cwd` by default; its checks are skipped when the file is missing |
+| `queue_playback.py` | `--case` | A case to run, repeated for more, all by default: `gapless`, `seek-end`, `seek-last-sample`, `seek-cut-wav`, `seek-cut-flac`, `seek-last-song`, `removed`, `failed` |
 | `roon_raat.py`, `server_player_e2e.py` | `--player` | The LuxPlayer executable, required |
 
 ## Scripts
@@ -67,6 +68,7 @@ Options of single scripts:
 | `profile_response.py` | The response analysis of every element type, alone and in a chain, against references computed in Python |
 | `profile_runtime.py` | EQ and FIR banks at runtime from PCM and DSD, PCM rate and depth conversion with and without dither, PCM to DSD64 and DSD64 to DSD128, each exact against an independent sox_ng2 run |
 | `profile_transfer.py` | Profile import, export and import preview, authentication and CSRF, malformed and oversized bodies, and the round trip of a profile larger than 64 KiB |
+| `queue_playback.py` | The queue LuxDSP keeps for a fake OpenSubsonic server, whose songs carry their name in the samples: what the player shows is what it plays. Three songs gapless and sample exact; a seek to the end of a song, within its last sample and past the audio of a file cut short, with a next song and on the last one; a song removed once the player is on it and before its position tells so; a next song that cannot be decoded |
 | `roon_raat.py` | A fake Roon Core that sends the endpoint script of the luxroonbroker tests, a real LuxPlayer with its output on stdout: exact samples from the one asked for, at the instant asked for; pause and resume without a hole, seek, mute, a change of format, audio shorter than the output the engine wants ready, audio that comes after the start, a session that ends and the next one, a changed source and a player that leaves. With fake players, DSD from DSD64 to DSD1024 bit for bit, its pause inside a byte, late audio, silence and mute, the change to PCM, and its conversion for a player without DSD. The levels of an application that owns its volume, taken by the device without a zone, muted or not, and the volumes of the Core after them |
 | `server_player_e2e.py` | A real LuxPlayer in middleware mode, configured by the server with its output on stdout: the player stays away from LMS until its configuration is saved through the API, a track through a FIR and a gain reaches stdout as the expected frames, the LMS events up to `STMu`, the end and stop of the playback, the player log read through the API, and a changed configuration that brings the player back active within 10 s |
 

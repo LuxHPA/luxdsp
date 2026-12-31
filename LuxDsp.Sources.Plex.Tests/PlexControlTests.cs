@@ -211,7 +211,7 @@ public sealed class PlexControlTests
         Assert.True(server.Control.Snapshot("p")!.NowPlaying!.Favorite);
 
         rating = 8;
-        FakePlex.Heard(session, 30);
+        server.Heard(session, 30);
         await FakePlex.UntilAsync(() => server.Control.Snapshot("p")!.NowPlaying!.Favorite == false);
 
         await server.Control.ExecuteAsync("p", new PlayerCommand.AddFavorite(), CancellationToken.None);

@@ -479,7 +479,7 @@ public sealed class OpenSubsonicControlTests
         await FakeSubsonic.UntilAsync(() => server.Control.Snapshot("p")!.NowPlaying!.Favorite == true);
         await Task.Delay(100);
         Assert.Equal(["false"], Submissions());
-        FakeSubsonic.Heard(session, 36, 48, 59);
+        server.Heard(session, 36, 48, 59);
         await FakeSubsonic.UntilAsync(() => server.Of("scrobble").Count == 3);
         await Task.Delay(100);
         Assert.Equal(["false", "true", "true"], Submissions());

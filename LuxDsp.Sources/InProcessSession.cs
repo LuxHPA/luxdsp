@@ -104,7 +104,9 @@ public abstract class InProcessSession : ICommandSource, IReportSink
     /// reports.
     /// </summary>
     /// <param name="command">The command</param>
-    protected abstract void CarriedOut(SessionCommand command);
+    protected virtual void CarriedOut(SessionCommand command)
+    {
+    }
 
     #endregion
 

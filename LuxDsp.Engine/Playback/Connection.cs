@@ -596,7 +596,8 @@ internal sealed class Connection
 
             if (gates.Tick && waits.TakeFiredTick())
             {
-                this._pendingNotifications.Push(streamId, new SessionEvent(SessionEventKind.Status), this._report);
+                this._pendingNotifications.Push(
+                    streamId, new SessionEvent(SessionEventKind.Status, this._current?.ReachedRequest), this._report);
                 return;
             }
 
@@ -642,7 +643,8 @@ internal sealed class Connection
                 foreach (ulong trackId in track.PendingTrackEnds)
                 {
                     PlaybackLog.TerminalQueued(this._actor.Logger, trackId);
-                    this._pendingNotifications.ReleaseTerminal(track.StreamId, this._report with { Epoch = track.Epoch });
+                    this._pendingNotifications.ReleaseTerminal(
+                        track.StreamId, track.Requests[trackId], this._report with { Epoch = track.Epoch });
                     track.OutputEnded = true;
                 }
                 track.PendingTrackEnds.Clear();
@@ -765,7 +767,9 @@ internal sealed class Connection
                 this._current?.Transport(new Transport(TransportKind.Resume, resume.At), player, this._finiteControls);
                 return;
             case SessionCommand.Status status:
-                this._pendingNotifications.Push(streamId, new SessionEvent(SessionEventKind.Status, status.Echo), this._report);
+                this._pendingNotifications.Push(
+                    streamId, new SessionEvent(SessionEventKind.Status, this._current?.ReachedRequest, status.Echo),
+                    this._report);
                 return;
             case SessionCommand.Volume volume:
                 await this.OnVolumeAsync(volume);
@@ -882,8 +886,8 @@ internal sealed class Connection
     }
 
     /// <summary>
-    /// The request of <paramref name="start"/> to join the playing stream, when nothing ends on the player and the
-    /// stream can take its format
+    /// The request of <paramref name="start"/> to join the playing stream, where it takes the next id, when nothing
+    /// ends on the player and the stream can take its format
     /// </summary>
     /// <param name="start">The request of the track</param>
     /// <returns>The request to join the stream; <see langword="null"/> when the track cannot join it</returns>
@@ -898,6 +902,7 @@ internal sealed class Connection
         if (!state.Compatibility.Accepts(start.Format) || (track.Swap != SwapState.None && track.Swap != SwapState.Wanted))
             return null;
 
+        track.Requests[track.NextTrackId] = start;
         return new PendingGroupRequest(start, track.StreamId, track.NextTrackId, state.Compatibility);
     }
 
@@ -1091,7 +1096,7 @@ internal sealed class Connection
             if (left.Kept is null)
             {
                 PlaybackState playing = this._playbackState ?? PlaybackState.Playing;
-                this.QueueGroupBoundaries([new TimelineEvent.TrackEnded(last)], playing, this._report);
+                this.QueueGroupBoundaries(track, [new TimelineEvent.TrackEnded(last)], playing, this._report);
             }
             this.ScheduleFinish();
         }
@@ -1155,7 +1160,10 @@ internal sealed class Connection
                     }
                     if (connected.Response is not null)
                         this._writer.SourceResponse(connected.Response);
-                    this._pendingNotifications.Push(streamId, new SessionEvent(SessionEventKind.SourceConnected), this._report);
+                    this._pendingNotifications.Push(
+                        streamId,
+                        new SessionEvent(SessionEventKind.SourceConnected, track.Requests[connected.TrackId]),
+                        this._report);
                     return;
                 case TrackEvent.StreamReady ready:
                     track.Stream = ready.State;
@@ -1163,7 +1171,8 @@ internal sealed class Connection
                 case TrackEvent.Buffered:
                     // Without autostart the source waits for STMl to start playback, also for several players together
                     if (!track.Autoplay)
-                        this._pendingNotifications.Push(streamId, new SessionEvent(SessionEventKind.BufferReady), this._report);
+                        this._pendingNotifications.Push(
+                            streamId, new SessionEvent(SessionEventKind.BufferReady, track.Requests[1]), this._report);
                     return;
                 case TrackEvent.Prepared prepared:
                     if (track.Epoch != prepared.Epoch)
@@ -1187,11 +1196,14 @@ internal sealed class Connection
                     track.PendingSources.Remove(sourceComplete.TrackId);
                     if (!track.BoundarySeen)
                     {
-                        track.HeldSourceCompletes++;
+                        track.HeldSourceCompletes.Add(sourceComplete.TrackId);
                     }
                     else
                     {
-                        this._pendingNotifications.Push(streamId, new SessionEvent(SessionEventKind.SourceComplete), this._report);
+                        this._pendingNotifications.Push(
+                            streamId,
+                            new SessionEvent(SessionEventKind.SourceComplete, track.Requests[sourceComplete.TrackId]),
+                            this._report);
                     }
                     this.ScheduleFinish();
                     return;
@@ -1361,7 +1373,8 @@ internal sealed class Connection
         this._next = new NextTrack.QueuedGroup(enqueued);
         // As for a track that opens a stream: the decoder is ready
         if (!prepared.Autoplay)
-            this._pendingNotifications.Push(track.StreamId, new SessionEvent(SessionEventKind.BufferReady), this._report);
+            this._pendingNotifications.Push(
+                track.StreamId, new SessionEvent(SessionEventKind.BufferReady, track.Requests[enqueued]), this._report);
     }
 
     /// <summary>
@@ -1521,7 +1534,8 @@ internal sealed class Connection
         switch (result.Phase)
         {
             case ControlPhase.Applied when kind == FiniteControl.ResumeAt:
-                this._pendingNotifications.Push(streamId, new SessionEvent(SessionEventKind.Resumed), this._report);
+                this._pendingNotifications.Push(
+                    streamId, new SessionEvent(SessionEventKind.Resumed, this._current?.ReachedRequest), this._report);
                 break;
             case ControlPhase.Rejected:
                 throw new InvalidOperationException($"player rejected finite control {result.CommandId.Value}: {result.Error?.ToString() ?? "none"}");
@@ -1687,7 +1701,7 @@ internal sealed class Connection
                 }
             }
 
-            this.QueueGroupBoundaries(observed.Events, observation.State, report);
+            this.QueueGroupBoundaries(track, observed.Events, observation.State, report);
             this.ScheduleFinish();
             if (observed.HasMore)
             {
@@ -1740,12 +1754,16 @@ internal sealed class Connection
         {
             track.Failure = null;
             PlaybackLog.PipelineFailed(this._actor.Logger, error.Message);
-            this.FailTrack(track, streamId, TrackFailure.PipelineFailed, ConversionRefusal.IssuesOf(error));
+            // The sources are read in order: the one that failed is the first not complete
+            this.FailTrack(
+                track, track.Requests[track.PendingSources.Min()], streamId, TrackFailure.PipelineFailed,
+                ConversionRefusal.IssuesOf(error));
             // The output has run out, as squeezelite-R2 reports it after a decoder error
             bool ended = track.OutputEnded;
             track.OutputEnded = true;
             if (!ended)
-                this._pendingNotifications.Push(streamId, new SessionEvent(SessionEventKind.TrackEnded), this._report);
+                this._pendingNotifications.Push(
+                    streamId, new SessionEvent(SessionEventKind.TrackEnded, track.ReachedRequest), this._report);
             this._playbackState = PlaybackState.Failed;
         }
         this._pendingStop = observation.Epoch;
@@ -1825,7 +1843,7 @@ internal sealed class Connection
     /// <param name="issues">Why the conversion refused the track</param>
     private void StopOnFailure(CurrentTrack track, WireU64? streamId, TrackFailure failure, List<Issue> issues)
     {
-        this.FailTrack(track, streamId, failure, issues);
+        this.FailTrack(track, track.ReachedRequest, streamId, failure, issues);
         this._playbackState = PlaybackState.Failed;
         this._pendingObservation = null;
         this._pendingGroupTerminal = null;
@@ -1837,17 +1855,19 @@ internal sealed class Connection
     /// track ends not announced yet.
     /// </summary>
     /// <param name="track">The current track</param>
+    /// <param name="failed">The request of the track of its stream that failed</param>
     /// <param name="streamId">The stream of the track</param>
     /// <param name="failure">Where the track failed</param>
     /// <param name="issues">Why the conversion refused the track</param>
-    private void FailTrack(CurrentTrack track, WireU64? streamId, TrackFailure failure, List<Issue> issues)
+    private void FailTrack(
+        CurrentTrack track, TrackRequest failed, WireU64? streamId, TrackFailure failure, List<Issue> issues)
     {
         this.PublishPlayback(PlaybackState.Failed, failure, issues);
         track.Failed = true;
         this._pendingNotifications.CancelTerminals(track.PendingTrackEnds.Count);
         track.PendingTrackEnds.Clear();
         track.PendingTrackEndsReady = false;
-        this._pendingNotifications.Push(streamId, new SessionEvent(SessionEventKind.Failed), this._report);
+        this._pendingNotifications.Push(streamId, new SessionEvent(SessionEventKind.Failed, failed), this._report);
     }
 
     /// <summary>
@@ -1901,49 +1921,49 @@ internal sealed class Connection
     /// <summary>
     /// Queues the session reports for the track boundaries the player passed
     /// </summary>
+    /// <param name="track">The current track</param>
     /// <param name="events">The boundaries passed</param>
     /// <param name="state">The state observed</param>
     /// <param name="report">The playback state at the observation</param>
-    private void QueueGroupBoundaries(List<TimelineEvent> events, PlaybackState state, PlaybackReport report)
+    private void QueueGroupBoundaries(
+        CurrentTrack track, List<TimelineEvent> events, PlaybackState state, PlaybackReport report)
     {
-        CurrentTrack? track = this._current;
-        WireU64? stream = track?.StreamId;
+        WireU64 stream = track.StreamId;
         // Entry requires zero pending slots. At most 256 events each consume one slot, either a ready report or a
         // deferred terminal reservation, plus the STMd held until the first boundary (one: the music server waits for
         // it before the next track).
         foreach (TimelineEvent boundary in events)
         {
             ulong trackId = boundary.TrackId;
-            if (track is not null)
-                track.ReachedTrackId = track.ReachedTrackId is ulong reached ? Math.Max(reached, trackId) : trackId;
+            track.ReachedTrackId = track.ReachedTrackId is ulong reached ? Math.Max(reached, trackId) : trackId;
             if (boundary is TimelineEvent.TrackStarted)
             {
                 PlaybackLog.GroupTrackStarted(this._actor.Logger, trackId);
-                this._pendingNotifications.Push(stream, new SessionEvent(SessionEventKind.Started), report);
-                if (track is not null)
-                    track.OutputEnded = false;
+                this._pendingNotifications.Push(
+                    stream, new SessionEvent(SessionEventKind.Started, track.Requests[trackId]), report);
+                track.OutputEnded = false;
             }
 
-            if (track is not null && !track.BoundarySeen)
+            if (!track.BoundarySeen)
             {
                 track.BoundarySeen = true;
-                int held = track.HeldSourceCompletes;
-                track.HeldSourceCompletes = 0;
-                for (int index = 0; index < held; index++)
-                    this._pendingNotifications.Push(stream, new SessionEvent(SessionEventKind.SourceComplete), report);
+                foreach (ulong held in track.HeldSourceCompletes)
+                    this._pendingNotifications.Push(
+                        stream, new SessionEvent(SessionEventKind.SourceComplete, track.Requests[held]), report);
+                track.HeldSourceCompletes.Clear();
             }
 
             // As in squeezelite-R2 (slimproto.c:675-678), STMu reports the output running out: a track that another
             // follows ends with the start of the next one
             if (boundary is TimelineEvent.TrackEnded
-                && track is not null
                 && trackId >= track.LastTrackId
                 && !track.OutputEnded)
             {
                 if (state == PlaybackState.Ended)
                 {
                     track.OutputEnded = true;
-                    this._pendingNotifications.Push(stream, new SessionEvent(SessionEventKind.TrackEnded), report);
+                    this._pendingNotifications.Push(
+                        stream, new SessionEvent(SessionEventKind.TrackEnded, track.Requests[trackId]), report);
                 }
                 else if (!track.PendingTrackEnds.Contains(trackId))
                 {
