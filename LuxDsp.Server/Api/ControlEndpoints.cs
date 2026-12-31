@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-using Microsoft.Extensions.Primitives;
 using LuxDsp.Engine;
 using LuxDsp.Server.Configuration;
 using LuxDsp.Server.Data;
@@ -14,7 +13,6 @@ using LuxHPA.Api;
 using LuxHPA.Api.Json;
 using LuxHPA.Common.BaseModels;
 using System.Diagnostics;
-using System.Globalization;
 using System.Net.Sockets;
 using System.Reflection;
 using SourceSettings = LuxDsp.Sources.SourceSettings;
@@ -26,15 +24,6 @@ namespace LuxDsp.Server.Api;
 /// </summary>
 public static class ControlEndpoints
 {
-    #region Constants
-
-    /// <summary>
-    /// Lines returned by one read of the server log when no limit is given, and the largest limit
-    /// </summary>
-    private const int ServerLogPage = 200;
-
-    #endregion
-
     #region Static fields
 
     /// <summary>
@@ -216,62 +205,15 @@ public static class ControlEndpoints
 
     /// <summary>
     /// The lines of the server log the query asks for: <c>after</c> a sequence, at most <c>limit</c>, at a
-    /// <c>level</c> or more severe, of a <c>player</c>, the <c>newest</c> ones. A field that is unknown, repeated or
-    /// not valid is refused, in the order of the query
+    /// <c>level</c> or more severe, of a <c>player</c>, the <c>newest</c> ones
     /// </summary>
     /// <param name="http">The request</param>
     /// <param name="log">The server log</param>
     /// <returns>The page of lines</returns>
     private static IResult GetServerLog(HttpContext http, ServerLog log)
     {
-        ulong after = 0;
-        int limit = ServerLogPage;
-        ServerLogLevel level = ServerLogLevel.Debug;
-        string? player = null;
-        bool newest = false;
-        foreach (KeyValuePair<string, StringValues> field in http.Request.Query)
-        {
-            string name = field.Key;
-            if (field.Value.Count != 1)
-                throw ApiError.BadField(name);
-            string value = field.Value[0]!;
-            switch (name)
-            {
-                case "after":
-                    if (!ulong.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out after))
-                        throw ApiError.BadField(name);
-                    break;
-                case "limit":
-                    if (!ulong.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out ulong parsed))
-                        throw ApiError.BadField(name);
-                    if (parsed == 0 || parsed > ServerLogPage)
-                        throw ApiError.BadRequest(new ErrorParameter("field", "limit"), new ErrorParameter("min", 1), new ErrorParameter("max", ServerLogPage));
-                    limit = (int)parsed;
-                    break;
-                case "level":
-                    ServerLogLevel? parsedLevel = null;
-                    foreach (ServerLogLevel candidate in Enum.GetValues<ServerLogLevel>())
-                    {
-                        if (candidate.ToString().ToLowerInvariant() == value)
-                            parsedLevel = candidate;
-                    }
-                    if (parsedLevel is null)
-                        throw ApiError.BadField(name);
-                    level = parsedLevel.Value;
-                    break;
-                case "player":
-                    player = value;
-                    break;
-                case "newest":
-                    if (value != "true" && value != "false")
-                        throw ApiError.BadField(name);
-                    newest = value == "true";
-                    break;
-                default:
-                    throw ApiError.BadField(name);
-            }
-        }
-        return TypedResults.Json(log.Lines(after, limit, level, player, newest), ApiJsonContext.Relaxed.ServerLogPage);
+        LogQuery<ServerLogLevel> query = LogQuery<ServerLogLevel>.Read(http.Request.Query, ServerLogLevel.Debug, true);
+        return TypedResults.Json(log.Lines(query.After, query.Limit, query.Level, query.Player, query.Newest), ApiJsonContext.Relaxed.ServerLogPage);
     }
 
     /// <summary>

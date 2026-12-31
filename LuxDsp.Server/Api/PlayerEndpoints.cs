@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-using Microsoft.Extensions.Primitives;
 using LuxDsp.Engine;
 using LuxDsp.Engine.Conversion;
 using LuxDsp.Engine.Players;
@@ -13,7 +12,6 @@ using LuxHPA.Api.Json;
 using LuxHPA.Common.BaseModels;
 using LuxHPA.Protocol;
 using LuxHPA.Protocol.Messages;
-using System.Globalization;
 using LogLevel = LuxHPA.Protocol.Messages.LogLevel;
 using M = LuxHPA.Api;
 
@@ -25,15 +23,6 @@ namespace LuxDsp.Server.Api;
 /// </summary>
 public static class PlayerEndpoints
 {
-    #region Constants
-
-    /// <summary>
-    /// The most lines of a page of a player's log
-    /// </summary>
-    private const int LogPage = 200;
-
-    #endregion
-
     #region Public methods
 
     /// <summary>
@@ -122,8 +111,7 @@ public static class PlayerEndpoints
 
     /// <summary>
     /// The log lines the server keeps of a player, as <c>/logs</c> takes its query: <c>after</c> a sequence, at most
-    /// <c>limit</c>, at a <c>level</c> or more severe, the <c>newest</c> ones. A field that is unknown, repeated or
-    /// not valid is refused, in the order of the query
+    /// <c>limit</c>, at a <c>level</c> or more severe, the <c>newest</c> ones
     /// </summary>
     /// <param name="id">The id of the player</param>
     /// <param name="http">The request</param>
@@ -131,50 +119,8 @@ public static class PlayerEndpoints
     /// <returns>The page of lines</returns>
     private static IResult GetLogs(string id, HttpContext http, ServerLog log)
     {
-        ulong after = 0;
-        int limit = LogPage;
-        M.PlayerLogLevel level = M.PlayerLogLevel.Debug;
-        bool newest = false;
-        foreach (KeyValuePair<string, StringValues> field in http.Request.Query)
-        {
-            string name = field.Key;
-            if (field.Value.Count != 1)
-                throw ApiError.BadField(name);
-            string value = field.Value[0]!;
-            switch (name)
-            {
-                case "after":
-                    if (!ulong.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out after))
-                        throw ApiError.BadField(name);
-                    break;
-                case "limit":
-                    if (!ulong.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out ulong parsed))
-                        throw ApiError.BadField(name);
-                    if (parsed == 0 || parsed > LogPage)
-                        throw ApiError.BadRequest(new ErrorParameter("field", "limit"), new ErrorParameter("min", 1), new ErrorParameter("max", LogPage));
-                    limit = (int)parsed;
-                    break;
-                case "level":
-                    M.PlayerLogLevel? parsedLevel = null;
-                    foreach (M.PlayerLogLevel candidate in Enum.GetValues<M.PlayerLogLevel>())
-                    {
-                        if (candidate.ToString().ToLowerInvariant() == value)
-                            parsedLevel = candidate;
-                    }
-                    if (parsedLevel is null)
-                        throw ApiError.BadField(name);
-                    level = parsedLevel.Value;
-                    break;
-                case "newest":
-                    if (value != "true" && value != "false")
-                        throw ApiError.BadField(name);
-                    newest = value == "true";
-                    break;
-                default:
-                    throw ApiError.BadField(name);
-            }
-        }
-        return TypedResults.Json(log.PlayerLines(id, after, limit, level, newest), ApiJsonContext.Relaxed.PlayerLogPage);
+        LogQuery<M.PlayerLogLevel> query = LogQuery<M.PlayerLogLevel>.Read(http.Request.Query, M.PlayerLogLevel.Debug, false);
+        return TypedResults.Json(log.PlayerLines(id, query.After, query.Limit, query.Level, query.Newest), ApiJsonContext.Relaxed.PlayerLogPage);
     }
 
     /// <summary>
