@@ -639,23 +639,27 @@ public sealed partial class LmsPlayerControl : IPlayerControl
                 break;
             case PlayerCommand.ClearQueue:
                 // LMS deletes one track at a time: from the last one back, the tracks after the current one and then the
-                // ones before it, the indexes still to delete stay valid
+                // ones before the one current by then, the indexes still to delete stay valid
                 LmsPlayerStatus queue = await rpc.GetStatusAsync(playerId, null, 1, cancellationToken);
                 int tracks = queue.PlaylistTracks ?? 0;
-                if (queue.PlaylistCurrentIndex is null && tracks > 0)
+                int? playing = queue.PlaylistCurrentIndex;
+                if (playing is null && tracks > 0)
                 {
                     await rpc.ClearQueueAsync(playerId, cancellationToken);
                     break;
                 }
-                for (int index = tracks - 1; index > queue.PlaylistCurrentIndex; index--)
+                for (int index = tracks - 1; index > playing; index--)
                 {
                     // The track right after the current one stays if the current track moved on to it meanwhile
-                    if (index == queue.PlaylistCurrentIndex + 1
-                        && (await rpc.GetStatusAsync(playerId, null, 1, cancellationToken)).PlaylistCurrentIndex != queue.PlaylistCurrentIndex)
-                        break;
+                    if (index == playing + 1)
+                    {
+                        playing = (await rpc.GetStatusAsync(playerId, null, 1, cancellationToken)).PlaylistCurrentIndex;
+                        if (playing != index - 1)
+                            break;
+                    }
                     await rpc.DeleteFromQueueAsync(playerId, index, cancellationToken);
                 }
-                for (int index = (queue.PlaylistCurrentIndex ?? 0) - 1; index >= 0; index--)
+                for (int index = (playing ?? 0) - 1; index >= 0; index--)
                     await rpc.DeleteFromQueueAsync(playerId, index, cancellationToken);
                 break;
             case PlayerCommand.SaveQueue save:
@@ -837,7 +841,8 @@ public sealed partial class LmsPlayerControl : IPlayerControl
             }
         }
 
-        // The source of Don't Stop The Music: the one of LMS, saved when it changes, or the saved one
+        // The source of Don't Stop The Music: the one of LMS, as last read when LMS does not tell it, saved when it
+        // changes, or the saved one
         string? provider;
         try
         {
@@ -848,7 +853,10 @@ public sealed partial class LmsPlayerControl : IPlayerControl
             if (!(error is HttpRequestException || error is IOException || error is InvalidDataException || error is JsonException
                 || error is TaskCanceledException))
                 throw;
-            provider = null;
+            lock (this._gate)
+            {
+                provider = this._followed.GetValueOrDefault(playerId)?.RadioProvider;
+            }
         }
         string? source;
         lock (this._gate)

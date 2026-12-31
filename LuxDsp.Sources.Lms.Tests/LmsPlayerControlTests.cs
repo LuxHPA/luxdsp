@@ -6,13 +6,15 @@ using Microsoft.Extensions.Logging.Abstractions;
 using LuxDsp.Control;
 using LuxDsp.Sources;
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Text.Json;
 
 namespace LuxDsp.Sources.Lms.Tests;
 
 /// <summary>
 /// The control of LMS players against a fake server that answers with the captures of LMS: the players and the state of
-/// a followed player, the format of the albums, the other albums of an artist and the shuffled playing of an album
+/// a followed player, the format of the albums, the other albums of an artist, the shuffled playing of an album, the
+/// clearing of the queue, the radio and the volume sent to LMS
 /// </summary>
 public sealed class LmsPlayerControlTests : IAsyncLifetime
 {
@@ -57,6 +59,13 @@ public sealed class LmsPlayerControlTests : IAsyncLifetime
     private readonly ConcurrentQueue<string[]> _requests = new ConcurrentQueue<string[]>();
 
     /// <summary>
+    /// The answers a test gives in place of those of <see cref="Answer"/>, by the first term of the request;
+    /// <see langword="null"/> fails the request
+    /// </summary>
+    private readonly ConcurrentDictionary<string, Func<string[], string?>> _answers =
+        new ConcurrentDictionary<string, Func<string[], string?>>();
+
+    /// <summary>
     /// The fake server
     /// </summary>
     private FakeLms _lms = null!;
@@ -88,7 +97,11 @@ public sealed class LmsPlayerControlTests : IAsyncLifetime
             string[] terms = body.RootElement.GetProperty("params")[1].EnumerateArray().Select(term => term.ToString()).ToArray();
             this._requests.Enqueue(terms);
             context.Response.ContentType = "application/json";
-            await context.Response.WriteAsync(Answer(terms));
+            string? answer = this._answers.GetValueOrDefault(terms[0], Answer)(terms);
+            if (answer is null)
+                context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+            else
+                await context.Response.WriteAsync(answer);
         };
         this._control = new LmsPlayerControl(this._lms.Server, this._radioSources, NullLogger.Instance);
         this._studio = this._control.Attach(new PlayerIdentity(StudioPlayer, "Studio", new MacAddress([0x02, 0, 0, 0, 0, 0x01]), false));
@@ -205,7 +218,31 @@ public sealed class LmsPlayerControlTests : IAsyncLifetime
         Assert.Equal("artist_id:7", detail.Artist.Ref);
         Assert.Equal(new string[] { "album_id:4" }, detail.Albums.Items.Select(album => album.Ref));
         Assert.Equal(1, detail.Albums.Total);
-        Assert.Contains(new string[] { "albums", "0", "21", "artist_id:7", "role_id:ALBUMARTIST", "compilation:0", "sort:album", "tags:alyjKS" }, this._requests);
+        Assert.Contains(new string[] { "albums", "0", "200", "artist_id:7", "role_id:ALBUMARTIST", "compilation:0", "sort:album", "tags:alyjKS" }, this._requests);
+    }
+
+    /// <summary>
+    /// The other albums of an artist with more than LMS gives at a time are read to the end, and none is missing
+    /// </summary>
+    [Fact]
+    public async Task EveryAlbumOfAnArtistIsReached()
+    {
+        const int Albums = 450;
+        this._answers["albums"] = terms =>
+        {
+            if (!terms.Contains("artist_id:7"))
+                return Answer(terms);
+
+            int offset = int.Parse(terms[1], CultureInfo.InvariantCulture);
+            int count = Math.Min(int.Parse(terms[2], CultureInfo.InvariantCulture), Albums - offset);
+            IEnumerable<string> albums = Enumerable.Range(offset, count).Select(id => $@"{{""id"":{id},""album"":""{id}""}}");
+            return $@"{{""result"":{{""count"":{Albums},""albums_loop"":[{string.Join(',', albums)}]}}}}";
+        };
+
+        ArtistDetail detail = await this._control.GetArtistAlbumsAsync("album_id:3", 190, 50, CancellationToken.None);
+
+        Assert.Equal(Enumerable.Range(191, 50).Select(id => $"album_id:{id}"), detail.Albums.Items.Select(album => album.Ref));
+        Assert.Equal(Albums - 1, detail.Albums.Total);
     }
 
     /// <summary>
@@ -270,6 +307,68 @@ public sealed class LmsPlayerControlTests : IAsyncLifetime
         Assert.Equal(
             new string[][] { new string[] { "playlist", "delete", "2" }, new string[] { "playlist", "delete", "0" } },
             this._requests.Where(terms => terms[0] == "playlist"));
+    }
+
+    /// <summary>
+    /// A track that ends while the queue is cleared goes too: only the one playing at the end stays
+    /// </summary>
+    [Fact]
+    public async Task ClearingDeletesTheTrackThatEndsMeanwhile()
+    {
+        this._answers["status"] = terms =>
+        {
+            int current = this._requests.Any(sent => sent.SequenceEqual(["playlist", "delete", "3"])) ? 2 : 1;
+            return $@"{{""result"":{{""playlist_tracks"":4,""playlist_cur_index"":{current}}}}}";
+        };
+
+        await this._control.ExecuteAsync(Studio, new PlayerCommand.ClearQueue(), CancellationToken.None);
+
+        Assert.Equal(
+            new string[][]
+            {
+                new string[] { "playlist", "delete", "3" }, new string[] { "playlist", "delete", "1" },
+                new string[] { "playlist", "delete", "0" },
+            },
+            this._requests.Where(terms => terms[0] == "playlist"));
+    }
+
+    /// <summary>
+    /// The radio stays as last read while LMS does not tell its source
+    /// </summary>
+    [Fact]
+    public async Task TheRadioStaysOnWhenItsSourceIsNotRead()
+    {
+        this._answers["playerpref"] = _ => Fixture.Text("JsonRpc/dontstopthemusic_provider.json");
+        using IDisposable follow = this._control.Follow(Studio);
+        await UntilAsync(() => this._control.Snapshot(Studio)?.Player.Radio == RadioState.On);
+
+        // The favorite of the track after is read once the source of the radio was
+        this._answers["playerpref"] = _ => null;
+        this._answers["favorites"] = _ => @"{""result"":{""exists"":1}}";
+        this._cometd.Push("00000001", "Cometd/playerstatus_event.json", "Cometd/favorites_event.json");
+        await UntilAsync(() => this._control.Snapshot(Studio)?.NowPlaying?.Favorite == true);
+
+        Assert.Equal(RadioState.On, this._control.Snapshot(Studio)!.Player.Radio);
+    }
+
+    /// <summary>
+    /// A volume taken on the device goes to LMS, which sends it back; the failure of one not taken ends with the next
+    /// one taken
+    /// </summary>
+    [Fact]
+    public async Task AVolumeOfTheDeviceGoesToLms()
+    {
+        Assert.Equal(1, this._studio.Send(1));
+        await UntilAsync(() => this._requests.Any(terms => terms.SequenceEqual(["mixer", "volume", "1"])));
+        Assert.Null(this._studio.Failure.Current.Value);
+
+        this._answers["mixer"] = _ => null;
+        Assert.Equal(2, this._studio.Send(2));
+        await UntilAsync(() => this._studio.Failure.Current.Value == "lms_volume_not_sent");
+
+        this._answers.Clear();
+        Assert.Equal(1, this._studio.Send(1));
+        await UntilAsync(() => this._studio.Failure.Current.Value is null);
     }
 
     #endregion

@@ -217,16 +217,19 @@ internal sealed class LmsLibrary
     /// <param name="cancellationToken">Stops the queries</param>
     /// <returns>The artist and its albums</returns>
     /// <exception cref="ControlException">No such artist: <see cref="ControlErrorKind.NotFound"/></exception>
-    public Task<ArtistDetail> GetArtistAsync(string artistRef, int offset, int count, CancellationToken cancellationToken)
+    public async Task<ArtistDetail> GetArtistAsync(
+        string artistRef, int offset, int count, CancellationToken cancellationToken)
     {
         LibraryRef artist = LmsLibraryRef.Parse(artistRef, LmsLibraryRef.Artist);
-        return this.ArtistAsync(artist.Term, new string[] { artist.Term }, offset, count, cancellationToken);
+        return new ArtistDetail(
+            await this.ArtistAsync(artist.Term, cancellationToken),
+            await this.AlbumsAsync(new string[] { artist.Term }, offset, count, cancellationToken));
     }
 
     /// <summary>
     /// The artist of an album with a page of its other albums, by title, those it is the album artist of and that are
-    /// not compilations, read from the first. Without the unified list of artists LMS counts the artists of the tracks as
-    /// album artists, and the albums of Various Artists are the compilations.
+    /// not compilations, read whole to leave the album out. Without the unified list of artists LMS counts the artists
+    /// of the tracks as album artists, and the albums of Various Artists are the compilations.
     /// </summary>
     /// <param name="albumRef">The reference of the album</param>
     /// <param name="offset">The index of the first album of the page, among the others</param>
@@ -237,13 +240,14 @@ internal sealed class LmsLibrary
     public async Task<ArtistDetail> GetArtistAlbumsAsync(string albumRef, int offset, int count, CancellationToken cancellationToken)
     {
         LibraryRef album = LmsLibraryRef.Parse(albumRef, LmsLibraryRef.Album);
-        LmsAlbumList found = await this._calls.CallAsync(token => this._calls.Rpc.GetAlbumsAsync(0, 1, new string[] { album.Term }, AlbumTags, token), cancellationToken);
-        LmsAlbum first = found.Albums?.FirstOrDefault() ?? throw new ControlException(ControlErrorKind.NotFound, $"unknown album {albumRef}");
+        LmsAlbum first = await this.FirstAlbumAsync(album, cancellationToken);
         string artist = LibraryRef.TermOf(LmsLibraryRef.Artist, first.ArtistId)
                         ?? throw LibraryLists.NoArtist(albumRef);
-        ArtistDetail detail = await this.ArtistAsync(
-            artist, new string[] { artist, "role_id:ALBUMARTIST", "compilation:0", "sort:album" }, 0, offset + count + 1, cancellationToken);
-        return detail.Without(album.Term, offset, count);
+        Artist known = await this.ArtistAsync(artist, cancellationToken);
+        string[] filters = { artist, "role_id:ALBUMARTIST", "compilation:0", "sort:album" };
+        IReadOnlyList<Album> albums = await LibraryLists.AllAsync(
+            (index, size) => this.AlbumsAsync(filters, index, size, cancellationToken));
+        return new ArtistDetail(known, new Page<Album>(0, albums.Count, albums)).Without(album.Term, offset, count);
     }
 
     /// <summary>
@@ -258,8 +262,7 @@ internal sealed class LmsLibrary
     public async Task<AlbumDetail> GetAlbumAsync(string albumRef, int offset, int count, CancellationToken cancellationToken)
     {
         LibraryRef album = LmsLibraryRef.Parse(albumRef, LmsLibraryRef.Album);
-        LmsAlbumList found = await this._calls.CallAsync(token => this._calls.Rpc.GetAlbumsAsync(0, 1, new string[] { album.Term }, AlbumTags, token), cancellationToken);
-        LmsAlbum first = found.Albums?.FirstOrDefault() ?? throw new ControlException(ControlErrorKind.NotFound, $"unknown album {albumRef}");
+        LmsAlbum first = await this.FirstAlbumAsync(album, cancellationToken);
         if (first.Id is not null)
             await this._formats.GetAsync(first.Id, cancellationToken);
         return new AlbumDetail(
@@ -279,18 +282,8 @@ internal sealed class LmsLibrary
     public async Task<AlbumInfo> GetAlbumInfoAsync(string albumRef, CancellationToken cancellationToken)
     {
         LibraryRef album = LmsLibraryRef.Parse(albumRef, LmsLibraryRef.Album);
-        LmsAlbumList found = await this._calls.CallAsync(token => this._calls.Rpc.GetAlbumsAsync(0, 1, new string[] { album.Term }, AlbumTags, token), cancellationToken);
-        LmsAlbum first = found.Albums?.FirstOrDefault() ?? throw new ControlException(ControlErrorKind.NotFound, $"unknown album {albumRef}");
-        List<LmsTrack> tracks = new List<LmsTrack>();
-        LmsTrackList page;
-
-        do
-        {
-            page = await this._calls.CallAsync(
-                token => this._calls.Rpc.GetTracksAsync(tracks.Count, LmsCalls.MaxPage, new string[] { album.Term }, InfoTags, token), cancellationToken);
-            tracks.AddRange(page.Tracks ?? Array.Empty<LmsTrack>());
-        }
-        while (page.Tracks is not null && page.Tracks.Count > 0 && tracks.Count < (page.Count ?? 0));
+        LmsAlbum first = await this.FirstAlbumAsync(album, cancellationToken);
+        IReadOnlyList<LmsTrack> tracks = await this.AllTracksAsync([album.Term], InfoTags, cancellationToken);
 
         int? discs = null;
         if (int.TryParse(tracks.FirstOrDefault()?.DiscCount, NumberStyles.None, CultureInfo.InvariantCulture, out int parsedDiscs) && parsedDiscs > 0)
@@ -553,20 +546,52 @@ internal sealed class LmsLibrary
     #region Private methods
 
     /// <summary>
-    /// An artist with a page of the albums <paramref name="filters"/> select
+    /// An album of the library
+    /// </summary>
+    /// <param name="album">The reference of the album</param>
+    /// <param name="cancellationToken">Stops the query</param>
+    /// <returns>The album</returns>
+    /// <exception cref="ControlException">No such album: <see cref="ControlErrorKind.NotFound"/></exception>
+    private async Task<LmsAlbum> FirstAlbumAsync(LibraryRef album, CancellationToken cancellationToken)
+    {
+        LmsAlbumList found = await this._calls.CallAsync(
+            token => this._calls.Rpc.GetAlbumsAsync(0, 1, [album.Term], AlbumTags, token), cancellationToken);
+        return found.Albums?.FirstOrDefault()
+            ?? throw new ControlException(ControlErrorKind.NotFound, $"unknown album {album.Term}");
+    }
+
+    /// <summary>
+    /// All the tracks <paramref name="filters"/> select
+    /// </summary>
+    /// <param name="filters">The filters of the tracks</param>
+    /// <param name="tags">The fields of the tracks</param>
+    /// <param name="cancellationToken">Stops the queries</param>
+    /// <returns>The tracks</returns>
+    private Task<IReadOnlyList<LmsTrack>> AllTracksAsync(
+        IReadOnlyList<string> filters, string tags, CancellationToken cancellationToken)
+    {
+        return LibraryLists.AllAsync(async (index, size) =>
+        {
+            LmsTrackList list = await this._calls.CallAsync(
+                token => this._calls.Rpc.GetTracksAsync(
+                    index, Math.Min(size, LmsCalls.MaxPage), filters, tags, token),
+                cancellationToken);
+            return new Page<LmsTrack>(index, list.Count ?? 0, list.Tracks ?? Array.Empty<LmsTrack>());
+        });
+    }
+
+    /// <summary>
+    /// An artist of the library
     /// </summary>
     /// <param name="artist">The term of the artist</param>
-    /// <param name="filters">The filters of the albums</param>
-    /// <param name="offset">The index of the first album of the page</param>
-    /// <param name="count">The albums of the page at most</param>
-    /// <param name="cancellationToken">Stops the queries</param>
-    /// <returns>The artist and its albums</returns>
+    /// <param name="cancellationToken">Stops the query</param>
+    /// <returns>The artist</returns>
     /// <exception cref="ControlException">No such artist: <see cref="ControlErrorKind.NotFound"/></exception>
-    private async Task<ArtistDetail> ArtistAsync(string artist, IReadOnlyList<string> filters, int offset, int count, CancellationToken cancellationToken)
+    private async Task<Artist> ArtistAsync(string artist, CancellationToken cancellationToken)
     {
         LmsArtistList found = await this._calls.CallAsync(token => this._calls.Rpc.GetArtistsAsync(0, 1, new string[] { artist }, token), cancellationToken);
         LmsArtist first = found.Artists?.FirstOrDefault() ?? throw new ControlException(ControlErrorKind.NotFound, $"unknown artist {artist}");
-        return new ArtistDetail(ArtistOf(first), await this.AlbumsAsync(filters, offset, count, cancellationToken));
+        return ArtistOf(first);
     }
 
     /// <summary>
@@ -625,33 +650,15 @@ internal sealed class LmsLibrary
             LmsLibraryRef.Artist => new string[] { item.Term, "sort:albumtrack" },
             _ => new string[] { item.Term },
         };
-        List<string> urls = new List<string>();
-        int read = 0;
-        int total;
-        do
-        {
-            IReadOnlyList<LmsTrack>? tracks;
-            if (item.Key == LmsLibraryRef.Playlist)
+        IReadOnlyList<LmsTrack> tracks = item.Key == LmsLibraryRef.Playlist
+            ? await LibraryLists.AllAsync(async (index, size) =>
             {
-                LmsPlaylistTrackList list = await this._calls.Rpc.GetPlaylistTracksAsync(item.Id, read, LmsCalls.MaxPage, UrlTags, cancellationToken);
-                total = list.Count ?? 0;
-                tracks = list.Tracks;
-            }
-            else
-            {
-                LmsTrackList list = await this._calls.Rpc.GetTracksAsync(read, LmsCalls.MaxPage, filters, UrlTags, cancellationToken);
-                total = list.Count ?? 0;
-                tracks = list.Tracks;
-            }
-
-            if (tracks is null || tracks.Count == 0)
-                break;
-            read += tracks.Count;
-            urls.AddRange(tracks.Select(track => track.Url).OfType<string>());
-        }
-        while (read < total);
-
-        return urls;
+                LmsPlaylistTrackList list = await this._calls.Rpc.GetPlaylistTracksAsync(
+                    item.Id, index, Math.Min(size, LmsCalls.MaxPage), UrlTags, cancellationToken);
+                return new Page<LmsTrack>(index, list.Count ?? 0, list.Tracks ?? Array.Empty<LmsTrack>());
+            })
+            : await this.AllTracksAsync(filters, UrlTags, cancellationToken);
+        return [.. tracks.Select(track => track.Url).OfType<string>()];
     }
 
     /// <summary>

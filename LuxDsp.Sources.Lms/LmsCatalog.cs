@@ -129,17 +129,9 @@ internal sealed partial class LmsCatalog
     public async Task<Page<Album>> GetFavoriteAlbumsAsync(string playerId, int offset, int count, CancellationToken cancellationToken)
     {
         LmsMenuRef favorites = new LmsMenuRef(LmsMenuRef.Favorites, null);
-        List<Album> albums = new List<Album>();
-        Page<CatalogItem> read;
-        int index = 0;
-        do
-        {
-            read = await this.CatalogAsync(playerId, favorites, false, index, LmsCalls.MaxPage, cancellationToken);
-            albums.AddRange(read.Items.Select(item => item.Album).OfType<Album>());
-            index += LmsCalls.MaxPage;
-        }
-        while (index < read.Total);
-
+        IReadOnlyList<CatalogItem?> items = await LibraryLists.AllAsync(
+            (index, size) => this.EntriesAsync(playerId, favorites, false, index, size, cancellationToken));
+        List<Album> albums = [.. items.Select(item => item?.Album).OfType<Album>()];
         return new Page<Album>(offset, albums.Count, albums.Skip(Math.Max(0, offset)).Take(Math.Max(0, count)).ToList());
     }
 
@@ -449,19 +441,33 @@ internal sealed partial class LmsCatalog
     private async Task<Page<CatalogItem>> CatalogAsync(
         string playerId, LmsMenuRef level, bool radio, int offset, int count, CancellationToken cancellationToken)
     {
+        Page<CatalogItem?> entries = await this.EntriesAsync(playerId, level, radio, offset, count, cancellationToken);
+        return new Page<CatalogItem>(offset, entries.Total, entries.Items.OfType<CatalogItem>().ToList());
+    }
+
+    /// <summary>
+    /// A page of the entries of the level <paramref name="level"/> of a menu, each as an item of a catalog
+    /// </summary>
+    /// <param name="playerId">The id of the player the menu is read for</param>
+    /// <param name="level">The level of the menu</param>
+    /// <param name="radio">Whether the menu is a catalog of internet radio</param>
+    /// <param name="offset">The index of the first entry of the page</param>
+    /// <param name="count">The entries of the page at most</param>
+    /// <param name="cancellationToken">Stops the reading</param>
+    /// <returns>The page, with <see langword="null"/> for an entry that is no item of a catalog</returns>
+    private async Task<Page<CatalogItem?>> EntriesAsync(
+        string playerId, LmsMenuRef level, bool radio, int offset, int count, CancellationToken cancellationToken)
+    {
         List<string> menuParameters = new List<string>(level.Selection);
         menuParameters.Add("want_url:1");
         LmsMenuLevel read = await this._calls.CallAsync(
             token => this._calls.Rpc.GetMenuAsync(playerId, level.Menu, menuParameters, offset, Math.Clamp(count, 0, LmsCalls.MaxPage), token), cancellationToken);
 
-        List<Task<CatalogItem?>> mapping = new List<Task<CatalogItem?>>();
-        foreach (LmsMenuItem item in read.Items ?? Array.Empty<LmsMenuItem>())
-        {
-            if (item.Id is not null)
-                mapping.Add(this.CatalogItemOfAsync(level, item, radio, cancellationToken));
-        }
-        CatalogItem?[] items = await Task.WhenAll(mapping);
-        return new Page<CatalogItem>(offset, read.Count ?? 0, items.OfType<CatalogItem>().ToList());
+        CatalogItem?[] items = await Task.WhenAll((read.Items ?? Array.Empty<LmsMenuItem>()).Select(item =>
+            item.Id is null
+                ? Task.FromResult<CatalogItem?>(null)
+                : this.CatalogItemOfAsync(level, item, radio, cancellationToken)));
+        return new Page<CatalogItem?>(offset, read.Count ?? 0, items);
     }
 
     /// <summary>
