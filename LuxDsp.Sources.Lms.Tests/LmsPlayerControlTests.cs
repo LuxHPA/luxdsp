@@ -235,34 +235,27 @@ public sealed class LmsPlayerControlTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// A queue saved and a playlist renamed leave alone the playlist whose file has the name, and a playlist takes a
-    /// name of its own file
+    /// The name of the file of another playlist is taken, for a new one and for a renamed one, and a playlist keeps a
+    /// name of its own file. LMS tries each name once, and the operation that follows tries it no more.
     /// </summary>
     [Fact]
     public async Task ThePlaylistWithTheFileOfANameStays()
     {
-        PlayerCommand save = new PlayerCommand.SaveQueue("Rock/Pop");
-        PlaylistEdit rename = new PlaylistEdit.Rename("Rock/Pop") { PlaylistRef = "playlist_id:12" };
-        ControlException saving = await Assert.ThrowsAsync<ControlException>(
-            () => this._control.ExecuteAsync(Studio, save, CancellationToken.None));
-        ControlException renaming = await Assert.ThrowsAsync<ControlException>(
-            () => this._control.EditPlaylistAsync(rename, CancellationToken.None));
-        Assert.Equal(ControlErrorKind.PlaylistExists, saving.Kind);
-        Assert.Equal(ControlErrorKind.PlaylistExists, renaming.Kind);
-        Assert.DoesNotContain(this._requests, IsWrite);
+        foreach (string? renamed in new string?[] { null, "playlist_id:12" })
+        {
+            ControlException taken = await Assert.ThrowsAsync<ControlException>(
+                () => this._control.CheckPlaylistNameAsync("Rock/Pop", renamed, CancellationToken.None));
+            Assert.Equal(ControlErrorKind.PlaylistExists, taken.Kind);
+        }
+        await this._control.CheckPlaylistNameAsync("Rock/Pop", "playlist_id:11", CancellationToken.None);
+        Assert.Equal(3, this._requests.Count(IsTry));
 
         await this._control.ExecuteAsync(Studio, new PlayerCommand.SaveQueue("New"), CancellationToken.None);
-        await this._control.EditPlaylistAsync(rename with { PlaylistRef = "playlist_id:11" }, CancellationToken.None);
-        Assert.Equal(
-            new string[][]
-            {
-                new string[] { "playlist", "save", "New" },
-                new string[] { "playlists", "rename", "playlist_id:11", "newname:Rock/Pop" },
-            },
-            this._requests.Where(IsWrite));
+        PlaylistEdit rename = new PlaylistEdit.Rename("Rock/Pop") { PlaylistRef = "playlist_id:11" };
+        await this._control.EditPlaylistAsync(rename, CancellationToken.None);
+        Assert.Equal(3, this._requests.Count(IsTry));
 
-        static bool IsWrite(string[] terms) =>
-            terms is ["playlist", "save", ..] || (terms is ["playlists", "rename", ..] && !terms.Contains("dry_run:1"));
+        static bool IsTry(string[] terms) => terms.Contains("dry_run:1");
     }
 
     /// <summary>

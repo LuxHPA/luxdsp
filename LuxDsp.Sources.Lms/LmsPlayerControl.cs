@@ -505,6 +505,12 @@ public sealed partial class LmsPlayerControl : IPlayerControl
     }
 
     /// <inheritdoc/>
+    public Task CheckPlaylistNameAsync(string name, string? renamedRef, CancellationToken cancellationToken)
+    {
+        return this._library.CheckPlaylistNameAsync(name, renamedRef, cancellationToken);
+    }
+
+    /// <inheritdoc/>
     /// <remarks>LMS answers a name already taken with the playlist that has it, which stays as it is</remarks>
     public Task<Playlist> CreatePlaylistAsync(string name, CancellationToken cancellationToken)
     {
@@ -653,7 +659,6 @@ public sealed partial class LmsPlayerControl : IPlayerControl
                     await rpc.DeleteFromQueueAsync(playerId, index, cancellationToken);
                 break;
             case PlayerCommand.SaveQueue save:
-                await this._library.CheckFreeAsync(save.Name, null, cancellationToken);
                 await rpc.SaveQueueAsync(playerId, save.Name, cancellationToken);
                 break;
             case PlayerCommand.AddFavorite:

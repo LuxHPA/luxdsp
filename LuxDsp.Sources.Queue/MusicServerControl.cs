@@ -227,6 +227,11 @@ public abstract partial class MusicServerControl : QueueControl, IPlayerControl
         this.Library.GetGenresAsync(offset, count, null, text, cancellationToken);
 
     /// <inheritdoc/>
+    public virtual Task CheckPlaylistNameAsync(
+        string name, string? renamedRef, CancellationToken cancellationToken) =>
+        LibraryLists.CheckFreeAsync(this, name, renamedRef, cancellationToken);
+
+    /// <inheritdoc/>
     public Task<Playlist> CreatePlaylistAsync(string name, CancellationToken cancellationToken) =>
         this.Library.CreatePlaylistAsync(name, [], cancellationToken);
 

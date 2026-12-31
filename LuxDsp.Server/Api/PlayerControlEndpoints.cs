@@ -98,7 +98,7 @@ public static class PlayerControlEndpoints
             IPlayerControl control = Active(sources);
             PlayerCommand command = (await ApiJson.ReadAsync(http, ApiJsonContext.Relaxed.PlayerCommand)).ToDomain();
             if (command is PlayerCommand.SaveQueue save)
-                await LibraryLists.CheckFreeAsync(control, save.Name, null, http.RequestAborted);
+                await control.CheckPlaylistNameAsync(save.Name, null, http.RequestAborted);
             await control.ExecuteAsync(id, command, http.RequestAborted);
             return TypedResults.NoContent();
         });
@@ -358,7 +358,7 @@ public static class PlayerControlEndpoints
             if (string.IsNullOrWhiteSpace(playlist.Name))
                 throw ApiError.BadField("name");
             string name = playlist.Name.Trim();
-            await LibraryLists.CheckFreeAsync(control, name, null, http.RequestAborted);
+            await control.CheckPlaylistNameAsync(name, null, http.RequestAborted);
             return TypedResults.Json((await control.CreatePlaylistAsync(name, http.RequestAborted)).ToModel(), ApiJsonContext.Relaxed.Playlist);
         });
 
@@ -367,7 +367,7 @@ public static class PlayerControlEndpoints
             IPlayerControl control = Active(sources);
             PlaylistEdit edit = (await ApiJson.ReadAsync(http, ApiJsonContext.Relaxed.PlaylistEdit)).ToDomain(id);
             if (edit is PlaylistEdit.Rename rename)
-                await LibraryLists.CheckFreeAsync(control, rename.Name, id, http.RequestAborted);
+                await control.CheckPlaylistNameAsync(rename.Name, id, http.RequestAborted);
             await control.EditPlaylistAsync(edit, http.RequestAborted);
             return TypedResults.NoContent();
         });

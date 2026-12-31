@@ -334,6 +334,17 @@ public interface IMusicLibrary
     Task<Page<Genre>> SearchGenresAsync(string playerId, string text, int offset, int count, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Refuses a name another saved playlist has, before a playlist is created, renamed or saved from a queue with it
+    /// </summary>
+    /// <param name="name">The name</param>
+    /// <param name="renamedRef">
+    /// The reference of the playlist that takes the name; <see langword="null"/> for a new one
+    /// </param>
+    /// <param name="cancellationToken">Cancels the requests</param>
+    /// <exception cref="ControlException">The name is taken: <see cref="ControlErrorKind.PlaylistExists"/></exception>
+    Task CheckPlaylistNameAsync(string name, string? renamedRef, CancellationToken cancellationToken);
+
+    /// <summary>
     /// Creates an empty saved playlist
     /// </summary>
     /// <param name="name">The name, which no other playlist has</param>

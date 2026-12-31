@@ -159,12 +159,32 @@ public static class LibraryLists
     /// </param>
     /// <param name="cancellationToken">Cancels the requests</param>
     /// <exception cref="ControlException">The name is taken: <see cref="ControlErrorKind.PlaylistExists"/></exception>
-    public static async Task CheckFreeAsync(
-        IMusicLibrary library, string name, string? renamedRef, CancellationToken cancellationToken)
+    public static Task CheckFreeAsync(
+        IMusicLibrary library, string name, string? renamedRef, CancellationToken cancellationToken) =>
+        CheckFreeAsync(
+            (offset, count) => library.GetPlaylistsAsync(offset, count, null, null, cancellationToken),
+            playlist => (playlist.Ref, playlist.Name),
+            name,
+            renamedRef);
+
+    /// <summary>
+    /// Refuses the name of another playlist, among those of a list
+    /// </summary>
+    /// <typeparam name="T">The playlists</typeparam>
+    /// <param name="read">Reads the page that begins at an index, with at most a number of playlists</param>
+    /// <param name="known">The reference and the name of a playlist</param>
+    /// <param name="name">The name</param>
+    /// <param name="renamedRef">
+    /// The reference of the playlist that takes the name; <see langword="null"/> for a new one
+    /// </param>
+    /// <exception cref="ControlException">The name is taken: <see cref="ControlErrorKind.PlaylistExists"/></exception>
+    public static async Task CheckFreeAsync<T>(
+        Func<int, int, Task<Page<T>>> read,
+        Func<T, (string Ref, string? Name)> known,
+        string name,
+        string? renamedRef)
     {
-        IReadOnlyList<Playlist> playlists = await AllAsync(
-            (offset, count) => library.GetPlaylistsAsync(offset, count, null, null, cancellationToken));
-        if (playlists.Any(playlist => playlist.Name == name && playlist.Ref != renamedRef))
+        if ((await AllAsync(read)).Select(known).Any(other => other.Name == name && other.Ref != renamedRef))
             throw PlaylistExists(name);
     }
 

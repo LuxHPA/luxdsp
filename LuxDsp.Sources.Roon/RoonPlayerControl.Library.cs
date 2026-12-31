@@ -374,6 +374,10 @@ public sealed partial class RoonPlayerControl
     }
 
     /// <inheritdoc/>
+    public Task CheckPlaylistNameAsync(string name, string? renamedRef, CancellationToken cancellationToken) =>
+        LibraryLists.CheckFreeAsync(this, name, renamedRef, cancellationToken);
+
+    /// <inheritdoc/>
     /// <remarks>The playlist belongs to the profile of the settings; a name already used by another playlist is refused</remarks>
     public Task<Playlist> CreatePlaylistAsync(string name, CancellationToken cancellationToken) =>
         this.CallAsync(async (session, token) =>

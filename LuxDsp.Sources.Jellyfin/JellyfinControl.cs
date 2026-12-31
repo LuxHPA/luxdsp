@@ -98,6 +98,11 @@ internal sealed class JellyfinControl : MusicServerControl
     #region Public methods
 
     /// <inheritdoc/>
+    public override Task CheckPlaylistNameAsync(
+        string name, string? renamedRef, CancellationToken cancellationToken) =>
+        this._library.CheckPlaylistNameAsync(name, renamedRef, cancellationToken);
+
+    /// <inheritdoc/>
     public override Task<ControlImage> GetImageAsync(string key, int pixels, CancellationToken cancellationToken)
     {
         string[] image = TextKey.TextOf(key)?.Split('/') ?? [];

@@ -195,6 +195,23 @@ internal sealed class JellyfinLibrary : IServerLibrary
             offset, page.Total, [.. page.Items.Select((playlist, index) => PlaylistOf(playlist, editable[index]))]);
     }
 
+    /// <summary>
+    /// Refuses the name of another playlist, without the rights on each, which take a request
+    /// </summary>
+    /// <param name="name">The name</param>
+    /// <param name="renamedRef">
+    /// The reference of the playlist that takes the name; <see langword="null"/> for a new one
+    /// </param>
+    /// <param name="cancellationToken">Stops the requests</param>
+    /// <exception cref="ControlException">The name is taken: <see cref="ControlErrorKind.PlaylistExists"/></exception>
+    public Task CheckPlaylistNameAsync(string name, string? renamedRef, CancellationToken cancellationToken) =>
+        LibraryLists.CheckFreeAsync(
+            (offset, count) => this._lists.ReadAsync(
+                s_playlists with { Extra = null }, offset, count, cancellationToken),
+            playlist => (new LibraryRef(LibraryKeys.Playlist, playlist.Id).Term, playlist.Name),
+            name,
+            renamedRef);
+
     /// <inheritdoc/>
     public Task<IReadOnlyList<IndexLetter>> GetArtistIndexAsync(
         LibrarySort? sort, CancellationToken cancellationToken) =>
