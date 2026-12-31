@@ -24,7 +24,8 @@ internal sealed class PcmFileHeader
     private const uint Unknown = uint.MaxValue;
 
     /// <summary>
-    /// The smallest of the lengths that stand for an unknown one: SoX writes this, LAME <c>7FFFFFFF</c>
+    /// The smallest of the lengths that stand for an unknown one: SoX writes this, rounded down to whole
+    /// sample frames, LAME <c>7FFFFFFF</c>
     /// </summary>
     private const uint UnknownSox = 0x7fff_f000;
 
@@ -138,12 +139,16 @@ internal sealed class PcmFileHeader
                     return new PcmFileHeader(form, format, size >= before && size != Unknown ? size - before : null);
                 }
 
+                PcmFileHeader open = new PcmFileHeader(form, format, null);
+                uint frameBytes = (uint)Math.Max(open.FrameBytes, 1);
+                uint unknownFrames = UnknownSox / frameBytes;
                 ulong bytes = rf64 && size == Unknown ? longBytes : size;
-                if (bytes is not (Unknown or UnknownSox or int.MaxValue) && (bytes != 0 || riffBytes != 0))
+                if (bytes is not (Unknown or int.MaxValue)
+                    && bytes != unknownFrames * (ulong)frameBytes
+                    && (bytes != 0 || riffBytes != 0))
                     return new PcmFileHeader(form, format, bytes);
 
-                PcmFileHeader open = new PcmFileHeader(form, format, null);
-                return factFrames is 0 or >= UnknownSox
+                return factFrames is 0 or >= UnknownSox || factFrames == unknownFrames
                     ? open
                     : new PcmFileHeader(form, format, factFrames * (ulong)open.FrameBytes);
             }

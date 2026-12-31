@@ -48,14 +48,19 @@ public sealed class PcmFileHeaderTests
             6000);
 
     /// <summary>
-    /// A WAV file that does not tell its length still does not
+    /// A WAV file that does not tell its length still does not, also when it says so in whole frames
     /// </summary>
-    [Fact]
-    public Task AWaveFileOfUnknownLengthStaysSo() =>
+    /// <param name="size">The length of its samples</param>
+    /// <param name="frames">The frames of its samples</param>
+    [Theory]
+    [InlineData(uint.MaxValue, uint.MaxValue)]
+    [InlineData(0x7fff_effc, 0x1555_52aa)]
+    public Task AWaveFileOfUnknownLengthStaysSo(uint size, uint frames) =>
         AssertAfterAsync(
             [
-                .. "RIFF"u8, 0xff, 0xff, 0xff, 0xff, .. "WAVE"u8,
-                .. s_waveFormat, .. "data"u8, 0xff, 0xff, 0xff, 0xff,
+                .. "RIFF"u8, 0xff, 0xff, 0xff, 0xff, .. "WAVE"u8, .. s_waveFormat,
+                .. "fact"u8, 4, 0, 0, 0, .. BitConverter.GetBytes(frames),
+                .. "data"u8, .. BitConverter.GetBytes(size),
             ],
             null);
 
