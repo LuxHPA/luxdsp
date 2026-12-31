@@ -21,24 +21,14 @@ public sealed class OpenSubsonicSourceProvider : MusicServerProvider<OpenSubsoni
 
     #endregion
 
-    #region Fields
-
-    /// <summary>
-    /// The log of the controls
-    /// </summary>
-    private readonly ILogger _logger;
-
-    #endregion
-
     #region Constructor
 
     /// <summary>
     /// Creates the provider
     /// </summary>
     /// <param name="logger">The log of the controls</param>
-    public OpenSubsonicSourceProvider(ILogger logger)
+    public OpenSubsonicSourceProvider(ILogger logger) : base(logger)
     {
-        this._logger = logger;
     }
 
     #endregion
@@ -66,13 +56,12 @@ public sealed class OpenSubsonicSourceProvider : MusicServerProvider<OpenSubsoni
     #region Protected methods
 
     /// <inheritdoc/>
-    protected override MusicServerControl StartControl(OpenSubsonicSourceSettings settings) =>
-        new OpenSubsonicControl(settings, this._logger);
+    protected override MusicServerControl StartControl(OpenSubsonicSourceSettings settings, ILogger logger) =>
+        new OpenSubsonicControl(settings, logger);
 
     /// <inheritdoc/>
-    protected override string? ServerProblem(OpenSubsonicSourceSettings settings) =>
-        ServerAddress.Problem(settings.Address, settings.AcceptedCertificate)
-        ?? settings.Credentials.Problem(this.Name, basic: false);
+    protected override string? AccessProblem(OpenSubsonicSourceSettings settings) =>
+        settings.Credentials.Problem(this.Name, basic: false);
 
     #endregion
 

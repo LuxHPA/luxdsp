@@ -24,11 +24,6 @@ public sealed class PlexSourceProvider : MusicServerProvider<PlexSourceSettings>
     #region Fields
 
     /// <summary>
-    /// The log of the controls
-    /// </summary>
-    private readonly ILogger _logger;
-
-    /// <summary>
     /// The addresses of plex.tv
     /// </summary>
     private readonly PlexTvAddresses _plexTv;
@@ -50,9 +45,8 @@ public sealed class PlexSourceProvider : MusicServerProvider<PlexSourceSettings>
     /// </summary>
     /// <param name="logger">The log of the controls</param>
     /// <param name="plexTv">The addresses of plex.tv</param>
-    internal PlexSourceProvider(ILogger logger, PlexTvAddresses plexTv)
+    internal PlexSourceProvider(ILogger logger, PlexTvAddresses plexTv) : base(logger)
     {
-        this._logger = logger;
         this._plexTv = plexTv;
     }
 
@@ -61,18 +55,18 @@ public sealed class PlexSourceProvider : MusicServerProvider<PlexSourceSettings>
     #region Protected methods
 
     /// <inheritdoc/>
-    protected override MusicServerControl StartControl(PlexSourceSettings settings) =>
-        new PlexControl(settings, this._plexTv, this._logger);
+    protected override MusicServerControl StartControl(PlexSourceSettings settings, ILogger logger) =>
+        new PlexControl(settings, this._plexTv, logger);
 
     /// <inheritdoc/>
-    protected override string? ServerProblem(PlexSourceSettings settings)
+    protected override string? AccessProblem(PlexSourceSettings settings)
     {
         if (settings.Server.Id.Length == 0 || settings.Server.ClientId.Length == 0)
             return "source.server must have the ids of the server and of LuxDSP";
         if (settings.Login.AccountToken.Length == 0 || settings.Login.ServerToken.Length == 0)
             return "source.login must have the tokens of the account and of the server";
 
-        return ServerAddress.Problem(settings.Server.Address, settings.Server.AcceptedCertificate);
+        return null;
     }
 
     #endregion

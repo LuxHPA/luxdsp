@@ -801,7 +801,7 @@ internal sealed class LmsLibrary
 
     /// <summary>
     /// The codec of a content type of LMS, as its <c>types.conf</c> names it: <c>flc</c> is FLAC, <c>alc</c> ALAC and
-    /// <c>mp4</c>, which LMS keeps apart from the lossless <c>alc</c>, AAC; the other types are their names
+    /// <c>mp4</c>, which LMS keeps apart from the lossless <c>alc</c>, AAC; the other types are extensions of files
     /// </summary>
     /// <param name="type">The content type, from the tag <c>o</c></param>
     /// <returns>The codec; <see langword="null"/> without a type</returns>
@@ -818,8 +818,6 @@ internal sealed class LmsLibrary
                 return "FLAC";
             case "alc":
                 return "ALAC";
-            case "aif":
-                return "AIFF";
             case "mp4":
                 return "AAC";
             case "ops":
@@ -830,7 +828,7 @@ internal sealed class LmsLibrary
             case "wmap":
                 return "WMA";
             default:
-                return type.ToUpperInvariant();
+                return TrackFormat.NameOf(type);
         }
     }
 

@@ -43,16 +43,6 @@ internal sealed class PlexLibrary : IServerLibrary
     private const string InAlbum = "album.titleSort,album.year,album.id,track.absoluteIndex,id";
 
     /// <summary>
-    /// The most albums similar to another one
-    /// </summary>
-    private const int MaxSimilar = 50;
-
-    /// <summary>
-    /// The most tracks of a radio
-    /// </summary>
-    private const int MaxRadio = 200;
-
-    /// <summary>
     /// The items named in a request, whose ids go in its address
     /// </summary>
     public const int MaxIds = 500;
@@ -225,7 +215,7 @@ internal sealed class PlexLibrary : IServerLibrary
             LibrarySort.Added => ByAdded,
             _ => throw LibraryLists.NotSorted(sort),
         };
-        if (filter is not null && !IsSearched(filter))
+        if (filter is not null && !LibraryLists.IsSearched(filter))
             return new Page<Playlist>(offset, 0, []);
 
         return (await this._lists.ReadAsync(
@@ -323,7 +313,8 @@ internal sealed class PlexLibrary : IServerLibrary
             async () =>
             {
                 PlexItem album = await this.GetItemAsync(id, cancellationToken);
-                IReadOnlyList<PlexItem> near = await this.ReadNearestAsync(id, MaxSimilar, cancellationToken);
+                IReadOnlyList<PlexItem> near =
+                    await this.ReadNearestAsync(id, LibraryLists.MaxSimilar, cancellationToken);
                 // The page of the album already has the others of its artist
                 return [.. near.Where(other => other.ParentRatingKey != album.ParentRatingKey)];
             });
@@ -354,12 +345,7 @@ internal sealed class PlexLibrary : IServerLibrary
     /// <inheritdoc/>
     public Task<IReadOnlyList<AlbumFormat>> GetAlbumFormatsAsync(
         IReadOnlyList<string> albumRefs, CancellationToken cancellationToken) =>
-        this._formats.GetAsync(
-            [
-                .. albumRefs.Select(albumRef => new LibraryRef(
-                    LibraryKeys.Album, IdOf(LibraryRef.Parse(albumRef, LibraryKeys.Album)))),
-            ],
-            cancellationToken);
+        this._formats.GetAsync(LibraryKeys.ParseAlbums(albumRefs, IdOf), cancellationToken);
 
     /// <inheritdoc/>
     public async Task<GenreDetail> GetGenreAsync(
@@ -489,10 +475,10 @@ internal sealed class PlexLibrary : IServerLibrary
                 "playQueues", cancellationToken, new Parameter("type", "audio"), new Parameter("uri", station)),
             cancellationToken);
         if (others.All(other => other.RatingKey == id))
-            others = await this.ReadNearestAsync(id, MaxRadio, cancellationToken);
+            others = await this.ReadNearestAsync(id, LibraryLists.MaxRadio, cancellationToken);
         if (others.All(other => other.RatingKey == id))
-            others = await this._lists.PickTracksAsync(MaxRadio, cancellationToken);
-        return [track, .. others.Where(other => other.RatingKey != id).Take(MaxRadio)];
+            others = await this._lists.PickTracksAsync(LibraryLists.MaxRadio, cancellationToken);
+        return [track, .. others.Where(other => other.RatingKey != id).Take(LibraryLists.MaxRadio)];
     }
 
     /// <summary>
@@ -569,7 +555,7 @@ internal sealed class PlexLibrary : IServerLibrary
     private async Task<Page<PlexItem>> ReadAsync(
         int kind, string order, string? filter, int offset, int count, CancellationToken cancellationToken)
     {
-        if (filter is not null && !IsSearched(filter))
+        if (filter is not null && !LibraryLists.IsSearched(filter))
             return new Page<PlexItem>(offset, 0, []);
 
         PlexList list = filter is null ? new PlexList(kind, order) : new PlexList(kind, order, TitleOf(filter));
@@ -769,13 +755,6 @@ internal sealed class PlexLibrary : IServerLibrary
     /// <returns>The list</returns>
     private static PlexList FavoritesOf(int kind) =>
         new PlexList(kind, ByName, new Parameter("userRating", $"{FavoriteRating}"));
-
-    /// <summary>
-    /// Whether a text has something to search: the server finds everything for one without a letter or a digit
-    /// </summary>
-    /// <param name="text">The text</param>
-    /// <returns>Whether it has</returns>
-    private static bool IsSearched(string text) => text.Any(char.IsLetterOrDigit);
 
     /// <summary>
     /// The filter of the items with a text in the title. The server takes a comma for one text or the other.

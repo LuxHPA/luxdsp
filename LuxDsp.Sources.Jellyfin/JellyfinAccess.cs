@@ -131,9 +131,9 @@ public static class JellyfinAccess
             async token =>
             {
                 if (await client.ProblemAsync(token) is string problem)
-                    throw new ControlException(
-                        ControlErrorKind.Unavailable,
-                        "jellyfin_version_unsupported",
+                    throw ControlException.WithCode(
+                        JellyfinSourceProvider.SourceKind,
+                        "version_unsupported",
                         new NotSupportedException(problem));
 
                 return await ask(client, token);
@@ -178,7 +178,7 @@ public static class JellyfinAccess
             if (error.StatusCode != HttpStatusCode.Unauthorized)
                 throw;
 
-            throw new ControlException(ControlErrorKind.Unavailable, "jellyfin_quick_connect_off", error);
+            throw ControlException.WithCode(JellyfinSourceProvider.SourceKind, "quick_connect_off", error);
         }
     }
 

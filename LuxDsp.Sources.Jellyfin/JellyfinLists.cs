@@ -224,8 +224,7 @@ internal sealed class JellyfinLists
     public async Task<Page<JellyfinItem>> FindAsync(
         JellyfinList list, string text, int offset, int count, CancellationToken cancellationToken)
     {
-        // The server finds everything for a text without a letter or a digit
-        if (!text.Any(char.IsLetterOrDigit))
+        if (!LibraryLists.IsSearched(text))
             return new Page<JellyfinItem>(offset, 0, []);
 
         JellyfinList search = list.With("searchTerm", text);

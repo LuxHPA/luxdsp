@@ -58,5 +58,17 @@ public static class LibraryKeys
     public static LibraryRef ParseAdded(PlaylistEdit.AddTracks add) =>
         LibraryRef.Parse(add.Ref, Track, Album, Artist, Playlist);
 
+    /// <summary>
+    /// Reads the references of albums
+    /// </summary>
+    /// <param name="albumRefs">The texts of the references</param>
+    /// <param name="idOf">The id of an album, checked as the music server writes its ids</param>
+    /// <returns>
+    /// The references; the failure is the one of <see cref="LibraryRef.Parse"/> or of <paramref name="idOf"/>
+    /// </returns>
+    public static IReadOnlyList<LibraryRef> ParseAlbums(
+        IReadOnlyList<string> albumRefs, Func<LibraryRef, string> idOf) =>
+        [.. albumRefs.Select(albumRef => new LibraryRef(Album, idOf(LibraryRef.Parse(albumRef, Album))))];
+
     #endregion
 }

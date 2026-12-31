@@ -40,21 +40,16 @@ public sealed class PlexSourceSettingsRecords : MusicServerSettingsRecords<PlexS
     #region Protected methods
 
     /// <inheritdoc/>
-    protected override PlexSourceSettings Read(SqliteDataReader row, IReadOnlyList<MusicFolder> folders) =>
+    protected override PlexSourceSettings Read(
+        Uri address, string? acceptedCertificate, SqliteDataReader row, IReadOnlyList<MusicFolder> folders) =>
         new PlexSourceSettings(
-            new PlexServer(
-                new Uri(row.GetString(0)),
-                row.IsDBNull(1) ? null : row.GetString(1),
-                row.GetString(2),
-                this._clientId),
-            new PlexLogin(row.GetString(3), row.GetString(4)),
+            new PlexServer(address, acceptedCertificate, row.GetString(0), this._clientId),
+            new PlexLogin(row.GetString(1), row.GetString(2)),
             folders);
 
     /// <inheritdoc/>
-    protected override IReadOnlyList<object?> Values(PlexSourceSettings settings) =>
+    protected override IReadOnlyList<object?> AccessValues(PlexSourceSettings settings) =>
     [
-        settings.Server.Address.OriginalString,
-        settings.Server.AcceptedCertificate,
         settings.Server.Id,
         settings.Login.AccountToken,
         settings.Login.ServerToken,
@@ -71,8 +66,8 @@ public sealed class PlexSourceSettingsRecords : MusicServerSettingsRecords<PlexS
     protected override string Table => "plex_sources";
 
     /// <inheritdoc/>
-    protected override IReadOnlyList<string> Columns { get; } =
-        ["address", "accepted_certificate", "server_key", "account_token", "server_token"];
+    protected override IReadOnlyList<string> AccessColumns { get; } =
+        ["server_key", "account_token", "server_token"];
 
     #endregion
 }

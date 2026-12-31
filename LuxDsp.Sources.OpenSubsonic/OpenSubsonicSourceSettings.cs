@@ -29,5 +29,11 @@ public sealed record OpenSubsonicSourceSettings(
     /// <inheritdoc/>
     public override string Kind => OpenSubsonicSourceProvider.SourceKind;
 
+    /// <inheritdoc/>
+    public override Uri Address { get; } = Address;
+
+    /// <inheritdoc/>
+    public override string? AcceptedCertificate { get; } = AcceptedCertificate;
+
     #endregion
 }

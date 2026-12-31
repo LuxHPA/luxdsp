@@ -846,11 +846,24 @@ public sealed record TrackFormat(string? Codec, int? SampleRate, int? BitDepth)
         codec = codec?.ToUpperInvariant();
         bool dsd = codec?.StartsWith("DSD_", StringComparison.Ordinal) == true;
         if (dsd || codec?.StartsWith("PCM", StringComparison.Ordinal) == true)
-            codec = Path.GetExtension(path)?.TrimStart('.').ToUpperInvariant();
+            codec = NameOf(Path.GetExtension(path)?.TrimStart('.'));
         else if (codec?.StartsWith("WMA", StringComparison.Ordinal) == true)
             codec = "WMA";
         return dsd ? new TrackFormat(codec, sampleRate * 8, 1) : new TrackFormat(codec, sampleRate, bitDepth);
     }
+
+    /// <summary>
+    /// The name of the format of the files with an extension, one for all the extensions of the format
+    /// </summary>
+    /// <param name="extension">The extension, without the dot</param>
+    /// <returns>The name; <see langword="null"/> without an extension</returns>
+    public static string? NameOf(string? extension) => extension?.ToUpperInvariant() switch
+    {
+        "AIF" => "AIFF",
+        "WV" => "WAVPACK",
+        string name => name,
+        null => null,
+    };
 
     #endregion
 }

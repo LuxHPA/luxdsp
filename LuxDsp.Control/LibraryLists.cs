@@ -23,6 +23,16 @@ public static class LibraryLists
     /// </summary>
     private const int WholePage = 1000;
 
+    /// <summary>
+    /// The most tracks of a radio
+    /// </summary>
+    public const int MaxRadio = 200;
+
+    /// <summary>
+    /// The most albums similar to another one
+    /// </summary>
+    public const int MaxSimilar = 50;
+
     #endregion
 
     #region Public methods
@@ -187,6 +197,13 @@ public static class LibraryLists
         if ((await AllAsync(read)).Select(known).Any(other => other.Name == name && other.Ref != renamedRef))
             throw PlaylistExists(name);
     }
+
+    /// <summary>
+    /// Whether a text has something to search: a music server may find everything for one without a letter or a digit
+    /// </summary>
+    /// <param name="text">The text</param>
+    /// <returns>Whether it has</returns>
+    public static bool IsSearched(string text) => text.Any(char.IsLetterOrDigit);
 
     /// <summary>
     /// The failure of a name another playlist has

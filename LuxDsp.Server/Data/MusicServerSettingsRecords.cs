@@ -38,7 +38,19 @@ public abstract class MusicServerSettingsRecords<TSettings> : SourceSettingsReco
     {
         IReadOnlyList<MusicFolder> folders = await ReadLibrariesAsync(connection, transaction, settingsId);
         return await this.ReadRowAsync(
-            connection, transaction, settingsId, string.Join(", ", this.Columns), row => this.Read(row, folders));
+            connection,
+            transaction,
+            settingsId,
+            string.Join(", ", this.Columns),
+            row =>
+            {
+                int address = this.AccessColumns.Count;
+                return this.Read(
+                    new Uri(row.GetString(address)),
+                    row.IsDBNull(address + 1) ? null : row.GetString(address + 1),
+                    row,
+                    folders);
+            });
     }
 
     /// <inheritdoc/>
@@ -53,7 +65,9 @@ public abstract class MusicServerSettingsRecords<TSettings> : SourceSettingsReco
             VALUES ($settings_id, {string.Join(", ", this.Columns.Select(column => $"${column}"))})",
             [
                 new CommandParameter("$settings_id", settingsId),
-                .. this.Columns.Zip(this.Values(source), (column, value) => new CommandParameter($"${column}", value)),
+                .. this.Columns.Zip(
+                    [.. this.AccessValues(source), source.Address.OriginalString, source.AcceptedCertificate],
+                    (column, value) => new CommandParameter($"${column}", value)),
             ]);
         await command.ExecuteNonQueryAsync();
         await WriteLibrariesAsync(connection, transaction, settingsId, source.MusicFolders);
@@ -81,17 +95,20 @@ public abstract class MusicServerSettingsRecords<TSettings> : SourceSettingsReco
     /// <summary>
     /// The settings of a row
     /// </summary>
-    /// <param name="row">The row, with the <see cref="Columns"/> in their order</param>
+    /// <param name="address">The address of the server</param>
+    /// <param name="acceptedCertificate">The certificate accepted for it; <see langword="null"/> for none</param>
+    /// <param name="row">The row, which begins with the <see cref="AccessColumns"/> in their order</param>
     /// <param name="folders">The music libraries of the source</param>
     /// <returns>The settings</returns>
-    protected abstract TSettings Read(SqliteDataReader row, IReadOnlyList<MusicFolder> folders);
+    protected abstract TSettings Read(
+        Uri address, string? acceptedCertificate, SqliteDataReader row, IReadOnlyList<MusicFolder> folders);
 
     /// <summary>
-    /// The values of a row
+    /// The values of the access to the server in a row
     /// </summary>
     /// <param name="settings">The settings</param>
-    /// <returns>The values of the <see cref="Columns"/>, in their order</returns>
-    protected abstract IReadOnlyList<object?> Values(TSettings settings);
+    /// <returns>The values of the <see cref="AccessColumns"/>, in their order</returns>
+    protected abstract IReadOnlyList<object?> AccessValues(TSettings settings);
 
     #endregion
 
@@ -150,9 +167,14 @@ public abstract class MusicServerSettingsRecords<TSettings> : SourceSettingsReco
     #region Properties
 
     /// <summary>
+    /// The columns of the table that hold what its kind of server is entered with
+    /// </summary>
+    protected abstract IReadOnlyList<string> AccessColumns { get; }
+
+    /// <summary>
     /// The columns of the table that hold the settings, without the row of <c>runtime_settings</c>
     /// </summary>
-    protected abstract IReadOnlyList<string> Columns { get; }
+    private IReadOnlyList<string> Columns => [.. this.AccessColumns, "address", "accepted_certificate"];
 
     #endregion
 }

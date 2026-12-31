@@ -163,6 +163,15 @@ public abstract record PlaylistEdit
 /// </summary>
 public sealed class ControlException : Exception
 {
+    #region Constants
+
+    /// <summary>
+    /// The <see cref="Reason"/> of a server that does not answer, which may answer later
+    /// </summary>
+    public const string Unreachable = "unreachable";
+
+    #endregion
+
     #region Constructor
 
     /// <summary>
@@ -179,12 +188,44 @@ public sealed class ControlException : Exception
 
     #endregion
 
+    #region Public methods
+
+    /// <summary>
+    /// The failure of a request with settings not saved yet, which the client explains by its code
+    /// </summary>
+    /// <param name="server">What was asked, which begins the code</param>
+    /// <param name="reason">Why it failed, which ends the code</param>
+    /// <param name="inner">The failure behind it</param>
+    /// <returns>The exception</returns>
+    public static ControlException WithCode(string server, string reason, Exception? inner = null)
+    {
+        string code = $"{server}_{reason}";
+        return new ControlException(
+            ControlErrorKind.Unavailable, inner is null ? code : $"{code}: {inner.Message}", inner)
+        {
+            Code = code,
+            Reason = reason,
+        };
+    }
+
+    #endregion
+
     #region Properties
 
     /// <summary>
     /// What went wrong
     /// </summary>
     public ControlErrorKind Kind { get; }
+
+    /// <summary>
+    /// The code the client explains the failure by; <see langword="null"/> for a failure told by its message
+    /// </summary>
+    public string? Code { get; private init; }
+
+    /// <summary>
+    /// What the <see cref="Code"/> ends with, the same for every server
+    /// </summary>
+    public string? Reason { get; private init; }
 
     #endregion
 }

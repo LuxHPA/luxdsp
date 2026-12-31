@@ -32,16 +32,6 @@ internal sealed class JellyfinLibrary : IServerLibrary
     private const int RecentPlays = 500;
 
     /// <summary>
-    /// The most albums similar to another one
-    /// </summary>
-    private const int MaxSimilar = 50;
-
-    /// <summary>
-    /// The most tracks of a radio, as many as the server gives by itself
-    /// </summary>
-    private const int MaxRadio = 200;
-
-    /// <summary>
     /// The tracks added to a playlist in a request, whose ids go in its address
     /// </summary>
     private const int MaxAdded = 100;
@@ -329,7 +319,7 @@ internal sealed class JellyfinLibrary : IServerLibrary
                 album,
                 $"Items/{id}/Similar",
                 Albums,
-                MaxSimilar,
+                LibraryLists.MaxSimilar,
                 cancellationToken,
                 new Parameter(
                     "excludeArtistIds", string.Join(',', (album.AlbumArtists ?? []).Select(artist => artist.Id))));
@@ -355,12 +345,7 @@ internal sealed class JellyfinLibrary : IServerLibrary
     /// <inheritdoc/>
     public Task<IReadOnlyList<AlbumFormat>> GetAlbumFormatsAsync(
         IReadOnlyList<string> albumRefs, CancellationToken cancellationToken) =>
-        this._formats.GetAsync(
-            [
-                .. albumRefs.Select(albumRef => new LibraryRef(
-                    LibraryKeys.Album, IdOf(LibraryRef.Parse(albumRef, LibraryKeys.Album)))),
-            ],
-            cancellationToken);
+        this._formats.GetAsync(LibraryKeys.ParseAlbums(albumRefs, IdOf), cancellationToken);
 
     /// <inheritdoc/>
     public async Task<GenreDetail> GetGenreAsync(
@@ -497,7 +482,7 @@ internal sealed class JellyfinLibrary : IServerLibrary
         string id = IdOf(LibraryRef.Parse(trackRef, LibraryKeys.Track));
         JellyfinItem track = await this.GetItemAsync(id, cancellationToken);
         IReadOnlyList<JellyfinItem> mix = await this._lists.AlikeAsync(
-            track, $"Items/{id}/InstantMix", Tracks, MaxRadio, cancellationToken);
+            track, $"Items/{id}/InstantMix", Tracks, LibraryLists.MaxRadio, cancellationToken);
         return [track, .. mix.Where(other => other.Id != id)];
     }
 

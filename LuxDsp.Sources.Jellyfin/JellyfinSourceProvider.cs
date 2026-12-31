@@ -21,24 +21,14 @@ public sealed class JellyfinSourceProvider : MusicServerProvider<JellyfinSourceS
 
     #endregion
 
-    #region Fields
-
-    /// <summary>
-    /// The log of the controls
-    /// </summary>
-    private readonly ILogger _logger;
-
-    #endregion
-
     #region Constructor
 
     /// <summary>
     /// Creates the provider
     /// </summary>
     /// <param name="logger">The log of the controls</param>
-    public JellyfinSourceProvider(ILogger logger)
+    public JellyfinSourceProvider(ILogger logger) : base(logger)
     {
-        this._logger = logger;
     }
 
     #endregion
@@ -46,18 +36,18 @@ public sealed class JellyfinSourceProvider : MusicServerProvider<JellyfinSourceS
     #region Protected methods
 
     /// <inheritdoc/>
-    protected override MusicServerControl StartControl(JellyfinSourceSettings settings) =>
-        new JellyfinControl(settings, this._logger);
+    protected override MusicServerControl StartControl(JellyfinSourceSettings settings, ILogger logger) =>
+        new JellyfinControl(settings, logger);
 
     /// <inheritdoc/>
-    protected override string? ServerProblem(JellyfinSourceSettings settings)
+    protected override string? AccessProblem(JellyfinSourceSettings settings)
     {
         if (settings.Server.DeviceId.Length == 0)
             return "source.device_id must not be empty";
         if (settings.Login.Token.Length == 0 || settings.Login.UserId.Length == 0)
             return "source.login must have a user and a token";
 
-        return ServerAddress.Problem(settings.Server.Address, settings.Server.AcceptedCertificate);
+        return null;
     }
 
     #endregion

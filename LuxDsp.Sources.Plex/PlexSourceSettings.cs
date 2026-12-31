@@ -20,6 +20,12 @@ public sealed record PlexSourceSettings(PlexServer Server, PlexLogin Login, IRea
     /// <inheritdoc/>
     public override string Kind => PlexSourceProvider.SourceKind;
 
+    /// <inheritdoc/>
+    public override Uri Address => this.Server.Address;
+
+    /// <inheritdoc/>
+    public override string? AcceptedCertificate => this.Server.AcceptedCertificate;
+
     #endregion
 }
 

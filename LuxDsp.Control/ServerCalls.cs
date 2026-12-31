@@ -202,9 +202,9 @@ public class ServerCalls
                 HttpRequestException { StatusCode: HttpStatusCode.Unauthorized } => "credentials_refused",
                 HttpRequestException when error.GetBaseException() is CertificateRefusedException =>
                     "certificate_refused",
-                _ => "unreachable",
+                _ => ControlException.Unreachable,
             };
-            throw new ControlException(ControlErrorKind.Unavailable, $"{kind}_{reason}", error);
+            throw ControlException.WithCode(kind, reason, error);
         }
     }
 
@@ -228,7 +228,7 @@ public class ServerCalls
             if (error.Kind != ControlErrorKind.NotFound)
                 throw;
 
-            throw new ControlException(ControlErrorKind.Unavailable, $"{kind}_code_expired", error);
+            throw ControlException.WithCode(kind, "code_expired", error);
         }
     }
 

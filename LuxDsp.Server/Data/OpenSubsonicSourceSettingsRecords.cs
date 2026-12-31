@@ -30,20 +30,19 @@ public sealed class OpenSubsonicSourceSettingsRecords : MusicServerSettingsRecor
     #region Protected methods
 
     /// <inheritdoc/>
-    protected override OpenSubsonicSourceSettings Read(SqliteDataReader row, IReadOnlyList<MusicFolder> folders) =>
+    protected override OpenSubsonicSourceSettings Read(
+        Uri address, string? acceptedCertificate, SqliteDataReader row, IReadOnlyList<MusicFolder> folders) =>
         new OpenSubsonicSourceSettings(
-            new Uri(row.GetString(0)),
-            new Credentials(row.GetString(1), row.GetString(2)),
-            row.IsDBNull(3) ? null : row.GetString(3),
+            address,
+            new Credentials(row.GetString(0), row.GetString(1)),
+            acceptedCertificate,
             folders);
 
     /// <inheritdoc/>
-    protected override IReadOnlyList<object?> Values(OpenSubsonicSourceSettings settings) =>
+    protected override IReadOnlyList<object?> AccessValues(OpenSubsonicSourceSettings settings) =>
     [
-        settings.Address.OriginalString,
         settings.Credentials.Username,
         settings.Credentials.Password,
-        settings.AcceptedCertificate,
     ];
 
     #endregion
@@ -57,8 +56,7 @@ public sealed class OpenSubsonicSourceSettingsRecords : MusicServerSettingsRecor
     protected override string Table => "opensubsonic_sources";
 
     /// <inheritdoc/>
-    protected override IReadOnlyList<string> Columns { get; } =
-        ["address", "username", "password", "accepted_certificate"];
+    protected override IReadOnlyList<string> AccessColumns { get; } = ["username", "password"];
 
     #endregion
 }

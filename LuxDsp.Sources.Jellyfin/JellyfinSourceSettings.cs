@@ -23,6 +23,12 @@ public sealed record JellyfinSourceSettings(
     /// <inheritdoc/>
     public override string Kind => JellyfinSourceProvider.SourceKind;
 
+    /// <inheritdoc/>
+    public override Uri Address => this.Server.Address;
+
+    /// <inheritdoc/>
+    public override string? AcceptedCertificate => this.Server.AcceptedCertificate;
+
     #endregion
 }
 

@@ -21,4 +21,19 @@ public abstract record MusicServerSettings(IReadOnlyList<MusicFolder> MusicFolde
     public override int GetHashCode() => HashCode.Combine(base.GetHashCode(), this.MusicFolders.Count);
 
     #endregion
+
+    #region Properties
+
+    /// <summary>
+    /// The address of the server, <c>http</c> or <c>https</c>, with its port and the path a proxy serves it under
+    /// </summary>
+    public abstract Uri Address { get; }
+
+    /// <summary>
+    /// The <see cref="CertificateFingerprint"/> of the certificate to accept although this machine does not recognise
+    /// it, as a self-signed one; <see langword="null"/> for none
+    /// </summary>
+    public abstract string? AcceptedCertificate { get; }
+
+    #endregion
 }
