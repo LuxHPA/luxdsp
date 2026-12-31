@@ -1179,11 +1179,7 @@ public sealed partial class PlayerRegistry
                 return false;
             }
             Link link = entry.Link;
-            // The token is compared in constant time, so the time of a refusal tells nothing of the expected token
-            if (link.AudioToken is not AudioToken expected
-                || !CryptographicOperations.FixedTimeEquals(
-                    MemoryMarshal.AsBytes(new ReadOnlySpan<AudioToken>(in expected)),
-                    MemoryMarshal.AsBytes(new ReadOnlySpan<AudioToken>(in token))))
+            if (link.AudioToken is not AudioToken expected || !SameToken(expected, token))
             {
                 LogTokenMismatch(this._logger, playerId);
                 return false;
@@ -1330,16 +1326,18 @@ public sealed partial class PlayerRegistry
     };
 
     /// <summary>
-    /// Whether two resume tokens are equal, compared in constant time so the time of a refusal tells nothing of the
+    /// Whether two tokens are equal, compared in constant time so the time of a refusal tells nothing of the
     /// expected token
     /// </summary>
+    /// <typeparam name="TToken">The kind of token</typeparam>
     /// <param name="expected">The token of the session</param>
     /// <param name="presented">The token the player presents</param>
     /// <returns>Whether they are equal</returns>
-    private static bool SameToken(ResumeToken expected, ResumeToken presented) =>
+    private static bool SameToken<TToken>(TToken expected, TToken presented)
+        where TToken : struct =>
         CryptographicOperations.FixedTimeEquals(
-            MemoryMarshal.AsBytes(new ReadOnlySpan<ResumeToken>(in expected)),
-            MemoryMarshal.AsBytes(new ReadOnlySpan<ResumeToken>(in presented)));
+            MemoryMarshal.AsBytes(new ReadOnlySpan<TToken>(in expected)),
+            MemoryMarshal.AsBytes(new ReadOnlySpan<TToken>(in presented)));
 
     /// <summary>
     /// Removes the player and cancels its connections, unless a newer connection of the same player has replaced it
