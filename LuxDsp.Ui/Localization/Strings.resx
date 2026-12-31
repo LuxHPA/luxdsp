@@ -105,9 +105,6 @@
   <data name="errors.codes.impulse_in_use" xml:space="preserve">
     <value>The impulse is used by a profile.</value>
   </data>
-  <data name="login.title" xml:space="preserve">
-    <value>Sign in to LuxDSP</value>
-  </data>
   <data name="login.passwordRequired" xml:space="preserve">
     <value>Enter the password.</value>
   </data>
@@ -158,9 +155,6 @@
   </data>
   <data name="settings.backend" xml:space="preserve">
     <value>Processing on</value>
-  </data>
-  <data name="settings.cpu" xml:space="preserve">
-    <value>CPU</value>
   </data>
   <data name="settings.buffer" xml:space="preserve">
     <value>Buffer (samples)</value>
@@ -588,9 +582,6 @@
   <data name="playerInfo.clock" xml:space="preserve">
     <value>Uptime</value>
   </data>
-  <data name="playerInfo.device" xml:space="preserve">
-    <value>Device</value>
-  </data>
   <data name="playerInfo.backend" xml:space="preserve">
     <value>Backend</value>
   </data>
@@ -669,26 +660,8 @@
   <data name="playerInfo.firstSample" xml:space="preserve">
     <value>First supported</value>
   </data>
-  <data name="playerInfo.access" xml:space="preserve">
-    <value>Access</value>
-  </data>
-  <data name="playerInfo.accessMode.shared" xml:space="preserve">
-    <value>Shared</value>
-  </data>
-  <data name="playerInfo.accessMode.exclusive" xml:space="preserve">
-    <value>Exclusive</value>
-  </data>
   <data name="playerInfo.volume" xml:space="preserve">
     <value>Volume</value>
-  </data>
-  <data name="playerInfo.volumeControl.software" xml:space="preserve">
-    <value>Software</value>
-  </data>
-  <data name="playerInfo.volumeControl.hardware" xml:space="preserve">
-    <value>Hardware</value>
-  </data>
-  <data name="playerInfo.volumeControl.fixed" xml:space="preserve">
-    <value>Fixed</value>
   </data>
   <data name="playerInfo.volumeOn" xml:space="preserve">
     <value>{0} · {1}</value>
@@ -714,26 +687,11 @@
   <data name="playerInfo.ioMode.memory_mapped" xml:space="preserve">
     <value>Memory-mapped</value>
   </data>
-  <data name="playerInfo.priority" xml:space="preserve">
-    <value>Real-time priority</value>
-  </data>
-  <data name="playerInfo.rateDelay" xml:space="preserve">
-    <value>Pause on rate change</value>
-  </data>
-  <data name="playerInfo.dsdDelay" xml:space="preserve">
-    <value>Pause on PCM/DSD switch</value>
-  </data>
   <data name="playerInfo.milliseconds" xml:space="preserve">
     <value>{0} ms</value>
   </data>
   <data name="playerInfo.buffers" xml:space="preserve">
     <value>Buffers</value>
-  </data>
-  <data name="playerInfo.playerBuffer" xml:space="preserve">
-    <value>Player buffer</value>
-  </data>
-  <data name="playerInfo.deviceBuffer" xml:space="preserve">
-    <value>Device buffer</value>
   </data>
   <data name="playerInfo.period" xml:space="preserve">
     <value>Period</value>
@@ -764,9 +722,6 @@
   </data>
   <data name="playerInfo.deviceDelay" xml:space="preserve">
     <value>Device delay</value>
-  </data>
-  <data name="playerInfo.undeclared" xml:space="preserve">
-    <value>Not reported</value>
   </data>
   <data name="playerInfo.output" xml:space="preserve">
     <value>Current output</value>
@@ -897,9 +852,6 @@
   <data name="output.depth" xml:space="preserve">
     <value>Depth</value>
   </data>
-  <data name="output.dither" xml:space="preserve">
-    <value>Dither</value>
-  </data>
   <data name="output.ditherWhenNeeded" xml:space="preserve">
     <value>Dither only when needed</value>
   </data>
@@ -956,18 +908,6 @@
   </data>
   <data name="output.upTo" xml:space="preserve">
     <value>Up to {0}</value>
-  </data>
-  <data name="output.bits" xml:space="preserve">
-    <value>{0}-bit</value>
-  </data>
-  <data name="output.none" xml:space="preserve">
-    <value>None</value>
-  </data>
-  <data name="output.slopedTpdf" xml:space="preserve">
-    <value>Sloped TPDF</value>
-  </data>
-  <data name="output.noiseShaping" xml:space="preserve">
-    <value>Noise shaping {0}</value>
   </data>
   <data name="output.defaultModulator" xml:space="preserve">
     <value>Default for the rate</value>
@@ -1305,9 +1245,6 @@
   <data name="impulses.peak" xml:space="preserve">
     <value>Peak</value>
   </data>
-  <data name="impulses.taps" xml:space="preserve">
-    <value>{0} taps</value>
-  </data>
   <data name="impulses.uploaded" xml:space="preserve">
     <value>Uploaded ({0})</value>
   </data>
@@ -1328,9 +1265,6 @@
   </data>
   <data name="impulses.graph" xml:space="preserve">
     <value>Magnitude and phase</value>
-  </data>
-  <data name="impulses.variant" xml:space="preserve">
-    <value>Variant</value>
   </data>
   <data name="impulses.computing" xml:space="preserve">
     <value>Computing the response</value>
@@ -1575,9 +1509,6 @@
   <data name="editor.chainElements" xml:space="preserve">
     <value>Chain elements</value>
   </data>
-  <data name="editor.headroom" xml:space="preserve">
-    <value>Headroom</value>
-  </data>
   <data name="editor.filtersCount" xml:space="preserve">
     <value>{0} filters</value>
   </data>
@@ -1689,14 +1620,8 @@
   <data name="editor.invalidValues" xml:space="preserve">
     <value>“{0}” has values the server does not accept.</value>
   </data>
-  <data name="module.channels" xml:space="preserve">
-    <value>Channels</value>
-  </data>
   <data name="module.gain" xml:space="preserve">
     <value>Gain (dB)</value>
-  </data>
-  <data name="module.shape" xml:space="preserve">
-    <value>Shape</value>
   </data>
   <data name="module.frequency" xml:space="preserve">
     <value>Frequency (Hz)</value>
@@ -1709,9 +1634,6 @@
   </data>
   <data name="module.delayDistance" xml:space="preserve">
     <value>Equivalent to {0} cm in air.</value>
-  </data>
-  <data name="module.preset" xml:space="preserve">
-    <value>Preset</value>
   </data>
   <data name="module.cutoff" xml:space="preserve">
     <value>Cutoff frequency (Hz)</value>
@@ -1766,9 +1688,6 @@
   </data>
   <data name="graph.frequencyZoom" xml:space="preserve">
     <value>Frequency zoom and pan</value>
-  </data>
-  <data name="graph.frequency" xml:space="preserve">
-    <value>Frequency</value>
   </data>
   <data name="graph.frequencyOut" xml:space="preserve">
     <value>Zoom frequency out</value>
@@ -2465,9 +2384,6 @@
   </data>
   <data name="output.device.name" xml:space="preserve">
     <value>Name</value>
-  </data>
-  <data name="output.device.device" xml:space="preserve">
-    <value>Device</value>
   </data>
   <data name="output.device.systemDefault" xml:space="preserve">
     <value>System default · {0}</value>

@@ -101,7 +101,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                         <LuxSelect TOption="FirVariant"
                                    TValue="uint?"
                                    Class="inline-field"
-                                   Label="@L["impulses.variant"]"
+                                   Label="@L["signalPath.variant"]"
                                    Items="selected.Variants"
                                    OptionValue="@(variant => variant.SampleRateHz)"
                                    OptionText="@(variant => Formats.RateLabel(variant.SampleRateHz))"
@@ -142,7 +142,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                             <li @key="variant.SampleRateHz" class="list-row">
                                 <span class="list-text">
                                     <span class="list-headline numeric" data-marquee><span class="marquee-text">@Formats.RateLabel(variant.SampleRateHz)</span></span>
-                                    <span class="list-supporting numeric" data-marquee><span class="marquee-text">@L["impulses.taps", Formats.NumberLabel(variant.Taps)] · @OriginLabel(variant.Origin) · @L["impulses.peak"] @L["impulses.peakValue", Formats.NumberLabel(variant.PeakOffsetSamples), Formats.NumberLabel(variant.PeakOffsetSeconds * 1000, 3)]</span></span>
+                                    <span class="list-supporting numeric" data-marquee><span class="marquee-text">@L["signalPath.taps", Formats.NumberLabel(variant.Taps)] · @OriginLabel(variant.Origin) · @L["impulses.peak"] @L["impulses.peakValue", Formats.NumberLabel(variant.PeakOffsetSamples), Formats.NumberLabel(variant.PeakOffsetSeconds * 1000, 3)]</span></span>
                                 </span>
                                 <IconButton Icon="@s_deleteIcon"
                                             Danger
@@ -463,7 +463,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         uint mostTaps = impulse.Variants.Max(variant => variant.Taps);
         if (fewestTaps != mostTaps)
             return this.L["impulses.tapsRange", this.Formats.NumberLabel(fewestTaps), this.Formats.NumberLabel(mostTaps)];
-        return this.L["impulses.taps", this.Formats.NumberLabel(fewestTaps)];
+        return this.L["signalPath.taps", this.Formats.NumberLabel(fewestTaps)];
     }
 
     /// <summary>

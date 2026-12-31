@@ -65,7 +65,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
             @* A player LuxDSP configures declares its device, its options and its formats once its configuration applies; until then its device has no value *@
             @if (device is not null && options is not null && player.Capabilities is Capabilities capabilities)
             {
-                <h3 id="info-device" class="data-rows-title" data-marquee><span class="marquee-text">@L["playerInfo.device"]</span></h3>
+                <h3 id="info-device" class="data-rows-title" data-marquee><span class="marquee-text">@L["signalPath.device"]</span></h3>
                 <dl class="data-rows" aria-labelledby="info-device">
                     @Fact(L["playerInfo.backend"], Formats.BackendLabel(device.Backend))
                     @Fact(L["playerInfo.deviceName"], device.Name ?? none)
@@ -102,8 +102,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
                     @Fact(L["playerInfo.dsdOutput"], DsdOutputText(options.Dsd))
                     @Fact(L["playerInfo.rates"], options.RatesHz is IReadOnlyList<uint> rates ? Formats.RateListLabel(rates) : L["playerInfo.allRates"])
                     @Fact(L["playerInfo.pcmSample"], options.PcmSample is DeviceSample pcmSample ? Named("playerInfo.samples.", pcmSample) : L["playerInfo.firstSample"])
-                    @Fact(L["playerInfo.access"], Named("playerInfo.accessMode.", options.Access))
-                    @Fact(L["playerInfo.volume"], options.Mixer is string mixer ? L["playerInfo.volumeOn", Named("playerInfo.volumeControl.", options.Volume), mixer] : Named("playerInfo.volumeControl.", options.Volume))
+                    @Fact(L["signalPath.access"], Named("signalPath.", options.Access))
+                    @Fact(L["playerInfo.volume"], options.Mixer is string mixer ? L["playerInfo.volumeOn", Named("signalPath.volume.", options.Volume), mixer] : Named("signalPath.volume.", options.Volume))
                     @* Without a control of the music server no volume of the player goes back to it *@
                     @Fact(L["playerInfo.followsServer"], FollowsServerText(options))
                     @if (options.Io is OutputIo io)
@@ -112,26 +112,26 @@ SPDX-License-Identifier: GPL-3.0-or-later
                     }
                     @if (options.RealtimePriority is uint priority)
                     {
-                        @Fact(L["playerInfo.priority"], priority.ToString(CultureInfo.InvariantCulture))
+                        @Fact(L["output.device.priority"], priority.ToString(CultureInfo.InvariantCulture))
                     }
-                    @Fact(L["playerInfo.rateDelay"], L["playerInfo.milliseconds", Formats.NumberLabel(options.RateChangeDelayMs)])
+                    @Fact(L["output.device.rateDelay"], L["playerInfo.milliseconds", Formats.NumberLabel(options.RateChangeDelayMs)])
                     @if (options.Dsd is not null)
                     {
-                        @Fact(L["playerInfo.dsdDelay"], L["playerInfo.milliseconds", Formats.NumberLabel(options.DsdSwitchDelayMs)])
+                        @Fact(L["output.device.dsdDelay"], L["playerInfo.milliseconds", Formats.NumberLabel(options.DsdSwitchDelayMs)])
                     }
                 </dl>
 
                 <h3 id="info-buffers" class="data-rows-title" data-marquee><span class="marquee-text">@L["playerInfo.buffers"]</span></h3>
                 <dl class="data-rows" aria-labelledby="info-buffers">
-                    @Fact(L["playerInfo.playerBuffer"], L["playerInfo.bytes", Formats.NumberLabel(options.OutputBufferBytes)])
-                    @Fact(L["playerInfo.deviceBuffer"], L["playerInfo.bufferValue",
+                    @Fact(L["output.device.outputBuffer"], L["playerInfo.bytes", Formats.NumberLabel(options.OutputBufferBytes)])
+                    @Fact(L["output.device.deviceBuffer"], L["playerInfo.bufferValue",
                         DeviceBufferText(options.DeviceBuffer),
-                        applied?.BufferFrames > 0 ? FramesAt(applied.BufferFrames.Value, applied.SampleRateHz) : L["playerInfo.undeclared"]])
+                        applied?.BufferFrames > 0 ? FramesAt(applied.BufferFrames.Value, applied.SampleRateHz) : L["signalPath.undeclared"]])
                     @if (options.DevicePeriod is not null || applied?.PeriodFrames > 0)
                     {
                         @Fact(L["playerInfo.period"], L["playerInfo.bufferValue",
                             DevicePeriodText(options.DevicePeriod),
-                            applied?.PeriodFrames > 0 ? FramesAt(applied.PeriodFrames.Value, applied.SampleRateHz) : L["playerInfo.undeclared"]])
+                            applied?.PeriodFrames > 0 ? FramesAt(applied.PeriodFrames.Value, applied.SampleRateHz) : L["signalPath.undeclared"]])
                     }
                     @Fact(L["playerInfo.maxBlock"], L["playerInfo.bytes", Formats.NumberLabel(capabilities.MaxAudioPayload)])
                     @Fact(L["playerInfo.bufferedUnits"], stale || player.Playback is null ? none : Formats.NumberLabel(player.Playback.BufferedUnits.Value))
@@ -140,7 +140,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
             }
             else
             {
-                <h3 id="info-device" class="data-rows-title" data-marquee><span class="marquee-text">@L["playerInfo.device"]</span></h3>
+                <h3 id="info-device" class="data-rows-title" data-marquee><span class="marquee-text">@L["signalPath.device"]</span></h3>
                 <dl class="data-rows" aria-labelledby="info-device">
                     @Fact(L["playerInfo.backend"], none)
                     @Fact(L["playerInfo.deviceName"], none)
@@ -162,8 +162,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
                     {
                         @Fact(L["playerInfo.osResampling"], deviceRate == pcmOutput.SampleRateHz ? L["playerInfo.no"] : L["playerInfo.osResamplingValue", Formats.RateLabel(deviceRate)])
                     }
-                    @Fact(L["playerInfo.access"], output.Access is DeviceAccess access ? Named("playerInfo.accessMode.", access) : none)
-                    @Fact(L["playerInfo.volume"], Named("playerInfo.volumeControl.", output.Volume))
+                    @Fact(L["signalPath.access"], output.Access is DeviceAccess access ? Named("signalPath.", access) : none)
+                    @Fact(L["playerInfo.volume"], Named("signalPath.volume.", output.Volume))
                 </dl>
             }
         }
@@ -470,7 +470,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     private string DeviceDelayText(uint? microseconds)
     {
         if (microseconds is null)
-            return this.L["playerInfo.undeclared"];
+            return this.L["signalPath.undeclared"];
         return this.L["playerInfo.milliseconds", this.Formats.NumberLabel(microseconds.Value / 1000.0, 1)];
     }
 

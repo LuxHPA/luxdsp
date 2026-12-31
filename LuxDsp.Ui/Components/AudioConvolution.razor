@@ -57,7 +57,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         <LuxSelect TOption="FirVariant"
                    TValue="uint"
                    Class="inline-field"
-                   Label="@L["impulses.variant"]"
+                   Label="@L["signalPath.variant"]"
                    Items="@current.Variants"
                    OptionValue="@(variant => variant.SampleRateHz)"
                    OptionText="@(variant => $"{Formats.RateLabel(variant.SampleRateHz)} · {(variant.Origin is FirVariantOrigin.Generated ? L["impulses.generated"] : L["impulses.uploadedShort"])}")"

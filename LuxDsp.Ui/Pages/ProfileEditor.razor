@@ -136,7 +136,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                             aria-controls="headroom-settings"
                             @onclick="@(() => SetSectionAsync(EditorSection.Headroom))">
                         <span class="list-text">
-                            <span class="list-headline" data-marquee><span class="marquee-text">@L["editor.headroom"]</span></span>
+                            <span class="list-headline" data-marquee><span class="marquee-text">@L["signalPath.headroom"]</span></span>
                             <span class="list-supporting numeric" data-marquee><span class="marquee-text">@HeadroomSummary</span></span>
                         </span>
                     </button>
@@ -191,7 +191,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
             {
                 <section id="headroom-settings" class="inspector card" aria-labelledby="headroom-title">
                     <div class="inspector-row">
-                        <TaperTitle @ref="_inspectorTitle" Class="inspector-title" Id="headroom-title" Level="2" Size="LuxType.DisplaySm" Text="@L["editor.headroom"]" />
+                        <TaperTitle @ref="_inspectorTitle" Class="inspector-title" Id="headroom-title" Level="2" Size="LuxType.DisplaySm" Text="@L["signalPath.headroom"]" />
                         <div class="switch-row">
                             <label for="auto-headroom" data-marquee><span class="marquee-text">@L["editor.autoHeadroom"]</span></label>
                             <LuxSwitch Id="auto-headroom"
@@ -870,7 +870,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     private string DetailTitle(ProfileElement? selected)
     {
         if (this._section == EditorSection.Headroom)
-            return this.L["editor.headroom"];
+            return this.L["signalPath.headroom"];
         if (selected is not null)
             return this.P["elements.names." + TypeName(selected)];
         return string.Empty;

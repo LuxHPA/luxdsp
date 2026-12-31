@@ -56,7 +56,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                         <IconButton Small Icon="LuxIcons.Increase" Label="@L["graph.magnitudeIn"]" Disabled="@(_magnitudeZoom == MaxZoom)" OnClick="@(() => ZoomMagnitude(1))" />
                     </div>
                     <div class="graph-control-group" role="group" aria-label="@L["graph.frequencyZoom"]">
-                        <span>@L["graph.frequency"]</span>
+                        <span>@L["signalPath.frequency"]</span>
                         <IconButton Small Icon="LuxIcons.Decrease" Label="@L["graph.frequencyOut"]" Disabled="@(_frequencyZoom == 0)" OnClick="@(() => ZoomFrequency(-1))" />
                         <IconButton Small Icon="LuxIcons.Increase" Label="@L["graph.frequencyIn"]" Disabled="@(_frequencyZoom == MaxZoom)" OnClick="@(() => ZoomFrequency(1))" />
                         <IconButton Small Icon="LuxIcons.PanLower" Label="@L["graph.panLower"]" Disabled="@(!CanPanFrequency(-1))" OnClick="@(() => PanFrequency(-1))" />

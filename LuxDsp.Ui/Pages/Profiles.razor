@@ -85,7 +85,7 @@ else
         {
             <dl class="data-rows">
                 <KeyValue Key="@L["profiles.name"]">@(string.IsNullOrEmpty(current.Document.Name) ? "—" : current.Document.Name)</KeyValue>
-                <KeyValue Key="@L["editor.headroom"]">@(current.Document.AutoHeadroom ? L["editor.autoHeadroomShort"] : Formats.DbLabel(current.Document.HeadroomDb, 15))</KeyValue>
+                <KeyValue Key="@L["signalPath.headroom"]">@(current.Document.AutoHeadroom ? L["editor.autoHeadroomShort"] : Formats.DbLabel(current.Document.HeadroomDb, 15))</KeyValue>
                 <KeyValue Key="@L["profiles.filters"]">@current.Document.Elements.Count</KeyValue>
             </dl>
             @if (current.Validation is ImportValidation.Invalid invalid)

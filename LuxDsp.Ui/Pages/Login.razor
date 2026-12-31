@@ -9,7 +9,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 @inject NavigationManager Navigation
 
 @* The sign-in with the password and the code of the second factor: it opens the setup, the requested page or the players *@
-<PageHeader Title="@L["login.title"]" DocumentTitle="@L["titles.login"]" TitleId="login-title" />
+<PageHeader Title="@L["signIn.title"]" DocumentTitle="@L["titles.login"]" TitleId="login-title" />
 <section class="auth-page" aria-labelledby="login-title">
     <form method="post" @onsubmit="SubmitAsync" novalidate>
         <LuxTextInput @ref="_passwordInput"

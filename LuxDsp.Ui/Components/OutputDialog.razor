@@ -72,11 +72,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
                                           Disabled="@disabled"
                                           Value="@_outputName"
                                           ValueChanged="@(name => _outputName = name)" />
-                            @Select("device", L["output.device.device"], DeviceChoices(), config?.Device, OutputProblem(OutputConfigField.Device), disabled,
+                            @Select("device", L["signalPath.device"], DeviceChoices(), config?.Device, OutputProblem(OutputConfigField.Device), disabled,
                                 device => ChangeOutputAsync(WithDevice(device!)), "wide")
                             @if (config is not null)
                             {
-                                @Select("volume", L["output.device.volume"], Listed(choices?.Volumes ?? [], config.Volume, volume => Named("playerInfo.volumeControl.", volume)), config.Volume,
+                                @Select("volume", L["output.device.volume"], Listed(choices?.Volumes ?? [], config.Volume, volume => Named("signalPath.volume.", volume)), config.Volume,
                                     OutputProblem(OutputConfigField.Volume), disabled,
                                     volume => ChangeOutputAsync(config with
                                     {
@@ -299,7 +299,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                                         @if (choice.Dithers.Count > 0)
                                         {
                                             @* The choice of dither keeps the "only where needed" flag, which no dither but none takes *@
-                                            @Field($"{name}-dither", L["output.dither"], choice.Dithers, pcm.Dither with { WhenNeeded = false }, kind, IssueField.Dither,
+                                            @Field($"{name}-dither", L["signalPath.dither"], choice.Dithers, pcm.Dither with { WhenNeeded = false }, kind, IssueField.Dither,
                                                 dither => ReplaceAsync(kind, pcm with { Dither = dither with { WhenNeeded = dither is not Dither.None && pcm.Dither.WhenNeeded } }))
                                             <LuxSwitch Id="@($"output-{name}-dither-when-needed")"
                                                        Name="@($"{name}-dither-when-needed")"
@@ -1239,7 +1239,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
             choice.Limits = this.Choices(limits, pcm.RateLimitHz, limit => limit is null ? this.L["output.noLimit"] : this.L["output.upTo", this.Formats.RateLabel(limit.Value)]);
         }
         IReadOnlyList<Depth> depths = rateOffered || offered.Depths.Contains(pcm.Depth) ? offered.Depths : [.. offered.Depths, pcm.Depth];
-        choice.Depths = this.Choices(depths, pcm.Depth, depth => depth is Depth.Fixed fixedDepth ? this.L["output.bits", fixedDepth.Bits] : this.L["output.playerMaximum"]);
+        choice.Depths = this.Choices(depths, pcm.Depth, depth => depth is Depth.Fixed fixedDepth ? this.L["formats.bits", fixedDepth.Bits] : this.L["output.playerMaximum"]);
 
         // The choices compare the dither without its "only where needed" flag, which has a switch of its own
         Dither dither = pcm.Dither with { WhenNeeded = false };
@@ -1255,9 +1255,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
             choice.Dithers = this.Choices(rateOffered || dithers.Contains(dither) ? dithers : [.. dithers, dither], dither, option => option switch
             {
                 Dither.Tpdf => "TPDF",
-                Dither.SlopedTpdf => this.L["output.slopedTpdf"],
-                Dither.NoiseShaping shaping => this.L["output.noiseShaping", this.L.ShapingLabel(shaping.Filter)],
-                _ => this.L["output.none"],
+                Dither.SlopedTpdf => this.L["signalPath.slopedTpdf"],
+                Dither.NoiseShaping shaping => this.L["signalPath.noiseShaping", this.L.ShapingLabel(shaping.Filter)],
+                _ => this.L["signalPath.none"],
             });
         }
     }

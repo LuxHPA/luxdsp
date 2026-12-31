@@ -11,7 +11,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     @if (HasChannelChoice)
     {
         <fieldset class="channels">
-            <legend class="muted" data-marquee><span class="marquee-text">@L["module.channels"]</span></legend>
+            <legend class="muted" data-marquee><span class="marquee-text">@L["signalPath.channels"]</span></legend>
             @foreach (ChannelLabel channel in s_channelLabels)
             {
                 <LuxCheckbox @key="channel.Number"
@@ -36,7 +36,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         case EqElement eq:
             ElementCatalog eqLimits = Limits(Catalog, "eq");
             <div class="eq-fields">
-                <LuxSelect TOption="EqShape" TValue="EqShape" Label="@L["module.shape"]" Items="@eqLimits.Shapes"
+                <LuxSelect TOption="EqShape" TValue="EqShape" Label="@L["signalPath.shape"]" Items="@eqLimits.Shapes"
                            OptionText="@(shape => P["elements.shapes." + SnakeCaseEnumConverter<EqShape>.Name(shape)])"
                            Value="@eq.Shape" ValueChanged="@(shape => EqShapeAsync(eq, shape))" />
                 <LuxNumberInput @key="@(new FieldKey(Element.Id, "FrequencyHz", 0))" TValue="double" Immediate Label="@L["module.frequency"]" Unit="Hz" Min="@eqLimits.FrequencyHz!.Minimum" Max="@eqLimits.FrequencyHz.Maximum"
@@ -138,7 +138,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
             ElementCatalog crossfeedLimits = Limits(Catalog, "crossfeed");
             bool levelsLocked = crossfeed.Preset != CrossfeedPreset.Custom;
             <div class="crossfeed-fields">
-                <LuxSelect TOption="CrossfeedPreset" TValue="CrossfeedPreset" Label="@L["module.preset"]"
+                <LuxSelect TOption="CrossfeedPreset" TValue="CrossfeedPreset" Label="@L["signalPath.preset"]"
                            Items="@crossfeedLimits.Presets!.Select(preset => preset.Preset)"
                            OptionText="@(preset => P["elements.presets." + SnakeCaseEnumConverter<CrossfeedPreset>.Name(preset)])"
                            Value="@crossfeed.Preset" ValueChanged="@(preset => SelectCrossfeedPresetAsync(crossfeed, preset))" />

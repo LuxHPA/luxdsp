@@ -314,7 +314,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     private void ListBackends()
     {
         string saved = this._settings is not null ? BackendValue(this._settings.Engine.Backend) : CPU_VALUE;
-        List<BackendChoice> choices = new List<BackendChoice> { new BackendChoice(CPU_VALUE, this.L["settings.cpu"], false) };
+        List<BackendChoice> choices = new List<BackendChoice> { new BackendChoice(CPU_VALUE, this.L["signalPath.cpu"], false) };
         string reference = this.P["settings.cpu_reference"].Value;
         if (this._system?.Engine.CpuReferenceProblem is null)
         {
