@@ -4,7 +4,7 @@
 using Microsoft.Extensions.Logging;
 using System.Collections.Concurrent;
 
-namespace LuxDsp.Sources.Tests;
+namespace LuxDsp.TestSupport;
 
 /// <summary>
 /// A log that keeps its lines

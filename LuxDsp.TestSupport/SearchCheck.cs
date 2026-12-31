@@ -6,7 +6,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 
-namespace LuxDsp.Sources.Tests;
+namespace LuxDsp.TestSupport;
 
 /// <summary>
 /// A search of the music servers of a network that is a socket of the test

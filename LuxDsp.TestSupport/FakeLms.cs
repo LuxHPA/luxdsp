@@ -1,11 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-using LuxDsp.Sources.Tests;
+using LuxDsp.Sources;
+using LuxDsp.Sources.Lms;
 using Microsoft.AspNetCore.Http;
 using System.Net;
 
-namespace LuxDsp.Sources.Lms.Tests;
+namespace LuxDsp.TestSupport;
 
 /// <summary>
 /// An in-process web server on the loopback that stands for LMS: each test sets the handlers it needs

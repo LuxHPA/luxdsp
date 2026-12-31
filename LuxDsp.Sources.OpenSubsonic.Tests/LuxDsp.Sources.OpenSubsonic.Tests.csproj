@@ -17,15 +17,13 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Using Include="LuxDsp.TestSupport" />
     <Using Include="Xunit" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\LuxDsp.Sources.OpenSubsonic\LuxDsp.Sources.OpenSubsonic.csproj" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <Compile Include="..\LuxDsp.Sources.Lms.Tests\LoopbackServer.cs" Link="LoopbackServer.cs" />
+    <ProjectReference Include="..\LuxDsp.TestSupport\LuxDsp.TestSupport.csproj" />
   </ItemGroup>
 
 </Project>

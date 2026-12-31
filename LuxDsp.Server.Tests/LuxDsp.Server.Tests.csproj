@@ -14,29 +14,13 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Using Include="LuxDsp.TestSupport" />
     <Using Include="Xunit" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\LuxDsp.Server\LuxDsp.Server.csproj" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <Compile Include="..\LuxDsp.Sources.Lms.Tests\FakeCometd.cs" Link="FakeCometd.cs" />
-    <Compile Include="..\LuxDsp.Sources.Lms.Tests\FakeLms.cs" Link="FakeLms.cs" />
-    <Compile Include="..\LuxDsp.Sources.Lms.Tests\Fixture.cs" Link="Fixture.cs" />
-    <Compile Include="..\LuxDsp.Sources.Lms.Tests\LoopbackServer.cs" Link="LoopbackServer.cs" />
-    <Compile Include="..\LuxDsp.Sources.Lms.Tests\MemoryRadioSources.cs" Link="MemoryRadioSources.cs" />
-    <Compile Include="..\LuxDsp.Sources.Jellyfin.Tests\FakeJellyfin.cs" Link="FakeJellyfin.cs" />
-    <Compile Include="..\LuxDsp.Sources.Jellyfin.Tests\FakeRestServer.cs" Link="FakeRestServer.cs" />
-    <Compile Include="..\LuxDsp.Sources.OpenSubsonic.Tests\CertificateCheck.cs" Link="CertificateCheck.cs" />
-    <Compile Include="..\LuxDsp.Sources.OpenSubsonic.Tests\FakeMusicServer.cs" Link="FakeMusicServer.cs" />
-    <Compile Include="..\LuxDsp.Sources.Plex.Tests\FakePlex.cs" Link="FakePlex.cs" />
-    <Compile Include="..\LuxDsp.Sources.Queue.Tests\MemoryLogger.cs" Link="MemoryLogger.cs" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <None Include="..\LuxDsp.Sources.Lms.Tests\Fixtures\**\*.json" LinkBase="Fixtures" CopyToOutputDirectory="PreserveNewest" />
+    <ProjectReference Include="..\LuxDsp.TestSupport\LuxDsp.TestSupport.csproj" />
   </ItemGroup>
 
 </Project>

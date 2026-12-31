@@ -55,11 +55,10 @@ internal sealed class ConnectedControl : IAsyncDisposable
             [0x3f, 1],
             SlimProtoTransport.Kind,
             player => new RoonSqueezeboxKey(player.Mac.ToArray()),
-            _ => { },
-            new NoRecords(),
+            this.SetDefaults,
+            this.Records,
             NullLogger.Instance);
-        this.Link = this.Control.Attach(
-            new PlayerIdentity(PlayerId, "Player", new MacAddress([0x02, 0x11, 0x22, 0x33, 0x44, 0x55]), false));
+        this.Link = this.Attach();
     }
 
     #endregion
@@ -85,9 +84,18 @@ internal sealed class ConnectedControl : IAsyncDisposable
     /// </summary>
     /// <param name="httpPort">The port of the images of the Core</param>
     /// <returns>The control</returns>
-    internal static async Task<ConnectedControl> StartAsync(int httpPort = 0)
+    internal static async Task<ConnectedControl> StartAsync(int httpPort = 0) =>
+        await StartAsync(await StartCoreAsync(), httpPort);
+
+    /// <summary>
+    /// Connects a control to <paramref name="core"/> and waits until the control lists the player
+    /// </summary>
+    /// <param name="core">The Core</param>
+    /// <param name="httpPort">The port of the images of the Core</param>
+    /// <returns>The control</returns>
+    internal static async Task<ConnectedControl> StartAsync(TestCore core, int httpPort = 0)
     {
-        ConnectedControl connected = new ConnectedControl(await StartCoreAsync(), httpPort);
+        ConnectedControl connected = new ConnectedControl(core, httpPort);
         await connected.PlayersAsync(1);
         return connected;
     }
@@ -150,6 +158,13 @@ internal sealed class ConnectedControl : IAsyncDisposable
     internal void Next(TestCore core) => this._cores.Enqueue(core);
 
     /// <summary>
+    /// Attaches the player to the control
+    /// </summary>
+    /// <returns>The player in the control</returns>
+    internal IPlayerLink Attach() => this.Control.Attach(
+        new PlayerIdentity(PlayerId, "Player", new MacAddress([0x02, 0x11, 0x22, 0x33, 0x44, 0x55]), false));
+
+    /// <summary>
     /// Waits until the control lists a number of players
     /// </summary>
     /// <param name="count">The number</param>
@@ -179,6 +194,20 @@ internal sealed class ConnectedControl : IAsyncDisposable
 
     #endregion
 
+    #region Private methods
+
+    /// <summary>
+    /// Counts the times the player got the defaults of its transport
+    /// </summary>
+    /// <param name="playerId">The id of the player</param>
+    private void SetDefaults(string playerId)
+    {
+        Assert.Equal(PlayerId, playerId);
+        this.DefaultsSet++;
+    }
+
+    #endregion
+
     #region Properties
 
     /// <summary>
@@ -195,6 +224,16 @@ internal sealed class ConnectedControl : IAsyncDisposable
     /// The player in the control
     /// </summary>
     internal IPlayerLink Link { get; }
+
+    /// <summary>
+    /// The devices the control recorded as set up
+    /// </summary>
+    internal MemoryDeviceRecords Records { get; } = new MemoryDeviceRecords();
+
+    /// <summary>
+    /// The times the control gave the player the defaults of its transport, before the enabling of its device
+    /// </summary>
+    internal int DefaultsSet { get; private set; }
 
     #endregion
 }

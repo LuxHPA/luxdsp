@@ -4,7 +4,6 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging.Abstractions;
 using LuxDsp.Control;
-using LuxDsp.Sources.Tests;
 using LuxDsp.Transports.SlimProto;
 using LuxHPA.RoonBroker;
 using LuxHPA.RoonBroker.Protocol;
@@ -32,7 +31,7 @@ public sealed class RoonPlayerControlTests
             SlimProtoTransport.Kind,
             player => new RoonSqueezeboxKey(player.Mac.ToArray()),
             _ => { },
-            new NoRecords(),
+            new MemoryDeviceRecords(),
             NullLogger.Instance);
         await control.DisposeAsync();
 

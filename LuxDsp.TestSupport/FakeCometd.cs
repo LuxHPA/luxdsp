@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using LuxDsp.Sources.Lms;
 using Microsoft.AspNetCore.Http;
 using System.Collections.Concurrent;
 using System.Text;
@@ -9,7 +10,7 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using System.Threading.Channels;
 
-namespace LuxDsp.Sources.Lms.Tests;
+namespace LuxDsp.TestSupport;
 
 /// <summary>
 /// The Cometd interface of a fake LMS, answering with the fixtures: handshakes give a new client id, a

@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using LuxDsp.Control;
-using LuxDsp.Sources.Tests;
 using Microsoft.Extensions.Logging.Abstractions;
 using System.Globalization;
 

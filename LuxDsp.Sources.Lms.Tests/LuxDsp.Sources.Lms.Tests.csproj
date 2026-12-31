@@ -15,15 +15,13 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Using Include="LuxDsp.TestSupport" />
     <Using Include="Xunit" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\LuxDsp.Sources.Lms\LuxDsp.Sources.Lms.csproj" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <None Include="Fixtures\**\*.json" CopyToOutputDirectory="PreserveNewest" />
+    <ProjectReference Include="..\LuxDsp.TestSupport\LuxDsp.TestSupport.csproj" />
   </ItemGroup>
 
 </Project>

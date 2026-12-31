@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.assert" Version="2.9.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="LuxDsp.Server.Tests" />
+    <InternalsVisibleTo Include="LuxDsp.Sources.Jellyfin.Tests" />
+    <InternalsVisibleTo Include="LuxDsp.Sources.Lms.Tests" />
+    <InternalsVisibleTo Include="LuxDsp.Sources.OpenSubsonic.Tests" />
+    <InternalsVisibleTo Include="LuxDsp.Sources.Plex.Tests" />
+    <InternalsVisibleTo Include="LuxDsp.Sources.Queue.Tests" />
+    <InternalsVisibleTo Include="LuxDsp.Sources.Roon.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\LuxDsp.Sources.Jellyfin\LuxDsp.Sources.Jellyfin.csproj" />
+    <ProjectReference Include="..\LuxDsp.Sources.Lms\LuxDsp.Sources.Lms.csproj" />
+    <ProjectReference Include="..\LuxDsp.Sources.Plex\LuxDsp.Sources.Plex.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="Fixtures\**\*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

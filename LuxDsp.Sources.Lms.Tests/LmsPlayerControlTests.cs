@@ -32,15 +32,6 @@ public sealed class LmsPlayerControlTests : IAsyncLifetime
 
     #endregion
 
-    #region Static fields
-
-    /// <summary>
-    /// The longest wait for what a test expects
-    /// </summary>
-    private static readonly TimeSpan s_patience = TimeSpan.FromSeconds(10);
-
-    #endregion
-
     #region Fields
 
     /// <summary>
@@ -105,7 +96,7 @@ public sealed class LmsPlayerControlTests : IAsyncLifetime
         };
         this._control = new LmsPlayerControl(this._lms.Server, this._radioSources, NullLogger.Instance);
         this._studio = this._control.Attach(new PlayerIdentity(StudioPlayer, "Studio", new MacAddress([0x02, 0, 0, 0, 0, 0x01]), false));
-        await UntilAsync(() => this._control.Players.Current.Value.Count == 1);
+        await FakeMusicServer.UntilAsync(() => this._control.Players.Current.Value.Count == 1);
     }
 
     /// <summary>
@@ -135,7 +126,7 @@ public sealed class LmsPlayerControlTests : IAsyncLifetime
     public async Task FollowedPlayerHasThreeLinesQueueAndTimeLeft()
     {
         using IDisposable follow = this._control.Follow(Studio);
-        await UntilAsync(() =>
+        await FakeMusicServer.UntilAsync(() =>
         {
             PlayerSnapshot? current = this._control.Snapshot(Studio);
             return current is not null && current.Queue.RemainingSeconds is not null && current.NowPlaying is not null;
@@ -340,13 +331,13 @@ public sealed class LmsPlayerControlTests : IAsyncLifetime
     {
         this._answers["playerpref"] = _ => Fixture.Text("JsonRpc/dontstopthemusic_provider.json");
         using IDisposable follow = this._control.Follow(Studio);
-        await UntilAsync(() => this._control.Snapshot(Studio)?.Player.Radio == RadioState.On);
+        await FakeMusicServer.UntilAsync(() => this._control.Snapshot(Studio)?.Player.Radio == RadioState.On);
 
         // The favorite of the track after is read once the source of the radio was
         this._answers["playerpref"] = _ => null;
         this._answers["favorites"] = _ => @"{""result"":{""exists"":1}}";
         this._cometd.Push("00000001", "Cometd/playerstatus_event.json", "Cometd/favorites_event.json");
-        await UntilAsync(() => this._control.Snapshot(Studio)?.NowPlaying?.Favorite == true);
+        await FakeMusicServer.UntilAsync(() => this._control.Snapshot(Studio)?.NowPlaying?.Favorite == true);
 
         Assert.Equal(RadioState.On, this._control.Snapshot(Studio)!.Player.Radio);
     }
@@ -359,16 +350,16 @@ public sealed class LmsPlayerControlTests : IAsyncLifetime
     public async Task AVolumeOfTheDeviceGoesToLms()
     {
         Assert.Equal(1, this._studio.Send(1));
-        await UntilAsync(() => this._requests.Any(terms => terms.SequenceEqual(["mixer", "volume", "1"])));
+        await FakeMusicServer.UntilAsync(() => this._requests.Any(terms => terms.SequenceEqual(["mixer", "volume", "1"])));
         Assert.Null(this._studio.Failure.Current.Value);
 
         this._answers["mixer"] = _ => null;
         Assert.Equal(2, this._studio.Send(2));
-        await UntilAsync(() => this._studio.Failure.Current.Value == "lms_volume_not_sent");
+        await FakeMusicServer.UntilAsync(() => this._studio.Failure.Current.Value == "lms_volume_not_sent");
 
         this._answers.Clear();
         Assert.Equal(1, this._studio.Send(1));
-        await UntilAsync(() => this._studio.Failure.Current.Value is null);
+        await FakeMusicServer.UntilAsync(() => this._studio.Failure.Current.Value is null);
     }
 
     #endregion
@@ -397,17 +388,6 @@ public sealed class LmsPlayerControlTests : IAsyncLifetime
             "playlists" when terms[1] == "0" => @"{""result"":{""count"":2,""playlists_loop"":[{""id"":11,""playlist"":""Rock Pop""},{""id"":12,""playlist"":""Jazz""}]}}",
             _ => @"{""result"":{}}",
         };
-    }
-
-    /// <summary>
-    /// Waits until <paramref name="condition"/> holds, failing after <see cref="s_patience"/>
-    /// </summary>
-    /// <param name="condition">The condition, checked every 20 ms</param>
-    private static async Task UntilAsync(Func<bool> condition)
-    {
-        using CancellationTokenSource timeout = new CancellationTokenSource(s_patience);
-        while (!condition())
-            await Task.Delay(20, timeout.Token);
     }
 
     #endregion

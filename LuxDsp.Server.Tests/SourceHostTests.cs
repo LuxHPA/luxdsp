@@ -4,7 +4,6 @@
 using LuxDsp.Server.Settings;
 using LuxDsp.Sources;
 using LuxDsp.Sources.Plex;
-using LuxDsp.Sources.Plex.Tests;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace LuxDsp.Server.Tests;

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-namespace LuxDsp.Sources.Lms.Tests;
+namespace LuxDsp.TestSupport;
 
 /// <summary>
 /// The JSON fixtures under <c>Fixtures/</c>, captured from Lyrion Music Server 9.1.2 (Docker image

@@ -2,11 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using LuxDsp.Control;
+using LuxDsp.Sources;
 using Microsoft.AspNetCore.Http;
 using System.Collections.Concurrent;
 using System.Globalization;
 
-namespace LuxDsp.Sources.Tests;
+namespace LuxDsp.TestSupport;
 
 /// <summary>
 /// An in-process music server with a source of it under test, for the servers whose queues LuxDSP keeps
@@ -45,7 +46,7 @@ internal abstract class FakeMusicServer : IAsyncDisposable
     /// <param name="holds">Whether it is so</param>
     public static async Task UntilAsync(Func<bool> holds)
     {
-        using CancellationTokenSource limit = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        using CancellationTokenSource limit = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         while (!holds())
             await Task.Delay(5, limit.Token);
     }

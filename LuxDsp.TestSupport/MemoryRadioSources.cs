@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using LuxDsp.Sources.Lms;
 using System.Collections.Concurrent;
 
-namespace LuxDsp.Sources.Lms.Tests;
+namespace LuxDsp.TestSupport;
 
 /// <summary>
 /// The sources of Don't Stop The Music kept in memory

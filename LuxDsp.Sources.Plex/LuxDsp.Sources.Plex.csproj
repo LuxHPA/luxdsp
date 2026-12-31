@@ -5,6 +5,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="LuxDsp.Server.Tests" />
     <InternalsVisibleTo Include="LuxDsp.Sources.Plex.Tests" />
+    <InternalsVisibleTo Include="LuxDsp.TestSupport" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.13" />

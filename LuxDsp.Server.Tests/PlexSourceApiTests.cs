@@ -5,8 +5,6 @@ using LuxDsp.Control;
 using LuxDsp.Server.Settings;
 using LuxDsp.Server.Sources;
 using LuxDsp.Sources.Plex;
-using LuxDsp.Sources.Plex.Tests;
-using LuxDsp.Sources.Tests;
 using LuxHPA.Api.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging.Abstractions;

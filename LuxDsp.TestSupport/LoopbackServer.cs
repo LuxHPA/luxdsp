@@ -8,7 +8,7 @@ using Microsoft.Extensions.Logging;
 using System.Net;
 using System.Security.Cryptography.X509Certificates;
 
-namespace LuxDsp.Sources.Tests;
+namespace LuxDsp.TestSupport;
 
 /// <summary>
 /// An in-process web server on a free port of 127.0.0.1 that stands for a music server

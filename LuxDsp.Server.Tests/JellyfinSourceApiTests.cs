@@ -4,7 +4,6 @@
 using LuxDsp.Server.Settings;
 using LuxDsp.Server.Sources;
 using LuxDsp.Sources.Jellyfin;
-using LuxDsp.Sources.Jellyfin.Tests;
 using LuxHPA.Api.Json;
 using Microsoft.Extensions.Logging.Abstractions;
 using M = LuxHPA.Api;

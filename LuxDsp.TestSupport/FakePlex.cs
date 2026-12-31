@@ -2,11 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using LuxDsp.Control;
-using LuxDsp.Sources.Tests;
+using LuxDsp.Sources;
+using LuxDsp.Sources.Plex;
 using Microsoft.Extensions.Logging.Abstractions;
 using System.Text.Json;
 
-namespace LuxDsp.Sources.Plex.Tests;
+namespace LuxDsp.TestSupport;
 
 /// <summary>
 /// A Plex server, with <c>plex.tv</c> under a path of its own: each test sets the answers it needs

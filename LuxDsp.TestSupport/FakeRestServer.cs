@@ -4,7 +4,7 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Primitives;
 
-namespace LuxDsp.Sources.Tests;
+namespace LuxDsp.TestSupport;
 
 /// <summary>
 /// A request with its parameters in the address
