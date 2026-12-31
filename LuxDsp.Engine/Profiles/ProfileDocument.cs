@@ -99,11 +99,6 @@ public sealed record ProfileDocument(
     /// </summary>
     public static readonly ValueBounds CrossfeedFeedDb = new ValueBounds(1.0, 15.0);
 
-    /// <summary>
-    /// Prefix of an impulse id written as a URN
-    /// </summary>
-    private const string UuidUrnPrefix = "urn:uuid:";
-
     #endregion
 
     #region Public methods
@@ -223,11 +218,8 @@ public sealed record ProfileDocument(
 
                 break;
             case FirElement fir:
-                // The forms of an id the library accepts: hyphenated, simple, braced or as a URN
-                string impulse = fir.ImpulseId.StartsWith(UuidUrnPrefix, StringComparison.Ordinal)
-                    ? fir.ImpulseId.Substring(UuidUrnPrefix.Length)
-                    : fir.ImpulseId;
-                if (!Guid.TryParseExact(impulse, "D", out _) && !Guid.TryParseExact(impulse, "N", out _) && !Guid.TryParseExact(impulse, "B", out _))
+                // The library gives its ids in this form and finds them by their text
+                if (!Guid.TryParseExact(fir.ImpulseId, "D", out Guid impulse) || impulse.ToString() != fir.ImpulseId)
                     throw Invalid("fir_impulse_required", new ErrorParameter("element", fir.Id));
 
                 break;
