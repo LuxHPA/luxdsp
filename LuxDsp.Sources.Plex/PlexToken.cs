@@ -8,7 +8,8 @@ namespace LuxDsp.Sources.Plex;
 
 /// <summary>
 /// Puts the token of the server in its requests. A token the server refuses is asked again to <c>plex.tv</c>, and the
-/// request goes out once more with the new one; without a new one the refusal stays. The request of
+/// request goes out once more with the new one; when the account has no other, the refusal stays. While <c>plex.tv</c>
+/// does not answer, the request fails without a refusal, as a new token may still come. The request of
 /// <see cref="PlexClient.Identity"/>, which tells the server from another one at its address, goes out without it.
 /// </summary>
 internal sealed class PlexToken : DelegatingHandler
@@ -53,6 +54,11 @@ internal sealed class PlexToken : DelegatingHandler
     /// When a new token was last asked, in <see cref="Environment.TickCount64"/>; <see langword="null"/> for never
     /// </summary>
     private long? _asked;
+
+    /// <summary>
+    /// Why <c>plex.tv</c> did not answer the last time a new token was asked; <see langword="null"/> when it did
+    /// </summary>
+    private Exception? _unanswered;
 
     #endregion
 
@@ -118,6 +124,7 @@ internal sealed class PlexToken : DelegatingHandler
     /// <param name="refused">The refused token</param>
     /// <param name="cancellationToken">Stops the request</param>
     /// <returns>Whether there is another token</returns>
+    /// <exception cref="HttpRequestException"><c>plex.tv</c> does not answer</exception>
     private async Task<bool> RenewAsync(string refused, CancellationToken cancellationToken)
     {
         await this._renewing.WaitAsync(cancellationToken);
@@ -128,22 +135,40 @@ internal sealed class PlexToken : DelegatingHandler
                     || Environment.TickCount64 - asked >= s_renewInterval.TotalMilliseconds))
             {
                 this._asked = Environment.TickCount64;
-                this._token = await this._plexTv.GetServerTokenAsync(this._serverId, cancellationToken) ?? refused;
-                if (this._token != refused)
-                    this._renewed?.Invoke(this._token);
+                this._unanswered = await this.AskAsync(refused, cancellationToken);
             }
+            if (this._token == refused && this._unanswered is not null)
+                throw new HttpRequestException("plex.tv does not answer for a new token", this._unanswered);
+
             return this._token != refused;
+        }
+        finally
+        {
+            this._renewing.Release();
+        }
+    }
+
+    /// <summary>
+    /// Takes the token of the server from <c>plex.tv</c>
+    /// </summary>
+    /// <param name="refused">The refused token, which stays when the account has no other</param>
+    /// <param name="cancellationToken">Stops the request</param>
+    /// <returns>Why <c>plex.tv</c> did not answer; <see langword="null"/> when it did, also refusing the account</returns>
+    private async Task<Exception?> AskAsync(string refused, CancellationToken cancellationToken)
+    {
+        try
+        {
+            this._token = await this._plexTv.GetServerTokenAsync(this._serverId, cancellationToken) ?? refused;
+            if (this._token != refused)
+                this._renewed?.Invoke(this._token);
+            return null;
         }
         catch (Exception error)
         {
             if (cancellationToken.IsCancellationRequested || !ServerConnection.IsFailure(error))
                 throw;
 
-            return false;
-        }
-        finally
-        {
-            this._renewing.Release();
+            return error is HttpRequestException { StatusCode: HttpStatusCode.Unauthorized } ? null : error;
         }
     }
 
