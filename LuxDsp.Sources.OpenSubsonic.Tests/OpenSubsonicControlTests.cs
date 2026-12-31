@@ -84,17 +84,18 @@ public sealed class OpenSubsonicControlTests
         server.Failure = "\"code\":40,\"message\":\"no\"";
         ControlException refused = await Assert.ThrowsAsync<ControlException>(
             () => OpenSubsonicSourceProvider.ReadMusicFoldersAsync(server.Settings, CancellationToken.None));
-        Assert.Equal("opensubsonic_credentials_refused", refused.Message);
+        Assert.Equal("opensubsonic_credentials_refused", refused.Code);
 
         server.Failure = "\"code\":41,\"message\":\"no\"";
         ControlException unsupported = await Assert.ThrowsAsync<ControlException>(
             () => OpenSubsonicSourceProvider.ReadMusicFoldersAsync(server.Settings, CancellationToken.None));
-        Assert.Equal("opensubsonic_login_unsupported", unsupported.Message);
+        Assert.Equal("opensubsonic_login_unsupported", unsupported.Code);
 
-        OpenSubsonicSourceSettings nobody = server.Settings with { Address = new Uri("http://127.0.0.1:1") };
+        OpenSubsonicSourceSettings nobody = new OpenSubsonicSourceSettings(
+            new Uri("http://127.0.0.1:1"), server.Settings.Credentials, null, []);
         ControlException away = await Assert.ThrowsAsync<ControlException>(
             () => OpenSubsonicSourceProvider.ReadMusicFoldersAsync(nobody, CancellationToken.None));
-        Assert.Equal("opensubsonic_unreachable", away.Message);
+        Assert.Equal("opensubsonic_unreachable", away.Code);
     }
 
     /// <summary>
@@ -311,6 +312,8 @@ public sealed class OpenSubsonicControlTests
     [InlineData("/list.m3u", "#EXTM3U\r\n#EXTINF:-1,Radio\r\n\r\naudio\r\nother\r\n", true)]
     [InlineData("/list.PLS?id=1", "[playlist]\nNumberOfEntries=1\nfile1=/audio\nTitle1=Radio\n", true)]
     [InlineData("/list.m3u", "#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXTINF:10,\naudio\n", false)]
+    [InlineData("/list.m3u8", "#EXTM3U\n#EXTINF:-1,Radio\n/audio\n", true)]
+    [InlineData("/list.m3u8", "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=128000\naudio.m3u8\n", false)]
     [InlineData("/list.pls", "[playlist]\nNumberOfEntries=0\n", false)]
     [InlineData("/list.pls", null, false)]
     public async Task AStationPlaysTheAddressOfItsPlaylist(string path, string? playlist, bool plays)
@@ -357,20 +360,56 @@ public sealed class OpenSubsonicControlTests
     }
 
     /// <summary>
-    /// A track of a playlist moves by writing the list again, repeated tracks included
+    /// A song that moves takes only the part of the playlist from the first place that changes to the end: the server
+    /// removes it and adds it again in its new order, and keeps the songs it does not show, such as those whose file is
+    /// missing
     /// </summary>
-    [Fact]
-    public async Task APlaylistIsWrittenAgainInItsNewOrder()
+    /// <param name="from">The index of the song</param>
+    /// <param name="to">The index it moves to</param>
+    /// <param name="removed">The indexes removed</param>
+    /// <param name="added">The songs added</param>
+    [Theory]
+    [InlineData(3, 1, "1,2,3", "z,y,x")]
+    [InlineData(1, 2, "1,2,3", "x,y,z")]
+    [InlineData(0, 3, "0,1,2,3", "y,x,z,x")]
+    public async Task ASongMovesWithThePartOfThePlaylistAfterIt(int from, int to, string removed, string added)
     {
         await using FakeSubsonic server = await FakeSubsonic.StartAsync();
         await server.WaitAsync();
         server.Answers["getPlaylist"] = _ =>
             """ "playlist":{"id":"1","name":"Mine","entry":[{"id":"x"},{"id":"y"},{"id":"x"},{"id":"z"}]} """;
         await server.Control.EditPlaylistAsync(
-            new PlaylistEdit.MoveTrack(3, 1) { PlaylistRef = "playlist:1" }, CancellationToken.None);
-        IFormCollection written = Assert.Single(server.Of("createPlaylist")).Form;
-        Assert.Equal(("1", "x,z,y,x"), ($"{written["playlistId"]}", $"{written["songId"]}"));
-        Assert.False(written.ContainsKey("name"));
+            new PlaylistEdit.MoveTrack(from, to) { PlaylistRef = "playlist:1" }, CancellationToken.None);
+        IFormCollection written = Assert.Single(server.Of("updatePlaylist")).Form;
+        Assert.Equal(
+            ("1", removed, added),
+            ($"{written["playlistId"]}", $"{written["songIndexToRemove"]}", $"{written["songIdToAdd"]}"));
+        Assert.Empty(server.Of("createPlaylist"));
+    }
+
+    /// <summary>
+    /// A playlist read while it changes may be the one before the change, and is read again after it
+    /// </summary>
+    [Fact]
+    public async Task APlaylistReadDuringAChangeIsReadAgain()
+    {
+        await using FakeSubsonic server = await FakeSubsonic.StartAsync();
+        await server.WaitAsync();
+        using SemaphoreSlim answered = new SemaphoreSlim(0);
+        server.Answers["getPlaylists"] = _ => """ "playlists":{"playlist":[{"id":"1","changed":"now"}]} """;
+        server.Answers["getPlaylist"] = _ =>
+        {
+            answered.Wait(TimeSpan.FromSeconds(5));
+            return """ "playlist":{"id":"1","changed":"now","entry":[{"id":"x"}]} """;
+        };
+        Task<PlaylistDetail> before = server.Control.GetPlaylistAsync("playlist:1", 0, 10, CancellationToken.None);
+        await FakeSubsonic.UntilAsync(() => server.Of("getPlaylist").Count == 1);
+        await server.Control.EditPlaylistAsync(
+            new PlaylistEdit.RemoveTrack(0) { PlaylistRef = "playlist:1" }, CancellationToken.None);
+        answered.Release(2);
+        await before;
+        await server.Control.GetPlaylistAsync("playlist:1", 0, 10, CancellationToken.None);
+        Assert.Equal(2, server.Of("getPlaylist").Count);
     }
 
     /// <summary>

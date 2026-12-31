@@ -6,8 +6,8 @@ using LuxDsp.Control;
 namespace LuxDsp.Sources.OpenSubsonic;
 
 /// <summary>
-/// The address an internet station sends its audio from. Many stations give the address of a playlist, <c>.m3u</c> or
-/// <c>.pls</c>, that holds it.
+/// The address an internet station sends its audio from. Many stations give the address of a playlist, <c>.m3u</c>,
+/// <c>.m3u8</c> or <c>.pls</c>, that holds it.
 /// </summary>
 internal static class StationAddress
 {
@@ -26,7 +26,7 @@ internal static class StationAddress
         HttpClient http, Uri station, CancellationToken cancellationToken)
     {
         string type = Path.GetExtension(station.AbsolutePath).ToLowerInvariant();
-        if (type is not (".m3u" or ".pls"))
+        if (type is not (".m3u" or ".m3u8" or ".pls"))
             return new HttpRequestMessage(HttpMethod.Get, station);
 
         using HttpResponseMessage response = await GetPlaylistAsync(http, station, cancellationToken);

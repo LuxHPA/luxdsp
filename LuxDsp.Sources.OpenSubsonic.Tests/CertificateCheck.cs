@@ -32,7 +32,7 @@ internal static class CertificateCheck
         foreach (string? accepted in new string?[] { null, new string('A', 64) })
         {
             ControlException error = await Assert.ThrowsAsync<ControlException>(() => ask(web.Address, accepted));
-            Assert.Equal($"{kind}_certificate_refused", error.Message);
+            Assert.Equal($"{kind}_certificate_refused", error.Code);
             CertificateRefusedException refused = Assert.IsType<CertificateRefusedException>(error.GetBaseException());
             Assert.Equal(CertificateFingerprint.Of(certificate), refused.Fingerprint);
         }

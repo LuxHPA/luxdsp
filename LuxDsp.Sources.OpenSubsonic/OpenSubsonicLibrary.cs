@@ -67,9 +67,15 @@ internal sealed class OpenSubsonicLibrary : IServerLibrary
     private readonly AlbumFormatCache _formats;
 
     /// <summary>
-    /// The playlist read last: its pages come from one reading until it changes
+    /// The playlist read last, with the <see cref="_changes"/> when its reading began: its pages come from one reading
+    /// until it changes
     /// </summary>
-    private volatile SubsonicPlaylist? _opened;
+    private volatile Tuple<SubsonicPlaylist, int>? _opened;
+
+    /// <summary>
+    /// How many times the playlists changed
+    /// </summary>
+    private int _changes;
 
     /// <summary>
     /// The state of the scan what was read is of; <see langword="null"/> before the first one
@@ -118,7 +124,7 @@ internal sealed class OpenSubsonicLibrary : IServerLibrary
         this._scan = status;
         this._memory.Forget();
         this._formats.Clear();
-        this._opened = null;
+        Interlocked.Increment(ref this._changes);
     }
 
     /// <summary>
@@ -472,8 +478,7 @@ internal sealed class OpenSubsonicLibrary : IServerLibrary
     /// <returns>The formats, in the order of the references</returns>
     public Task<IReadOnlyList<AlbumFormat>> GetAlbumFormatsAsync(
         IReadOnlyList<string> albumRefs, CancellationToken cancellationToken) =>
-        this._formats.GetAsync(
-            [.. albumRefs.Select(albumRef => LibraryRef.Parse(albumRef, LibraryKeys.Album))], cancellationToken);
+        this._formats.GetAsync(LibraryKeys.ParseAlbums(albumRefs, album => album.Id), cancellationToken);
 
     /// <summary>
     /// A genre with a page of its albums, by title
@@ -527,8 +532,9 @@ internal sealed class OpenSubsonicLibrary : IServerLibrary
     }
 
     /// <summary>
-    /// Changes a playlist. The server adds songs at the end and removes them by index; a song that moves takes the
-    /// whole list written again.
+    /// Changes a playlist. The server adds songs at the end and removes them by index: a song that moves
+    /// takes the part from the first place that changes to the end removed and added again in its new order, which
+    /// leaves in the playlist the songs the server does not show.
     /// </summary>
     /// <param name="edit">The change</param>
     /// <param name="cancellationToken">Stops the requests</param>
@@ -556,10 +562,16 @@ internal sealed class OpenSubsonicLibrary : IServerLibrary
                     if (move.From < 0 || move.From >= order.Count || move.To < 0 || move.To >= order.Count)
                         throw new ControlException(
                             ControlErrorKind.NotFound, $"{playlist.Term} has {order.Count} tracks");
+                    int first = Math.Min(move.From, move.To);
+                    IEnumerable<Parameter> rewritten = Enumerable.Range(first, order.Count - first)
+                        .Select(index => new Parameter("songIndexToRemove", $"{index}"));
                     string moved = order[move.From];
                     order.RemoveAt(move.From);
                     order.Insert(move.To, moved);
-                    await this.CallAsync("createPlaylist", cancellationToken, [id, .. Songs("songId", order)]);
+                    await this.CallAsync(
+                        "updatePlaylist",
+                        cancellationToken,
+                        [id, .. rewritten, .. Songs("songIdToAdd", order.Skip(first))]);
                     break;
                 case PlaylistEdit.RemoveTrack remove:
                     await this.CallAsync(
@@ -579,7 +591,7 @@ internal sealed class OpenSubsonicLibrary : IServerLibrary
         }
         finally
         {
-            this._opened = null;
+            Interlocked.Increment(ref this._changes);
         }
     }
 
@@ -892,18 +904,19 @@ internal sealed class OpenSubsonicLibrary : IServerLibrary
     /// <returns>The playlist</returns>
     private async Task<SubsonicPlaylist> ReadPlaylistAsync(LibraryRef playlist, CancellationToken cancellationToken)
     {
-        SubsonicPlaylist? opened = this._opened;
-        if (opened?.Id == playlist.Id && opened.Changed is not null
+        int changes = Volatile.Read(ref this._changes);
+        if (this._opened is (SubsonicPlaylist opened, int read) && read == changes
+            && opened.Id == playlist.Id && opened.Changed is not null
             && (await this.ReadPlaylistsAsync(cancellationToken)).Any(
                 known => known.Id == playlist.Id && known.Changed == opened.Changed))
             return opened;
 
         SubsonicResult result = await this.CallAsync(
             "getPlaylist", cancellationToken, new Parameter("id", playlist.Id));
-        opened = result.Response.Playlist
+        SubsonicPlaylist found = result.Response.Playlist
             ?? throw new ControlException(ControlErrorKind.NotFound, $"unknown item {playlist.Term}");
-        this._opened = opened;
-        return opened;
+        this._opened = Tuple.Create(found, changes);
+        return found;
     }
 
     /// <summary>
@@ -1107,14 +1120,9 @@ internal sealed class OpenSubsonicLibrary : IServerLibrary
     private static TrackFormat FormatOf(SubsonicSong? song)
     {
         int? depth = Known(song?.BitDepth);
-        string? codec = song?.Suffix?.ToUpperInvariant() switch
-        {
-            "M4A" or "MP4" => depth.HasValue ? "ALAC" : "AAC",
-            "AIF" => "AIFF",
-            "WV" => "WAVPACK",
-            string suffix => suffix,
-            null => null,
-        };
+        string? codec = TrackFormat.NameOf(song?.Suffix);
+        if (codec is "M4A" or "MP4")
+            codec = depth.HasValue ? "ALAC" : "AAC";
         return new TrackFormat(codec, Known(song?.SamplingRate), depth);
     }
 
