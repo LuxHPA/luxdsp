@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using LuxDsp.Control;
+using Parameter = System.Collections.Generic.KeyValuePair<string, string>;
 
 namespace LuxDsp.Sources.Plex;
 
@@ -76,19 +77,26 @@ internal sealed class PlexTv : PlexHttp
         this.GetAsync($"api/v2/pins/{id}", PlexJsonContext.Default.PlexTvPin, cancellationToken);
 
     /// <summary>
+    /// The devices of the account, its own and those shared with it, with the addresses that have a certificate
+    /// </summary>
+    /// <param name="cancellationToken">Stops the request</param>
+    /// <returns>The devices</returns>
+    public Task<IReadOnlyList<PlexTvDevice>> GetDevicesAsync(CancellationToken cancellationToken) =>
+        this.GetAsync(
+            new Uri(this._addresses.Clients, "api/v2/resources").AbsoluteUri,
+            PlexJsonContext.Default.IReadOnlyListPlexTvDevice,
+            cancellationToken,
+            new Parameter("includeHttps", "1"));
+
+    /// <summary>
     /// The token of the account for a server among its devices
     /// </summary>
     /// <param name="serverId">The id of the server</param>
     /// <param name="cancellationToken">Stops the request</param>
     /// <returns>The token; <see langword="null"/> when the account does not have the server</returns>
-    public async Task<string?> GetServerTokenAsync(string serverId, CancellationToken cancellationToken)
-    {
-        IReadOnlyList<PlexTvDevice> devices = await this.GetAsync(
-            new Uri(this._addresses.Clients, "api/v2/resources").AbsoluteUri,
-            PlexJsonContext.Default.IReadOnlyListPlexTvDevice,
-            cancellationToken);
-        return devices.FirstOrDefault(device => device.ClientIdentifier == serverId)?.AccessToken;
-    }
+    public async Task<string?> GetServerTokenAsync(string serverId, CancellationToken cancellationToken) =>
+        (await this.GetDevicesAsync(cancellationToken))
+        .FirstOrDefault(device => device.ClientIdentifier == serverId)?.AccessToken;
 
     #endregion
 }

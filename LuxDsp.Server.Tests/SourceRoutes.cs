@@ -3,9 +3,11 @@
 
 using LuxDsp.Server.Settings;
 using LuxDsp.Server.Sources;
+using LuxDsp.Sources.Tests;
 using LuxHPA.Api.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -44,10 +46,12 @@ internal sealed class SourceRoutes : IAsyncDisposable
     /// Asks the routes of a web application that runs
     /// </summary>
     /// <param name="app">The web application</param>
+    /// <param name="log">The log of the routes</param>
     /// <param name="secrets">What no answer holds</param>
-    private SourceRoutes(WebApplication app, IReadOnlyList<string> secrets)
+    private SourceRoutes(WebApplication app, MemoryLogger<SettingsStore> log, IReadOnlyList<string> secrets)
     {
         this._app = app;
+        this.Log = log;
         this._secrets = secrets;
         this._client = new HttpClient { BaseAddress = new Uri($"{app.Urls.Single()}/api/settings/") };
     }
@@ -66,10 +70,12 @@ internal sealed class SourceRoutes : IAsyncDisposable
     public static async Task<SourceRoutes> StartAsync(
         SettingsStore settings, ISourceApi source, params IReadOnlyList<string> secrets)
     {
+        MemoryLogger<SettingsStore> log = new MemoryLogger<SettingsStore>();
         WebApplication app = await LoopbackApi.StartAsync(
-            services => services.AddSingleton(settings).AddSingleton<SourceApis>().AddSingleton(source),
+            services => services.AddSingleton<ILogger<SettingsStore>>(log).AddSingleton(settings)
+                .AddSingleton<SourceApis>().AddSingleton(source),
             (api, services) => services.GetRequiredService<SourceApis>().Map(api));
-        return new SourceRoutes(app, secrets);
+        return new SourceRoutes(app, log, secrets);
     }
 
     /// <summary>
@@ -107,8 +113,9 @@ internal sealed class SourceRoutes : IAsyncDisposable
     /// </summary>
     /// <param name="kind">The kind of the source</param>
     /// <param name="code">The code</param>
-    /// <returns>The settings saved, or the failure</returns>
-    public async Task<(M.RuntimeSettings? Saved, M.ErrorBody? Failure)> EndLoginAsync(string kind, M.LoginCode code)
+    /// <returns>The settings saved, the servers of the account or the failure</returns>
+    public async Task<(M.RuntimeSettings? Saved, IReadOnlyList<M.FoundServer>? Servers, M.ErrorBody? Failure)>
+        EndLoginAsync(string kind, M.LoginCode code)
     {
         using CancellationTokenSource limit = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         while (true)
@@ -116,10 +123,10 @@ internal sealed class SourceRoutes : IAsyncDisposable
             using HttpResponseMessage response = await this.SendAsync($"{kind}-code/login", code);
             string text = await this.TextAsync(response);
             if (!response.IsSuccessStatusCode)
-                return (null, JsonSerializer.Deserialize(text, ApiJsonContext.Relaxed.ErrorEnvelope)!.Error);
-            if (JsonSerializer.Deserialize(text, ApiJsonContext.Relaxed.LoginOutcome)!.Settings
-                is M.RuntimeSettings saved)
-                return (saved, null);
+                return (null, null, JsonSerializer.Deserialize(text, ApiJsonContext.Relaxed.ErrorEnvelope)!.Error);
+            M.LoginOutcome outcome = JsonSerializer.Deserialize(text, ApiJsonContext.Relaxed.LoginOutcome)!;
+            if (outcome.Settings is not null || outcome.Servers is not null)
+                return (outcome.Settings, outcome.Servers, null);
 
             await Task.Delay(5, limit.Token);
         }
@@ -157,6 +164,15 @@ internal sealed class SourceRoutes : IAsyncDisposable
         Assert.All(this._secrets, secret => Assert.DoesNotContain(secret, text));
         return text;
     }
+
+    #endregion
+
+    #region Properties
+
+    /// <summary>
+    /// The log of the routes
+    /// </summary>
+    public MemoryLogger<SettingsStore> Log { get; }
 
     #endregion
 }

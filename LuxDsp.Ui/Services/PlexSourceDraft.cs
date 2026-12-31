@@ -27,6 +27,10 @@ public sealed class PlexSourceDraft : LoginSourceDraft
     public override Type Fields => typeof(Components.PlexSourceFields);
 
     /// <inheritdoc/>
+    /// <remarks>Without an address the login lists the servers of the account</remarks>
+    public override string? LoginProblem => this.Text.Length > 0 ? base.LoginProblem : null;
+
+    /// <inheritdoc/>
     protected override int DefaultPort => 32400;
 
     /// <inheritdoc/>

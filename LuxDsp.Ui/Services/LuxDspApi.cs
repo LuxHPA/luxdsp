@@ -135,6 +135,17 @@ public sealed class LuxDspApi : ApiClient
             HttpMethod.Post, "api/settings/jellyfin-login", this.Json(login), cancellationToken);
 
     /// <summary>
+    /// Logs in to a server of the Plex account of a login with a code, and saves the source
+    /// </summary>
+    /// <param name="login">The source and the login</param>
+    /// <param name="cancellationToken">Cancels the request</param>
+    /// <returns>The settings saved</returns>
+    public Task<RuntimeSettings> LogInToPlexAsync(
+        PlexServerLogin login, CancellationToken cancellationToken = default) =>
+        this.SendAsync<RuntimeSettings>(
+            HttpMethod.Post, "api/settings/plex-login", this.Json(login), cancellationToken);
+
+    /// <summary>
     /// Starts a login with a code, which saves the source
     /// </summary>
     /// <param name="kind">The kind of the source</param>
@@ -152,7 +163,9 @@ public sealed class LuxDspApi : ApiClient
     /// <param name="kind">The kind of the source</param>
     /// <param name="code">The code</param>
     /// <param name="cancellationToken">Cancels the request</param>
-    /// <returns>The settings saved, once the code is approved</returns>
+    /// <returns>
+    /// The settings saved, or the servers of the account to choose among, once the code is approved
+    /// </returns>
     public Task<LoginOutcome> FinishLoginAsync(
         string kind, LoginCode code, CancellationToken cancellationToken = default) =>
         this.SendAsync<LoginOutcome>(

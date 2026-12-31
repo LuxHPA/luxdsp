@@ -50,15 +50,11 @@ public sealed class JellyfinSourceApi : LoginSourceApi<JellyfinSourceSettings, M
         JellyfinSourceSettings source = (JellyfinSourceSettings)settings;
 
         return new M.SourceSettings.Jellyfin(
-            source.Server.Address.OriginalString,
+            source.Address.OriginalString,
             source.Login.Username,
-            source.Server.AcceptedCertificate,
+            source.AcceptedCertificate,
             ToModels(source.MusicFolders));
     }
-
-    /// <inheritdoc/>
-    public override string Address(SourceSettings settings) =>
-        AddressOf(((JellyfinSourceSettings)settings).Server.Address);
 
     /// <inheritdoc/>
     public override void Map(RouteGroupBuilder session)
@@ -97,6 +93,7 @@ public sealed class JellyfinSourceApi : LoginSourceApi<JellyfinSourceSettings, M
     protected override async Task<StartedLogin> StartLoginAsync(
         M.SourceUpdate.Jellyfin source, CancellationToken cancellationToken)
     {
+        CheckSource(source);
         JellyfinServer server = this.ServerOf(source);
         QuickConnect started = await JellyfinAccess.StartQuickConnectAsync(server, cancellationToken);
         return new StartedLogin(
@@ -104,10 +101,10 @@ public sealed class JellyfinSourceApi : LoginSourceApi<JellyfinSourceSettings, M
             server.AcceptedCertificate,
             // The login goes to the end, as the one with the password
             async token => await JellyfinAccess.IsQuickConnectApprovedAsync(server, started.Secret, token)
-                ? SettingsOf(
+                ? new ApprovedLogin(SettingsOf(
                     server,
                     await JellyfinAccess.FinishQuickConnectAsync(server, started.Secret, CancellationToken.None),
-                    source)
+                    source))
                 : null);
     }
 
@@ -115,10 +112,6 @@ public sealed class JellyfinSourceApi : LoginSourceApi<JellyfinSourceSettings, M
     protected override Task<IReadOnlyList<MusicFolder>> ReadMusicFoldersAsync(
         JellyfinSourceSettings settings, CancellationToken cancellationToken) =>
         JellyfinAccess.ReadMusicFoldersAsync(settings.Server, settings.Login, cancellationToken);
-
-    /// <inheritdoc/>
-    protected override string? AcceptedCertificate(JellyfinSourceSettings settings) =>
-        settings.Server.AcceptedCertificate;
 
     #endregion
 

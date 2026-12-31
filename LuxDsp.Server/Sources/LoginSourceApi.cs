@@ -5,7 +5,9 @@ using LuxDsp.Control;
 using LuxDsp.Server.Api;
 using LuxDsp.Server.Settings;
 using LuxDsp.Sources;
+using LuxDsp.Sources.Queue;
 using LuxHPA.Api.Json;
+using System.Diagnostics;
 using M = LuxHPA.Api;
 
 namespace LuxDsp.Server.Sources;
@@ -18,7 +20,7 @@ namespace LuxDsp.Server.Sources;
 /// <typeparam name="TSettings">The settings of the source</typeparam>
 /// <typeparam name="TUpdate">The source in a save</typeparam>
 public abstract class LoginSourceApi<TSettings, TUpdate> : MusicServerSourceApi<TSettings, TUpdate>
-    where TSettings : SourceSettings
+    where TSettings : MusicServerSettings
     where TUpdate : M.SourceUpdate.MusicServer
 {
     #region Static fields
@@ -27,6 +29,11 @@ public abstract class LoginSourceApi<TSettings, TUpdate> : MusicServerSourceApi<
     /// The time between two questions whether the user approved a code
     /// </summary>
     private static readonly TimeSpan s_interval = TimeSpan.FromSeconds(2);
+
+    /// <summary>
+    /// The longest wait for a server that does not answer, beyond the time the servers keep a code
+    /// </summary>
+    private static readonly TimeSpan s_patience = TimeSpan.FromMinutes(15);
 
     #endregion
 
@@ -81,9 +88,7 @@ public abstract class LoginSourceApi<TSettings, TUpdate> : MusicServerSourceApi<
         // The servers that answer on the networks of this machine
         session.MapGetAndHead($"/settings/{this.Kind}-servers", async (HttpContext http) =>
             TypedResults.Json(
-                (await this._search.RunAsync(http.RequestAborted))
-                    .Select(server => new M.FoundServer(server.Name, server.Address.OriginalString))
-                    .ToList(),
+                ToModels(await this._search.RunAsync(http.RequestAborted)),
                 ApiJsonContext.Relaxed.ListFoundServer));
 
         // The code of a login, which the user approves where they are logged in. The source is saved once they do, also
@@ -92,12 +97,11 @@ public abstract class LoginSourceApi<TSettings, TUpdate> : MusicServerSourceApi<
             HttpContext http, SettingsStore settings, SourceApis sources, ILogger<SettingsStore> logger) =>
         {
             TUpdate source = await ApiJson.ReadAsync(http, this.UpdateJson);
-            CheckSource(source);
             StartedLogin started = await AskAsync(
                 source.AcceptedCertificate, () => this.StartLoginAsync(source, http.RequestAborted));
             CancellationTokenSource stop = new CancellationTokenSource();
             WaitingLogin waiting = new WaitingLogin(
-                started.Code, stop, CompleteAsync(started, settings, sources, logger, stop.Token));
+                started.Code, stop, this.CompleteAsync(started, settings, sources, logger, stop.Token));
             Interlocked.Exchange(ref this._waiting, waiting)?.Stop.Cancel();
             return TypedResults.Json(started.Code, ApiJsonContext.Relaxed.LoginCode);
         });
@@ -107,14 +111,14 @@ public abstract class LoginSourceApi<TSettings, TUpdate> : MusicServerSourceApi<
         {
             WaitingLogin waiting = await this.ReadWaitingAsync(http)
                 ?? throw ApiError.Unprocessable($"{this.Kind}_code_expired");
-            M.RuntimeSettings? saved = null;
-            if (waiting.Saving.IsCompleted)
+            M.LoginOutcome outcome = new M.LoginOutcome(null);
+            if (waiting.Outcome.IsCompleted)
             {
                 // Another login may have taken its place
                 Interlocked.CompareExchange(ref this._waiting, null, waiting);
-                saved = await waiting.Saving;
+                outcome = await waiting.Outcome;
             }
-            return TypedResults.Json(new M.LoginOutcome(saved), ApiJsonContext.Relaxed.LoginOutcome);
+            return TypedResults.Json(outcome, ApiJsonContext.Relaxed.LoginOutcome);
         });
 
         // The user no longer wants the login
@@ -142,12 +146,13 @@ public abstract class LoginSourceApi<TSettings, TUpdate> : MusicServerSourceApi<
     protected abstract TSettings KeepLogin(TUpdate source, TSettings stored);
 
     /// <summary>
-    /// Starts a login with a code
+    /// Starts a login with a code, for a source <see cref="CheckSource"/> takes
     /// </summary>
-    /// <param name="source">The source to save with the login, valid but for it</param>
+    /// <param name="source">The source to save with the login</param>
     /// <param name="cancellationToken">Stops the requests</param>
     /// <returns>The login</returns>
     /// <exception cref="ControlException">The failures of <see cref="ServerCalls.AskAsync"/></exception>
+    /// <exception cref="SettingsUpdateException">The settings are not valid</exception>
     protected abstract Task<StartedLogin> StartLoginAsync(TUpdate source, CancellationToken cancellationToken);
 
     /// <summary>
@@ -164,30 +169,71 @@ public abstract class LoginSourceApi<TSettings, TUpdate> : MusicServerSourceApi<
     #region Private methods
 
     /// <summary>
-    /// Waits for the user to approve a login, and saves its source
+    /// Waits for the user to approve a login, and saves its source. A server that does not answer is asked again, as it
+    /// may already have revoked the token in use; the failure that ends the wait is logged, since the page may be gone.
     /// </summary>
     /// <param name="started">The login</param>
     /// <param name="settings">The stored settings</param>
     /// <param name="sources">The sources, which map the settings of their kind</param>
     /// <param name="logger">The log of the saves</param>
     /// <param name="cancellationToken">Ends the wait</param>
-    /// <returns>The settings saved</returns>
-    private static async Task<M.RuntimeSettings> CompleteAsync(
+    /// <returns>The settings saved, or the servers of the account</returns>
+    private async Task<M.LoginOutcome> CompleteAsync(
         StartedLogin started,
         SettingsStore settings,
         SourceApis sources,
         ILogger<SettingsStore> logger,
         CancellationToken cancellationToken)
     {
-        while (true)
+        long start = Stopwatch.GetTimestamp();
+        try
         {
-            if (await AskAsync(started.AcceptedCertificate, () => started.FinishAsync(cancellationToken))
-                is TSettings source)
-                return await SaveAsync(source, settings, sources, logger);
+            while (true)
+            {
+                switch (await AskAsync(started.AcceptedCertificate, FinishAsync))
+                {
+                    case { Source: TSettings source }:
+                        return new M.LoginOutcome(await SaveAsync(source, settings, sources, logger));
+                    case { Servers: IReadOnlyList<FoundServer> servers }:
+                        return new M.LoginOutcome(null, ToModels(servers));
+                }
 
-            await Task.Delay(s_interval, cancellationToken);
+                await Task.Delay(s_interval, cancellationToken);
+            }
+        }
+        catch (ApiError error)
+        {
+            logger.LogWarning("login failed kind={Kind} error={Error}", this.Kind, error.Code);
+            throw;
+        }
+
+        async Task<ApprovedLogin?> FinishAsync()
+        {
+            try
+            {
+                return await started.FinishAsync(cancellationToken);
+            }
+            catch (ControlException error)
+            {
+                if (error.Reason != ControlException.Unreachable || Stopwatch.GetElapsedTime(start) > s_patience)
+                    throw;
+
+                logger.LogLimited(
+                    LogLevel.Warning,
+                    $"login waits kind={this.Kind}",
+                    $"login waits for the server kind={this.Kind} error={error.Message}");
+                return null;
+            }
         }
     }
+
+    /// <summary>
+    /// The models of servers to choose among
+    /// </summary>
+    /// <param name="servers">The servers</param>
+    /// <returns>The models</returns>
+    private static List<M.FoundServer> ToModels(IReadOnlyList<FoundServer> servers) =>
+        [.. servers.Select(server => new M.FoundServer(server.Name, server.Address.OriginalString))];
 
     /// <summary>
     /// The login that waits with the code of a request
@@ -210,9 +256,8 @@ public abstract class LoginSourceApi<TSettings, TUpdate> : MusicServerSourceApi<
     /// </summary>
     /// <param name="Code">The code</param>
     /// <param name="Stop">Ends the wait</param>
-    /// <param name="Saving">The wait, which gives the settings saved</param>
-    private sealed record WaitingLogin(
-        M.LoginCode Code, CancellationTokenSource Stop, Task<M.RuntimeSettings> Saving);
+    /// <param name="Outcome">The wait, which gives what became of the login</param>
+    private sealed record WaitingLogin(M.LoginCode Code, CancellationTokenSource Stop, Task<M.LoginOutcome> Outcome);
 
     /// <summary>
     /// A login the user has not approved yet
@@ -222,10 +267,17 @@ public abstract class LoginSourceApi<TSettings, TUpdate> : MusicServerSourceApi<
     /// The fingerprint of the certificate accepted for the server; <see langword="null"/> for none
     /// </param>
     /// <param name="FinishAsync">
-    /// Logs in once the user approved the code, and gives the settings to save; <see langword="null"/> before it
+    /// Logs in once the user approved the code; <see langword="null"/> before it
     /// </param>
     protected sealed record StartedLogin(
-        M.LoginCode Code, string? AcceptedCertificate, Func<CancellationToken, Task<TSettings?>> FinishAsync);
+        M.LoginCode Code, string? AcceptedCertificate, Func<CancellationToken, Task<ApprovedLogin?>> FinishAsync);
+
+    /// <summary>
+    /// A login the user approved: the source to save, or the servers of the account
+    /// </summary>
+    /// <param name="Source">The settings to save; <see langword="null"/> while the server is to be chosen</param>
+    /// <param name="Servers">The servers to choose among; <see langword="null"/> with a source</param>
+    protected sealed record ApprovedLogin(TSettings? Source, IReadOnlyList<FoundServer>? Servers = null);
 
     #endregion
 }

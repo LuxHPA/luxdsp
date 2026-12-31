@@ -47,10 +47,6 @@ public sealed class OpenSubsonicSourceApi(IEnumerable<ISourceProvider> providers
             ToFolders(server.Libraries));
     }
 
-    /// <inheritdoc/>
-    public override string Address(SourceSettings settings) =>
-        AddressOf(((OpenSubsonicSourceSettings)settings).Address);
-
     #endregion
 
     #region Protected methods
@@ -59,9 +55,6 @@ public sealed class OpenSubsonicSourceApi(IEnumerable<ISourceProvider> providers
     protected override Task<IReadOnlyList<MusicFolder>> ReadMusicFoldersAsync(
         OpenSubsonicSourceSettings settings, CancellationToken cancellationToken) =>
         OpenSubsonicSourceProvider.ReadMusicFoldersAsync(settings, cancellationToken);
-
-    /// <inheritdoc/>
-    protected override string? AcceptedCertificate(OpenSubsonicSourceSettings settings) => settings.AcceptedCertificate;
 
     #endregion
 

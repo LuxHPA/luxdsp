@@ -70,7 +70,7 @@ public sealed class JellyfinControlTests
         server.Answers["GET System/Info/Public"] = _ => """{"ProductName":"Jellyfin Server","Version":"10.11.6"}""";
         ControlException error = await Assert.ThrowsAsync<ControlException>(() => JellyfinAccess.ReadMusicFoldersAsync(
             server.Settings.Server, server.Settings.Login, CancellationToken.None));
-        Assert.Equal("jellyfin_version_unsupported", error.Message);
+        Assert.Equal("jellyfin_version_unsupported", error.Code);
 
         await using ISource old = new JellyfinSourceProvider(NullLogger.Instance).Start(server.Settings);
         IPlayerControl control = ((IControlSource)old).Control!;
@@ -94,7 +94,7 @@ public sealed class JellyfinControlTests
             () => JellyfinAccess.IsQuickConnectApprovedAsync(server.Settings.Server, "s", CancellationToken.None),
         ];
         foreach (Func<Task> ask in asked)
-            Assert.Equal("jellyfin_unreachable", (await Assert.ThrowsAsync<ControlException>(ask)).Message);
+            Assert.Equal("jellyfin_unreachable", (await Assert.ThrowsAsync<ControlException>(ask)).Code);
 
         int before = server.Requests.Count;
         await using ISource source = new JellyfinSourceProvider(NullLogger.Instance).Start(server.Settings);
@@ -102,7 +102,7 @@ public sealed class JellyfinControlTests
         server.Refusal = request => request.Path == "GET QuickConnect/Connect" ? 404 : null;
         IPlayerControl control = ((IControlSource)source).Control!;
         await FakeJellyfin.UntilAsync(() => control.State.Current.Value == ControlState.Connected);
-        Assert.Equal("jellyfin_code_expired", (await Assert.ThrowsAsync<ControlException>(asked[1])).Message);
+        Assert.Equal("jellyfin_code_expired", (await Assert.ThrowsAsync<ControlException>(asked[1])).Code);
     }
 
     /// <summary>
@@ -261,6 +261,10 @@ public sealed class JellyfinControlTests
         Assert.Contains($"\"ItemId\":\"{id}\"", Assert.Single(server.Of("POST Sessions/Playing")).Body);
         Assert.Contains("\"PositionTicks\":350000000", server.Of("POST Sessions/Playing/Progress")[^1].Body);
 
+        await server.Control.ExecuteAsync("p", new PlayerCommand.Pause(), CancellationToken.None);
+        await FakeJellyfin.UntilAsync(() => server.Of("POST Sessions/Playing/Progress")[^1].Body.Contains(
+            "\"IsPaused\":true"));
+
         await server.TellAsync(
             $$$"""
             {"MessageType":"UserDataChanged","Data":{"UserDataList":[{"ItemId":"{{{id}}}","IsFavorite":true}]}}
@@ -287,6 +291,60 @@ public sealed class JellyfinControlTests
         await server.Control.ExecuteAsync("p", new PlayerCommand.RemoveFavorite(), CancellationToken.None);
         Assert.Single(server.Of($"DELETE UserFavoriteItems/{id}"));
         Assert.False(server.Control.Snapshot("p")!.NowPlaying!.Favorite);
+    }
+
+    /// <summary>
+    /// A new playlist takes the tracks of the queue and is the user's
+    /// </summary>
+    [Fact]
+    public async Task TheQueueIsSavedAsAPlaylist()
+    {
+        string id = FakeJellyfin.Id(7);
+        await using FakeJellyfin server = await FakeJellyfin.StartAsync();
+        await server.WaitAsync();
+        server.Answers[$"GET Items/{id}"] = _ => $$"""{"Id":"{{id}}","Name":"Song","RunTimeTicks":600000000}""";
+        server.Answers["POST Playlists"] = _ => $$"""{"Id":"{{FakeJellyfin.Id(5)}}"}""";
+        await server.PlayAsync(new ItemPlay($"track:{id}", ItemAction.PlayNow));
+        await server.Control.ExecuteAsync("p", new PlayerCommand.SaveQueue("Mine"), CancellationToken.None);
+        Assert.Equal(
+            $$"""{"Name":"Mine","Ids":["{{id}}"],"MediaType":"Audio","IsPublic":false}""",
+            Assert.Single(server.Of("POST Playlists")).Body);
+
+        Playlist created = await server.Control.CreatePlaylistAsync("Empty", CancellationToken.None);
+        Assert.Equal(($"playlist:{FakeJellyfin.Id(5)}", "Empty"), (created.Ref, created.Name));
+    }
+
+    /// <summary>
+    /// A track of a playlist is named by its id when it moves or goes, and the tracks added by theirs
+    /// </summary>
+    [Fact]
+    public async Task APlaylistIsChanged()
+    {
+        string list = FakeJellyfin.Id(5);
+        string added = FakeJellyfin.Id(7);
+        await using FakeJellyfin server = await FakeJellyfin.StartAsync();
+        await server.WaitAsync();
+        server.Answers[$"GET Items/{added}"] = _ => $$"""{"Id":"{{added}}","Name":"Song"}""";
+        server.Answers[$"GET Playlists/{list}/Items"] = request => FakeJellyfin.List(
+            request, 3, index => $$"""{"Id":"{{FakeJellyfin.Id(index)}}"}""");
+        PlaylistEdit[] edits =
+        [
+            new PlaylistEdit.Rename("Other") { PlaylistRef = $"playlist:{list}" },
+            new PlaylistEdit.MoveTrack(2, 0) { PlaylistRef = $"playlist:{list}" },
+            new PlaylistEdit.RemoveTrack(1) { PlaylistRef = $"playlist:{list}" },
+            new PlaylistEdit.AddTracks($"track:{added}") { PlaylistRef = $"playlist:{list}" },
+        ];
+        foreach (PlaylistEdit edit in edits)
+            await server.Control.EditPlaylistAsync(edit, CancellationToken.None);
+        Assert.Equal(
+            [
+                $"POST Playlists/{list} {{\"Name\":\"Other\"}}",
+                $"POST Playlists/{list}/Items/{FakeJellyfin.Id(2)}/Move/0 ",
+                $"DELETE Playlists/{list}/Items {FakeJellyfin.Id(1)}",
+                $"POST Playlists/{list}/Items {added}",
+            ],
+            server.Requests.Where(request => !request.Path.StartsWith("GET")).Select(request =>
+                $"{request.Path} {request.Query["entryIds"]}{request.Query["ids"]}{request.Body}"));
     }
 
     /// <summary>
@@ -357,8 +415,8 @@ public sealed class JellyfinControlTests
     }
 
     /// <summary>
-    /// The albums played last are read again at each request, also when they come from some of the libraries, and the
-    /// tracks they are taken from without what is not shown
+    /// The albums played last are read again at each request, also when they come from some of the libraries and one of
+    /// them has its first play, and the tracks they are taken from without what is not shown
     /// </summary>
     [Fact]
     public async Task TheAlbumsPlayedLastAreOfTheMoment()
@@ -377,13 +435,13 @@ public sealed class JellyfinControlTests
             }
             string library = $"{request.Query["parentId"]}";
             int day = library == last ? 2 : 1;
-            return FakeJellyfin.List(request, 1, _ =>
+            return FakeJellyfin.List(request, library == "one" || last == "two" ? 1 : 0, _ =>
                 $$$"""
                 {"Id":"{{{library}}}","AlbumId":"{{{library}}}","UserData":
                 {"ItemId":"{{{library}}}","LastPlayedDate":"2026-01-0{{{day}}}T00:00:00Z"} }
                 """);
         };
-        foreach (string[] albums in new string[][] { ["one", "two"], ["two", "one"] })
+        foreach (string[] albums in new string[][] { ["one"], ["two", "one"] })
         {
             last = albums[0];
             Page<Album> played = await server.Control.GetRecentlyPlayedAsync(0, 10, CancellationToken.None);
@@ -408,7 +466,7 @@ public sealed class JellyfinControlTests
             () => JellyfinAccess.IsQuickConnectApprovedAsync(server.Settings.Server, "s", CancellationToken.None),
         ];
         foreach (Func<Task> ask in asked)
-            Assert.Equal("jellyfin_quick_connect_off", (await Assert.ThrowsAsync<ControlException>(ask)).Message);
+            Assert.Equal("jellyfin_quick_connect_off", (await Assert.ThrowsAsync<ControlException>(ask)).Code);
     }
 
     /// <summary>

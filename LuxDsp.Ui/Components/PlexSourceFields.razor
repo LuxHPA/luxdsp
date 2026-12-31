@@ -4,12 +4,31 @@ SPDX-License-Identifier: GPL-3.0-or-later
 *@
 
 @inherits SourceFields<PlexSourceDraft>
+@inject LuxDspApi Api
 
-@* Plex, with the login through a code the user types at plex.tv *@
+@*
+    Plex, with the login through a code the user types at plex.tv: without an address the servers of the account are
+    listed, and the one chosen is saved
+*@
 <LoginSourceFields Draft="Draft"
                    OnEdited="OnEdited"
                    OnRead="OnRead"
                    OnLogIn="OnLogIn"
                    Label="@L["source.plexLogin"]"
                    CodeTitle="Plex"
-                   CodeText="@L["source.plexCode"]" />
+                   CodeText="@L["source.plexCode"]"
+                   Choose="ChooseAsync" />
+
+@code {
+    #region Private methods
+
+    /// <summary>
+    /// Logs in to the server chosen among those of the account
+    /// </summary>
+    /// <param name="code">The code of the login to the account</param>
+    /// <returns>The settings saved</returns>
+    private async Task<RuntimeSettings?> ChooseAsync(LoginCode code) =>
+        await this.Api.LogInToPlexAsync(new PlexServerLogin(this.Draft.Update(true), code));
+
+    #endregion
+}

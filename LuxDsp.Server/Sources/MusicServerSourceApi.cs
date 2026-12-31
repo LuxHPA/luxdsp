@@ -5,6 +5,7 @@ using LuxDsp.Control;
 using LuxDsp.Server.Api;
 using LuxDsp.Server.Settings;
 using LuxDsp.Sources;
+using LuxDsp.Sources.Queue;
 using LuxHPA.Api.Json;
 using LuxHPA.Common.BaseModels;
 using System.Text.Json.Serialization.Metadata;
@@ -19,7 +20,7 @@ namespace LuxDsp.Server.Sources;
 /// <typeparam name="TSettings">The settings of the source</typeparam>
 /// <typeparam name="TUpdate">The source in a save</typeparam>
 public abstract class MusicServerSourceApi<TSettings, TUpdate> : ISourceApi
-    where TSettings : SourceSettings
+    where TSettings : MusicServerSettings
     where TUpdate : M.SourceUpdate.MusicServer
 {
     #region Fields
@@ -53,7 +54,7 @@ public abstract class MusicServerSourceApi<TSettings, TUpdate> : ISourceApi
     public abstract SourceSettings ToDomain(M.SourceUpdate update, SourceSettings? stored);
 
     /// <inheritdoc/>
-    public abstract string Address(SourceSettings settings);
+    public string Address(SourceSettings settings) => AddressOf(((TSettings)settings).Address);
 
     /// <inheritdoc/>
     public virtual void Map(RouteGroupBuilder session)
@@ -65,7 +66,7 @@ public abstract class MusicServerSourceApi<TSettings, TUpdate> : ISourceApi
             TSettings server = (TSettings)this.ToDomain(update, settings.Current.Source);
             Check(this._provider.Problem(server));
             IReadOnlyList<MusicFolder> folders = await AskAsync(
-                this.AcceptedCertificate(server), () => this.ReadMusicFoldersAsync(server, http.RequestAborted));
+                server.AcceptedCertificate, () => this.ReadMusicFoldersAsync(server, http.RequestAborted));
             return TypedResults.Json(ToModels(folders), ApiJsonContext.Relaxed.ListMusicLibrary);
         });
     }
@@ -83,13 +84,6 @@ public abstract class MusicServerSourceApi<TSettings, TUpdate> : ISourceApi
     /// <exception cref="ControlException">The failures of <see cref="ServerCalls.AskAsync"/></exception>
     protected abstract Task<IReadOnlyList<MusicFolder>> ReadMusicFoldersAsync(
         TSettings settings, CancellationToken cancellationToken);
-
-    /// <summary>
-    /// The certificate accepted for a server
-    /// </summary>
-    /// <param name="settings">The settings of the server</param>
-    /// <returns>Its fingerprint; <see langword="null"/> for none</returns>
-    protected abstract string? AcceptedCertificate(TSettings settings);
 
     /// <summary>
     /// Asks a server something, its failures as those of the API
@@ -112,6 +106,9 @@ public abstract class MusicServerSourceApi<TSettings, TUpdate> : ISourceApi
         }
         catch (ControlException error)
         {
+            if (error.Code is null)
+                throw;
+
             List<ErrorParameter> parameters = new List<ErrorParameter>();
             if (error.GetBaseException() is CertificateRefusedException refused)
             {
@@ -119,7 +116,7 @@ public abstract class MusicServerSourceApi<TSettings, TUpdate> : ISourceApi
                 if (acceptedCertificate is not null)
                     parameters.Add(new ErrorParameter("reason", "changed"));
             }
-            throw ApiError.Unprocessable(error.Message, [.. parameters]);
+            throw ApiError.Unprocessable(error.Code, [.. parameters]);
         }
     }
 

@@ -8,10 +8,10 @@ using System.Text;
 namespace LuxDsp.Sources.Plex;
 
 /// <summary>
-/// What the settings ask before they are saved: the servers of the network, the server at an address, the login to it
-/// through a PIN of <c>plex.tv</c>, and its music libraries. Unless told otherwise the failures of a server are those
-/// of <see cref="ServerCalls.AskAsync"/>, and <c>plex_version_unsupported</c> for a server that is too old; those of
-/// <c>plex.tv</c> begin with <c>plex_tv</c>.
+/// What the settings ask before they are saved: the servers of the network and of an account, the server at an address,
+/// the login to it through a PIN of <c>plex.tv</c>, and its music libraries. Unless told otherwise the failures of a
+/// server are those of <see cref="ServerCalls.AskAsync"/>, and <c>plex_version_unsupported</c> for a server that is too
+/// old; those of <c>plex.tv</c> begin with <c>plex_tv</c>.
 /// </summary>
 public sealed class PlexAccess
 {
@@ -94,6 +94,27 @@ public sealed class PlexAccess
     }
 
     /// <summary>
+    /// The servers of an account, its own and those shared with it, to choose one before <see cref="LogInAsync"/>
+    /// </summary>
+    /// <param name="accountToken">The token of <see cref="FinishPinAsync"/></param>
+    /// <param name="cancellationToken">Stops the request</param>
+    /// <returns>The servers, by name, each once for every address it is reached at</returns>
+    public async Task<IReadOnlyList<FoundServer>> GetServersAsync(
+        string accountToken, CancellationToken cancellationToken)
+    {
+        IReadOnlyList<PlexTvDevice> devices = await this.AskPlexTvAsync(
+            accountToken, (plexTv, token) => plexTv.GetDevicesAsync(token), cancellationToken);
+        return
+        [
+            .. devices
+                .Where(device => device.Provides.Split(',').Contains("server"))
+                .OrderBy(device => device.Name, StringComparer.OrdinalIgnoreCase)
+                .SelectMany(device => (device.Connections ?? [])
+                    .Select(connection => new FoundServer(device.ClientIdentifier, device.Name, connection.Uri))),
+        ];
+    }
+
+    /// <summary>
     /// Logs an account in to a server
     /// </summary>
     /// <param name="server">The server</param>
@@ -111,7 +132,7 @@ public sealed class PlexAccess
             accountToken, (plexTv, token) => plexTv.GetServerTokenAsync(server.Id, token), cancellationToken);
         return serverToken is not null
             ? new PlexLogin(accountToken, serverToken)
-            : throw new ControlException(ControlErrorKind.Unavailable, "plex_server_not_in_account");
+            : throw ControlException.WithCode(PlexSourceProvider.SourceKind, "server_not_in_account");
     }
 
     /// <summary>
@@ -131,8 +152,8 @@ public sealed class PlexAccess
         PlexContainer identity = await this.AskAsync(
             server, null, (client, token) => client.GetIdentityAsync(token), cancellationToken);
         if (PlexClient.VersionProblem(identity) is string problem)
-            throw new ControlException(
-                ControlErrorKind.Unavailable, "plex_version_unsupported", new NotSupportedException(problem));
+            throw ControlException.WithCode(
+                PlexSourceProvider.SourceKind, "version_unsupported", new NotSupportedException(problem));
 
         return server with { Id = identity.MachineIdentifier ?? "" };
     }
@@ -179,7 +200,7 @@ public sealed class PlexAccess
             if (error.GetBaseException() is not CertificateRefusedException)
                 throw;
 
-            throw new ControlException(error.Kind, error.Message);
+            throw ControlException.WithCode(PlexTvKind, error.Reason!);
         }
     }
 

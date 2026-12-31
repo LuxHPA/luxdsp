@@ -127,9 +127,16 @@ internal sealed class FakePlex : FakeRestServer
     /// </summary>
     /// <param name="id">The id</param>
     /// <param name="token">The token of the account for it</param>
+    /// <param name="name">The name</param>
+    /// <param name="provides">What it is</param>
+    /// <param name="addresses">The addresses it is reached at</param>
     /// <returns>The device</returns>
-    public static string Device(string id, string token) =>
-        $$"""{"name":"Home","clientIdentifier":"{{id}}","provides":"server","accessToken":"{{token}}"}""";
+    public static string Device(
+        string id, string token, string name = "Home", string provides = "server", params IEnumerable<Uri> addresses) =>
+        $$"""
+        {"name":"{{name}}","clientIdentifier":"{{id}}","provides":"{{provides}}","accessToken":"{{token}}",
+        "connections":[{{string.Join(',', addresses.Select(address => $$"""{"uri":"{{address.OriginalString}}"}"""))}}]}
+        """;
 
     /// <summary>
     /// The JSON of a page of a list

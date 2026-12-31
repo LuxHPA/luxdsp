@@ -162,7 +162,21 @@ internal sealed record PlexTvPin(long Id, string Code, string? AuthToken);
 /// </summary>
 /// <param name="ClientIdentifier">The id</param>
 /// <param name="AccessToken">The token of the account for it</param>
-internal sealed record PlexTvDevice(string ClientIdentifier, string? AccessToken);
+/// <param name="Name">The name</param>
+/// <param name="Provides">What it is, separated by commas: <c>server</c> for a server</param>
+/// <param name="Connections">The addresses it is reached at</param>
+internal sealed record PlexTvDevice(
+    string ClientIdentifier,
+    string? AccessToken,
+    string Name,
+    string Provides,
+    IReadOnlyList<PlexTvConnection>? Connections);
+
+/// <summary>
+/// An address of a device of an account
+/// </summary>
+/// <param name="Uri">The address, with its scheme and its port</param>
+internal sealed record PlexTvConnection(Uri Uri);
 
 /// <summary>
 /// The JSON of the server and of <c>plex.tv</c>

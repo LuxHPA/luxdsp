@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using LuxDsp.Control;
+using LuxDsp.Server.Api;
+using LuxDsp.Server.Settings;
 using LuxDsp.Sources;
 using LuxDsp.Sources.Plex;
 using LuxHPA.Api.Json;
@@ -12,7 +14,8 @@ namespace LuxDsp.Server.Sources;
 
 /// <summary>
 /// A Plex server between the server and the API: the user types the code of a login at <c>plex.tv</c>, whose account
-/// gives the token of the server
+/// gives the token of the server. A login without an address gives the servers of the account, and the choice of one
+/// saves the source.
 /// </summary>
 public sealed class PlexSourceApi : LoginSourceApi<PlexSourceSettings, M.SourceUpdate.Plex>
 {
@@ -22,6 +25,11 @@ public sealed class PlexSourceApi : LoginSourceApi<PlexSourceSettings, M.SourceU
     /// Asks <c>plex.tv</c> and the servers
     /// </summary>
     private readonly PlexAccess _access;
+
+    /// <summary>
+    /// The account whose server is to be chosen, of the login approved last; <see langword="null"/> without one
+    /// </summary>
+    private ApprovedAccount? _account;
 
     #endregion
 
@@ -48,14 +56,37 @@ public sealed class PlexSourceApi : LoginSourceApi<PlexSourceSettings, M.SourceU
         PlexSourceSettings source = (PlexSourceSettings)settings;
 
         return new M.SourceSettings.Plex(
-            source.Server.Address.OriginalString,
-            source.Server.AcceptedCertificate,
+            source.Address.OriginalString,
+            source.AcceptedCertificate,
             ToModels(source.MusicFolders));
     }
 
     /// <inheritdoc/>
-    public override string Address(SourceSettings settings) =>
-        AddressOf(((PlexSourceSettings)settings).Server.Address);
+    public override void Map(RouteGroupBuilder session)
+    {
+        base.Map(session);
+
+        // The server chosen among those of the account; the account stays for another choice until one is saved
+        session.MapPost("/settings/plex-login", async (
+            HttpContext http, SettingsStore settings, SourceApis sources, ILogger<SettingsStore> logger) =>
+        {
+            M.PlexServerLogin request = await ApiJson.ReadAsync(http, ApiJsonContext.Relaxed.PlexServerLogin);
+            CheckSource(request.Source);
+            ApprovedAccount? account = Volatile.Read(ref this._account);
+            if (account?.Code != request.Code.Code)
+                throw ApiError.Unprocessable("plex_code_expired");
+
+            PlexSourceSettings source = await AskAsync(request.Source.AcceptedCertificate, async () =>
+                await this.LogInAsync(
+                    await this.GetServerAsync(request.Source, http.RequestAborted),
+                    account.Token,
+                    request.Source,
+                    http.RequestAborted));
+            M.RuntimeSettings saved = await SaveAsync(source, settings, sources, logger);
+            Interlocked.CompareExchange(ref this._account, null, account);
+            return TypedResults.Json(saved, ApiJsonContext.Relaxed.RuntimeSettings);
+        });
+    }
 
     #endregion
 
@@ -76,18 +107,27 @@ public sealed class PlexSourceApi : LoginSourceApi<PlexSourceSettings, M.SourceU
     protected override async Task<StartedLogin> StartLoginAsync(
         M.SourceUpdate.Plex source, CancellationToken cancellationToken)
     {
-        PlexServer server = await this._access.GetServerAsync(
-            ParseAddress(source.Address), source.AcceptedCertificate, cancellationToken);
+        PlexServer? server = null;
+        if (source.Address.Length > 0)
+        {
+            CheckSource(source);
+            server = await this.GetServerAsync(source, cancellationToken);
+        }
         PlexPin pin = await this._access.StartPinAsync(cancellationToken);
         return new StartedLogin(
             new M.LoginCode(pin.Code, pin.Link.AbsoluteUri),
-            server.AcceptedCertificate,
-            async token => await this._access.FinishPinAsync(pin.Id, token) is string accountToken
-                ? new PlexSourceSettings(
-                    server,
-                    await this._access.LogInAsync(server, accountToken, token),
-                    ToFolders(source.Libraries))
-                : null);
+            source.AcceptedCertificate,
+            async token =>
+            {
+                if (await this._access.FinishPinAsync(pin.Id, token) is not string accountToken)
+                    return null;
+                if (server is not null)
+                    return new ApprovedLogin(await this.LogInAsync(server, accountToken, source, token));
+
+                IReadOnlyList<FoundServer> servers = await this._access.GetServersAsync(accountToken, token);
+                Volatile.Write(ref this._account, new ApprovedAccount(pin.Code, accountToken));
+                return new ApprovedLogin(null, servers);
+            });
     }
 
     /// <inheritdoc/>
@@ -95,8 +135,33 @@ public sealed class PlexSourceApi : LoginSourceApi<PlexSourceSettings, M.SourceU
         PlexSourceSettings settings, CancellationToken cancellationToken) =>
         this._access.ReadMusicFoldersAsync(settings.Server, settings.Login, cancellationToken);
 
-    /// <inheritdoc/>
-    protected override string? AcceptedCertificate(PlexSourceSettings settings) => settings.Server.AcceptedCertificate;
+    #endregion
+
+    #region Private methods
+
+    /// <summary>
+    /// Recognises the server of a source
+    /// </summary>
+    /// <param name="source">The source</param>
+    /// <param name="cancellationToken">Stops the request</param>
+    /// <returns>The server</returns>
+    private Task<PlexServer> GetServerAsync(M.SourceUpdate.Plex source, CancellationToken cancellationToken) =>
+        this._access.GetServerAsync(ParseAddress(source.Address), source.AcceptedCertificate, cancellationToken);
+
+    /// <summary>
+    /// Logs an account in to the server of a source
+    /// </summary>
+    /// <param name="server">The server</param>
+    /// <param name="accountToken">The token of the account</param>
+    /// <param name="source">The source</param>
+    /// <param name="cancellationToken">Stops the request</param>
+    /// <returns>The settings of the source</returns>
+    private async Task<PlexSourceSettings> LogInAsync(
+        PlexServer server, string accountToken, M.SourceUpdate.Plex source, CancellationToken cancellationToken) =>
+        new PlexSourceSettings(
+            server,
+            await this._access.LogInAsync(server, accountToken, cancellationToken),
+            ToFolders(source.Libraries));
 
     #endregion
 
@@ -107,6 +172,17 @@ public sealed class PlexSourceApi : LoginSourceApi<PlexSourceSettings, M.SourceU
 
     /// <inheritdoc/>
     protected override JsonTypeInfo<M.SourceUpdate.Plex> UpdateJson => ApiJsonContext.Relaxed.SourceUpdatePlex;
+
+    #endregion
+
+    #region Nested classes
+
+    /// <summary>
+    /// An account the user approved the login of
+    /// </summary>
+    /// <param name="Code">The code of the login</param>
+    /// <param name="Token">The token of the account</param>
+    private sealed record ApprovedAccount(string Code, string Token);
 
     #endregion
 }

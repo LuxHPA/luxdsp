@@ -9,9 +9,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
 @inject Toasts Toasts
 
 @*
-    A music server the user logs in to: its address, written or taken from the servers found on the network, the login,
-    with a code unless the kind gives another one, which saves the source, the state of the saved one and the music
-    libraries to show
+    A music server the user logs in to: its address, written or taken from the servers found on the network or from
+    those of the account, the login, with a code unless the kind gives another one, which saves the source, the state of
+    the saved one and the music libraries to show
 *@
 <ServerAddressField Draft="Draft" OnEdited="OnEdited" OnKey="KeyAsync">
     <LuxButton Id="@_searchId"
@@ -47,9 +47,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
     private readonly string _searchId = LuxId.New();
 
     /// <summary>
-    /// The servers the last search found
+    /// The servers the last search found, or those of the account
     /// </summary>
     private IReadOnlyList<FoundServer> _servers = [];
+
+    /// <summary>
+    /// The code of the login to the account that gave <see cref="_servers"/>; <see langword="null"/> after a search
+    /// </summary>
+    private LoginCode? _account;
 
     /// <summary>
     /// A search is in flight
@@ -107,12 +112,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         this._searching = true;
         try
         {
-            this._servers = await this.Api.FindServersAsync(this.Draft.Kind);
-            this.StateHasChanged();
-            if (this._servers.Count > 0)
-                await this.Script.OpenPopupAsync(this._searchId);
-            else
-                await this.Toasts.ErrorAsync(this.L["source.searchNone"]);
+            await this.ListAsync(await this.Api.FindServersAsync(this.Draft.Kind), null);
         }
         catch (Exception failure)
         {
@@ -127,26 +127,59 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
 
     /// <summary>
-    /// Takes the address of a server found
+    /// Lists servers to choose among
     /// </summary>
-    /// <param name="server">The server</param>
-    private Task TakeAsync(FoundServer server)
+    /// <param name="servers">The servers</param>
+    /// <param name="account">The code of the login to their account; <see langword="null"/> without one</param>
+    private async Task ListAsync(IReadOnlyList<FoundServer> servers, LoginCode? account)
     {
-        this.Draft.Url = server.Address;
-        return this.OnEdited.InvokeAsync();
+        this._servers = servers;
+        this._account = account;
+        this.StateHasChanged();
+        if (servers.Count > 0)
+            await this.Script.OpenPopupAsync(this._searchId);
+        else
+            await this.Toasts.ErrorAsync(this.L["source.searchNone"]);
     }
 
     /// <summary>
-    /// Shows the code of a login until the user approves it
+    /// Takes the address of a server listed, and logs in to one of the account: the list opens again when it fails,
+    /// since a server may answer at another of its addresses
     /// </summary>
-    /// <returns>The settings saved; <see langword="null"/> when the user cancelled</returns>
+    /// <param name="server">The server</param>
+    private async Task TakeAsync(FoundServer server)
+    {
+        this.Draft.Url = server.Address;
+        await this.OnEdited.InvokeAsync();
+        if (this._account is not LoginCode account)
+            return;
+
+        RuntimeSettings? saved = null;
+        await this.OnLogIn.InvokeAsync(async () => saved = await this.Choose!(account));
+        if (saved is null)
+            await this.ListAsync(this._servers, account);
+    }
+
+    /// <summary>
+    /// Shows the code of a login until the user approves it, then lists the servers of an account
+    /// </summary>
+    /// <returns>
+    /// The settings saved; <see langword="null"/> when the user cancelled or has a server to choose
+    /// </returns>
     private async Task<RuntimeSettings?> LogInWithCodeAsync()
     {
         LoginCode code = await this.Api.StartLoginAsync(this.Draft.Kind, this.Draft.Update(true));
-        return await this._codeDialog!.WaitAsync(
+        LoginOutcome? outcome = await this._codeDialog!.WaitAsync(
             code,
-            async stop => (await this.Api.FinishLoginAsync(this.Draft.Kind, code, stop)).Settings,
+            async stop =>
+            {
+                LoginOutcome reached = await this.Api.FinishLoginAsync(this.Draft.Kind, code, stop);
+                return reached is { Settings: null, Servers: null } ? null : reached;
+            },
             () => this.Api.CancelLoginAsync(this.Draft.Kind, code));
+        if (outcome?.Servers is IReadOnlyList<FoundServer> servers)
+            await this.ListAsync(servers, code);
+        return outcome?.Settings;
     }
 
     #endregion
@@ -176,6 +209,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
     /// </summary>
     [Parameter]
     public Func<Task<RuntimeSettings?>>? LogIn { get; set; }
+
+    /// <summary>
+    /// The login to a server chosen among those of the account of a code, which gives the settings saved, for a kind
+    /// that has accounts
+    /// </summary>
+    [Parameter]
+    public Func<LoginCode, Task<RuntimeSettings?>>? Choose { get; set; }
 
     /// <summary>
     /// The fields of the login

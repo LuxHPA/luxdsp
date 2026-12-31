@@ -47,7 +47,7 @@ public sealed class PlexAccessTests
         server.Refusal = _ => 404;
         ControlException error = await Assert.ThrowsAsync<ControlException>(
             () => access.FinishPinAsync(pin.Id, CancellationToken.None));
-        Assert.Equal("plex_code_expired", error.Message);
+        Assert.Equal("plex_code_expired", error.Code);
     }
 
     /// <summary>
@@ -72,7 +72,36 @@ public sealed class PlexAccessTests
         server.Answers[FakePlex.Resources] = _ => $"[{other}]";
         ControlException error = await Assert.ThrowsAsync<ControlException>(
             () => access.LogInAsync(found, FakePlex.AccountToken, CancellationToken.None));
-        Assert.Equal("plex_server_not_in_account", error.Message);
+        Assert.Equal("plex_server_not_in_account", error.Code);
+    }
+
+    /// <summary>
+    /// The servers of the account are listed by name, each at all of its addresses, without the players
+    /// </summary>
+    [Fact]
+    public async Task TheServersOfTheAccountAreListed()
+    {
+        await using FakePlex server = await FakePlex.StartAsync();
+        Uri home = new Uri("https://192-168-1-5.x.plex.direct:32400");
+        Uri away = new Uri("https://203-0-113-5.x.plex.direct:32400");
+        Uri shared = new Uri("https://198-51-100-7.y.plex.direct:32400");
+        string[] devices =
+        [
+            FakePlex.Device("s", "s", "Shared", "server", shared),
+            FakePlex.Device("p", "p", "Phone", "client,player", new Uri("http://192.168.1.9:32500")),
+            FakePlex.Device("h", "h", "Attic", "client,server", home, away),
+        ];
+        server.Answers[FakePlex.Resources] = _ => $"[{string.Join(',', devices)}]";
+        Assert.Equal(
+            [
+                new FoundServer("h", "Attic", home), new FoundServer("h", "Attic", away),
+                new FoundServer("s", "Shared", shared),
+            ],
+            await new PlexAccess("lux", server.PlexTvAddresses).GetServersAsync(
+                FakePlex.AccountToken, CancellationToken.None));
+        RestRequest asked = Assert.Single(server.Of(FakePlex.Resources));
+        Assert.Equal("1", asked.Query["includeHttps"]);
+        Assert.Equal(FakePlex.AccountToken, asked.Headers["X-Plex-Token"]);
     }
 
     /// <summary>
@@ -85,7 +114,7 @@ public sealed class PlexAccessTests
         server.Answers["GET identity"] = _ => FakePlex.Identity("1.40.0.1-abc");
         ControlException error = await Assert.ThrowsAsync<ControlException>(
             () => new PlexAccess("lux").GetServerAsync(server.Address, null, CancellationToken.None));
-        Assert.Equal("plex_version_unsupported", error.Message);
+        Assert.Equal("plex_version_unsupported", error.Code);
     }
 
     /// <summary>
@@ -100,7 +129,7 @@ public sealed class PlexAccessTests
         PlexAccess access = new PlexAccess("lux", new PlexTvAddresses(web.Address, web.Address));
         ControlException error = await Assert.ThrowsAsync<ControlException>(
             () => access.StartPinAsync(CancellationToken.None));
-        Assert.Equal("plex_tv_certificate_refused", error.Message);
+        Assert.Equal("plex_tv_certificate_refused", error.Code);
         Assert.IsNotType<CertificateRefusedException>(error.GetBaseException());
     }
 

@@ -108,6 +108,34 @@ public sealed class PlexSourceApiTests : IAsyncLifetime
     }
 
     /// <summary>
+    /// A login without an address gives the servers of the account, and the one chosen is saved: a choice that fails
+    /// can be followed by another, and the one saved ends the login
+    /// </summary>
+    [Fact]
+    public async Task AServerOfTheAccountIsChosen()
+    {
+        this._plex.Answers[FakePlex.Resources] = _ =>
+            $"[{FakePlex.Device(FakePlex.Id, FakePlex.ServerToken, "Home", "server", this._plex.Address)}]";
+        M.SourceUpdate.Plex source = SourceAt(this._plex.Address);
+        M.LoginCode code = await this.StartAsync(source with { Address = "" });
+        Assert.Equal(
+            [new M.FoundServer("Home", source.Address)], (await this._routes.EndLoginAsync("plex", code)).Servers!);
+        Assert.Null(this._settings.Current.Source);
+
+        M.SourceUpdate.Plex away = SourceAt(new Uri("http://127.0.0.1:1"));
+        Assert.Equal(
+            "plex_unreachable",
+            (await this._routes.FailAsync("plex-login", new M.PlexServerLogin(away, code))).Code);
+        M.PlexServerLogin choice = new M.PlexServerLogin(source, code);
+        Assert.Equal(
+            source.Address,
+            ((M.SourceSettings.Plex)(await this._routes.PostAsync(
+                "plex-login", choice, ApiJsonContext.Relaxed.RuntimeSettings)).Source!).Address);
+        Assert.Equal(this._plex.Settings.Login, ((PlexSourceSettings)this._settings.Current.Source!).Login);
+        Assert.Equal("plex_code_expired", (await this._routes.FailAsync("plex-login", choice)).Code);
+    }
+
+    /// <summary>
     /// The user is given a code only for a server that answers
     /// </summary>
     [Fact]

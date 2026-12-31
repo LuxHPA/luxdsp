@@ -99,6 +99,62 @@ public sealed class JellyfinSourceApiTests : IAsyncLifetime
     }
 
     /// <summary>
+    /// A server that fails while the user approves the code, or as it gives the login, is asked again: the token in use
+    /// is already revoked
+    /// </summary>
+    [Fact]
+    public async Task AServerThatFailsDuringALoginIsAskedAgain()
+    {
+        const string Finished = "POST Users/AuthenticateWithQuickConnect";
+        this._server.Refusal = request => request.Path == Asked ? 503 : null;
+        M.LoginCode code = await this.StartAsync();
+        await FakeJellyfin.UntilAsync(() => this._server.Of(Asked).Count > 0);
+        this._server.Answers[Asked] = _ => """{"Secret":"","Code":"","Authenticated":true}""";
+        this._server.Refusal = request => request.Path == Finished ? 503 : null;
+        await FakeJellyfin.UntilAsync(() => this._server.Of(Finished).Count > 0);
+        this._server.Refusal = _ => null;
+        Assert.NotNull((await this._routes.EndLoginAsync("jellyfin", code)).Saved);
+        Assert.Equal(this._server.Settings, this._settings.Current.Source);
+    }
+
+    /// <summary>
+    /// A code the server forgot ends the login, and the reason goes in the log also when no page asks for it
+    /// </summary>
+    [Fact]
+    public async Task AnExpiredCodeEndsTheLogin()
+    {
+        this._server.Refusal = request => request.Path == Asked ? 404 : null;
+        M.LoginCode code = await this.StartAsync();
+        await FakeJellyfin.UntilAsync(() => this._routes.Log.Lines.Any(
+            line => line.Contains("login failed kind=jellyfin error=jellyfin_code_expired")));
+        Assert.Equal("jellyfin_code_expired", (await this._routes.EndLoginAsync("jellyfin", code)).Failure!.Code);
+        Assert.Single(this._server.Of(Asked));
+    }
+
+    /// <summary>
+    /// A login with the password saves the source, and a password refused is told as such and saves nothing
+    /// </summary>
+    [Fact]
+    public async Task ThePasswordSavesTheSource()
+    {
+        const string LogIn = "POST Users/AuthenticateByName";
+        M.JellyfinPasswordLogin login = new M.JellyfinPasswordLogin(
+            this.Source, new M.CredentialsUpdate("User", "secret"));
+        this._server.Refusal = request => request.Path == LogIn ? 401 : null;
+        Assert.Equal("jellyfin_credentials_refused", (await this._routes.FailAsync("jellyfin-login", login)).Code);
+        Assert.Null(this._settings.Current.Source);
+
+        this._server.Refusal = _ => null;
+        this._server.Answers[LogIn] = _ =>
+            $$"""{"User":{"Id":"user","Name":"User"},"AccessToken":"{{FakeJellyfin.Token}}"}""";
+        M.RuntimeSettings saved = await this._routes.PostAsync(
+            "jellyfin-login", login, ApiJsonContext.Relaxed.RuntimeSettings);
+        Assert.Equal("User", Assert.IsType<M.SourceSettings.Jellyfin>(saved.Source).Username);
+        Assert.Equal(this._server.Settings, this._settings.Current.Source);
+        Assert.Equal("""{"Username":"User","Pw":"secret"}""", this._server.Of(LogIn)[^1].Body);
+    }
+
+    /// <summary>
     /// A newer code and the user who cancels both end a wait: a code approved after them saves nothing
     /// </summary>
     [Fact]
@@ -124,10 +180,18 @@ public sealed class JellyfinSourceApiTests : IAsyncLifetime
     /// Starts a login with a code
     /// </summary>
     /// <returns>The code</returns>
-    private Task<M.LoginCode> StartAsync() => this._routes.PostAsync(
-        "jellyfin-code",
-        new M.SourceUpdate.Jellyfin(this._server.Settings.Server.Address.OriginalString, null, []),
-        ApiJsonContext.Relaxed.LoginCode);
+    private Task<M.LoginCode> StartAsync() =>
+        this._routes.PostAsync("jellyfin-code", this.Source, ApiJsonContext.Relaxed.LoginCode);
+
+    #endregion
+
+    #region Properties
+
+    /// <summary>
+    /// The source to log in to
+    /// </summary>
+    private M.SourceUpdate.Jellyfin Source =>
+        new M.SourceUpdate.Jellyfin(this._server.Settings.Server.Address.OriginalString, null, []);
 
     #endregion
 }
