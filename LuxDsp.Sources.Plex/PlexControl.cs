@@ -84,7 +84,8 @@ internal sealed class PlexControl : MusicServerControl
     public PlexControl(PlexSourceSettings settings, PlexTvAddresses plexTv, ILogger logger) : base("Plex", logger)
     {
         this._server = settings.Server;
-        this._client = new PlexClient(settings.Server, settings.Login, plexTv);
+        this._client = new PlexClient(settings.Server, settings.Login, plexTv, token => this.OnRenewed(
+            settings with { Login = settings.Login with { ServerToken = token } }));
         this._library = new PlexLibrary(this._client, this.Calls, settings);
         this.Start();
     }

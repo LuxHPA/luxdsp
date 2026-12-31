@@ -15,17 +15,21 @@ public sealed class PlexControlTests
     #region Public methods
 
     /// <summary>
-    /// The tokens go out in the header, and never in an address or in what the settings print
+    /// The tokens go out in the header, and never in an address, in what the settings print or in the question who the
+    /// server is
     /// </summary>
     [Fact]
     public async Task TheTokenGoesOutInTheHeader()
     {
         await using FakePlex server = await FakePlex.StartAsync();
         await server.WaitAsync();
-        await server.Control.GetAlbumsAsync(0, 10, null, null, CancellationToken.None);
+        server.Answers["GET library/metadata/7"] = request => FakePlex.List(request, 1, _ => FakePlex.Track(7));
+        await server.AskFileAsync("track:7");
+        Assert.Single(server.Of("GET library/parts/7/file.flac"));
         Assert.All(server.Requests, request =>
         {
-            Assert.Equal(FakePlex.ServerToken, request.Headers["X-Plex-Token"]);
+            Assert.Equal(
+                request.Path == "GET identity" ? "" : FakePlex.ServerToken, $"{request.Headers["X-Plex-Token"]}");
             Assert.DoesNotContain(request.Query, parameter => $"{parameter.Value}".Contains("token"));
         });
         Assert.DoesNotContain("token", server.Settings.ToString());
@@ -55,7 +59,8 @@ public sealed class PlexControlTests
     }
 
     /// <summary>
-    /// Another server at the address is not taken for the one of the settings, whose ids would name other items
+    /// Another server at the address is not taken for the one of the settings, whose ids would name other items, and is
+    /// not given the token
     /// </summary>
     [Fact]
     public async Task AnotherServerAtTheAddressIsRefused()
@@ -67,6 +72,8 @@ public sealed class PlexControlTests
         await using ISource other = server.StartSource();
         await FakePlex.UntilAsync(() => server.Of("GET identity").Count >= 3);
         Assert.Equal(asked, server.Of("GET library/sections").Count);
+        Assert.All(server.Of("GET identity"), request =>
+            Assert.DoesNotContain("X-Plex-Token", request.Headers.Keys, StringComparer.OrdinalIgnoreCase));
     }
 
     /// <summary>
@@ -198,34 +205,85 @@ public sealed class PlexControlTests
             request, 1, _ => FakePlex.Track(7, $"\"userRating\":{rating},"));
         Session session = await server.HearAsync(new ItemPlay("track:7", ItemAction.PlayNow), 0, 1, 15);
         await FakePlex.UntilAsync(() => server.Of("POST :/timeline").Count == 2);
-        Assert.Equal(["0", "15000"], server.Of("POST :/timeline").Select(request => $"{request.Query["time"]}"));
+        Assert.Equal(
+            [("playing", "0"), ("playing", "15000")],
+            server.Of("POST :/timeline").Select(request => ($"{request.Query["state"]}", $"{request.Query["time"]}")));
         Assert.True(server.Control.Snapshot("p")!.NowPlaying!.Favorite);
 
         rating = 8;
-        session.Reports.Send(
-            new SessionEvent(SessionEventKind.Status), new PlaybackReport { HeardMs = 30000, ElapsedMs = 30000 });
+        FakePlex.Heard(session, 30);
         await FakePlex.UntilAsync(() => server.Control.Snapshot("p")!.NowPlaying!.Favorite == false);
 
         await server.Control.ExecuteAsync("p", new PlayerCommand.AddFavorite(), CancellationToken.None);
-        Assert.Equal("10", Assert.Single(server.Of("PUT :/rate")).Query["rating"]);
+        await server.Control.ExecuteAsync("p", new PlayerCommand.RemoveFavorite(), CancellationToken.None);
+        Assert.Equal(["10", "-1"], server.Of("PUT :/rate").Select(request => $"{request.Query["rating"]}"));
+        Assert.False(server.Control.Snapshot("p")!.NowPlaying!.Favorite);
+
+        await server.Control.ExecuteAsync("p", new PlayerCommand.Stop(), CancellationToken.None);
+        await FakePlex.UntilAsync(() => server.Of("POST :/timeline")[^1].Query["state"] == "stopped");
     }
 
     /// <summary>
-    /// A radio is the station the server makes; where it makes none, tracks of the libraries at random
+    /// A playlist longer than the address of a request can name is created with the first tracks, and takes the others
+    /// after them
+    /// </summary>
+    [Fact]
+    public async Task ALongPlaylistIsWrittenInParts()
+    {
+        int[] ids = [.. Enumerable.Range(1, 1200)];
+        await using FakePlex server = await FakePlex.StartAsync();
+        await server.WaitAsync();
+        server.Answers["GET library/metadata/7/children"] = request => FakePlex.List(
+            request, ids.Length, index => FakePlex.Track(ids[index]));
+        server.Answers["GET library/metadata/7"] = request => FakePlex.List(request, 1, _ => FakePlex.Track(7));
+        server.Answers["POST playlists"] = _ =>
+            FakePlex.Container("\"Metadata\":[{\"ratingKey\":\"5\",\"title\":\"Mine\"}]");
+        await server.ConnectAsync();
+        await server.Control.PlayAsync("p", new ItemPlay("album:7", ItemAction.PlayNow), CancellationToken.None);
+        await server.Control.ExecuteAsync("p", new PlayerCommand.SaveQueue("Mine"), CancellationToken.None);
+        string[][] written =
+        [
+            .. server.Of("POST playlists").Concat(server.Of("PUT playlists/5/items"))
+                .Select(request => $"{request.Query["uri"]}".Split('/')[^1].Split(',')),
+        ];
+        Assert.Equal([500, 500, 200], written.Select(part => part.Length));
+        Assert.Equal(ids.Select(id => $"{id}"), written.SelectMany(part => part));
+    }
+
+    /// <summary>
+    /// A server that answers a new playlist without it did not create it
+    /// </summary>
+    [Fact]
+    public async Task APlaylistTheServerDoesNotGiveBackIsAFailure()
+    {
+        await using FakePlex server = await FakePlex.StartAsync();
+        await server.WaitAsync();
+        ControlException error = await Assert.ThrowsAsync<ControlException>(
+            () => server.Control.CreatePlaylistAsync("Mine", CancellationToken.None));
+        Assert.Equal(ControlErrorKind.Failed, error.Kind);
+    }
+
+    /// <summary>
+    /// A radio is the station the server makes; where it makes none, the tracks that sound like the first, and without
+    /// them tracks of the libraries at random
     /// </summary>
     /// <param name="station">The tracks of the station, separated by commas</param>
+    /// <param name="near">The tracks that sound like the first, separated by commas</param>
     /// <param name="queued">The tracks of the queue after the first</param>
     [Theory]
-    [InlineData("7,8,9", new[] { 8, 9 })]
-    [InlineData("", new[] { 11, 12 })]
-    public async Task ARadioWithoutAStationIsAtRandom(string station, int[] queued)
+    [InlineData("7,8,9", "10", new[] { 8, 9 })]
+    [InlineData("7", "7,10", new[] { 10 })]
+    [InlineData("", "", new[] { 11, 12 })]
+    public async Task ARadioIsTheBestTheServerHas(string station, string near, int[] queued)
     {
+        static string Tracks(string ids) => FakePlex.Container(
+            $"\"Metadata\":[{string.Join(',', ids.Split(',', StringSplitOptions.RemoveEmptyEntries)
+                .Select(id => FakePlex.Track(int.Parse(id, CultureInfo.InvariantCulture))))}]");
         await using FakePlex server = await FakePlex.StartAsync("1");
         await server.WaitAsync();
         server.Answers["GET library/metadata/7"] = request => FakePlex.List(request, 1, _ => FakePlex.Track(7));
-        server.Answers["POST playQueues"] = _ => FakePlex.Container(
-            $"\"Metadata\":[{string.Join(',', station.Split(',', StringSplitOptions.RemoveEmptyEntries)
-                .Select(id => FakePlex.Track(int.Parse(id, CultureInfo.InvariantCulture))))}]");
+        server.Answers["POST playQueues"] = _ => Tracks(station);
+        server.Answers["GET library/metadata/7/nearest"] = _ => Tracks(near);
         server.Answers["GET library/sections/1/all"] = request => FakePlex.List(
             request, 2, index => FakePlex.Track(11 + index));
         await server.ConnectAsync();

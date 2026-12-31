@@ -12,6 +12,15 @@ namespace LuxDsp.Sources.Plex;
 /// </summary>
 internal sealed class PlexClient : PlexHttp
 {
+    #region Constants
+
+    /// <summary>
+    /// The path of who the server is
+    /// </summary>
+    public const string Identity = "identity";
+
+    #endregion
+
     #region Static fields
 
     /// <summary>
@@ -29,13 +38,14 @@ internal sealed class PlexClient : PlexHttp
     /// <param name="server">The server</param>
     /// <param name="login">The access to it; <see langword="null"/> before the login</param>
     /// <param name="plexTv">The addresses of <c>plex.tv</c>, which renews the token</param>
-    public PlexClient(PlexServer server, PlexLogin? login, PlexTvAddresses plexTv)
+    /// <param name="renewed">Takes each new token of the server; <see langword="null"/> when nobody keeps it</param>
+    public PlexClient(PlexServer server, PlexLogin? login, PlexTvAddresses plexTv, Action<string>? renewed = null)
         : base(
             "Plex",
             server.Address,
             server.ClientId,
             ServerHttp.Create(
-                server.AcceptedCertificate, login is null ? null : new PlexToken(plexTv, server, login)))
+                server.AcceptedCertificate, login is null ? null : new PlexToken(plexTv, server, login, renewed)))
     {
     }
 
@@ -71,7 +81,7 @@ internal sealed class PlexClient : PlexHttp
     /// <param name="cancellationToken">Stops the request</param>
     /// <returns>The id and the version of the server</returns>
     public Task<PlexContainer> GetIdentityAsync(CancellationToken cancellationToken) =>
-        this.ReadAsync("identity", cancellationToken);
+        this.ReadAsync(Identity, cancellationToken);
 
     /// <summary>
     /// Why a server is too old for LuxDSP

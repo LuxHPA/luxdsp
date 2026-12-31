@@ -34,6 +34,17 @@ public sealed class MusicServerSource : IControlSource
 
     #endregion
 
+    #region Events
+
+    /// <inheritdoc cref="MusicServerControl.Renewed"/>
+    public event Action<MusicServerSettings>? Renewed
+    {
+        add => this._control.Renewed += value;
+        remove => this._control.Renewed -= value;
+    }
+
+    #endregion
+
     #region Public methods
 
     /// <inheritdoc/>

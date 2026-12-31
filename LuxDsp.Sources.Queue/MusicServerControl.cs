@@ -63,6 +63,15 @@ public abstract partial class MusicServerControl : QueueControl, IPlayerControl
 
     #endregion
 
+    #region Events
+
+    /// <summary>
+    /// Raised with the settings to start from the next time, when the music server renewed the access to it
+    /// </summary>
+    public event Action<MusicServerSettings>? Renewed;
+
+    #endregion
+
     #region Public methods
 
     /// <inheritdoc/>
@@ -297,6 +306,12 @@ public abstract partial class MusicServerControl : QueueControl, IPlayerControl
             await Task.Delay(s_pollInterval, cancellationToken);
         }
     }
+
+    /// <summary>
+    /// Raises <see cref="Renewed"/>
+    /// </summary>
+    /// <param name="settings">The settings, with the renewed access</param>
+    protected void OnRenewed(MusicServerSettings settings) => this.Renewed?.Invoke(settings);
 
     /// <summary>
     /// Tells the music server what a player hears, as <see cref="QueueControl.ReportAsync"/>

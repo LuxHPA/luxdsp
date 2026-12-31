@@ -3,6 +3,7 @@
 
 using LuxDsp.Control;
 using LuxDsp.Sources;
+using LuxDsp.Sources.Queue;
 
 namespace LuxDsp.Server.Settings;
 
@@ -40,6 +41,12 @@ public sealed partial class SourceHost : BackgroundService
     /// The settings <see cref="_active"/> was started with, <see langword="null"/> without a source
     /// </summary>
     private SourceSettings? _running;
+
+    /// <summary>
+    /// The settings of <see cref="_active"/> with the access its music server renewed, with which it goes on also when
+    /// it is asked for right after they are stored; <see langword="null"/> without a renewed access
+    /// </summary>
+    private SourceSettings? _renewed;
 
     /// <summary>
     /// The source started last, or <see langword="null"/> before the first one and without a source
@@ -113,6 +120,45 @@ public sealed partial class SourceHost : BackgroundService
     private void OnPlayerChanged(string playerId) => this.PlayerChanged?.Invoke(playerId);
 
     /// <summary>
+    /// Stores the access the music server of a source renewed, with which the source goes on
+    /// </summary>
+    /// <param name="source">The source</param>
+    /// <param name="renewed">Its settings with the renewed access</param>
+    private async Task RenewAsync(ISource source, SourceSettings renewed)
+    {
+        SourceSettings running;
+        lock (this._gate)
+        {
+            if (this._active != source)
+                return;
+
+            running = this._running!;
+            this._renewed = renewed;
+        }
+        try
+        {
+            await this._settings.RenewSourceAsync(running, renewed);
+            lock (this._gate)
+            {
+                if (this._running == running)
+                    this._running = renewed;
+            }
+        }
+        catch (Exception error)
+        {
+            LogAccessNotStored(this._logger, error.Message);
+        }
+    }
+
+    /// <summary>
+    /// Logs a renewed access that was not stored: the source goes on with it until it stops
+    /// </summary>
+    /// <param name="logger">The log</param>
+    /// <param name="error">The message of the failure</param>
+    [LoggerMessage(Level = LogLevel.Warning, Message = "renewed access to the source not stored error={Error}")]
+    private static partial void LogAccessNotStored(ILogger logger, string error);
+
+    /// <summary>
     /// Logs the start of a new source
     /// </summary>
     /// <param name="logger">The log</param>
@@ -150,6 +196,8 @@ public sealed partial class SourceHost : BackgroundService
             lock (this._gate)
             {
                 SourceSettings? source = this._settings.Current.Source;
+                if (source is not null && source == this._renewed)
+                    this._running = source;
                 if (source == this._running)
                     return this._active;
 
@@ -157,8 +205,11 @@ public sealed partial class SourceHost : BackgroundService
                 if ((stopped as IControlSource)?.Control is IPlayerControl previous)
                     previous.PlayerChanged -= this.OnPlayerChanged;
                 this._running = source;
+                this._renewed = null;
                 active = source is null ? null : this._providers[source.Kind].Start(source);
                 this._active = active;
+                if (active is MusicServerSource server)
+                    server.Renewed += renewed => _ = this.RenewAsync(server, renewed);
                 if ((active as IControlSource)?.Control is IPlayerControl control)
                     control.PlayerChanged += this.OnPlayerChanged;
             }

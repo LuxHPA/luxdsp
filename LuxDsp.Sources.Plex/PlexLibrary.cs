@@ -323,10 +323,7 @@ internal sealed class PlexLibrary : IServerLibrary
             async () =>
             {
                 PlexItem album = await this.GetItemAsync(id, cancellationToken);
-                IReadOnlyList<PlexItem> near = await this.ReadOfferedAsync(
-                    client => client.ReadAsync(
-                        $"library/metadata/{id}/nearest", cancellationToken, new Parameter("limit", $"{MaxSimilar}")),
-                    cancellationToken);
+                IReadOnlyList<PlexItem> near = await this.ReadNearestAsync(id, MaxSimilar, cancellationToken);
                 // The page of the album already has the others of its artist
                 return [.. near.Where(other => other.ParentRatingKey != album.ParentRatingKey)];
             });
@@ -400,7 +397,8 @@ internal sealed class PlexLibrary : IServerLibrary
                 new Parameter("smart", "0"),
                 this.UriOf(ids.Take(MaxIds))),
             cancellationToken);
-        PlexItem playlist = created.Metadata![0];
+        PlexItem playlist = created.Metadata?.FirstOrDefault()
+            ?? throw new ControlException(ControlErrorKind.Failed, $"Plex did not create the playlist {name}");
         await this.AddAsync(playlist.RatingKey, ids.Skip(MaxIds), cancellationToken);
         return PlaylistOf(playlist with { LeafCount = ids.Distinct().Count() });
     }
@@ -475,8 +473,8 @@ internal sealed class PlexLibrary : IServerLibrary
     }
 
     /// <summary>
-    /// The radio of a track: the track, and then those of its station, which the server makes with Plex Pass; without
-    /// one, tracks of the libraries at random
+    /// The radio of a track: the track, and then those of its station; without one the tracks that sound like it,
+    /// which as the station the server finds with Plex Pass, and without them tracks of the libraries at random
     /// </summary>
     /// <param name="trackRef">The reference of the track</param>
     /// <param name="cancellationToken">Stops the requests</param>
@@ -490,6 +488,8 @@ internal sealed class PlexLibrary : IServerLibrary
             client => client.CreateAsync(
                 "playQueues", cancellationToken, new Parameter("type", "audio"), new Parameter("uri", station)),
             cancellationToken);
+        if (others.All(other => other.RatingKey == id))
+            others = await this.ReadNearestAsync(id, MaxRadio, cancellationToken);
         if (others.All(other => other.RatingKey == id))
             others = await this._lists.PickTracksAsync(MaxRadio, cancellationToken);
         return [track, .. others.Where(other => other.RatingKey != id).Take(MaxRadio)];
@@ -684,6 +684,20 @@ internal sealed class PlexLibrary : IServerLibrary
         FormatOf(tracks.Count > 0
             ? (await this.ReadStreamsAsync([tracks[0]], cancellationToken)).FirstOrDefault()
             : null);
+
+    /// <summary>
+    /// The items of the kind of another one that sound like it, the nearest first
+    /// </summary>
+    /// <param name="id">The id of the item, an album or a track</param>
+    /// <param name="count">Most items returned</param>
+    /// <param name="cancellationToken">Stops the request</param>
+    /// <returns>The items; none from a server that does not find them</returns>
+    private Task<IReadOnlyList<PlexItem>> ReadNearestAsync(
+        string id, int count, CancellationToken cancellationToken) =>
+        this.ReadOfferedAsync(
+            client => client.ReadAsync(
+                $"library/metadata/{id}/nearest", cancellationToken, new Parameter("limit", $"{count}")),
+            cancellationToken);
 
     /// <summary>
     /// Reads what the server offers only with Plex Pass

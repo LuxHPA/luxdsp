@@ -213,13 +213,39 @@ public sealed class SettingsStore : SqliteStore
         }
     }
 
+    /// <summary>
+    /// Stores the access a music server renewed. The revision stays: nothing the clients and the playback see changes.
+    /// </summary>
+    /// <param name="stored">The settings of the source that runs</param>
+    /// <param name="renewed">Its settings with the renewed access</param>
+    /// <returns>A task that completes once the settings are stored, unless another source took their place</returns>
+    public async Task RenewSourceAsync(SourceSettings stored, SourceSettings renewed)
+    {
+        await this._updateGate.WaitAsync();
+        try
+        {
+            RuntimeSettings current = this._current;
+            if (current.Source != stored)
+                return;
+
+            RuntimeSettings value = current with { Source = renewed };
+            await this.StoreAsync(value, current.Revision);
+            this._current = value;
+        }
+        finally
+        {
+            this._updateGate.Release();
+        }
+    }
+
     #endregion
 
     #region Private methods
 
     /// <summary>
     /// Writes <paramref name="value"/> in one transaction: the columns of <c>runtime_settings</c>, if the stored
-    /// revision is still <paramref name="expected"/>, then the row of the source in the table of its kind
+    /// revision is still <paramref name="expected"/>, then the row of the source in the table of its kind, in the
+    /// place of the one of the source in force
     /// </summary>
     /// <param name="value">The settings to store</param>
     /// <param name="expected">The revision the settings were edited from</param>
@@ -265,8 +291,8 @@ public sealed class SettingsStore : SqliteStore
             if (await update.ExecuteNonQueryAsync() != 1)
                 throw new SettingsUpdateException("runtime settings revision is stale", true);
         }
-        foreach (SourceSettingsRecords table in this._records.Values)
-            await table.DeleteAsync(connection, transaction, this._settingsId);
+        if (this._current.Source is SourceSettings stored)
+            await this._records[stored.Kind].DeleteAsync(connection, transaction, this._settingsId);
         if (value.Source is SourceSettings source)
             await this._records[source.Kind].WriteAsync(connection, transaction, this._settingsId, source);
         await transaction.CommitAsync();

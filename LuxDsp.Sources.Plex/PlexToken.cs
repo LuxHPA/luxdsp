@@ -8,7 +8,8 @@ namespace LuxDsp.Sources.Plex;
 
 /// <summary>
 /// Puts the token of the server in its requests. A token the server refuses is asked again to <c>plex.tv</c>, and the
-/// request goes out once more with the new one; without a new one the refusal stays.
+/// request goes out once more with the new one; without a new one the refusal stays. The request of
+/// <see cref="PlexClient.Identity"/>, which tells the server from another one at its address, goes out without it.
 /// </summary>
 internal sealed class PlexToken : DelegatingHandler
 {
@@ -32,6 +33,11 @@ internal sealed class PlexToken : DelegatingHandler
     /// The id of the server
     /// </summary>
     private readonly string _serverId;
+
+    /// <summary>
+    /// Takes each new token; <see langword="null"/> when nobody keeps it
+    /// </summary>
+    private readonly Action<string>? _renewed;
 
     /// <summary>
     /// Lets a request at a time ask a new token
@@ -58,8 +64,10 @@ internal sealed class PlexToken : DelegatingHandler
     /// <param name="plexTv">The addresses of <c>plex.tv</c></param>
     /// <param name="server">The server</param>
     /// <param name="login">The access to it</param>
-    public PlexToken(PlexTvAddresses plexTv, PlexServer server, PlexLogin login)
+    /// <param name="renewed">Takes each new token; <see langword="null"/> when nobody keeps it</param>
+    public PlexToken(PlexTvAddresses plexTv, PlexServer server, PlexLogin login, Action<string>? renewed)
     {
+        this._renewed = renewed;
         this._plexTv = new PlexTv(plexTv, server.ClientId, login.AccountToken);
         this._serverId = server.Id;
         this._token = login.ServerToken;
@@ -73,6 +81,9 @@ internal sealed class PlexToken : DelegatingHandler
     protected override async Task<HttpResponseMessage> SendAsync(
         HttpRequestMessage request, CancellationToken cancellationToken)
     {
+        if (request.RequestUri!.AbsolutePath.EndsWith($"/{PlexClient.Identity}", StringComparison.Ordinal))
+            return await base.SendAsync(request, cancellationToken);
+
         string token = this._token;
         request.Headers.Add(PlexHttp.TokenHeader, token);
         HttpResponseMessage response = await base.SendAsync(request, cancellationToken);
@@ -118,6 +129,8 @@ internal sealed class PlexToken : DelegatingHandler
             {
                 this._asked = Environment.TickCount64;
                 this._token = await this._plexTv.GetServerTokenAsync(this._serverId, cancellationToken) ?? refused;
+                if (this._token != refused)
+                    this._renewed?.Invoke(this._token);
             }
             return this._token != refused;
         }
