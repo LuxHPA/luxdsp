@@ -112,16 +112,12 @@ internal sealed class PlexControl : MusicServerControl
             cancellationToken);
     }
 
-    /// <inheritdoc/>
-    public override async ValueTask DisposeAsync()
-    {
-        await base.DisposeAsync();
-        this._client.Dispose();
-    }
-
     #endregion
 
     #region Protected methods
+
+    /// <inheritdoc/>
+    protected override void Release() => this._client.Dispose();
 
     /// <inheritdoc/>
     protected override async Task<IReadOnlyList<QueueTrack>> GetQueueTracksAsync(
@@ -201,7 +197,8 @@ internal sealed class PlexControl : MusicServerControl
                PlexLibrary.TrackOf(track),
                new HttpTrackFile(
                    this._client.Http,
-                   () => this._client.Request(HttpMethod.Get, track.File!.Key.TrimStart('/'))),
+                   () => this._client.Request(HttpMethod.Get, track.File!.Key.TrimStart('/')),
+                   this._client.GetIdentityAsync),
                QueueTrack.FormatOf(Path.GetExtension(track.File!.Path)),
                track.IsFavorite),
     ];

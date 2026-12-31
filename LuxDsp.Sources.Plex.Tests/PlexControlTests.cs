@@ -132,6 +132,12 @@ public sealed class PlexControlTests
         }
         Assert.Equal(sorted.Select(id => $"album:{id}"), all.Select(album => album.Ref));
         Assert.Equal(all.Skip(2000).Take(50), far.Items);
+
+        Page<Album> large = await server.Control.GetAlbumsAsync(1000, 700, null, null, CancellationToken.None);
+        Assert.Equal(all.Skip(1000).Take(700), large.Items);
+        // The ids go in the address of the request, which proxies limit
+        Assert.All(server.Of("GET library/all"), request =>
+            Assert.InRange($"{request.Query["id"]}".Split(',').Length, 1, 500));
     }
 
     /// <summary>
@@ -228,6 +234,51 @@ public sealed class PlexControlTests
         Assert.Equal("track:7", queue.Items[0].Ref);
         Assert.Equal(
             queued.Select(id => $"track:{id}"), queue.Items.Skip(1).Select(item => item.Ref!).Order());
+    }
+
+    /// <summary>
+    /// A server without Plex Pass has no similar albums, which holds until the library changes; one that fails is asked
+    /// again
+    /// </summary>
+    /// <param name="status">The status of the refusal</param>
+    /// <param name="offered">Whether the refusal tells that the server does not offer them</param>
+    [Theory]
+    [InlineData(403, true)]
+    [InlineData(404, true)]
+    [InlineData(500, false)]
+    public async Task OnlyAServerWithoutPlexPassHasNoSimilarAlbums(int status, bool offered)
+    {
+        await using FakePlex server = await FakePlex.StartAsync();
+        await server.WaitAsync();
+        server.Answers["GET library/metadata/7"] = request => FakePlex.List(request, 1, _ => FakePlex.Track(7));
+        server.Refusal = request => request.Path.EndsWith("/nearest") ? status : null;
+        Task<Page<Album>> Read() => server.Control.GetSimilarAlbumsAsync("album:7", 0, 10, CancellationToken.None);
+        if (offered)
+            Assert.Empty((await Read()).Items);
+        else
+            await Assert.ThrowsAsync<ControlException>(Read);
+
+        server.Refusal = _ => null;
+        server.Answers["GET library/metadata/7/nearest"] = _ => FakePlex.Container(
+            "\"Metadata\":[{\"ratingKey\":\"8\",\"title\":\"Near\",\"parentRatingKey\":\"9\"}]");
+        Assert.Equal(offered ? 0 : 1, (await Read()).Total);
+    }
+
+    /// <summary>
+    /// An answer without the item asked for is an item the server does not have
+    /// </summary>
+    [Fact]
+    public async Task AnEmptyAnswerIsAnItemThatIsGone()
+    {
+        await using FakePlex server = await FakePlex.StartAsync();
+        await server.WaitAsync();
+        Func<Task>[] asked =
+        [
+            () => server.Control.GetAlbumAsync("album:7", 0, 1, CancellationToken.None),
+            () => server.Control.GetPlaylistAsync("playlist:7", 0, 1, CancellationToken.None),
+        ];
+        foreach (Func<Task> ask in asked)
+            Assert.Equal(ControlErrorKind.NotFound, (await Assert.ThrowsAsync<ControlException>(ask)).Kind);
     }
 
     /// <summary>

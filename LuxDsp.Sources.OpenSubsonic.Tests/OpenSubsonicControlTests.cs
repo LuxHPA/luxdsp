@@ -200,10 +200,11 @@ public sealed class OpenSubsonicControlTests
     }
 
     /// <summary>
-    /// A station whose address is a playlist plays the address inside; the playlist of an HLS stream does not play
+    /// A station whose address is a playlist plays the address inside; the playlist of an HLS stream and an answer
+    /// far larger than a playlist do not play
     /// </summary>
     /// <param name="path">The path of the address of the station</param>
-    /// <param name="playlist">What the server answers there</param>
+    /// <param name="playlist">What the server answers there; <see langword="null"/> for sound without an end</param>
     /// <param name="plays">Whether the audio plays</param>
     [Theory]
     [InlineData("/audio", "", true)]
@@ -211,13 +212,16 @@ public sealed class OpenSubsonicControlTests
     [InlineData("/list.PLS?id=1", "[playlist]\nNumberOfEntries=1\nfile1=/audio\nTitle1=Radio\n", true)]
     [InlineData("/list.m3u", "#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXTINF:10,\naudio\n", false)]
     [InlineData("/list.pls", "[playlist]\nNumberOfEntries=0\n", false)]
-    public async Task AStationPlaysTheAddressOfItsPlaylist(string path, string playlist, bool plays)
+    [InlineData("/list.pls", null, false)]
+    public async Task AStationPlaysTheAddressOfItsPlaylist(string path, string? playlist, bool plays)
     {
-        await using LoopbackServer radio = await LoopbackServer.StartAsync(context =>
+        await using LoopbackServer radio = await LoopbackServer.StartAsync(async context =>
         {
             bool audio = context.Request.Path == "/audio";
             context.Response.ContentType = audio ? "audio/mpeg" : "audio/x-mpegurl";
-            return context.Response.WriteAsync(audio ? "sound" : playlist);
+            while (playlist is null)
+                await context.Response.WriteAsync("File1=/audio\n", context.RequestAborted);
+            await context.Response.WriteAsync(audio ? "sound" : playlist);
         });
         await using FakeSubsonic server = await FakeSubsonic.StartAsync();
         await server.WaitAsync();

@@ -286,6 +286,7 @@ internal sealed class PlayerQueue : IPlayerLink
                 case PlayerCommand.SetRepeat repeat:
                     // As in LMS, a track the engine already has ready still plays
                     this._repeat = repeat.Mode;
+                    this.SendNext();
                     break;
                 case PlayerCommand.SetVolume volume:
                     this.SetVolume(QueueControl.VolumeCurve.VolumeOf(volume.Value));
@@ -427,13 +428,11 @@ internal sealed class PlayerQueue : IPlayerLink
                         this.Tell(ListeningStage.Started, position);
                     }
                     this._listening.Take(playback, 0);
-                    if (playback.Read && this._next is null)
-                        this.SendNext();
+                    this.SendNext();
                     break;
                 case SessionEventKind.SourceComplete:
                     playback.Read = true;
-                    if (playback == this._playing && this._next is null)
-                        this.SendNext();
+                    this.SendNext();
                     return;
                 case SessionEventKind.TrackEnded:
                     if (playback != this._playing)
@@ -711,11 +710,12 @@ internal sealed class PlayerQueue : IPlayerLink
     }
 
     /// <summary>
-    /// Gives the engine the entry that follows the current one, for it to play without a gap
+    /// Gives the engine the entry that follows the current one, for it to play without a gap, once the current one is
+    /// read and unless the engine has one ready
     /// </summary>
     private void SendNext()
     {
-        if (this.Following() is int index)
+        if (this._playing?.Read == true && this._next is null && this.Following() is int index)
         {
             this._next = new QueuePlayback(this._order[index], TimeSpan.Zero);
             this._session?.Start(this._next);
@@ -901,8 +901,7 @@ internal sealed class PlayerQueue : IPlayerLink
             this._next = null;
             this._session?.Withdraw();
         }
-        if (this._playing?.Read == true)
-            this.SendNext();
+        this.SendNext();
     }
 
     #endregion

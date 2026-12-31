@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using LuxDsp.Control;
 using System.Net;
 using System.Net.Http.Headers;
 
@@ -12,18 +13,25 @@ namespace LuxDsp.Sources.Queue;
 /// </summary>
 /// <param name="http">The client the requests go through; its timeout runs up to the head of each answer</param>
 /// <param name="request">Creates the request of the whole file, asking a server for its address where needed</param>
+/// <param name="check">
+/// Asks the music server of the file something it always answers, which tells a file it no longer has from a proxy that
+/// answers for it while it is away; <see langword="null"/> for a file of another server
+/// </param>
 public sealed class HttpTrackFile(
-    HttpClient http, Func<CancellationToken, Task<HttpRequestMessage>> request) : ITrackFile
+    HttpClient http,
+    Func<CancellationToken, Task<HttpRequestMessage>> request,
+    Func<CancellationToken, Task>? check = null) : ITrackFile
 {
     #region Constructor
 
     /// <summary>
-    /// A file whose request needs nothing from a server
+    /// A file of a music server, whose request needs nothing from it
     /// </summary>
     /// <param name="http">The client the requests go through; its timeout runs up to the head of each answer</param>
     /// <param name="request">Creates the request of the whole file</param>
-    public HttpTrackFile(HttpClient http, Func<HttpRequestMessage> request)
-        : this(http, _ => Task.FromResult(request()))
+    /// <param name="check">Asks the music server something it always answers</param>
+    public HttpTrackFile(HttpClient http, Func<HttpRequestMessage> request, Func<CancellationToken, Task> check)
+        : this(http, _ => Task.FromResult(request()), check)
     {
     }
 
@@ -68,6 +76,8 @@ public sealed class HttpTrackFile(
                 return new TrackFileStream(Stream.Null, offset, head.ContentRange?.Length);
             }
 
+            if (response.StatusCode == HttpStatusCode.NotFound && check is not null)
+                await CheckAsync(check, cancellation);
             response.EnsureSuccessStatusCode();
             string? type = head.ContentType?.MediaType;
             if (type is not null && (type.StartsWith("text/", StringComparison.OrdinalIgnoreCase)
@@ -83,6 +93,27 @@ public sealed class HttpTrackFile(
         {
             response.Dispose();
             throw;
+        }
+    }
+
+    /// <summary>
+    /// Checks that a music server answers
+    /// </summary>
+    /// <param name="check">Asks it something it always answers</param>
+    /// <param name="cancellation">Abandons the request</param>
+    /// <exception cref="HttpRequestException">The server is away: no status, since it did not answer</exception>
+    private static async Task CheckAsync(Func<CancellationToken, Task> check, CancellationToken cancellation)
+    {
+        try
+        {
+            await check(cancellation);
+        }
+        catch (Exception error)
+        {
+            if (cancellation.IsCancellationRequested || !ServerConnection.IsFailure(error))
+                throw;
+
+            throw new HttpRequestException($"the music server is away: {error.Message}", error);
         }
     }
 

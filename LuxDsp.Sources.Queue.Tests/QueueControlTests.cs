@@ -54,6 +54,26 @@ public sealed class QueueControlTests
     }
 
     /// <summary>
+    /// The repeat turned on once the last track is read sends the track that follows; a track already sent still plays
+    /// </summary>
+    /// <param name="repeat">The repeat mode</param>
+    /// <param name="sent">The track sent</param>
+    [Theory]
+    [InlineData(RepeatMode.All, "A")]
+    [InlineData(RepeatMode.One, "B")]
+    public async Task ARepeatTurnedOnAtTheEndGoesOn(RepeatMode repeat, string sent)
+    {
+        FakeEngine engine = await this.PlayAsync("AB");
+        engine.Report(SourceComplete);
+        Assert.Equal("B", await engine.TakeAsync());
+        engine.Report(Started, SourceComplete);
+        await this.SendAsync(new PlayerCommand.SetRepeat(repeat));
+        Assert.Equal(sent, await engine.TakeAsync());
+        await this.SendAsync(new PlayerCommand.SetRepeat(RepeatMode.Off));
+        Assert.Equal("", await engine.TakeAsync());
+    }
+
+    /// <summary>
     /// A next track short enough to be read before it is heard is followed by its next one once it is heard
     /// </summary>
     [Fact]
@@ -431,6 +451,31 @@ public sealed class QueueControlTests
         engine.Report(Started);
         await this.EditAsync("remove 2");
         Assert.Equal("CS0 CE0", await this._control.ToldAsync(2));
+    }
+
+    /// <summary>
+    /// A listening that fails in a way nobody foresaw leaves those that follow it
+    /// </summary>
+    [Fact]
+    public async Task AListeningThatFailsLeavesTheOthers()
+    {
+        FakeEngine engine = await this.PlayAsync("AB");
+        await this.SendAsync(new PlayerCommand.Next());
+        Assert.Equal("stop B", await engine.TakeAsync());
+        engine.Report(Started);
+        this._control.Answer = track => track == "A" ? throw new InvalidOperationException() : Task.CompletedTask;
+        Assert.Equal("BS0", await this._control.ToldAsync(1));
+    }
+
+    /// <summary>
+    /// A control whose connection failed in a way nobody foresaw releases its clients all the same
+    /// </summary>
+    [Fact]
+    public async Task AFailedControlIsReleased()
+    {
+        this._control.Open(_ => throw new InvalidOperationException());
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await this._control.DisposeAsync());
+        Assert.True(this._control.Released);
     }
 
     /// <summary>

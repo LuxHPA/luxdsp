@@ -238,11 +238,18 @@ public abstract partial class MusicServerControl : QueueControl, IPlayerControl
     public abstract Task<ControlImage> GetImageAsync(string key, int pixels, CancellationToken cancellationToken);
 
     /// <inheritdoc/>
-    public virtual async ValueTask DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         await this._stop.CancelAsync();
-        await this._running;
-        this._stop.Dispose();
+        try
+        {
+            await this._running;
+        }
+        finally
+        {
+            this._stop.Dispose();
+            this.Release();
+        }
     }
 
     #endregion
@@ -259,6 +266,11 @@ public abstract partial class MusicServerControl : QueueControl, IPlayerControl
             Task.Run(() => this.Connection.RunAsync(this.SessionAsync, this._stop.Token)),
             Task.Run(() => this.ReportListeningAsync(this._stop.Token)));
     }
+
+    /// <summary>
+    /// Releases the clients of the music server, once nothing of the control runs any more
+    /// </summary>
+    protected abstract void Release();
 
     /// <summary>
     /// Runs a session, as in <see cref="ServerConnection.RunAsync"/>
@@ -286,18 +298,21 @@ public abstract partial class MusicServerControl : QueueControl, IPlayerControl
     /// </summary>
     /// <param name="listening">The stage of the listening</param>
     /// <param name="cancellationToken">Stops the requests</param>
-    /// <exception cref="ControlException">The music server did not take it, which goes in the log</exception>
     protected abstract Task TellAsync(Listening listening, CancellationToken cancellationToken);
 
     /// <inheritdoc/>
+    /// <remarks>A listening that is not told, whatever the reason, goes in the log and leaves the others</remarks>
     protected sealed override async Task ReportAsync(Listening listening, CancellationToken cancellationToken)
     {
         try
         {
             await this.TellAsync(listening, cancellationToken);
         }
-        catch (ControlException error)
+        catch (Exception error)
         {
+            if (error is OperationCanceledException && cancellationToken.IsCancellationRequested)
+                throw;
+
             LogNotReported(this._logger, this._server, listening.Track.Ref, error.Message);
         }
     }

@@ -109,17 +109,16 @@ internal sealed class OpenSubsonicControl : MusicServerControl
             cancellationToken);
     }
 
-    /// <inheritdoc/>
-    public override async ValueTask DisposeAsync()
-    {
-        await base.DisposeAsync();
-        this._client.Dispose();
-        this._stations.Dispose();
-    }
-
     #endregion
 
     #region Protected methods
+
+    /// <inheritdoc/>
+    protected override void Release()
+    {
+        this._client.Dispose();
+        this._stations.Dispose();
+    }
 
     /// <inheritdoc/>
     protected override async Task<IReadOnlyList<QueueTrack>> GetQueueTracksAsync(
@@ -217,7 +216,8 @@ internal sealed class OpenSubsonicControl : MusicServerControl
         OpenSubsonicLibrary.TrackOf(song),
         new HttpTrackFile(
             this._client.Http,
-            () => this._client.Request("stream", new Parameter("id", song.Id), new Parameter("format", "raw"))),
+            () => this._client.Request("stream", new Parameter("id", song.Id), new Parameter("format", "raw")),
+            token => this._client.CallAsync("ping", token)),
         QueueTrack.FormatOf(song.Suffix),
         song.Starred is not null);
 

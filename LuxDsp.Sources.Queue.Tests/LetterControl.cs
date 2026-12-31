@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using LuxDsp.Control;
+using Microsoft.Extensions.Logging.Abstractions;
 using System.Threading.Channels;
 
 namespace LuxDsp.Sources.Queue.Tests;
@@ -9,7 +10,7 @@ namespace LuxDsp.Sources.Queue.Tests;
 /// <summary>
 /// The control of a music server whose items are the letters of their tracks: <c>ABC</c> has three tracks of 100 s
 /// </summary>
-internal sealed class LetterControl : QueueControl
+internal sealed class LetterControl() : MusicServerControl("Letters", NullLogger.Instance)
 {
     #region Fields
 
@@ -18,9 +19,28 @@ internal sealed class LetterControl : QueueControl
     /// </summary>
     private readonly Channel<Listening> _told = Channel.CreateUnbounded<Listening>();
 
+    /// <summary>
+    /// The session of <see cref="Open"/>
+    /// </summary>
+    private Func<CancellationToken, Task> _session = null!;
+
     #endregion
 
     #region Public methods
+
+    /// <summary>
+    /// Connects to the music server
+    /// </summary>
+    /// <param name="session">Runs a session</param>
+    public void Open(Func<CancellationToken, Task> session)
+    {
+        this._session = session;
+        this.Start();
+    }
+
+    /// <inheritdoc/>
+    public override Task<ControlImage> GetImageAsync(string key, int pixels, CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
 
     /// <summary>
     /// Takes the listenings told so far
@@ -51,6 +71,12 @@ internal sealed class LetterControl : QueueControl
     #region Protected methods
 
     /// <inheritdoc/>
+    protected override void Release() => this.Released = true;
+
+    /// <inheritdoc/>
+    protected override Task SessionAsync(CancellationToken cancellationToken) => this._session(cancellationToken);
+
+    /// <inheritdoc/>
     protected override async Task<IReadOnlyList<QueueTrack>> GetQueueTracksAsync(
         string itemRef, CancellationToken cancellationToken)
     {
@@ -72,17 +98,31 @@ internal sealed class LetterControl : QueueControl
         this.Answer(name + string.Concat(tracks.Select(track => track.Ref)));
 
     /// <inheritdoc/>
-    protected override Task ReportAsync(Listening listening, CancellationToken cancellationToken) =>
-        this._told.Writer.WriteAsync(listening, cancellationToken).AsTask();
+    protected override async Task TellAsync(Listening listening, CancellationToken cancellationToken)
+    {
+        await this.Answer(listening.Track.Ref);
+        await this._told.Writer.WriteAsync(listening, cancellationToken);
+    }
 
     #endregion
 
     #region Properties
 
     /// <summary>
-    /// Completes when the music server answers for an item, a favorite or a queue to save
+    /// Completes when the music server answers for an item, a favorite, a queue to save or a listening
     /// </summary>
     public Func<string, Task> Answer { get; set; } = _ => Task.CompletedTask;
+
+    /// <summary>
+    /// Whether the clients of the music server are released
+    /// </summary>
+    public bool Released { get; private set; }
+
+    /// <inheritdoc/>
+    public override ControlCapabilities Capabilities => throw new NotSupportedException();
+
+    /// <inheritdoc/>
+    protected override IServerLibrary Library => throw new NotSupportedException();
 
     #endregion
 }

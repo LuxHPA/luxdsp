@@ -78,6 +78,34 @@ public sealed class JellyfinControlTests
     }
 
     /// <summary>
+    /// A proxy that has nothing at the address while the server restarts makes it unreachable, and the control connects
+    /// once the server is back; only the request of a code tells that the code expired
+    /// </summary>
+    [Fact]
+    public async Task AProxyWithoutTheServerIsWaitedFor()
+    {
+        await using FakeJellyfin server = await FakeJellyfin.StartAsync();
+        await server.WaitAsync();
+        server.Refusal = _ => 404;
+        Func<Task>[] asked =
+        [
+            () => JellyfinAccess.ReadMusicFoldersAsync(
+                server.Settings.Server, server.Settings.Login, CancellationToken.None),
+            () => JellyfinAccess.IsQuickConnectApprovedAsync(server.Settings.Server, "s", CancellationToken.None),
+        ];
+        foreach (Func<Task> ask in asked)
+            Assert.Equal("jellyfin_unreachable", (await Assert.ThrowsAsync<ControlException>(ask)).Message);
+
+        int before = server.Requests.Count;
+        await using ISource source = new JellyfinSourceProvider(NullLogger.Instance).Start(server.Settings);
+        await FakeJellyfin.UntilAsync(() => server.Requests.Count > before);
+        server.Refusal = request => request.Path == "GET QuickConnect/Connect" ? 404 : null;
+        IPlayerControl control = ((IControlSource)source).Control!;
+        await FakeJellyfin.UntilAsync(() => control.State.Current.Value == ControlState.Connected);
+        Assert.Equal("jellyfin_code_expired", (await Assert.ThrowsAsync<ControlException>(asked[1])).Message);
+    }
+
+    /// <summary>
     /// A token revoked on the server and a disabled user both ask for a new login
     /// </summary>
     /// <param name="status">The status the server refuses the requests with</param>
@@ -238,6 +266,20 @@ public sealed class JellyfinControlTests
             {"MessageType":"UserDataChanged","Data":{"UserDataList":[{"ItemId":"{{{id}}}","IsFavorite":true}]}}
             """);
         await FakeJellyfin.UntilAsync(() => server.Control.Snapshot("p")!.NowPlaying!.Favorite == true);
+    }
+
+    /// <summary>
+    /// A message larger than any the server sends ends the session, and the next one opens
+    /// </summary>
+    [Fact]
+    public async Task AMessageTooLargeEndsTheSession()
+    {
+        await using FakeJellyfin server = await FakeJellyfin.StartAsync();
+        await server.WaitAsync();
+        Task sent = server.TellAsync($"{{\"MessageType\":\"{new string('a', 16 * 1024 * 1024)}\"}}");
+        await FakeJellyfin.UntilAsync(() => server.Of("GET socket").Count == 2);
+        // The control may drop the socket before the message is all sent
+        await Task.WhenAny(sent);
     }
 
     /// <summary>

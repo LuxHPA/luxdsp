@@ -16,6 +16,15 @@ namespace LuxDsp.Sources.Jellyfin;
 /// </summary>
 internal sealed class JellyfinControl : MusicServerControl
 {
+    #region Constants
+
+    /// <summary>
+    /// The largest message of the server, in bytes: the changes of a large library name all their items
+    /// </summary>
+    private const int MaxMessage = 16 * 1024 * 1024;
+
+    #endregion
+
     #region Static fields
 
     /// <summary>
@@ -106,16 +115,12 @@ internal sealed class JellyfinControl : MusicServerControl
             cancellationToken);
     }
 
-    /// <inheritdoc/>
-    public override async ValueTask DisposeAsync()
-    {
-        await base.DisposeAsync();
-        this._client.Dispose();
-    }
-
     #endregion
 
     #region Protected methods
+
+    /// <inheritdoc/>
+    protected override void Release() => this._client.Dispose();
 
     /// <inheritdoc/>
     protected override async Task<IReadOnlyList<QueueTrack>> GetQueueTracksAsync(
@@ -199,6 +204,9 @@ internal sealed class JellyfinControl : MusicServerControl
     /// <param name="socket">The web socket</param>
     /// <param name="cancellationToken">Stops the reading</param>
     /// <exception cref="IOException">The server closed the socket</exception>
+    /// <exception cref="InvalidDataException">
+    /// A message is larger than <see cref="MaxMessage"/>: the next session reads the library again
+    /// </exception>
     private async Task FollowAsync(ClientWebSocket socket, CancellationToken cancellationToken)
     {
         byte[] buffer = new byte[16 * 1024];
@@ -208,6 +216,9 @@ internal sealed class JellyfinControl : MusicServerControl
             ValueWebSocketReceiveResult read = await socket.ReceiveAsync(buffer.AsMemory(), cancellationToken);
             if (read.MessageType == WebSocketMessageType.Close)
                 throw new IOException("the server closed the web socket");
+
+            if (text.Length + read.Count > MaxMessage)
+                throw new InvalidDataException("the server sent a message too large");
 
             text.Write(buffer, 0, read.Count);
             if (!read.EndOfMessage)
@@ -266,7 +277,8 @@ internal sealed class JellyfinControl : MusicServerControl
         new HttpTrackFile(
             this._client.Http,
             () => this._client.Request(
-                HttpMethod.Get, $"Audio/{track.Id}/stream", new Parameter("static", "true"))),
+                HttpMethod.Get, $"Audio/{track.Id}/stream", new Parameter("static", "true")),
+            this._client.ProblemAsync),
         QueueTrack.FormatOf(Path.GetExtension(track.Path)),
         track.UserData?.IsFavorite == true);
 

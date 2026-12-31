@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Simone Filippini <info@simonefilippini.it>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using LuxDsp.Control;
 using System.Net;
 using System.Net.Http.Headers;
 
@@ -26,8 +27,7 @@ public sealed class HttpTrackFileTests
         byte[] file = [.. Enumerable.Range(0, 200).Select(value => (byte)value)];
         DroppingServer server = new DroppingServer(file);
         using HttpClient http = new HttpClient(server);
-        HttpTrackFile track = new HttpTrackFile(
-            http, () => new HttpRequestMessage(HttpMethod.Get, "http://server/file"));
+        HttpTrackFile track = FileOf(http);
         TrackFileStream opened = await track.OpenAsync(offset, CancellationToken.None);
         Assert.Equal((offset, 200), (opened.Offset, opened.Length));
         using MemoryStream read = new MemoryStream();
@@ -37,15 +37,23 @@ public sealed class HttpTrackFileTests
     }
 
     /// <summary>
-    /// A file opens once its server is back; a refusal of the server is told at once
+    /// A file opens once its server is back, also when a proxy tells meanwhile that there is no file; a refusal of the
+    /// server is told at once
     /// </summary>
     [Fact]
     public async Task AServerThatIsAwayIsWaitedFor()
     {
-        AnsweringServer server = new AnsweringServer(null, HttpStatusCode.BadGateway, HttpStatusCode.OK);
+        AnsweringServer server = new AnsweringServer(
+            null, HttpStatusCode.BadGateway, HttpStatusCode.NotFound, HttpStatusCode.OK);
         using HttpClient http = new HttpClient(server);
-        HttpTrackFile track = new HttpTrackFile(
-            http, () => new HttpRequestMessage(HttpMethod.Get, "http://server/file"));
+        bool away = true;
+        HttpTrackFile track = FileOf(http, _ =>
+        {
+            if (!away)
+                return Task.CompletedTask;
+            away = false;
+            throw new ControlException(ControlErrorKind.NotFound, "the proxy has nothing here");
+        });
         Assert.Equal(1, (await track.OpenAsync(0, CancellationToken.None)).Length);
 
         server.Answers.Enqueue(HttpStatusCode.NotFound);
@@ -61,8 +69,7 @@ public sealed class HttpTrackFileTests
     public async Task TheWaitForAServerCanBeAbandoned()
     {
         using HttpClient http = new HttpClient(new AnsweringServer(null, null, null, null, null, null));
-        HttpTrackFile track = new HttpTrackFile(
-            http, () => new HttpRequestMessage(HttpMethod.Get, "http://server/file"));
+        HttpTrackFile track = FileOf(http);
         using CancellationTokenSource stop = new CancellationTokenSource();
         Task<TrackFileStream> opening = track.OpenAsync(0, stop.Token);
         await stop.CancelAsync();
@@ -76,10 +83,25 @@ public sealed class HttpTrackFileTests
     public async Task AMessageIsNotAFile()
     {
         using HttpClient http = new HttpClient(new DroppingServer([1]) { Type = "application/json" });
-        HttpTrackFile track = new HttpTrackFile(
-            http, () => new HttpRequestMessage(HttpMethod.Get, "http://server/file"));
+        HttpTrackFile track = FileOf(http);
         await Assert.ThrowsAsync<InvalidDataException>(() => track.OpenAsync(0, CancellationToken.None));
     }
+
+    #endregion
+
+    #region Private methods
+
+    /// <summary>
+    /// The file of a server
+    /// </summary>
+    /// <param name="http">The client of the server</param>
+    /// <param name="check">Checks that the server answers; <see langword="null"/> when it always does</param>
+    /// <returns>The file</returns>
+    private static HttpTrackFile FileOf(HttpClient http, Func<CancellationToken, Task>? check = null) =>
+        new HttpTrackFile(
+            http,
+            () => new HttpRequestMessage(HttpMethod.Get, "http://server/file"),
+            check ?? (_ => Task.CompletedTask));
 
     #endregion
 }

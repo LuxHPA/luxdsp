@@ -82,14 +82,16 @@ public sealed partial class ServerConnection
     #region Public methods
 
     /// <summary>
-    /// Whether an error is of the connection or of what the server answered, rather than of the program. The caller
-    /// tells apart its own cancellation.
+    /// Whether an error is of the connection or of what the server answered, rather than of the program. An item that is
+    /// not there counts too, as a proxy answers so while its server restarts. The caller tells apart its own
+    /// cancellation.
     /// </summary>
     /// <param name="error">The error</param>
     /// <returns>Whether the server failed</returns>
     public static bool IsFailure(Exception error) =>
         error is HttpRequestException || error is IOException || error is InvalidDataException || error is JsonException
-        || error is TimeoutException || error is OperationCanceledException;
+        || error is TimeoutException || error is OperationCanceledException
+        || error is ControlException { Kind: ControlErrorKind.NotFound };
 
     /// <summary>
     /// The current session connected: the wait after it begins again from the shortest
