@@ -374,8 +374,7 @@ internal sealed class PlayerStore : SqliteStore
             new CommandParameter("$devicePeriod", config.DevicePeriod?.Value),
             new CommandParameter("$devicePeriodUnit", config.DevicePeriod is PeriodRequest period ? this.Domains.Id(EngineSchema.PeriodUnits, period.Unit) : null),
             new CommandParameter("$sample", config.PcmSample is DeviceSample sample ? this.Domains.Id(EngineSchema.DeviceSamples, sample) : null),
-            // The transfer the device chooses is the absence of one
-            new CommandParameter("$io", config.Io is OutputIo io && io != OutputIo.Auto ? this.Domains.Id(EngineSchema.OutputIos, io) : null),
+            new CommandParameter("$io", config.Io is OutputIo io ? this.Domains.Id(EngineSchema.OutputIos, io) : null),
             new CommandParameter("$doubleOpen", config.AlsaDoubleOpen),
             new CommandParameter("$pcmBridge", config.AlsaPcmBridge),
             new CommandParameter("$priority", config.RealtimePriority),

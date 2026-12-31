@@ -82,6 +82,11 @@ public enum OutputIssueCode
     DsdNeedsExclusive,
 
     /// <summary>
+    /// 24 bits in 32 on WASAPI without exclusive access
+    /// </summary>
+    SampleNeedsExclusive,
+
+    /// <summary>
     /// The device has no hardware volume
     /// </summary>
     HardwareVolumeUnavailable,
@@ -348,6 +353,7 @@ public sealed partial class OutputConfigChecks
         if (name.Length == 0 || Encoding.UTF8.GetByteCount(name) > ProtocolLimits.MaxInfoText || name.Any(char.IsControl))
             throw EngineError.BadRequest(new ErrorParameter("field", "name"));
         OutputContext context = await this.ConfigurableContextAsync(playerId, cancellation);
+        config = Canonical(config);
         OutputView draft = await this.EvaluateAsync(playerId, context, name, config, false, cancellation);
         try
         {
@@ -539,11 +545,27 @@ public sealed partial class OutputConfigChecks
                 issues.Add(new OutputIssue(OutputIssueCode.DsdWithSoftwareVolume, OutputField.Dsd));
             if (kind == OutputBackendKind.Wasapi && config.Dsd is not null && config.Access != DeviceAccess.Exclusive)
                 issues.Add(new OutputIssue(OutputIssueCode.DsdNeedsExclusive, OutputField.Access));
+            if (kind == OutputBackendKind.Wasapi
+                && config.PcmSample == DeviceSample.S24In32Le
+                && config.Access != DeviceAccess.Exclusive)
+                issues.Add(new OutputIssue(OutputIssueCode.SampleNeedsExclusive, OutputField.Access));
             if (config.MaxRateHz is not null && config.RatesHz is not null)
                 issues.Add(new OutputIssue(OutputIssueCode.MaxRateWithRates, OutputField.RatesHz));
         }
         return new OutputView(playerId, context.State, context.Reason, name, config, context.Output?.DeviceName, true, devices.Listed, choices, issues);
     }
+
+    /// <summary>
+    /// <paramref name="config"/> as it is saved: each rate once, from the lowest, and the transfer the device chooses
+    /// as the absence of one
+    /// </summary>
+    /// <param name="config">The configuration</param>
+    /// <returns>The configuration to compare, send and save</returns>
+    private static OutputConfig Canonical(OutputConfig config) => config with
+    {
+        RatesHz = config.RatesHz is { } rates ? ValueList.Create<uint>([.. rates.Distinct().Order()]) : null,
+        Io = config.Io == OutputIo.Auto ? null : config.Io,
+    };
 
     /// <summary>
     /// The device of <paramref name="devices"/> that <paramref name="device"/> names; <see langword="null"/> for the

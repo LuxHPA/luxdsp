@@ -2583,6 +2583,9 @@
   <data name="output.deviceIssues.dsd_needs_exclusive" xml:space="preserve">
     <value>DSD on WASAPI requires exclusive access.</value>
   </data>
+  <data name="output.deviceIssues.sample_needs_exclusive" xml:space="preserve">
+    <value>S24LE on WASAPI requires exclusive access.</value>
+  </data>
   <data name="output.deviceIssues.hardware_volume_unavailable" xml:space="preserve">
     <value>The device has no hardware volume.</value>
   </data>
