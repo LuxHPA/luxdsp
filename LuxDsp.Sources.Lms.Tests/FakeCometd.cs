@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using Microsoft.AspNetCore.Http;
+using System.Collections.Concurrent;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -99,8 +100,13 @@ internal sealed partial class FakeCometd
         using JsonDocument request = await JsonDocument.ParseAsync(context.Request.Body);
         List<string> answer = new List<string>();
         Channel<byte[]>? stream = null;
+        bool refused = false;
         foreach (JsonElement message in request.RootElement.EnumerateArray())
         {
+            // LMS leaves the rest of a batch after a refused player unanswered
+            if (refused)
+                break;
+
             string? channel = message.GetProperty("channel").GetString();
             switch (channel)
             {
@@ -145,6 +151,12 @@ internal sealed partial class FakeCometd
                     answer.Add(SplitBatches(Session("Cometd/subscribe.json", listener))[0]);
                     break;
                 case "/slim/subscribe":
+                    if (this.Refuse(message) is string refusal)
+                    {
+                        answer.Add(refusal);
+                        refused = true;
+                        break;
+                    }
                     answer.Add(this.Subscribe(message));
                     break;
                 default:
@@ -175,6 +187,27 @@ internal sealed partial class FakeCometd
     #region Private methods
 
     /// <summary>
+    /// Refuses a subscription of <c>/slim/subscribe</c> to a player of <see cref="GonePlayers"/>, as LMS does
+    /// </summary>
+    /// <param name="message">The message of the subscription</param>
+    /// <returns>The refusal; <see langword="null"/> when the player is there</returns>
+    private string? Refuse(JsonElement message)
+    {
+        string player = message.GetProperty("data").GetProperty("request")[0].GetString()!;
+        if (!this.GonePlayers.ContainsKey(player))
+            return null;
+
+        return new JsonObject
+        {
+            ["channel"] = "/slim/subscribe",
+            ["error"] = "invalid request: Needs client",
+            ["id"] = message.GetProperty("id").GetString(),
+            ["advice"] = new JsonObject { ["reconnect"] = "retry" },
+            ["successful"] = false,
+        }.ToJsonString();
+    }
+
+    /// <summary>
     /// Takes a subscription of <c>/slim/subscribe</c>: once the client listens, the result of the query is sent on the
     /// stream as LMS does
     /// </summary>
@@ -195,7 +228,9 @@ internal sealed partial class FakeCometd
             this._subscriptions.Add(message.GetRawText());
             listening = this._listening.Contains(subscriber);
         }
-        string accepted = SplitBatches(Session("Cometd/subscribe.json", subscriber))[1];
+        JsonNode acceptance = JsonNode.Parse(SplitBatches(Session("Cometd/subscribe.json", subscriber))[1])!;
+        acceptance["id"] = message.GetProperty("id").GetString();
+        string accepted = acceptance.ToJsonString();
         if (!listening)
             return accepted;
 
@@ -281,6 +316,11 @@ internal sealed partial class FakeCometd
     /// The batch that answers the first connect in place of the stream, such as the refusal of an unknown client id
     /// </summary>
     public string? FirstConnectAnswer { get; init; }
+
+    /// <summary>
+    /// The players the server status lists as connected and that went away since
+    /// </summary>
+    public ConcurrentDictionary<string, bool> GonePlayers { get; } = new ConcurrentDictionary<string, bool>();
 
     /// <summary>
     /// Bytes of each write of the stream, each one flushed on its own; 0 writes each batch whole

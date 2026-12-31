@@ -24,10 +24,10 @@ namespace LuxDsp.Sources.Lms;
 /// player <c>status - 0 subscribe:0</c> on <c>playermode/&lt;player&gt;</c>, without tracks and without the periodic
 /// repetition. LMS keeps one status subscription per player and client, so following a player or no longer following
 /// it subscribes again with the other form, which replaces the previous one. When LMS refuses a subscription because
-/// the player went away, the subscription waits for the next server status that lists the player as connected. After
-/// a 401, an unknown client id (<c>402</c>, or the advice to handshake again), any other request refused with the
-/// advice to retry or a network error it handshakes again and subscribes again, after 1 second the first time and 1
-/// second more at each failure that follows, up to 10 seconds.
+/// the player went away, the subscription waits for the next server status that lists the player as connected, and the
+/// ones LMS left unanswered after it are sent again. After a 401, an unknown client id (<c>402</c>, or the advice to
+/// handshake again), any other request refused with the advice to retry or a network error it handshakes again and
+/// subscribes again, after 1 second the first time and 1 second more at each failure that follows, up to 10 seconds.
 /// </summary>
 public sealed partial class LmsCometdClient
 {
@@ -83,13 +83,19 @@ public sealed partial class LmsCometdClient
     private readonly Channel<bool> _changed = Channel.CreateBounded<bool>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropWrite, SingleReader = true });
 
     /// <summary>
-    /// The player status requests of the session waiting for their answer, as the player of each message id
+    /// The player status requests of the session waiting for their answer, by message id
     /// </summary>
-    private readonly Dictionary<string, string> _statusRequests = new Dictionary<string, string>();
+    private readonly Dictionary<string, StatusSubscription> _statusRequests =
+        new Dictionary<string, StatusSubscription>();
 
     /// <summary>
-    /// Serializes the access to <see cref="_followed"/>, <see cref="_connectedPlayers"/> and
-    /// <see cref="_statusRequests"/>
+    /// The player status subscriptions LMS holds for the session, by player
+    /// </summary>
+    private readonly Dictionary<string, StatusSubscription> _subscribed = new Dictionary<string, StatusSubscription>();
+
+    /// <summary>
+    /// Serializes the access to <see cref="_followed"/>, <see cref="_connectedPlayers"/>,
+    /// <see cref="_statusRequests"/> and <see cref="_subscribed"/>
     /// </summary>
     private readonly Lock _gate = new Lock();
 
@@ -193,6 +199,7 @@ public sealed partial class LmsCometdClient
         {
             this._connectedPlayers = null;
             this._statusRequests.Clear();
+            this._subscribed.Clear();
         }
 
         string clientId = await this.HandshakeAsync(cancellationToken);
@@ -320,22 +327,24 @@ public sealed partial class LmsCometdClient
         if (handshake)
             return;
 
-        HashSet<StatusSubscription> subscribed = new HashSet<StatusSubscription>();
         while (true)
         {
-            HashSet<StatusSubscription> wanted = new HashSet<StatusSubscription>();
+            List<StatusSubscription> added = new List<StatusSubscription>();
+            int waiting;
             lock (this._gate)
             {
+                waiting = this._statusRequests.Count;
                 if (this._connectedPlayers is not null)
                 {
                     foreach (string playerId in this._connectedPlayers)
                     {
-                        wanted.Add(new StatusSubscription(playerId, this._followed.GetValueOrDefault(playerId)));
+                        StatusSubscription wanted = new StatusSubscription(
+                            playerId, this._followed.GetValueOrDefault(playerId));
+                        if (this._subscribed.GetValueOrDefault(playerId) != wanted)
+                            added.Add(wanted);
                     }
                 }
             }
-            List<StatusSubscription> added = wanted.Where(player => !subscribed.Contains(player)).ToList();
-            subscribed = wanted;
             if (added.Count == 0)
             {
                 await this._changed.Reader.ReadAsync(cancellationToken);
@@ -352,7 +361,7 @@ public sealed partial class LmsCometdClient
                             : this.WriteSubscription(json, clientId, $"playermode/{player.PlayerId}", player.PlayerId, new string[] { "status", "-", "0", "subscribe:0" });
                         lock (this._gate)
                         {
-                            this._statusRequests[id] = player.PlayerId;
+                            this._statusRequests[id] = player;
                         }
                     }
                 },
@@ -360,6 +369,12 @@ public sealed partial class LmsCometdClient
                 cancellationToken);
             if (handshake)
                 return;
+            lock (this._gate)
+            {
+                // Each batch takes at least one answer, so that the players still to subscribe come to an end
+                if (this._statusRequests.Count == waiting + added.Count)
+                    throw new InvalidDataException("LMS answered no player status subscription");
+            }
         }
     }
 
@@ -469,10 +484,14 @@ public sealed partial class LmsCometdClient
             {
                 lock (this._gate)
                 {
-                    // A refused player status subscription waits for the next server status, without a new handshake
-                    if (this._statusRequests.Remove(message.Id, out string? refusedPlayerId) && message.Successful == false)
+                    if (this._statusRequests.Remove(message.Id, out StatusSubscription? player))
                     {
-                        this._connectedPlayers?.Remove(refusedPlayerId);
+                        // A refused player status subscription waits for the next server status, without a new
+                        // handshake
+                        if (message.Successful == false)
+                            this._connectedPlayers?.Remove(player.PlayerId);
+                        else if (this._connectedPlayers?.Contains(player.PlayerId) == true)
+                            this._subscribed[player.PlayerId] = player;
                         continue;
                     }
                 }
@@ -523,6 +542,10 @@ public sealed partial class LmsCometdClient
             lock (this._gate)
             {
                 this._connectedPlayers = connectedPlayers;
+                foreach (string playerId in this._subscribed.Keys.Except(connectedPlayers).ToList())
+                {
+                    this._subscribed.Remove(playerId);
+                }
             }
             this._changed.Writer.TryWrite(true);
             this._notifications.Writer.TryWrite(new LmsServerStatusChanged(status));

@@ -151,6 +151,27 @@ public sealed class LmsCometdClientTests : IAsyncLifetime
             Subscriptions(cometd, "00000002").Select(subscription => subscription.Response));
     }
 
+    /// <summary>
+    /// The players after one that went away are subscribed at once, and that one with the next server status that lists
+    /// it
+    /// </summary>
+    [Fact]
+    public async Task APlayerGoneLeavesTheOthersFollowed()
+    {
+        FakeCometd cometd = new FakeCometd();
+        cometd.GonePlayers[Kitchen] = true;
+        LmsCometdClient client = this.Start(cometd, Studio);
+        await NextAsync<LmsConnectionChanged>(client);
+        await NextAsync<LmsServerStatusChanged>(client);
+        Assert.Equal(Studio, (await NextAsync<LmsPlayerStatusChanged>(client)).PlayerId);
+
+        cometd.GonePlayers.Clear();
+        cometd.Push("00000001", "Cometd/serverstatus_event.json");
+        await NextAsync<LmsServerStatusChanged>(client);
+        Assert.Equal(Kitchen, (await NextAsync<LmsPlayerModeChanged>(client)).PlayerId);
+        Assert.Equal(1, cometd.Handshakes);
+    }
+
     #endregion
 
     #region Private methods
