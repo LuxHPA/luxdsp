@@ -102,6 +102,7 @@ public sealed class ApiErrorMiddleware
                 ControlErrorKind.NotFound => new ApiError(StatusCodes.Status404NotFound, CodedError.NotFoundCode),
                 ControlErrorKind.NotSupported => ApiError.Unprocessable("not_supported"),
                 ControlErrorKind.Unavailable => ApiError.Unavailable("control_unavailable"),
+                ControlErrorKind.PlaylistExists => new ApiError(StatusCodes.Status409Conflict, "playlist_exists"),
                 _ => new ApiError(StatusCodes.Status502BadGateway, "control_failed"),
             };
         }

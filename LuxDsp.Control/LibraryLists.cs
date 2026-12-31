@@ -154,11 +154,11 @@ public static class LibraryLists
     /// </summary>
     /// <param name="playlists">The names of the playlists</param>
     /// <param name="name">The name</param>
-    /// <exception cref="ControlException">The name is taken: <see cref="ControlErrorKind.Failed"/></exception>
+    /// <exception cref="ControlException">The name is taken: <see cref="ControlErrorKind.PlaylistExists"/></exception>
     public static void CheckFree(IEnumerable<string?> playlists, string name)
     {
         if (playlists.Contains(name))
-            throw new ControlException(ControlErrorKind.Failed, $"a playlist named {name} exists");
+            throw new ControlException(ControlErrorKind.PlaylistExists, $"a playlist named {name} exists");
     }
 
     /// <summary>

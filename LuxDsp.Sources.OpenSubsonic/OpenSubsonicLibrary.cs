@@ -532,8 +532,9 @@ internal sealed class OpenSubsonicLibrary : IServerLibrary
     /// <param name="edit">The change</param>
     /// <param name="cancellationToken">Stops the requests</param>
     /// <exception cref="ControlException">
-    /// No such playlist or song: <see cref="ControlErrorKind.NotFound"/>; the name is taken or the user cannot change
-    /// the playlist: <see cref="ControlErrorKind.Failed"/>
+    /// No such playlist or song: <see cref="ControlErrorKind.NotFound"/>; the name is taken:
+    /// <see cref="ControlErrorKind.PlaylistExists"/>; the user cannot change the playlist:
+    /// <see cref="ControlErrorKind.Failed"/>
     /// </exception>
     public async Task EditPlaylistAsync(PlaylistEdit edit, CancellationToken cancellationToken)
     {

@@ -267,7 +267,7 @@ public sealed class OpenSubsonicControlTests
 
         ControlException error = await Assert.ThrowsAsync<ControlException>(
             () => server.Control.CreatePlaylistAsync("Mine", CancellationToken.None));
-        Assert.Equal(ControlErrorKind.Failed, error.Kind);
+        Assert.Equal(ControlErrorKind.PlaylistExists, error.Kind);
         Assert.Single(server.Of("createPlaylist"));
     }
 

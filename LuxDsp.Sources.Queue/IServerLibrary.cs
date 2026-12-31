@@ -115,7 +115,7 @@ public interface IServerLibrary
     /// <param name="tracks">Its tracks, in order</param>
     /// <param name="cancellationToken">Cancels the requests</param>
     /// <returns>The playlist</returns>
-    /// <exception cref="ControlException">The name is taken: <see cref="ControlErrorKind.Failed"/></exception>
+    /// <exception cref="ControlException">The name is taken: <see cref="ControlErrorKind.PlaylistExists"/></exception>
     Task<Playlist> CreatePlaylistAsync(string name, IReadOnlyList<Track> tracks, CancellationToken cancellationToken);
 
     /// <inheritdoc cref="IMusicLibrary.EditPlaylistAsync"/>

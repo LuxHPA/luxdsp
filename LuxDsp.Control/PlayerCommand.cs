@@ -213,4 +213,9 @@ public enum ControlErrorKind
     /// The music server refused or failed the request
     /// </summary>
     Failed,
+
+    /// <summary>
+    /// Another playlist has the name
+    /// </summary>
+    PlaylistExists,
 }
